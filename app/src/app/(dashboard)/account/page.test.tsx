@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MESSAGES } from '@/lib/messages';
+import { PrefsProvider } from '@/lib/prefs';
 import { fakeClient, fakeDatabase, type FakeDatabase } from '@/test/fake-supabase';
 
 const ME = '11111111-1111-4111-8111-111111111111';
@@ -13,7 +14,8 @@ vi.mock('@/app/(dashboard)/account/account-form', () => ({ AccountForm: ({ handl
 vi.mock('@/components/shell/PageHeader', () => ({ PageHeader: ({ title }: { title: string }) => <h1>{title}</h1> }));
 
 const { default: AccountPage } = await import('./page');
-const drawn = async (): Promise<string> => renderToStaticMarkup(await AccountPage());
+const drawn = async (): Promise<string> =>
+  renderToStaticMarkup(<PrefsProvider initialLocale={state.locale}>{await AccountPage()}</PrefsProvider>);
 
 beforeEach(() => {
   state.db = fakeDatabase();
@@ -35,5 +37,15 @@ describe('the account page', () => {
     expect(html).not.toContain('<form');
     expect(html).toContain(MESSAGES[locale]['acct.unread']);
     expect(html).not.toContain('connection failure');
+  });
+
+  it.each(['en', 'ar'] as const)('keeps signing out and changing the password at hand when the profile is unread (%s)', async (locale) => {
+    state.locale = locale;
+    state.db.failures.profiles = { code: '08006', message: 'connection failure' };
+    const html = await drawn();
+
+    expect(html).toContain('href="/account/password"');
+    expect(html).toContain(MESSAGES[locale]['acct.password.change']);
+    expect(html).toContain(MESSAGES[locale]['acct.signOut']);
   });
 });

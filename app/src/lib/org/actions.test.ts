@@ -230,6 +230,39 @@ describe('inviteMember', () => {
     expect((await actions.inviteMember(form({ email: 'outsider@example.com' }))).ok).toBe(true)
   })
 
+  /** Ids of the invitations that carry a revocation: a row just written has no such column yet. */
+  const revoked = () => (state.db.tables.invitations ?? []).filter((row) => row.revoked_at).map((row) => row.id)
+
+  it('ends a pending invitation the door would refuse before it writes a new one to that address', async () => {
+    const dead: Row[] = [
+      { invited_by: null },
+      { invited_by: OUTSIDER },
+      { invited_by: ADMIN, role: 'owner' },
+      { invited_by: ADMIN, expires_at: '2020-01-01T00:00:00.000Z' },
+    ]
+    for (const overrides of dead) {
+      state.db.tables.invitations = [invitation({ id: 'dead', email: 'x@example.com', ...overrides })]
+      expect((await actions.inviteMember(form({ email: 'x@example.com' }))).ok, JSON.stringify(overrides)).toBe(true)
+      expect(revoked(), JSON.stringify(overrides)).toEqual(['dead'])
+      expect(state.db.tables.invitations).toHaveLength(2)
+    }
+  })
+
+  it('leaves a pending invitation that still works, and writes nothing when it cannot tell', async () => {
+    state.db.tables.invitations = [invitation({ id: 'live', email: 'x@example.com', invited_by: ADMIN })]
+    await actions.inviteMember(form({ email: 'x@example.com' }))
+    expect(revoked()).toEqual([])
+
+    state.db.failures = { 'invitations:select': { code: '08006', message: 'connection failure' } }
+    expect(await actions.inviteMember(form({ email: 'y@example.com' }))).toEqual({ ok: false, key: 'err.unexpected' })
+    expect(state.db.tables.invitations.map((row) => row.email)).toEqual(['x@example.com', 'x@example.com'])
+
+    // the sender's role cannot be read: the invitation is not ended on a guess
+    state.db.failures = { 'memberships:select': { code: '08006', message: 'connection failure' } }
+    expect(await actions.inviteMember(form({ email: 'x@example.com' }))).toEqual({ ok: false, key: 'err.unexpected' })
+    expect(revoked()).toEqual([])
+  })
+
   // ADR-102 decision 5: a read that a write stands on stops the write when it fails, instead of switching the guard off
   it('writes no invitation when it could not read who is already in', async () => {
     for (const table of ['profiles', 'memberships']) {

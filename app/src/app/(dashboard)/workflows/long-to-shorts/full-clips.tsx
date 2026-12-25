@@ -10,6 +10,7 @@ import { YOUTUBE_PRIVACY } from '@/lib/publishing/options/limits';
 import type { PinterestBoard } from '@/lib/publishing/options/types';
 import { PLATFORM_REGISTRY } from '@/lib/publishing/platforms';
 import { useT } from '@/lib/prefs';
+import { useWorkspace } from '@/lib/workspace/provider';
 import { useSteadyId } from '@/lib/steady-id';
 import { automationStanding } from '@/lib/templates/content-repost/automatic';
 import { CLIPS_COUNTS } from '@/lib/templates/content-repost/options';
@@ -52,6 +53,7 @@ export function FullClipsControls({
   onHeard?: (heard: AutomationHeard) => void;
 }) {
   const t = useT();
+  const { installsUnread } = useWorkspace();
   const { clipsAutomation: source } = useClipsSource();
   const { view, problem, busy, windowFor, setWindowFor, save, readAgain, on, channel, current, toggle } = useAutomation({
     installId,
@@ -60,7 +62,8 @@ export function FullClipsControls({
     onHeard,
   });
 
-  if (!installId) return <Note words={t('auto.fsx.notSetUp')} />;
+  // with the installs unread it may well be set up already
+  if (!installId) return <Note words={t(installsUnread ? 'state.incomplete.title' : 'auto.fsx.notSetUp')} />;
   if (!view) return problem ? <ReadFailed words={t(problem)} onRetry={readAgain} /> : <div className="skeleton h-24 rounded-in" aria-busy="true" />;
 
   const standing = automationStanding(on);

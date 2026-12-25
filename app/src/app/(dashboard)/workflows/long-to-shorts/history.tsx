@@ -55,6 +55,8 @@ export function History({
   onOpen: (runId: string) => void;
 }) {
   const t = useT();
+  // the videos are found through their installs: either read missing may leave this empty though videos were made
+  const { installsUnread, runsUnread } = useWorkspace();
   const panelId = useSteadyId();
   const tabsId = useSteadyId();
   const rows = library.filter((run) => libraryTabOf(run.status) === tab);
@@ -80,7 +82,9 @@ export function History({
       </div>
       <div role="tabpanel" id={panelId} aria-labelledby={`${tabsId}-${tab}`} tabIndex={rows.length === 0 ? 0 : undefined}>
         {rows.length === 0 ? (
-          <p className="px-5 py-10 text-center text-body text-ink-600">{t(tab === 'queue' ? 'clips.lib.none.queue' : 'clips.lib.none.processed')}</p>
+          <p className="px-5 py-10 text-center text-body text-ink-600">
+            {t(installsUnread || runsUnread ? 'state.incomplete.title' : tab === 'queue' ? 'clips.lib.none.queue' : 'clips.lib.none.processed')}
+          </p>
         ) : (
           <ul className="flex flex-col gap-3 p-3 sm:p-4">
             {rows.map((run) => (

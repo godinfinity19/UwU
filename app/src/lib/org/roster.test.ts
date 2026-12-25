@@ -16,7 +16,7 @@ beforeEach(() => {
   state.db = fakeDatabase();
   state.db.tables.memberships = [{ org_id: ORG, user_id: 'u-1', role: 'owner', created_at: '2026-12-01T00:00:00Z' }];
   state.db.tables.profiles = [{ user_id: 'u-1', full_name: 'Nour', email: 'nour@example.com' }];
-  state.db.tables.invitations = [{ id: 'i-1', org_id: ORG, email: 'new@example.com', role: 'member', token: 't', expires_at: '2027-01-01T00:00:00Z', created_at: '2026-12-01T00:00:00Z', accepted_at: null, revoked_at: null }];
+  state.db.tables.invitations = [{ id: 'i-1', org_id: ORG, email: 'new@example.com', role: 'member', token: 't', invited_by: 'u-1', expires_at: '2099-01-01T00:00:00Z', created_at: '2026-12-01T00:00:00Z', accepted_at: null, revoked_at: null }];
 });
 
 describe('the roster', () => {
@@ -37,5 +37,20 @@ describe('the roster', () => {
     state.db.failures['invitations:select'] = refused;
     expect(await loadRoster(ORG, 'owner')).toMatchObject({ invites: [], pendingCount: null, unread: { names: false, invites: true } });
     expect(logged()).toContain('57014');
+  });
+
+  it('offers no link the door would refuse: a sender who left, erased their account or may not send it, or time run out', async () => {
+    const [sent] = state.db.tables.invitations ?? [];
+    state.db.tables.memberships?.push({ org_id: ORG, user_id: 'u-2', role: 'admin', created_at: '2026-12-02T00:00:00Z' });
+    state.db.tables.invitations = [
+      { ...sent, id: 'erased', invited_by: null },
+      { ...sent, id: 'left', invited_by: 'u-gone' },
+      { ...sent, id: 'above', invited_by: 'u-2', role: 'owner' },
+      { ...sent, id: 'old', expires_at: '2020-01-01T00:00:00Z' },
+      { ...sent, id: 'good', invited_by: 'u-2' },
+    ];
+    const roster = await loadRoster(ORG, 'owner');
+    expect(roster.invites.map((invite) => invite.id)).toEqual(['good']);
+    expect(roster.pendingCount).toBe(1);
   });
 });

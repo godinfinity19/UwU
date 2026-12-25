@@ -34,6 +34,7 @@ export function DashboardShell({
   dropped,
   incomplete,
   installsUnread,
+  runsUnread,
   loadedAt,
   isShedding,
   userName,
@@ -53,6 +54,7 @@ export function DashboardShell({
   /** some of the workspace could not be read; the server logged which part and why */
   incomplete: boolean;
   installsUnread?: boolean;
+  runsUnread?: boolean;
   loadedAt: string;
   /** passed on to the live updates: the server sheds load */
   isShedding?: boolean;
@@ -75,7 +77,7 @@ export function DashboardShell({
   const t = useT();
 
   return (
-    <WorkspaceProvider data={data} dropped={dropped} incomplete={incomplete} installsUnread={installsUnread} loadedAt={loadedAt}>
+    <WorkspaceProvider data={data} dropped={dropped} incomplete={incomplete} installsUnread={installsUnread} runsUnread={runsUnread} loadedAt={loadedAt}>
       <RoleProvider role={role}>
         {/* above the pages, so an upload goes on when its window closes or the person moves to another page */}
         <UploadProvider initial={uploadsInitial} scope={activeOrg.id}>

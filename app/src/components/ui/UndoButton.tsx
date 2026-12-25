@@ -8,7 +8,8 @@
  * round it for five seconds; a second press, or Ctrl+Z (⌘Z on a Mac) anywhere but a text field, takes it back; a
  * pointer resting on it, or the tab being hidden, holds the clock, so nobody loses the chance while reading. Only when
  * the five seconds run out is the server asked (`onCommit`). The owner's word of 2026-11-18: every action that removes
- * or cancels something waits like this, so a wrong press costs nothing.
+ * or cancels something waits like this, so a wrong press costs nothing. A request that never came back gives the
+ * button back and says so: whether it was done is not known, and "done" is never claimed for it.
  *
  * If the page that holds it goes away while it waits, the action is done then, as it would have been; a tab closed
  * while it waits is asked first ("this page has an action waiting"). A button inside a question takes its "no" through
@@ -19,6 +20,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent, type Ref } from 'react';
 
 import { cn } from '@/lib/cn';
+import { reportTrouble } from '@/lib/observability/client';
 import { useT } from '@/lib/prefs';
 import { useReduce } from '@/components/motion/reduce';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -32,6 +34,16 @@ type Phase = 'idle' | 'pending' | 'done';
 
 /** What the "no" beside an armed button holds: it takes the wait back before the question closes. */
 export type UndoHandle = { undo: () => void };
+
+/** The work, done now: true or false as it answered, null when no answer came at all. */
+async function workAnswered(work: () => Promise<boolean | undefined>): Promise<boolean | null> {
+  try {
+    return Boolean(await work());
+  } catch (error) {
+    reportTrouble('action.unanswered', error, { action: 'undo', online: navigator.onLine });
+    return null;
+  }
+}
 
 /** A capsule's outline from its top centre, clockwise, so the countdown drains back to where it began. */
 function pillPath(width: number, height: number): string {
@@ -76,6 +88,7 @@ export function UndoButton({
   const [seconds, setSeconds] = useState(WAIT_MS / 1000);
   const [width, setWidth] = useState<number>();
   const [mac, setMac] = useState(false);
+  const [lost, setLost] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const contentRef = useRef<HTMLSpanElement>(null);
   const pathRef = useRef<SVGPathElement>(null);
@@ -86,7 +99,6 @@ export function UndoButton({
   phaseRef.current = phase;
   const commitRef = useRef(onCommit);
   commitRef.current = onCommit;
-
   useEffect(() => setMac(APPLE.test(navigator.platform)), []);
 
   // the capsule's width follows its words, so it grows into "Removed | Undo 5" instead of jumping
@@ -145,8 +157,10 @@ export function UndoButton({
       if (left === 0) {
         setPhase('done');
         // refused, or lost on the way: the button is there to be pressed again
-        void commitRef.current().then((done) => {
-          if (!done) setPhase('idle');
+        void workAnswered(commitRef.current).then((done) => {
+          if (done) return;
+          setPhase('idle');
+          setLost(done === null);
         });
         return;
       }
@@ -174,15 +188,17 @@ export function UndoButton({
   // the page went away while it waited: the action is done, as it would have been, unless leaving means "no"
   useEffect(
     () => () => {
-      if (phaseRef.current === 'pending' && !dropsRef.current) void commitRef.current();
+      if (phaseRef.current === 'pending' && !dropsRef.current) void workAnswered(commitRef.current);
     },
     [],
   );
 
   const onClick = (): void => {
     if (disabled) return;
-    if (phase === 'idle') setPhase('pending');
-    else if (phase === 'pending') undo();
+    if (phase === 'idle') {
+      setLost(false);
+      setPhase('pending');
+    } else if (phase === 'pending') undo();
   };
   const hover = (event: PointerEvent, value: boolean): void => {
     if (event.pointerType === 'mouse') hovered.current = value;
@@ -197,42 +213,43 @@ export function UndoButton({
   }[phase];
 
   return (
-    <span className="relative inline-flex shrink-0">
-      <motion.button
-        ref={buttonRef}
-        type="button"
-        aria-disabled={phase === 'done' || disabled || undefined}
-        aria-label={context ? `${name} — ${context}` : name}
-        initial={false}
-        animate={{ width: width ?? 'auto' }}
-        transition={swap}
-        onClick={onClick}
-        onPointerEnter={(event) => hover(event, true)}
-        onPointerLeave={(event) => hover(event, false)}
-        className={cn(
-          'relative inline-flex h-[30px] select-none items-center justify-center overflow-hidden whitespace-nowrap rounded-full border text-sm font-medium outline-none transition-[background-color,border-color,color] duration-150 ease-brand focus-visible:ring-2 focus-visible:ring-brand-500/40 focus-visible:ring-offset-2',
-          phase === 'done'
-            ? 'cursor-default border-ink-150 bg-ink-50 text-ink-600'
-            : tone === 'danger'
-              ? 'border-critical-line bg-white text-critical-ink hover:bg-critical-wash'
-              : 'border-ink-200 bg-white text-ink-800 hover:border-ink-300 hover:text-ink-900',
-          disabled && 'cursor-not-allowed opacity-50',
-        )}
-      >
-        <span ref={contentRef} className="inline-flex px-3">
-          <AnimatePresence initial={false} mode="popLayout">
-            <motion.span
-              key={phase}
-              initial={{ opacity: 0, y: 8, filter: 'blur(2px)' }}
-              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-              exit={{ opacity: 0, y: -8, filter: 'blur(2px)' }}
-              transition={swap}
-              className="inline-flex items-center gap-1.5"
-            >
-              {phase === 'idle' ? (
-                <>
-                  <Icon name={icon} size={13} />
-                  {label}
+    <>
+      <span className="relative inline-flex shrink-0">
+        <motion.button
+          ref={buttonRef}
+          type="button"
+          aria-disabled={phase === 'done' || disabled || undefined}
+          aria-label={context ? `${name} — ${context}` : name}
+          initial={false}
+          animate={{ width: width ?? 'auto' }}
+          transition={swap}
+          onClick={onClick}
+          onPointerEnter={(event) => hover(event, true)}
+          onPointerLeave={(event) => hover(event, false)}
+          className={cn(
+            'relative inline-flex h-[30px] select-none items-center justify-center overflow-hidden whitespace-nowrap rounded-full border text-sm font-medium outline-none transition-[background-color,border-color,color] duration-150 ease-brand focus-visible:ring-2 focus-visible:ring-brand-500/40 focus-visible:ring-offset-2',
+            phase === 'done'
+              ? 'cursor-default border-ink-150 bg-ink-50 text-ink-600'
+              : tone === 'danger'
+                ? 'border-critical-line bg-white text-critical-ink hover:bg-critical-wash'
+                : 'border-ink-200 bg-white text-ink-800 hover:border-ink-300 hover:text-ink-900',
+            disabled && 'cursor-not-allowed opacity-50',
+          )}
+        >
+          <span ref={contentRef} className="inline-flex px-3">
+            <AnimatePresence initial={false} mode="popLayout">
+              <motion.span
+                key={phase}
+                initial={{ opacity: 0, y: 8, filter: 'blur(2px)' }}
+                animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+                exit={{ opacity: 0, y: -8, filter: 'blur(2px)' }}
+                transition={swap}
+                className="inline-flex items-center gap-1.5"
+              >
+                {phase === 'idle' ? (
+                  <>
+                    <Icon name={icon} size={13} />
+                    {label}
                 </>
               ) : null}
               {phase === 'pending' ? (
@@ -271,6 +288,12 @@ export function UndoButton({
         {phase === 'pending' ? t('undo.hint', { done: doneLabel, key: mac ? 'Command Z' : 'Control Z' }) : phase === 'done' ? doneLabel : ''}
       </span>
     </span>
+    {lost ? (
+      <p role="alert" className="w-full basis-full text-xs leading-relaxed text-critical-ink">
+        {t('err.unanswered')}
+      </p>
+    ) : null}
+    </>
   );
 }
 

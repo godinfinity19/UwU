@@ -128,6 +128,9 @@ export type Prepared = {
   readonly send: (step: SendStep, at: number | null) => Promise<PublishOutcome>;
 };
 
+/** A container made for a clip on an account, asked about on its own. */
+export type ContainerStep = { readonly orgId: string; readonly account: ReachableAccount; readonly containerId: string };
+
 /** What asking about a publication a platform holds works with. */
 export type AdvanceStep = { readonly orgId: string; readonly account: ReachableAccount; readonly item: InFlight; readonly now: number };
 
@@ -138,6 +141,12 @@ type Common = {
   readonly readyToAsk: (item: InFlight, now: number) => boolean;
   /** where a publication the platform holds stands, asked of the platform and written on its row */
   readonly advance: (step: AdvanceStep) => Promise<void>;
+  /**
+   * Whether what a container holds is already up: true, false, or our word for why the platform could not be asked.
+   * Asked before a clip whose last step may have been sent goes again; only a platform that publishes in a second
+   * step has one.
+   */
+  readonly isUp?: (step: ContainerStep) => Promise<boolean | MessageKey>;
 };
 
 /** A platform that holds a clip scheduled for later itself (Facebook): one waiting there is taken down there. */

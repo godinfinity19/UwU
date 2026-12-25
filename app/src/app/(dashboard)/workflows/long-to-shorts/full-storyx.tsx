@@ -9,6 +9,7 @@ import type { StoriesSettings } from '@/lib/automation/settings';
 import type { MessageKey } from '@/lib/messages';
 import { fullDate } from '@/lib/format';
 import { useLocale, useT } from '@/lib/prefs';
+import { useWorkspace } from '@/lib/workspace/provider';
 import { useSteadyId } from '@/lib/steady-id';
 import { automationStanding } from '@/lib/templates/content-repost/automatic';
 import { STORY_COUNTS, STORY_STYLES } from '@/lib/templates/content-repost/stories';
@@ -16,6 +17,7 @@ import type { AutomationStep } from '@/types/db';
 import { Icon } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Modal';
 import { channelOptions } from '@/components/ui/ChannelIdentity';
+import { platformNameOf } from '@/components/ui/PlatformLogo';
 import { Segmented } from '@/components/ui/Segmented';
 import { SpringSelect } from '@/components/ui/SpringSelect';
 import { Switch } from '@/components/ui/Switch';
@@ -72,6 +74,7 @@ export function FullStoryXControls({
   onHeard?: (heard: AutomationHeard) => void;
 }) {
   const t = useT();
+  const { installsUnread } = useWorkspace();
   const { automation: source } = useClipsSource();
   const { view, problem, busy, windowFor, setWindowFor, save, readAgain, on, channel, current, toggle } = useAutomation({
     installId,
@@ -80,7 +83,8 @@ export function FullStoryXControls({
     onHeard,
   });
 
-  if (!installId) return <Note words={t('auto.fsx.notSetUp')} />;
+  // with the installs unread it may well be set up already
+  if (!installId) return <Note words={t(installsUnread ? 'state.incomplete.title' : 'auto.fsx.notSetUp')} />;
   if (!view) return problem ? <ReadFailed words={t(problem)} onRetry={readAgain} /> : <div className="skeleton h-24 rounded-in" aria-busy="true" />;
 
   const standing = automationStanding(on);
@@ -262,9 +266,9 @@ export function SettingsWindow({
                 <li key={account.id} className="flex items-center justify-between gap-3 border-t border-ink-900/[0.06] py-2 first:border-t-0">
                   <span className="min-w-0 flex-1 truncate text-body text-ink-900">
                     <bdi dir="auto">{account.name}</bdi>
-                    <span className="ms-2 text-xs text-ink-600">{account.platform === 'facebook' ? 'Facebook' : 'Instagram'}</span>
+                    <span className="ms-2 text-xs text-ink-600">{platformNameOf(account.platform)}</span>
                   </span>
-                  <Switch checked={settings.destinations.includes(account.id)} onCheckedChange={(on) => toggleAccount(account.id, on)} aria-label={account.name} />
+                  <Switch checked={settings.destinations.includes(account.id)} onCheckedChange={(on) => toggleAccount(account.id, on)} aria-label={`${account.name} ${platformNameOf(account.platform)}`} />
                 </li>
               ))}
             </ul>

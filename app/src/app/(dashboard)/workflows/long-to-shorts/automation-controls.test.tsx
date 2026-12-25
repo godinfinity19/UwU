@@ -2,7 +2,9 @@ import type { ReactElement, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 
+import { Switch } from '@/components/ui/Switch';
 import { ok } from '@/lib/action-result';
+import { defaultStoriesSettings } from '@/lib/automation/defaults';
 import { findAll, mount, render } from '@/test/hook-host';
 
 import { AutomationHead } from './automation-head';
@@ -16,6 +18,7 @@ const source = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn(), told: vi.fn() }
 vi.mock('react', async (original) => ({ ...(await original<typeof ReactModule>()), ...(await import('@/test/hook-host')).hooks }));
 vi.mock('@/lib/prefs', () => ({ useT: () => (key: string) => key }));
 vi.mock('@/lib/steady-id', () => ({ useSteadyId: () => 'id' }));
+vi.mock('@/lib/workspace/provider', () => ({ useWorkspace: () => ({ installsUnread: false }) }));
 vi.mock('../clips-source', () => ({ useClipsSource: () => ({ automation: source, clipsAutomation: source }) }));
 
 const settle = () => new Promise<void>((done) => setTimeout(done, 0));
@@ -105,5 +108,29 @@ describe.each([
     expect(words(open(true))).toContain('auto.rights');
     mount();
     expect(words(open(false))).not.toContain('auto.rights');
+  });
+});
+
+describe('the accounts stories go to', () => {
+  it('names each switch apart when a Page and its Instagram account share a name', () => {
+    const accounts = [
+      { id: 'fb', platform: 'facebook', name: 'Nour' },
+      { id: 'ig', platform: 'instagram', name: 'Nour' },
+    ];
+    const drawn = render(() =>
+      SettingsWindow({
+        open: true,
+        turningOn: false,
+        view: { ...view(null), accounts } as never,
+        initial: { accountId: 'yt', settings: defaultStoriesSettings(), rights: false },
+        busy: false,
+        onClose: vi.fn(),
+        onSave: vi.fn(),
+      }),
+    );
+
+    const names = findAll<{ 'aria-label': string }>(drawn, is(Switch)).map((element) => element.props['aria-label']);
+    expect(names).toContain('Nour Facebook');
+    expect(names).toContain('Nour Instagram');
   });
 });

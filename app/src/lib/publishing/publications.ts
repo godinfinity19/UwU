@@ -150,6 +150,30 @@ export async function claimPublication(input: ClaimInput): Promise<Claim | Failu
   return error ? saveFailed(error) : { kind: 'claimed', id };
 }
 
+/**
+ * A clip's publication to one account that ended because the account was unlinked while its platform still held the
+ * container: its last step may have been sent and only the answer lost (BUG-71). Null when there is none.
+ */
+export async function unlinkedSend(
+  orgId: string,
+  accountId: string,
+  runId: string,
+  clipNumber: number,
+): Promise<{ readonly id: string; readonly containerId: string } | null | Failure> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from('publications')
+    .select('id, status, error, container_id')
+    .eq('org_id', orgId)
+    .eq('account_id', accountId)
+    .eq('run_id', runId)
+    .eq('clip_number', clipNumber)
+    .maybeSingle();
+  if (error) return readFailed('publishing', 'publications', error);
+  if (data?.status !== 'failed' || data.error !== 'pub.err.unlinked' || !data.container_id) return null;
+  return { id: data.id, containerId: data.container_id };
+}
+
 export type Settled = Partial<Pick<PublicationRow, 'status' | 'external_id' | 'container_id' | 'permalink' | 'published_at' | 'ab_test_id'>> & {
   readonly error?: string | null;
 };

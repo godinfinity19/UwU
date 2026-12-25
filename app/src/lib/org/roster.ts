@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { invitationProblem, senderMayStill } from '@/lib/org/invitations'
 import { asRole, can, canInviteAs, type MemberRole } from '@/lib/org/types'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 
@@ -76,7 +77,7 @@ export async function loadRoster(
       .order('created_at', { ascending: true }),
     db
       .from('invitations')
-      .select('id, email, role, token, expires_at, created_at')
+      .select('id, email, role, token, invited_by, expires_at, created_at')
       .eq('org_id', orgId)
       .is('accepted_at', null)
       .is('revoked_at', null)
@@ -127,16 +128,22 @@ export async function loadRoster(
     }
   })
 
+  const now = new Date()
+  const roleOf = new Map<string | null, string | null>(rows.map((r) => [r.user_id, r.role]))
   const invites: PendingInvite[] = (
     (iRes.data ?? []) as {
       id: string
       email: string
       role: string | null
       token: string
+      invited_by: string | null
       expires_at: string
       created_at: string
     }[]
-  ).map((i) => ({
+  )
+    // the door's own rule (`checkInvitation`): a link it would refuse is not offered
+    .filter((i) => !invitationProblem({ accepted_at: null, revoked_at: null, expires_at: i.expires_at }, now) && senderMayStill(roleOf.get(i.invited_by), i.role ?? 'member'))
+    .map((i) => ({
     id: i.id,
     email: i.email,
     role: asRole(i.role),

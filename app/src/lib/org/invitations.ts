@@ -2,6 +2,7 @@ import 'server-only'
 
 import { randomBytes } from 'node:crypto'
 
+import { fail, readFailed, saveFailed, type Failure } from '@/lib/action-result'
 import type { MessageKey } from '@/lib/messages'
 import { MEMBER_ROLES, asRole, canInviteAs, type MemberRole } from '@/lib/org/types'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
@@ -75,6 +76,11 @@ export type InvitationCheck =
   | { readonly ok: true; readonly invite: InvitationRecord }
   | { readonly ok: false; readonly problem: InvitationProblem | 'err.unexpected' }
 
+/** Whether a sender with this role in the organization, none when they are gone from it, may still send `invited`. */
+export function senderMayStill(senderRole: string | null | undefined, invited: string): boolean {
+  return Boolean(senderRole) && canInviteAs(asRole(senderRole ?? null), asRole(invited))
+}
+
 /** What stops an invitation because of who sent it: nothing, a sender who could not send it any more, or no answer. */
 async function senderProblem(invite: InvitationRecord): Promise<'invite.err.revoked' | 'err.unexpected' | null> {
   if (!invite.invited_by) return 'invite.err.revoked'
@@ -87,7 +93,37 @@ async function senderProblem(invite: InvitationRecord): Promise<'invite.err.revo
     .eq('user_id', invite.invited_by)
     .maybeSingle()
   if (error) return 'err.unexpected'
-  return sender && canInviteAs(asRole(sender.role), asRole(invite.role)) ? null : 'invite.err.revoked'
+  return senderMayStill(sender?.role, invite.role) ? null : 'invite.err.revoked'
+}
+
+/**
+ * A pending invitation to `email` that the door would refuse, ended, so it does not stand in the way of a new one
+ * to that address. A failure when that could not be told or written; null when nothing is left in the way of it.
+ */
+export async function endDeadInvitationTo(orgId: string, email: string, now: Date = new Date()): Promise<Failure | null> {
+  const db = createSupabaseAdminClient()
+  const { data: pending, error } = await db
+    .from('invitations')
+    .select('id, org_id, email, role, invited_by, accepted_at, revoked_at, expires_at')
+    .eq('org_id', orgId)
+    .eq('email', email)
+    .is('accepted_at', null)
+    .is('revoked_at', null)
+    .maybeSingle()
+  if (error) return readFailed('invite', 'invitations', error)
+  if (!pending) return null
+  const problem = invitationProblem(pending, now) ?? (await senderProblem(pending))
+  if (problem === 'err.unexpected') return fail(problem)
+  if (!problem) return null
+
+  const ended = await db
+    .from('invitations')
+    .update({ revoked_at: now.toISOString() })
+    .eq('id', pending.id)
+    .eq('org_id', orgId)
+    .is('accepted_at', null)
+    .is('revoked_at', null)
+  return ended.error ? saveFailed(ended.error) : null
 }
 
 /**

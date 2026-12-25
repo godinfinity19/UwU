@@ -32,7 +32,7 @@ const STEP_ICON: Record<SetupStepId, IconName> = { engine: 'engine', workflow: '
 export function OverviewView() {
   const t = useT();
   const locale = useLocale();
-  const { view, stateOf, incomplete, dropped } = useWorkspace();
+  const { view, stateOf, incomplete, dropped, installsUnread, runsUnread } = useWorkspace();
   const { uploadOf } = useUploads();
   const { setup } = view;
   const firstServer = view.servers.all[0];
@@ -105,7 +105,7 @@ export function OverviewView() {
             href="/workflows"
             label={t('ov.workflows.title')}
             value={String(view.installs.active.length)}
-            sub={view.installs.active.length > 0 ? t('ov.workflows.active', { n: view.installs.active.length }) : t('ov.workflows.none')}
+            sub={view.installs.active.length > 0 ? t('ov.workflows.active', { n: view.installs.active.length }) : t(installsUnread ? 'state.incomplete.title' : 'ov.workflows.none')}
             icon="branch"
             tone={view.installs.failing.length > 0 ? 'bad' : view.installs.active.length > 0 ? 'ok' : 'muted'}
           />
@@ -116,7 +116,7 @@ export function OverviewView() {
             sub={
               view.runs.lastAt
                 ? t('ov.runs.last', { when: since(view.runs.lastAt, locale) })
-                : t('ov.runs.none')
+                : t(runsUnread ? 'state.incomplete.title' : 'ov.runs.none')
             }
             icon="history"
             tone={view.runs.failedRecently.length > 0 ? 'warn' : view.data.runs.length > 0 ? 'ok' : 'muted'}
@@ -143,7 +143,9 @@ export function OverviewView() {
                 </ButtonLink>
               ) : null}
             </CardHead>
-            {stateOf('runs') === 'empty' ? (
+            {runsUnread && view.runs.recent.length === 0 ? (
+              <p className="text-body text-ink-700">{t('state.incomplete.title')}</p>
+            ) : stateOf('runs') === 'empty' ? (
               <Empty
                 icon="history"
                 headline={t('runs.none.title')}

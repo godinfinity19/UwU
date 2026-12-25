@@ -8,12 +8,12 @@ import { HANDOVER, startFenced, WAIT_HANDOVER_MS } from '@/lib/ops/start-fence';
 import { askAboutRun } from '@/lib/templates/content-repost/engine';
 
 import { reachAccount, type ReachableAccount } from './accounts';
-import { channelFor, keptAsStory, type Clip, type Covers, type Delivery, type PublishOutcome } from './channels';
-import { ended, heldSettler, settler, tellCoverLost, waitAgain } from './channels/shared';
+import { channelFor, keptAsStory, type Clip, type Covers, type Delivery, type PublishingChannel, type PublishOutcome } from './channels';
+import { ended, heldSettler, iso, settler, tellCoverLost, waitAgain } from './channels/shared';
 import { aloneRefusal } from './chosen-by-person';
 import { dropKeptCover, keepCover } from './kept-covers';
 import { scheduleProblem } from './options/compose';
-import { cancelWaiting, claimCheck, claimDue, claimPublication, readPublication, settlePublication, type InFlight, type Scheduled } from './publications';
+import { cancelWaiting, claimCheck, claimDue, claimPublication, readPublication, settlePublication, unlinkedSend, type InFlight, type Scheduled } from './publications';
 import { openRunDoor } from './run-door';
 
 /**
@@ -69,6 +69,8 @@ async function publishTo(who: Who, account: ReachableAccount, clip: Clip, delive
   if (refusal) return failed(refusal);
   const prepared = channel.prepare(delivery, clip);
   if (typeof prepared === 'string') return failed(prepared);
+  const earlier = channel.isUp ? await alreadyUp(who.orgId, channel.isUp, account, delivery.runId, clip.n, nowMs) : null;
+  if (earlier) return earlier;
 
   // the control plane holds a clip for later only where the platform cannot (ADR-117)
   const heldHere = at !== null && channel.holds === 'control-plane';
@@ -95,6 +97,30 @@ async function publishTo(who: Who, account: ReachableAccount, clip: Clip, delive
   }
   if (heldHere) return { accountId: account.id, status: 'scheduled', key: null };
   return prepared.send({ orgId: who.orgId, account, clip, publicationId: claim.id, settle }, at);
+}
+
+/**
+ * A clip whose last step may have reached its platform before its account was unlinked (BUG-71), asked about before
+ * it goes again: what to answer instead of sending it, or null when it may be sent. Nothing is claimed while the
+ * platform cannot be asked, and a post that turns out to be up is written up as published.
+ */
+async function alreadyUp(
+  orgId: string,
+  isUp: NonNullable<PublishingChannel['isUp']>,
+  account: ReachableAccount,
+  runId: string,
+  clipNumber: number,
+  nowMs: number,
+): Promise<PublishOutcome | null> {
+  const answer = (status: PublishOutcome['status'], key: MessageKey): PublishOutcome => ({ accountId: account.id, status, key });
+  const sent = await unlinkedSend(orgId, account.id, runId, clipNumber);
+  if (sent === null) return null;
+  if (isFailure(sent)) return answer('failed', sent.key);
+  const up = await isUp({ orgId, account, containerId: sent.containerId });
+  if (up === false) return null;
+  if (up !== true) return answer('failed', up);
+  const unsaved = await settlePublication(orgId, sent.id, { status: 'published', error: null, published_at: iso(nowMs) });
+  return unsaved ? answer('failed', unsaved.key) : answer('published', 'pub.err.already');
 }
 
 // ── what a platform holds, moved on ──────────────────────────────────────────

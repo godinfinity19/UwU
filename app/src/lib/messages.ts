@@ -1203,6 +1203,7 @@ const en = {
   'pub.err.noStories': 'This platform does not take stories.',
   'pub.err.storyLength': 'A story is 3 to 60 seconds long, and this one is not.',
   'pub.err.already': 'This clip is already on that account.',
+  'pub.err.notAsked': 'We could not ask Instagram whether this clip is already up, so it was not sent. Try again.',
   'pub.err.clip': 'The clip could not be read from your server.',
   'pub.err.length': 'Facebook takes a video of 1 second to 40 minutes, and this clip is not one.',
   'pub.err.reelOnly':
@@ -1934,7 +1935,7 @@ const en = {
   'err.unexpected': 'Something went wrong. Nothing was changed.',
   'err.unanswered': 'No answer came back. Reload the page to see whether it was done.',
   'err.page.title': 'This page could not load',
-  'err.page.body': 'We could not load this page, and nothing was changed. Try again in a moment. If it keeps happening, write to support.',
+  'err.page.body': 'We could not load this page. If you had just saved or pressed something, check that it was done before you do it again. If this keeps happening, write to support.',
   'err.page.ref': 'Error reference: {ref}',
   'err.stale.title': 'This page is from an earlier version',
   'err.stale.body': 'UwUMat9 was updated while this page was open, so your last action did not go through. Reload the page and try it again — everything already saved is safe.',
@@ -3319,6 +3320,7 @@ const ar = {
   'pub.err.noStories': 'هذه المنصة لا تنشر القصص.',
   'pub.err.storyLength': 'القصة من ٣ إلى ٦٠ ثانية، وهذه ليست كذلك.',
   'pub.err.already': 'هذا المقطع موجود بالفعل على ذلك الحساب.',
+  'pub.err.notAsked': 'تعذّر علينا أن نسأل Instagram إن كان هذا المقطع قد نُشر، فلم نرسله. حاول مرة أخرى.',
   'pub.err.clip': 'تعذّرت قراءة المقطع من خادمك.',
   'pub.err.length': 'يأخذ Facebook فيديو من ثانية إلى ٤٠ دقيقة، وهذا المقطع ليس كذلك.',
   'pub.err.reelOnly':
@@ -4065,7 +4067,7 @@ const ar = {
   'err.unexpected': 'حدث خطأ ما. لم يتغيّر شيء.',
   'err.unanswered': 'لم يصل ردّ. أعد تحميل الصفحة لترى هل تمّ ما طلبته.',
   'err.page.title': 'تعذّر تحميل هذه الصفحة',
-  'err.page.body': 'تعذّر تحميل هذه الصفحة، ولم يتغيّر شيء. حاول مرة أخرى بعد قليل، وإن تكرّر ذلك فاكتب للدعم.',
+  'err.page.body': 'تعذّر تحميل هذه الصفحة. إن كنت قد حفظت شيئاً أو ضغطت زراً للتو، فتأكّد من أنه تمّ قبل أن تعيده. وإن تكرّر ذلك فاكتب للدعم.',
   'err.page.ref': 'مرجع الخطأ: {ref}',
   'err.stale.title': 'هذه الصفحة من إصدار سابق',
   'err.stale.body': 'تم تحديث UwUMat9 وهذه الصفحة مفتوحة، فلم يتم آخر إجراء طلبته. أعد تحميل الصفحة وحاول مرة أخرى — كل ما حُفظ من قبل آمن.',

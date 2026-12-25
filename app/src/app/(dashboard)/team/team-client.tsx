@@ -3,6 +3,7 @@
 import { useState, useTransition, type ReactNode } from 'react';
 
 import type { ActionResult } from '@/lib/action-result';
+import { answered } from '@/lib/answered';
 import { fullDate } from '@/lib/format';
 import { keepTyped } from '@/lib/keep-typed';
 import { changeRole, inviteMember, removeMember, revokeInvite } from '@/lib/org/actions';
@@ -54,11 +55,11 @@ export function TeamClient({
   const owners = members.filter((m) => m.role === 'owner');
   const invitable = MEMBER_ROLES.filter((r) => canInviteAs(myRole, r));
 
-  /** Runs one change and says how it went; the answer is what an undo button waits for. */
+  /** Runs one change and says how it went, a request that never came back included; the answer is what an undo button waits for. */
   const attempt = (fn: () => Promise<ActionResult>) =>
     new Promise<boolean>((done) =>
       start(async () => {
-        const answer = await fn();
+        const answer = await answered('team.change', fn)();
         setResult(answer);
         done(answer.ok);
       }),

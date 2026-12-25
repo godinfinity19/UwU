@@ -90,13 +90,13 @@ describe('loadWorkspace', () => {
     expect(res.degraded).toEqual([])
   })
 
-  it.each<[string, 'workflow_installs' | 'workflow_runs', string, boolean]>([
-    ['not migrated', 'workflow_installs', '42P01', true],
-    ['failed', 'workflow_installs', '57014', true],
-    ['another table', 'workflow_runs', '57014', false],
-  ])('says whether the installs could not be read: %s', async (_how, table, code, unread) => {
+  it.each<[string, 'workflow_installs' | 'workflow_runs', string, boolean, boolean]>([
+    ['installs not migrated', 'workflow_installs', '42P01', true, false],
+    ['installs failed', 'workflow_installs', '57014', true, false],
+    ['runs failed', 'workflow_runs', '57014', false, true],
+  ])('says which of the installs and the runs could not be read: %s', async (_how, table, code, installsUnread, runsUnread) => {
     db.failures[table] = { code, message: 'no answer' }
-    expect((await load()).installsUnread).toBe(unread)
+    expect(await load()).toMatchObject({ installsUnread, runsUnread })
   })
 
   it('counts a row that does not fit instead of showing it', async () => {

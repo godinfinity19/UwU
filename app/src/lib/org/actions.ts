@@ -15,6 +15,7 @@ import {
   invitationProblem,
   newInvitationToken,
   type InvitationRecord,
+  endDeadInvitationTo,
 } from '@/lib/org/invitations'
 import { asRole, can, canInviteAs, canRemoveMember, type Capability, type MemberRole } from '@/lib/org/types'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
@@ -251,6 +252,9 @@ export async function inviteMember(formData: FormData): Promise<ActionResult> {
     if (memberError) return readFailed('invite', 'memberships', memberError)
     if (already) return fail('team.err.alreadyMember')
   }
+
+  const inTheWay = await endDeadInvitationTo(a.orgId, email.data)
+  if (inTheWay) return inTheWay
 
   const token = newInvitationToken()
   const { error } = await db.from('invitations').insert({

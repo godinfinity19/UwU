@@ -9,12 +9,16 @@ import { deriveWorkspace } from '@/lib/workspace/derive';
 import { EMPTY_WORKSPACE } from '@/lib/workspace/types';
 
 import { ClipsSetUp, ClipsTarget } from '../clips-set-up';
+import { FullClipsControls } from './full-clips';
+import { FullStoryXControls } from './full-storyx';
+import { History } from './history';
+import { Insights } from './insights';
 import { LongToShortsView } from './long-to-shorts-view';
 import { WhereRow } from './other-tabs';
 
-const workspace = vi.hoisted(() => ({ installsUnread: false }));
+const workspace = vi.hoisted(() => ({ installsUnread: false, runsUnread: false }));
 vi.mock('@/lib/workspace/provider', () => ({
-  useWorkspace: () => ({ view: deriveWorkspace(EMPTY_WORKSPACE, new Date('2026-12-25T00:00:00Z')), installsUnread: workspace.installsUnread, toast: () => undefined, retry: () => undefined }),
+  useWorkspace: () => ({ view: deriveWorkspace(EMPTY_WORKSPACE, new Date('2026-12-25T00:00:00Z')), installsUnread: workspace.installsUnread, runsUnread: workspace.runsUnread, toast: () => undefined, retry: () => undefined }),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined }), usePathname: () => '/' }));
 // the view's own parts are not under test: only what it puts above them
@@ -35,6 +39,7 @@ vi.mock('@/lib/templates/content-repost/open-doors', () => ({ useDoorOpen: () =>
 
 beforeEach(() => {
   workspace.installsUnread = false;
+  workspace.runsUnread = false;
 });
 
 const drawn = (node: ReactNode): string =>
@@ -68,5 +73,31 @@ describe('Long to Shorts over data that could not be read', () => {
     expect(row()).toContain(MESSAGES.en['clips.module.notSetUp']);
     workspace.installsUnread = true;
     expect(row()).not.toContain(MESSAGES.en['clips.module.notSetUp']);
+  });
+
+  it('does not say no video was ever made while the videos could not be read', () => {
+    const history = (): string => drawn(<History library={[]} published={null} tab="processed" onTab={() => undefined} onOpen={() => undefined} />);
+    const insights = (): string => drawn(<Insights library={[]} published={null} />);
+    const nothing = [MESSAGES.en['clips.lib.none.processed'], MESSAGES.en['lts.insights.none'], MESSAGES.en['lts.insights.where.none'], MESSAGES.en['lts.insights.where.unread']];
+    expect(history()).toContain(nothing[0]);
+    expect(insights()).toContain(nothing[1]);
+    // the videos are found through their installs: either read missing leaves the list empty
+    for (const unread of ['runsUnread', 'installsUnread'] as const) {
+      workspace.runsUnread = false;
+      workspace.installsUnread = false;
+      workspace[unread] = true;
+      for (const page of [history(), insights()]) {
+        expect(page, unread).toContain(MESSAGES.en['state.incomplete.title']);
+        for (const words of nothing) expect(page, unread).not.toContain(words);
+      }
+    }
+  });
+
+  it.each([FullClipsControls, FullStoryXControls])('does not ask to set the workflow up while the installs could not be read: %o', (Controls) => {
+    const controls = (): string => drawn(<Controls installId={null} />);
+    expect(controls()).toContain(MESSAGES.en['auto.fsx.notSetUp']);
+    workspace.installsUnread = true;
+    expect(controls()).not.toContain(MESSAGES.en['auto.fsx.notSetUp']);
+    expect(controls()).toContain(MESSAGES.en['state.incomplete.title']);
   });
 });

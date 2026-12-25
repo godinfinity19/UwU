@@ -65,7 +65,7 @@ const KIND_ICON: Record<RunKind, IconName> = { clips: 'scissors', hooks: 'scisso
  */
 export function RunsView({ publishing = null }: { /** the organisation's publishing, read by the page on the server; `unread` where it could not be */ publishing?: PublishingFeed | 'unread' | null }) {
   const t = useT();
-  const { view, stateOf, toast, retry } = useWorkspace();
+  const { view, stateOf, toast, retry, runsUnread } = useWorkspace();
   const [filter, setFilter] = useState<ProcessingFilter>('all');
   const [connectionId, setConnectionId] = useState<string | null>(null);
   const [sort, setSort] = useState<ProcessingSort>('updated');
@@ -171,7 +171,9 @@ export function RunsView({ publishing = null }: { /** the organisation's publish
             onText={setText}
             shown={rows.length}
           />
-          {stateOf('runs') === 'empty' ? (
+          {runsUnread && rows.length === 0 ? (
+            <p className="px-5 py-10 text-center text-body text-ink-600">{t('state.incomplete.title')}</p>
+          ) : stateOf('runs') === 'empty' ? (
             <div className="p-5">
               <Empty
                 icon="history"
