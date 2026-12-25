@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
-import { freshDatabase, migrationFiles, readMigration } from './harness'
+import { createUser, freshDatabase, migrationFiles, readMigration } from './harness'
 
 /**
  * The query the owner runs after pasting the migrations (`supabase/checks/after-0018.sql`)
@@ -1535,5 +1535,57 @@ describe('the owner’s check after 0055, the company’s side of Vault (W-318)'
   ])('names what is not so after: %.90s', async (statement, columns) => {
     expect(statement).not.toBe('')
     expect(await verdictOf((db) => db.exec(statement))).toEqual(missing(...columns))
+  }, 60_000)
+})
+
+describe('the owner’s check after 0057, the server’s row drawn from the journal', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0057.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const ROLES = '0057 no role of the API or of Rust Ops draws a row'
+  const HEARD = 'each word of the journal draws its server'
+  const HARMLESS = 'a row that cannot be drawn never stops the journal'
+  const OWNER = 'the drawing runs as its owner'
+  const TRUE = "every server's row says what its journal says"
+  const COLUMNS = [ROLES, HEARD, HARMLESS, OWNER, TRUE]
+  const missing = (...wrong: string[]): Verdict => Object.fromEntries(COLUMNS.map((column) => [column, !wrong.includes(column)]))
+
+  // one server the journal holds, whose row was then written by hand
+  const behind = async (db: Awaited<ReturnType<typeof freshDatabase>>): Promise<void> => {
+    const person = await createUser(db, 'owner@check.test')
+    const { rows } = await db.query<{ org_id: string }>('select org_id from public.memberships where user_id = $1', [person.id])
+    const server = await db.query<{ id: string }>(`insert into public.managed_servers (org_id, provider) values ($1, 'contabo') returning id`, [rows[0]?.org_id])
+    await db.query('select public.ops_adopt($1)', [server.rows[0]?.id])
+    await db.query(`select * from public.ops_reserve($1, 1, 'create', 1, 'ops-a', 120)`, [server.rows[0]?.id])
+    await db.query(`update public.managed_servers set status = 'ready' where id = $1`, [server.rows[0]?.id])
+  }
+
+  it('reads true in every column once 0057 has run', async () => {
+    expect(await verdictOf(async () => undefined)).toEqual(missing())
+  }, 60_000)
+
+  it('reads false in every column before it, and still answers', async () => {
+    expect(await verdictOf(async () => undefined, '0056_tenant_safe_links.sql')).toEqual(missing(...COLUMNS))
+  }, 60_000)
+
+  it.each([
+    ['grant execute on function public.ops_server_draw(uuid) to service_role', [ROLES]],
+    ['grant execute on function public.ops_server_picture(uuid) to uwu_ops', [ROLES]],
+    ['drop trigger trg_ops_server_drawn on public.ops_releases', [HEARD]],
+    ['alter table public.ops_intents disable trigger trg_ops_server_drawn', [HEARD]],
+    ['alter function public.ops_server_drawn() reset lock_timeout', [HARMLESS]],
+    ['alter function public.ops_server_draw(uuid) security invoker', [OWNER]],
+    ['alter function public.ops_server_drawn() reset search_path', [OWNER]],
+  ])('names what is not so after: %.90s', async (statement, columns) => {
+    expect(await verdictOf((db) => db.exec(statement))).toEqual(missing(...columns))
+  }, 60_000)
+
+  it('names a row that no longer says what its journal says', async () => {
+    expect(await verdictOf(behind)).toEqual(missing(TRUE))
   }, 60_000)
 })
