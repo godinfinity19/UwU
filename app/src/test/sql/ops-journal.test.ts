@@ -391,9 +391,6 @@ describe('who holds the journal', () => {
       'ops_report',
       'ops_resume',
       'ops_review',
-      'ops_server_draw',
-      'ops_server_drawn',
-      'ops_server_picture',
       'ops_start_close',
       'ops_start_open',
     ])
