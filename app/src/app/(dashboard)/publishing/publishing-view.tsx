@@ -607,7 +607,7 @@ function AccountList({ accounts, all }: { accounts: readonly ShownAccount[]; all
   );
 }
 
-function AccountRow({ account, pageName }: { account: ShownAccount; pageName: string | null }) {
+export function AccountRow({ account, pageName }: { account: ShownAccount; pageName: string | null }) {
   const t = useT();
   const answer = useAnswer();
   const mayManage = can(useRole(), 'publishing.manage');
@@ -678,6 +678,8 @@ function AccountRow({ account, pageName }: { account: ShownAccount; pageName: st
               tone="danger"
               context={shownName}
               disabled={pending}
+              // Cancel, Escape and closing the window all take this question away, and each means "keep it"
+              dropsOnLeave
               onCommit={remove}
             />
           </div>

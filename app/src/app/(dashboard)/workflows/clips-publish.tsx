@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PlatformLogo, platformNameOf } from '@/components/ui/PlatformLogo';
 import { PlatformStack } from '@/components/ui/PlatformStack';
-import { UndoButton } from '@/components/ui/UndoButton';
+import { UndoButton, type UndoHandle } from '@/components/ui/UndoButton';
 
 import { useClipsSource } from './clips-source';
 import { followPublishingInBrowser } from './follow-in-browser';
@@ -111,7 +111,7 @@ export function draftAccountsOf(state: RunPublishing, seconds: number | null): D
 }
 
 /** A publication waiting for its time: when, in the reader's own clock, and "Call off" with its question. */
-function WaitingLine({ publication, name, mayCancel, onCalledOff }: { publication: Publication; name: string; mayCancel: boolean; onCalledOff: (publications: readonly Publication[]) => void }) {
+export function WaitingLine({ publication, name, mayCancel, onCalledOff }: { publication: Publication; name: string; mayCancel: boolean; onCalledOff: (publications: readonly Publication[]) => void }) {
   const t = useT();
   const { locale } = usePrefs();
   const { toast } = useWorkspace();
@@ -120,6 +120,7 @@ function WaitingLine({ publication, name, mayCancel, onCalledOff }: { publicatio
   const [pending, start] = useWork();
   const opener = useRef<HTMLButtonElement | null>(null);
   const keep = useRef<HTMLButtonElement | null>(null);
+  const yes = useRef<UndoHandle>(null);
   const wasAsking = useRef(false);
 
   // the question takes focus on its safe answer, and gives it back to "Call off" when it is answered "keep it"
@@ -150,8 +151,16 @@ function WaitingLine({ publication, name, mayCancel, onCalledOff }: { publicatio
       <div className="sheet-note flex w-full flex-col gap-1.5 p-2">
         <p className="text-ink-800">{t('pub.cancel.confirm')}</p>
         <div className="flex flex-wrap gap-1.5">
-          <UndoButton label={t('pub.cancel.yes')} doneLabel={t('undo.cancelled')} icon="close" tone="danger" context={name} disabled={pending} onCommit={callOff} />
-          <Button ref={keep} size="sm" variant="ghost" onClick={() => setAsking(false)}>
+          <UndoButton ref={yes} label={t('pub.cancel.yes')} doneLabel={t('undo.cancelled')} icon="close" tone="danger" context={name} disabled={pending} onCommit={callOff} />
+          <Button
+            ref={keep}
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              yes.current?.undo();
+              setAsking(false);
+            }}
+          >
             {t('pub.cancel.no')}
           </Button>
         </div>

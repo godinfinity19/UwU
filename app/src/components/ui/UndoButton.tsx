@@ -11,11 +11,12 @@
  * or cancels something waits like this, so a wrong press costs nothing.
  *
  * If the page that holds it goes away while it waits, the action is done then, as it would have been; a tab closed
- * while it waits is asked first ("this page has an action waiting").
+ * while it waits is asked first ("this page has an action waiting"). A button inside a question takes its "no" through
+ * `ref`, and one that goes with a window the person closes drops its wait (`dropsOnLeave`): closing is a "no" there.
  */
 
 import { AnimatePresence, motion } from 'framer-motion';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent, type Ref } from 'react';
 
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/prefs';
@@ -28,6 +29,9 @@ const APPLE = /Mac|iPhone|iPad/;
 const WAIT_MS = 5000;
 
 type Phase = 'idle' | 'pending' | 'done';
+
+/** What the "no" beside an armed button holds: it takes the wait back before the question closes. */
+export type UndoHandle = { undo: () => void };
 
 /** A capsule's outline from its top centre, clockwise, so the countdown drains back to where it began. */
 function pillPath(width: number, height: number): string {
@@ -48,6 +52,8 @@ export function UndoButton({
   context,
   tone = 'default',
   disabled = false,
+  dropsOnLeave = false,
+  ref,
   onCommit,
 }: {
   /** what it does: "Remove" */
@@ -59,6 +65,8 @@ export function UndoButton({
   context?: string;
   tone?: 'default' | 'danger';
   disabled?: boolean;
+  dropsOnLeave?: boolean;
+  ref?: Ref<UndoHandle>;
   /** called once the wait runs out without an undo: the real work */
   onCommit: () => void;
 }) {
@@ -110,7 +118,14 @@ export function UndoButton({
     return () => watch.disconnect();
   }, [paint]);
 
-  const undo = useCallback(() => setPhase('idle'), []);
+  // the ref first: a press that also takes the button away is drawn once, and the leaving below reads it
+  const undo = useCallback(() => {
+    phaseRef.current = 'idle';
+    setPhase('idle');
+  }, []);
+  useImperativeHandle(ref, () => ({ undo }), [undo]);
+  const dropsRef = useRef(dropsOnLeave);
+  dropsRef.current = dropsOnLeave;
 
   useEffect(() => {
     if (phase !== 'pending') return;
@@ -153,10 +168,10 @@ export function UndoButton({
     };
   }, [phase, paint, undo]);
 
-  // the page went away while it waited: the action is done, as it would have been
+  // the page went away while it waited: the action is done, as it would have been, unless leaving means "no"
   useEffect(
     () => () => {
-      if (phaseRef.current === 'pending') commitRef.current();
+      if (phaseRef.current === 'pending' && !dropsRef.current) commitRef.current();
     },
     [],
   );

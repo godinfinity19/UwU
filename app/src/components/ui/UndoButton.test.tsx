@@ -1,0 +1,66 @@
+import type { ReactElement, ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { findAll, leave, mount, render } from '@/test/hook-host';
+
+import { UndoButton, type UndoHandle } from './UndoButton';
+
+vi.mock('react', async (original) => ({ ...(await original<object>()), ...(await import('@/test/hook-host')).hooks }));
+vi.mock('@/lib/prefs', () => ({ useT: () => (key: string) => key }));
+vi.mock('@/components/motion/reduce', () => ({ useReduce: () => true }));
+
+const onCommit = vi.fn();
+const handle: { current: UndoHandle | null } = { current: null };
+let frames: FrameRequestCallback[] = [];
+
+beforeEach(() => {
+  mount();
+  onCommit.mockReset();
+  frames = [];
+  vi.stubGlobal('navigator', { platform: 'Linux' });
+  vi.stubGlobal('window', { addEventListener: () => undefined, removeEventListener: () => undefined });
+  vi.stubGlobal('document', { hidden: false });
+  vi.stubGlobal('ResizeObserver', class {
+    observe(): void {}
+    disconnect(): void {}
+  });
+  vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
+  vi.stubGlobal('cancelAnimationFrame', () => undefined);
+  return () => vi.unstubAllGlobals();
+});
+
+type Props = Partial<Parameters<typeof UndoButton>[0]>;
+const draw = (props: Props = {}): ReactNode => render(() => UndoButton({ ref: handle, label: 'Remove', doneLabel: 'Removed', icon: 'trash', onCommit, ...props }));
+const capsule = (tree: ReactNode) => findAll<{ onClick: () => void }>(tree, (element: ReactElement) => 'onClick' in (element.props as object))[0];
+/** pressed, and drawn again: the wait has begun */
+const arm = (props: Props = {}): void => {
+  capsule(draw(props))?.props.onClick();
+  draw(props);
+};
+
+describe('a wait that its page takes away', () => {
+  it('is done then, as it would have been', () => {
+    arm();
+    leave();
+    expect(onCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not done when the question was answered no in the same event', () => {
+    arm();
+    handle.current?.undo();
+    leave();
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it('is not done when the button drops it on leaving', () => {
+    arm({ dropsOnLeave: true });
+    leave();
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it('is still done after its five seconds when the button drops on leaving', () => {
+    arm({ dropsOnLeave: true });
+    frames[0]?.(performance.now() + 6000);
+    expect(onCommit).toHaveBeenCalledTimes(1);
+  });
+});
