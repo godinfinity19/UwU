@@ -37,7 +37,9 @@ select
     as "a server with releases stays in the books",
   coalesce((select src ~ 'p_generation is distinct from v_generation' from body where name = 'keep'), false)
     and coalesce((select src ~ 'k\.generation = a\.generation' from body where name = 'newest'), false)
-    and coalesce((select src ~ 'r\.generation = v_generation' from body where name = 'report'), false)
+    -- 0054 hears a host of every release kept since it was let in, and of none from before
+    and coalesce((select src ~ 'r\.generation = v_generation'
+        or (src ~ 'g\.generation into v_server, v_since' and src ~ 'r\.generation >= v_since') from body where name = 'report'), false)
     as "only the present generation's are kept, offered or reported",
   coalesce((select src ~ 'g\.ended_at is null' from body where name = 'newest'), false)
     and coalesce((select src ~ 'g\.ended_at is null' from body where name = 'report'), false)
