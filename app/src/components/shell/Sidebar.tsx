@@ -11,7 +11,7 @@ import { HELP, NAV, PLATFORM, isActive, type NavItem } from '@/lib/nav';
 import type { MemberRole } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
 import { setRailFolded, useRailFolded } from '@/lib/rail';
-import { useView } from '@/lib/workspace/provider';
+import { useView, useWorkspace } from '@/lib/workspace/provider';
 import { useReduce } from '@/components/motion/reduce';
 import { UserCard } from '@/components/shell/UserCard';
 import { Icon, Logomark } from '@/components/ui/Icon';
@@ -223,7 +223,9 @@ function ActivePill({ reduce }: { reduce: boolean }) {
 
 function EngineCard({ online }: { online: number }) {
   const t = useT();
+  const { connectionsUnread } = useWorkspace();
   const on = online > 0;
+  const unread = connectionsUnread && !on;
   return (
     <div className="rail-hide glass-tile relative overflow-hidden rounded-card p-3.5">
       <div className="flex items-center justify-between gap-2">
@@ -236,8 +238,8 @@ function EngineCard({ online }: { online: number }) {
           className={cn('h-2 w-2 rounded-full', on ? 'bg-success-lift shadow-[0_0_0_3px_rgb(16_185_129_/_0.18)]' : 'bg-ink-300')}
         />
       </div>
-      <p className="mt-2 truncate text-body font-semibold leading-snug text-ink-900">
-        {on ? t('rail.engines.on', { n: online }) : t('rail.engines.off')}
+      <p className={cn('mt-2 text-body font-semibold leading-snug text-ink-900', !unread && 'truncate')}>
+        {on ? t('rail.engines.on', { n: online }) : t(unread ? 'state.incomplete.title' : 'rail.engines.off')}
       </p>
       <Link
         href="/engines"

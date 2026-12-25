@@ -44,10 +44,14 @@ export type WorkspaceLoad = {
   degraded: WorkspaceTable[];
   /** errors that were neither absence nor success — logged and flagged, never swallowed */
   failed: { table: WorkspaceTable; message: string }[];
+  /** the engine connections are unknown, not none: no page may say that no engine is connected */
+  connectionsUnread: boolean;
   /** the installs are unknown, not none: nothing may be offered as if they were none */
   installsUnread: boolean;
   /** the same of the runs: no page may say that nothing has run */
   runsUnread: boolean;
+  /** the same of the managed servers */
+  serversUnread: boolean;
   /** when the collections were read from the database, which a kept summary carries with it */
   loadedAt: string;
   /** the cache was down for this read: what nobody is waiting for should give way (`lib/live/event-reread.ts`) */
@@ -185,7 +189,16 @@ export async function loadWorkspace(supabase: SupabaseClient<Database>, orgId: s
   };
 
   const unread = new Set<string>([...degraded, ...failed.map(({ table }) => table)]);
-  const installsUnread = unread.has('workflow_installs');
-  const runsUnread = unread.has('workflow_runs');
-  return { data, dropped, degraded, failed, installsUnread, runsUnread, loadedAt: readAt, isShedding };
+  return {
+    data,
+    dropped,
+    degraded,
+    failed,
+    connectionsUnread: unread.has('engine_connections'),
+    installsUnread: unread.has('workflow_installs'),
+    runsUnread: unread.has('workflow_runs'),
+    serversUnread: unread.has('managed_servers'),
+    loadedAt: readAt,
+    isShedding,
+  };
 }

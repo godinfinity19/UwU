@@ -32,10 +32,13 @@ const STEP_ICON: Record<SetupStepId, IconName> = { engine: 'engine', workflow: '
 export function OverviewView() {
   const t = useT();
   const locale = useLocale();
-  const { view, stateOf, incomplete, dropped, installsUnread, runsUnread } = useWorkspace();
+  const { view, stateOf, incomplete, dropped, connectionsUnread, installsUnread, runsUnread, serversUnread } = useWorkspace();
   const { uploadOf } = useUploads();
   const { setup } = view;
   const firstServer = view.servers.all[0];
+  /* a step over a read that failed would be counted as not done */
+  const stepsUnread = connectionsUnread || installsUnread || runsUnread;
+  const noEngine = view.connected.length === 0 && !connectionsUnread;
 
   return (
     <RevealGroup className="flex flex-col gap-5">
@@ -45,7 +48,7 @@ export function OverviewView() {
 
       <DegradedNotice />
 
-      {setup.doneCount < setup.steps.length ? (
+      {!stepsUnread && setup.doneCount < setup.steps.length ? (
         <RevealItem>
           <Card className="overflow-hidden">
             <div className="flex flex-wrap items-start justify-between gap-4">
@@ -96,15 +99,15 @@ export function OverviewView() {
           <Stat
             href="/engines"
             label={t('ov.engines.title')}
-            value={String(view.connected.length)}
-            sub={view.connected.length > 0 ? t('ov.engines.connected', { n: view.connected.length }) : t('ov.engines.none')}
+            value={figure(view.connected.length, connectionsUnread)}
+            sub={view.connected.length > 0 ? t('ov.engines.connected', { n: view.connected.length }) : t(connectionsUnread ? 'state.incomplete.title' : 'ov.engines.none')}
             icon="engine"
             tone={view.erroring.length > 0 ? 'bad' : view.connected.length > 0 ? 'ok' : 'muted'}
           />
           <Stat
             href="/workflows"
             label={t('ov.workflows.title')}
-            value={String(view.installs.active.length)}
+            value={figure(view.installs.active.length, installsUnread)}
             sub={view.installs.active.length > 0 ? t('ov.workflows.active', { n: view.installs.active.length }) : t(installsUnread ? 'state.incomplete.title' : 'ov.workflows.none')}
             icon="branch"
             tone={view.installs.failing.length > 0 ? 'bad' : view.installs.active.length > 0 ? 'ok' : 'muted'}
@@ -124,8 +127,8 @@ export function OverviewView() {
           <Stat
             href="/servers"
             label={t('ov.servers.title')}
-            value={String(view.servers.ready)}
-            sub={view.servers.pending > 0 ? t('alert.serverPending', { n: view.servers.pending }) : firstServer ? t(`srv.status.${firstServer.status}`) : t('ov.servers.none')}
+            value={figure(view.servers.ready, serversUnread)}
+            sub={view.servers.pending > 0 ? t('alert.serverPending', { n: view.servers.pending }) : firstServer ? t(`srv.status.${firstServer.status}`) : t(serversUnread ? 'state.incomplete.title' : 'ov.servers.none')}
             icon="server"
             tone={view.servers.pending > 0 ? 'info' : 'muted'}
             badge={<SoonBadge id="managedServers" />}
@@ -149,8 +152,8 @@ export function OverviewView() {
               <Empty
                 icon="history"
                 headline={t('runs.none.title')}
-                body={view.connected.length === 0 ? t('runs.none.noEngine') : t('runs.none.body')}
-                action={view.connected.length === 0 ? { label: t('action.connectEngine'), href: '/engines' } : { label: t('action.sync'), href: '/runs' }}
+                body={noEngine ? t('runs.none.noEngine') : t('runs.none.body')}
+                action={noEngine ? { label: t('action.connectEngine'), href: '/engines' } : { label: t('action.sync'), href: '/runs' }}
                 compact
               />
             ) : (
@@ -225,6 +228,9 @@ export function OverviewView() {
     </RevealGroup>
   );
 }
+
+/** A count as a tile writes it: a dash for a read that failed, never a nought. */
+const figure = (count: number, unread: boolean): string => (unread && count === 0 ? '—' : String(count));
 
 function Stat({
   href,
