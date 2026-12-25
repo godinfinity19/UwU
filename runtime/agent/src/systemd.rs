@@ -22,8 +22,6 @@ use crate::release::{Action, Component};
 
 /// The folder in the agent's home that Root's one-shot is handed its release from (`LoadCredential=` in its unit).
 const HANDED: &str = "handed";
-/// How long a component has to come up after a restart: n8n moves its database forward before it answers.
-const PATIENCE: Duration = Duration::from_secs(180);
 const PACE: Duration = Duration::from_secs(3);
 /// A component on the host's own loopback that takes longer than this does not answer.
 const ANSWER_WITHIN: Duration = Duration::from_secs(2);
@@ -45,14 +43,14 @@ pub struct Systemd {
 }
 
 impl Systemd {
-    /// This host, for an agent at home in `home`.
-    pub fn new(home: PathBuf) -> Self {
+    /// This host, for an agent at home in `home`, waiting `patience` for its components.
+    pub fn new(home: PathBuf, patience: Duration) -> Self {
         Systemd {
             systemctl: PathBuf::from("/usr/bin/systemctl"),
             home,
             stacks: PathBuf::from("/var/lib/uwu-stacks"),
             doors: Component::ALL.map(|component| (component, door(component))).to_vec(),
-            patience: PATIENCE,
+            patience,
             pace: PACE,
         }
     }

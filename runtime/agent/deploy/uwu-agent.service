@@ -20,6 +20,9 @@ LoadCredential=enrollment:/etc/uwu-agent/enrollment.json
 # the host's own key and the agent's journal
 StateDirectory=uwu-agent
 StateDirectoryMode=0700
+# the seconds a component has to come up after a restart, a whole number from 60 to 3600: a machine that is slower than
+# a server says more in a drop-in of its own
+Environment=UWU_PATIENCE_SECONDS=180
 # a host the product turned away ends well and is not started again before its next boot, which asks once more
 Restart=on-failure
 RestartSec=30s

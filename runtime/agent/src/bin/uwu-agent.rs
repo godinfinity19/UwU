@@ -118,7 +118,7 @@ fn run() -> io::Result<ExitCode> {
     };
     log.started(now_ms(), &start.prepared.server)?;
     let product = ProductDoor::new(&start.prepared.door, start.identity);
-    let host = Systemd::new(start.home_dir);
+    let host = Systemd::new(start.home_dir, start.patience);
     let mut program = Program::new(start.prepared, product, start.home, host, io::stdout());
     loop {
         match program.turn(now_ms)? {

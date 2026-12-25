@@ -268,4 +268,7 @@ fn a_component_has_the_time_to_start_and_no_more() {
     let began = Instant::now();
     assert!(!service.host(Duration::from_millis(80)).is_healthy());
     assert!(began.elapsed() >= Duration::from_millis(80));
+
+    let told = Duration::from_secs(900);
+    assert_eq!(Systemd::new(service.disk.home.clone(), told).patience, told);
 }

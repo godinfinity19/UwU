@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
+use std::time::Duration;
 
 use common::machine::Disk;
 use uwu_agent::{Component, Systemd};
@@ -149,7 +150,7 @@ fn a_container_is_given_nothing_of_its_host_but_its_own_volumes_and_the_loopback
 /// The agent asks each component how it is on the loopback (`Systemd`), where its file has it answer.
 #[test]
 fn a_component_answers_where_the_agent_asks_it() {
-    let doors = Systemd::new(PathBuf::from("/var/lib/uwu-agent")).doors;
+    let doors = Systemd::new(PathBuf::from("/var/lib/uwu-agent"), Duration::ZERO).doors;
     let answers: Vec<(Component, Vec<&str>)> = [(Component::Engine, ENGINE), (Component::Media, MEDIA)]
         .into_iter()
         .map(|(component, file)| {

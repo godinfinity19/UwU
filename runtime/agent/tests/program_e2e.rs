@@ -129,6 +129,18 @@ fn ends_as_its_service_file_counts_on() {
         ("refused".into(), "CREDENTIALS_DIRECTORY".into())
     );
 
+    // with a home that is not there, so that a program that took this setting would end as well, and not as 78
+    let (code, said) = ended(
+        agent(&host)
+            .env("UWU_PATIENCE_SECONDS", "3min")
+            .env("STATE_DIRECTORY", "/nowhere/uwu-agent"),
+    );
+    assert_eq!(code, Some(78));
+    assert_eq!(
+        (said[0]["event"].clone(), said[0]["what"].clone()),
+        ("refused".into(), "UWU_PATIENCE_SECONDS".into())
+    );
+
     let (code, said) = ended(agent(&host).env("STATE_DIRECTORY", "/nowhere/uwu-agent"));
     assert_eq!(code, Some(69));
     assert_eq!(

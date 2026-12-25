@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::rc::Rc;
+use std::time::Duration;
 
 use common::issued::{enrollment, issue, manifest, sign, signer_hex, stack, Issued};
 use common::machine::{Cut, Disk};
@@ -444,8 +445,7 @@ fn the_agent_runs_nothing_but_the_fixed_units_whatever_the_release_says() {
     }));
     let host = Systemd {
         systemctl: systemctl.program.clone(),
-        patience: std::time::Duration::ZERO,
-        ..Systemd::new(home.home.clone())
+        ..Systemd::new(home.home.clone(), Duration::ZERO)
     };
     let prepared = enrollment(Some(&signer_hex()));
     let prepared = Prepared::read(prepared.as_bytes()).unwrap_or_else(|_| panic!("not prepared"));
