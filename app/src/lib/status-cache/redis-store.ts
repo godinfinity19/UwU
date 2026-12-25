@@ -48,7 +48,12 @@ export function redisStore(options: RedisStoreOptions): StatusStore {
     if (link && !link.isDead()) return Promise.resolve(link)
     if (!opening) {
       told = false
-      opening = signIn().then((made) => {
+      /* a connection that cannot even be started is one that failed, or this promise would refuse every later ask */
+      const attempt = signIn().catch(() => {
+        trouble('the connection could not be started')
+        return null
+      })
+      opening = attempt.then((made) => {
         link = made
         opening = null
         return made

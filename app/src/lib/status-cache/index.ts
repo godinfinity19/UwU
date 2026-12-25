@@ -6,7 +6,9 @@ import 'server-only'
 
 import { statusCacheSettings, type StatusCacheSettings } from '@/lib/env'
 
+import { breaker } from './breaker'
 import { createStatusCache, type StatusCache } from './cache'
+import type { StatusStore } from './port'
 import { onDatabaseWrite } from './writes'
 
 export type { StatusCache } from './cache'
@@ -27,22 +29,34 @@ type Running = { readonly cache: StatusCache; close(): void }
 
 /* on globalThis: Next builds a module once for each of its layers, and they share one connection and its revisions */
 const RUNNING = Symbol.for('uwu.status-cache')
-const shared = globalThis as { [RUNNING]?: Promise<Running> | null }
+const shared = globalThis as { [RUNNING]?: Promise<Running | null> | null }
+/* a start that fails is no cache, and the database answers: this says when it is worth trying again */
+const starting = breaker(BREAKER, () => Date.now())
 
-async function start(settings: StatusCacheSettings): Promise<Running> {
+/** A cache over its store, as the app runs one. `watched` lets a measurement look through the store. */
+export async function openStatusCache(
+  settings: StatusCacheSettings,
+  watched: (store: StatusStore) => StatusStore = (store) => store,
+): Promise<{ readonly cache: StatusCache; readonly store: StatusStore }> {
   const { redisStore } = await import('./redis-store')
   let cache: StatusCache | null = null
-  const store = redisStore({
-    ...settings,
-    connectMs: CONNECT_MS,
-    answerMs: ANSWER_MS,
-    maxValueBytes: MAX_VALUE_BYTES,
-    maxWaiting: MAX_WAITING,
-    breaker: BREAKER,
-    onTrouble: (why) => cache?.trouble(why),
-  })
+  const store = watched(
+    redisStore({
+      ...settings,
+      connectMs: CONNECT_MS,
+      answerMs: ANSWER_MS,
+      maxValueBytes: MAX_VALUE_BYTES,
+      maxWaiting: MAX_WAITING,
+      breaker: BREAKER,
+      onTrouble: (why) => cache?.trouble(why),
+    }),
+  )
   cache = createStatusCache({ store, lifeMs: LIFE_MS, jitterMs: JITTER_MS, fallbacksAtOnce: FALLBACKS_AT_ONCE })
-  const made = cache
+  return { cache, store }
+}
+
+async function start(settings: StatusCacheSettings): Promise<Running> {
+  const { cache: made, store } = await openStatusCache(settings)
   onDatabaseWrite((orgs) => made.drop(orgs))
   const report = setInterval(() => {
     const line = made.report()
@@ -59,15 +73,33 @@ async function start(settings: StatusCacheSettings): Promise<Running> {
   }
 }
 
+async function startOrNone(settings: StatusCacheSettings): Promise<Running | null> {
+  try {
+    const running = await start(settings)
+    starting.worked()
+    return running
+  } catch (error) {
+    starting.failed()
+    shared[RUNNING] = null
+    // the error's name alone: its message could carry the address
+    console.warn(`[status-cache] did not start, the database answers (${error instanceof Error ? error.name : 'unknown'})`)
+    return null
+  }
+}
+
 export async function statusCache(): Promise<StatusCache | null> {
   const settings = statusCacheSettings()
   if (!settings) return null
-  shared[RUNNING] ??= start(settings)
-  return (await shared[RUNNING]).cache
+  if (!shared[RUNNING]) {
+    if (!starting.allows()) return null
+    shared[RUNNING] = startOrNone(settings)
+  }
+  return (await shared[RUNNING])?.cache ?? null
 }
 
 /** For a test or a stop: the next ask starts afresh. */
 export function closeStatusCache(): void {
-  void shared[RUNNING]?.then((running) => running.close())
+  void shared[RUNNING]?.then((running) => running?.close())
   shared[RUNNING] = null
+  starting.worked()
 }

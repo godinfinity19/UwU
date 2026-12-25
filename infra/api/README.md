@@ -13,6 +13,7 @@ way back takes a minute, and nothing on this server is touched by it. No port of
 | `settings.names` | The sealed settings the app is given. Nothing else in `/etc/uwu-secrets` is. |
 | `keep-settings.sh` | Takes a folder with a file a setting and seals each value to this machine. |
 | `hand-settings.sh`, `units/` | Open the settings into memory for the container: at every swap, and after a restart of the machine. |
+| `measure-summary.sh` | What the summary's cache would save here: see "The summary's cache". |
 | `settings.env.example`, `names.env.example` | This server's own plain settings; and the names of a second install. |
 | `tests/` | The scripts with stand-ins (`npm run deploy:test` in `app/`), and `rehearse.sh`, all of it on real containers. |
 
@@ -41,6 +42,14 @@ log of a refused one stays in `refused.log`. For the time of a swap both are in 
 
 A Deploy does not put its release here. The Worker and this server may stand a release apart: a page finds its files
 wherever it came from, here for one release back as well.
+
+## The summary's cache
+
+`settings.env` leaves `STATUS_CACHE_URL` empty: the dashboard reads its summary from the database. Before it is turned
+on, `./measure-summary.sh` (200 rounds; `./measure-summary.sh 500` for more) asks the running app's container for the
+summary of the organization with the newest run, by turns with no cache, on a miss and on a hit, and says the middle,
+the 95th and the slowest of each in milliseconds. The cache earns its place when a hit is at least 30 % faster than no
+cache at p50 and a miss costs at most 20 % more at p95. It ends every key it wrote and prints no key, address or row.
 
 ## The vault key
 

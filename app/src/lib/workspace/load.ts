@@ -44,6 +44,7 @@ export type WorkspaceLoad = {
   degraded: WorkspaceTable[];
   /** errors that were neither absence nor success — logged and flagged, never swallowed */
   failed: { table: WorkspaceTable; message: string }[];
+  /** when the collections were read from the database, which a kept summary carries with it */
   loadedAt: string;
   /** the cache was down for this read: what nobody is waiting for should give way (`lib/live/event-reread.ts`) */
   isShedding: boolean;
@@ -79,6 +80,8 @@ async function readCollections(supabase: SupabaseClient<Database>, orgId: string
   const degraded: WorkspaceTable[] = [];
   const failed: WorkspaceLoad['failed'] = [];
   const server = createSupabaseAdminClient();
+  /* before the queries, so the rows are never older than they are said to be */
+  const readAt = new Date().toISOString();
 
   const [connectionRows, installRows, runRows, serverRows] = await Promise.all([
     read(
@@ -145,6 +148,7 @@ async function readCollections(supabase: SupabaseClient<Database>, orgId: string
   return {
     data: { connections: connections.items, installs: installs.items, runs: runs.items, servers: servers.items },
     dropped,
+    readAt,
     degraded,
     failed,
     isWhole: degraded.length === 0 && failed.length === 0,
@@ -158,7 +162,6 @@ const countMembers = (supabase: SupabaseClient<Database>, orgId: string) =>
 export type Kept = { readonly role: string; readonly cache: StatusCache };
 
 export async function loadWorkspace(supabase: SupabaseClient<Database>, orgId: string, kept?: Kept): Promise<WorkspaceLoad> {
-  const loadedAt = new Date().toISOString();
   const read = () => readCollections(supabase, orgId);
   let isShedding = false;
   const collections = kept
@@ -169,7 +172,7 @@ export async function loadWorkspace(supabase: SupabaseClient<Database>, orgId: s
         return { ...found, isWhole: holds };
       }, () => { isShedding = true; })
     : read();
-  const [{ data: found, dropped, degraded, failed }, members] = await Promise.all([collections, countMembers(supabase, orgId)]);
+  const [{ data: found, dropped, degraded, failed, readAt }, members] = await Promise.all([collections, countMembers(supabase, orgId)]);
 
   const data: WorkspaceData = {
     ...EMPTY_WORKSPACE,
@@ -177,5 +180,5 @@ export async function loadWorkspace(supabase: SupabaseClient<Database>, orgId: s
     memberCount: members.count ?? EMPTY_WORKSPACE.memberCount,
   };
 
-  return { data, dropped, degraded, failed, loadedAt, isShedding };
+  return { data, dropped, degraded, failed, loadedAt: readAt, isShedding };
 }

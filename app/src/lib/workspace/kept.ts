@@ -13,7 +13,12 @@ import type { Codec } from '@/lib/status-cache/cache'
 import { workspaceDataSchema } from './types'
 
 const collectionsSchema = workspaceDataSchema.omit({ memberCount: true })
-const summarySchema = z.object({ data: collectionsSchema, dropped: z.number().int().nonnegative() })
+const summarySchema = z.object({
+  data: collectionsSchema,
+  dropped: z.number().int().nonnegative(),
+  /* when the rows were read: what a page says of their age is measured from it, however long they were kept */
+  readAt: z.string().datetime(),
+})
 
 export type Summary = z.infer<typeof summarySchema>
 
@@ -22,7 +27,7 @@ export type SummaryRead<Rest> = Summary & Rest & { readonly isWhole: boolean }
 
 export function summaryCodec<Rest extends object>(orgId: string, whole: Rest): Codec<SummaryRead<Rest>> {
   return {
-    encode: ({ data, dropped, isWhole }) => (isWhole ? JSON.stringify({ data, dropped }) : null),
+    encode: ({ data, dropped, readAt, isWhole }) => (isWhole ? JSON.stringify({ data, dropped, readAt }) : null),
     decode(text) {
       let value: unknown
       try {

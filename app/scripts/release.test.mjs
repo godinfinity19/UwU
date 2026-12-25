@@ -55,6 +55,7 @@ test('a release is the standalone build with its static files, the public folder
     './SHA256SUMS',
     './app.env',
     './front.cjs',
+    './measure-summary.cjs',
     './node_modules/next/package.json',
     './public/brand/logo.png',
     './server.js',

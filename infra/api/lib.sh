@@ -47,4 +47,6 @@ held() { [ ! -s "$UWU_SEALED_DIR/$1" ] || systemd-creds decrypt --quiet --name="
 of_stack() { sed -n "s/^$1=//p" "$UWU_STACK_SECRETS"; }
 # says nothing unless it fails, and then its last words
 quietly() { local said; said=$("$@" 2>&1) || { printf '%s\n' "$said" | tail -5 >&2; return 1; }; }
+# the release that runs, or nothing
+current() { sed -n 's/^UWU_RELEASE=//p' "$H/release.env" 2>/dev/null || true; }
 compose() { docker compose --project-directory "$H" --project-name "$UWU_PROJECT" "$@"; }

@@ -19,7 +19,6 @@ mkdir -p "$RELEASES"
 exec 9> "$H/.lock"
 flock -n 9 || stop "another install is running"
 
-current() { sed -n 's/^UWU_RELEASE=//p' "$H/release.env" 2>/dev/null || true; }
 previous() { cat "$H/previous" 2>/dev/null || true; }
 # every file as it was packed; a file more is a page's of the release before (keep_older_files)
 is_whole() { (cd "$1" && sha256sum --check --strict --quiet SHA256SUMS); }
