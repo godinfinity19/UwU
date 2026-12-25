@@ -5,6 +5,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { attempt, freshDatabase, readMigration } from './harness'
+import { shapeOf } from './shape'
 
 /**
  * A link between two rows stays inside one organization (migration 0056, W-333), as Postgres itself decides it: a run,
@@ -163,16 +164,6 @@ async function linksOf(db: PGlite): Promise<readonly Key[]> {
   return rows
 }
 
-/** What Postgres keeps of its keys and indexes, whole. */
-async function shapeOf(db: PGlite): Promise<readonly unknown[]> {
-  const { rows: keys } = await db.query(
-    `select conrelid::regclass::text as table, conname, pg_get_constraintdef(oid) as rule, convalidated from pg_constraint
-      where connamespace = 'public'::regnamespace order by 1, 2`,
-  )
-  const { rows: indexes } = await db.query(`select indexdef from pg_indexes where schemaname = 'public' order by 1`)
-  return [keys, indexes]
-}
-
 describe('a link between two rows stays inside one organization (0056)', () => {
   let db: PGlite
   let ours: Rows
@@ -242,19 +233,12 @@ describe('the keys 0056 leaves', () => {
     expect(await actions()).toEqual(before)
   }, 60_000)
 
-  it('are undone by the statements the header names, and may be made again', async () => {
-    const before = await freshDatabase({ through: THE_ONE_BEFORE })
+  it('are the same after the migration runs a second time', async () => {
     const db = await freshDatabase()
     const made = await shapeOf(db)
     await db.exec(readMigration(MIGRATION))
     expect(await shapeOf(db)).toEqual(made)
-
-    const undo = readMigration(MIGRATION).match(/^-- Undo:\n((?:--   .*\n)+)/m)?.[1]?.replace(/^--   /gm, '') ?? ''
-    await db.exec(undo)
-    expect(await shapeOf(db)).toEqual(await shapeOf(before))
-    await db.exec(readMigration(MIGRATION))
-    expect(await shapeOf(db)).toEqual(made)
-    await Promise.all([before.close(), db.close()])
+    await db.close()
   }, 60_000)
 })
 

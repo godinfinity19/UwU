@@ -20,6 +20,8 @@
 -- behind it: it may simply run again. A build from before it works with it: the server has always written the
 -- organization beside the link, and no read joins two tables through a key. `set null (column)` needs Postgres 15.
 -- Undo:
+--   begin;
+--   set local lock_timeout = '5s';
 --   alter table public.automation_jobs
 --     drop constraint automation_jobs_automation, drop constraint automation_jobs_burn_run,
 --     drop constraint automation_jobs_install, drop constraint automation_jobs_run,
@@ -93,6 +95,7 @@
 --     public.publishing_accounts_tenant, public.source_channels_tenant, public.workflow_installs_tenant,
 --     public.workflow_runs_tenant, public.idx_automation_jobs_burn_run, public.idx_automation_jobs_run,
 --     public.idx_automation_jobs_video, public.idx_managed_servers_connection, public.idx_ops_agents_server;
+--   commit;
 -- ============================================================================
 
 begin;

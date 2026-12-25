@@ -19,16 +19,22 @@
 -- A server is `retired` once its provider took the cancel, or when it is no longer wanted and no order for it can have
 -- reached a provider. One whose customer holds it stays `ready`: its contract is still ours, so it is not gone.
 --
--- Expand only: three functions, four triggers, and every server in the journal drawn once.
--- Undo (the rows keep what was drawn):
+-- Expand only: three functions, four triggers, and every server in the journal drawn once. Undone, the rows keep what
+-- was drawn.
+-- Undo:
+--   begin;
+--   set local lock_timeout = '5s';
 --   drop trigger trg_ops_server_drawn on public.ops_allocations;
 --   drop trigger trg_ops_server_drawn on public.ops_intents;
 --   drop trigger trg_ops_server_drawn on public.ops_desires;
 --   drop trigger trg_ops_server_drawn on public.ops_releases;
 --   drop function public.ops_server_drawn(), public.ops_server_draw(uuid), public.ops_server_picture(uuid);
+--   commit;
 -- ============================================================================
 
 begin;
+
+set local lock_timeout = '5s';
 
 do $$
 begin

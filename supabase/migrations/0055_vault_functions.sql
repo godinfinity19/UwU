@@ -20,6 +20,8 @@
 --
 -- Expand only: nothing calls the doors until an operator issues the first consumer and the door's setting is on.
 -- Undo:
+--   begin;
+--   set local lock_timeout = '5s';
 --   drop function public.vault_view(uuid, uuid, text);
 --   drop function public.vault_write(uuid, uuid, bigint, jsonb);
 --   drop function public.vault_consumer_issue(uuid, uuid, text, text, text, uuid);
@@ -29,9 +31,12 @@
 --   drop function public.vault_tell_waiting(text[], integer);
 --   drop table public.vault_invocations, public.vault_grants, public.vault_consumers;
 --   drop function public.vault_invocation_frozen();
+--   commit;
 -- ============================================================================
 
 begin;
+
+set local lock_timeout = '5s';
 
 do $$
 begin
