@@ -24,6 +24,9 @@ ExecStart=/usr/bin/docker compose --project-name uwu-%i --env-file /var/lib/uwu-
 # that differ from them and leaves the others as they run, so a customer's work is stopped by a change alone
 ExecReload=/usr/bin/docker compose --project-name uwu-%i --env-file /var/lib/uwu-stacks/%i.env --file /etc/uwu-stacks/%i.yaml up --detach --quiet-pull --remove-orphans
 RemainAfterExit=yes
+# when Docker has died, its new start waits for this stop: Compose would wait for that Docker to answer, and the engine be
+# gone for all of the three minutes below
+ExecStop=/usr/bin/systemctl is-active --quiet docker.service
 # by its name alone: a component that has left the host has no images' file to be stopped by
 ExecStop=/usr/bin/docker compose --project-name uwu-%i stop
 Restart=on-failure

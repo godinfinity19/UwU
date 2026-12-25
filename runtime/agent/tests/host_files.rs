@@ -151,8 +151,10 @@ fn an_installed_component_runs_by_what_root_wrote() {
     // told of a release while it is up, it is brought to its files the same way: Compose touches only what differs
     assert_eq!(values(component, "ExecReload"), [up]);
     assert_eq!(values(component, "RemainAfterExit"), ["yes"]);
-    // by its name alone: a component that has left the host has no files to be stopped by
-    assert_eq!(values(component, "ExecStop"), [format!("{compose} stop")]);
+    // of a Docker that is there, or Compose waits for one that waits for it; and by its name alone: a component that has
+    // left the host has no files to be stopped by
+    let is_there = "/usr/bin/systemctl is-active --quiet docker.service".to_owned();
+    assert_eq!(values(component, "ExecStop"), [is_there, format!("{compose} stop")]);
 }
 
 /// What requires a service is given up on for good when that fails to start, and nobody is there to start it again; what
@@ -275,9 +277,12 @@ fn needed(laid: &BTreeMap<String, String>) -> BTreeSet<String> {
             needed.extend(values(unit, key).join(" ").split_whitespace().map(str::to_owned));
         }
     }
-    needed.retain(|name| {
-        !name.starts_with("uwu-") && !["/usr/local/bin/uwu-agent", "network-online.target"].contains(&name.as_str())
-    });
+    let there = [
+        "/usr/local/bin/uwu-agent",
+        "/usr/bin/systemctl",
+        "network-online.target",
+    ];
+    needed.retain(|name| !name.starts_with("uwu-") && !there.contains(&name.as_str()));
     needed
 }
 

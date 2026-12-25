@@ -266,10 +266,23 @@ releases() {
 
 is_not_done_again() { [ "$(systemctl show --value --property ConditionResult uwu-first-boot.service)" = no ]; }
 
+docker_s_process() { systemctl show --value --property MainPID docker.service; }
+is_up_since() { [ "$(docker_s_process)" != "$1" ] && systemctl is-active --quiet docker.service; }
+
+# As the kernel ends it when memory runs out. Its own unit starts it again, once everything that is a part of it has
+# stopped, and it ends what it ran before.
+dies_and_comes_back() {
+  local died
+  died=$(docker_s_process)
+  kill -KILL "$died" && waits 90 is_up_since "$died"
+}
+
 still_runs() {
   shows 'nothing of the first boot is done again' is_not_done_again
   shows 'what was installed runs again' engine_answers
   shows 'the engine seals with the same key' seals_with_the_key_it_was_given
+  shows 'Docker dies and comes back within seconds' dies_and_comes_back
+  shows 'and the engine with it' engine_answers
 }
 
 # What is left to start the engine once a server is its customer's, who took the agent away. Nothing is asked of a unit
