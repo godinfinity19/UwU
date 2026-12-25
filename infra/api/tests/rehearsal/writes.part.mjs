@@ -89,7 +89,7 @@ test('files for an engine that takes its time: no more of them stand in the app 
   const answers = []
   const bringer = async (person) => {
     while (performance.now() < until) {
-      const { status } = await bring(person)
+      const status = await bring(person)
       answers.push(status)
       if (status !== 200) await wait(1_000)
     }
@@ -135,7 +135,7 @@ for (const [who, headers] of Object.entries({
     for (const [what, goesThrough] of Object.entries({
       'a sign-in': () => signIn('ovh', person),
       'a press': () => press('ovh', { action: 'saveAccount', page: '/account', cookie: uploader.cookie, form: { fullName: 'Beside slow ones' } }),
-      'a stretch of a file': async () => assert.equal((await bring(uploader)).status, 200),
+      'a stretch of a file': async () => assert.equal(await bring(uploader), 200),
     })) {
       const from = performance.now()
       await goesThrough()

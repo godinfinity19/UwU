@@ -8,15 +8,14 @@ export const STRETCH_BYTES = 8 * 1024 * 1024
 export const slowDown = ({ stretchMs = 0, soundMs = 0 } = {}) =>
   fetch(`${ENGINE}/slow`, { method: 'POST', body: JSON.stringify({ stretchMs, soundMs }) })
 
-/** One stretch of a run's file of so many, and what it was answered. The Worker on this machine now and then cuts one short. */
-export async function bring({ run, cookie, address = '198.51.100.9', of = 1 }) {
+/** What was answered, or how the connection broke: the Worker on this machine now and then cuts a large body short. */
+export const statusOf = (asked) => asked.then(({ status }) => status, ({ code }) => code)
+
+/** One stretch of a run's file of so many, and what it was answered. */
+export function bring({ run, cookie, address = '198.51.100.9', of = 1 }) {
   const path = `/api/clips/${run}/source?offset=0&total=${of * STRETCH_BYTES}`
   const headers = { cookie, 'cf-connecting-ip': address, 'content-type': 'application/octet-stream', 'content-length': STRETCH_BYTES }
-  try {
-    return await ask(HOMES.ovh, { path, method: 'POST', headers, body: Buffer.concat([...clipPieces(STRETCH_BYTES)]) })
-  } catch ({ code }) {
-    return { status: code, headers: {} }
-  }
+  return statusOf(ask(HOMES.ovh, { path, method: 'POST', headers, body: Buffer.concat([...clipPieces(STRETCH_BYTES)]) }))
 }
 
 /** How often each answer came, for a line of the report. */

@@ -80,8 +80,9 @@ export const IN_APP: Readonly<Record<Heavy, Rooms>> = {
 }
 
 /**
- * What a body takes of the app's memory while it is there, for each of its bytes, as measured. Next keeps one and
- * copies it for the middleware, its door makes it whole, `fetch` copies that and TLS as well; a sound is turned into
- * text on its way to be heard, a third longer.
+ * What a body takes of the app's memory while it is there, for each of its bytes: Next keeps one and copies it for the
+ * middleware, its door makes it whole, `fetch` copies that and TLS as well; a sound is turned into text on its way to
+ * be heard, a third longer. A little more than was measured: with every room here full the container held 1112 MiB of
+ * the 1295 this makes of it (`infra/api/tests/rehearsal/sounds.part.mjs`).
  */
 export const COPIES: Readonly<Record<Heavy, number>> = { sound: 7.5, file: 6, write: 6 }
