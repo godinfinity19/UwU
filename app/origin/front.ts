@@ -19,6 +19,10 @@ import { openWayIn } from './way-in'
 /** Past the 90 seconds the tunnel keeps a quiet connection for, so it is never this side that closes one in use. */
 const KEEP_ALIVE_MS = 120_000
 
+/** Who listens for the end of one answer: eleven for a page, of which seven are Node's own pipeline and one the error
+ * tracker. Node takes more than ten for a leak, and would say so in the log at every page. */
+const LISTENERS_MOST = 16
+
 export interface FrontOptions {
   /** Opens passages: `noteKey(secret, 'forward')`. */
   readonly key: CryptoKey
@@ -70,6 +74,7 @@ export function createFront({ key, appPort, ...options }: FrontOptions): http.Se
     requestTimeout: REQUEST_MAX_MS,
   }
   const server = http.createServer(limits, (req, res) => {
+    res.setMaxListeners(LISTENERS_MOST)
     // on its way out it answers what still comes on the connections it has, and asks for no more of it
     if (!server.listening) res.setHeader('connection', 'close')
     admit(req, res).catch((error: unknown) => {

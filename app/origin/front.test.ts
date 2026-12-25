@@ -1,4 +1,5 @@
-import http, { type IncomingMessage } from 'node:http'
+import { subscribe, unsubscribe } from 'node:diagnostics_channel'
+import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -144,6 +145,24 @@ describe('the app’s answer', () => {
     const response = await ask(url, '/file')
     expect(response.status).toBe(200)
     await expect(response.text()).rejects.toThrow()
+  })
+
+  it('brings the log no warning of its own, the error tracker listening for its end too', async () => {
+    const warned: Error[] = []
+    const warn = (warning: Error): void => void warned.push(warning)
+    // the tracker hears of each request of every server in its process in this way
+    const listenToo = (message: unknown): void => {
+      const { response } = message as { readonly response: ServerResponse }
+      response.once('close', () => undefined)
+    }
+    process.on('warning', warn)
+    subscribe('http.server.request.start', listenToo)
+    const { url } = await serve((_, res) => res.end('a page'))
+    const page = await ask(url, '/overview', { headers: { accept: 'text/html' } })
+    expect(await page.text()).toBe('a page')
+    unsubscribe('http.server.request.start', listenToo)
+    process.off('warning', warn)
+    expect(warned).toEqual([])
   })
 
   it('is said to be missing when the app is not up', async () => {
