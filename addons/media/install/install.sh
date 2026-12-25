@@ -67,6 +67,8 @@ find "$HOME_DIR/app" -name __pycache__ -type d -prune -exec rm -rf {} +
 # a clips run fails at its first stage; the server check needs no network and runs either way.
 # UWU_REPORT_URL, UWU_REPORT_SECRET_FILE: where run events go, and the file with their signing secret; empty
 # until the connection exists on the control plane.
+# UWU_KEPT_RUNS_MAX_GB: how many GB ended runs may keep (empty: half of the disk); UWU_KEPT_RUNS_MIN_DAYS: how
+# many days a run stays before size alone may remove it (empty: 30).
 # Each is taken from the environment, and an install given none keeps the value the last .env held, written
 # there by an install or by hand: an install run again never silently drops an address or a secret's path.
 kept() { # <name>: the value the last .env gave it, or nothing
@@ -75,11 +77,15 @@ kept() { # <name>: the value the last .env gave it, or nothing
 EGRESS_PROXY=${UWU_EGRESS_PROXY:-$(kept UWU_EGRESS_PROXY)}
 REPORT_URL=${UWU_REPORT_URL:-$(kept UWU_REPORT_URL)}
 REPORT_SECRET_FILE=${UWU_REPORT_SECRET_FILE:-$(kept UWU_REPORT_SECRET_FILE)}
+KEPT_MAX_GB=${UWU_KEPT_RUNS_MAX_GB:-$(kept UWU_KEPT_RUNS_MAX_GB)}
+KEPT_MIN_DAYS=${UWU_KEPT_RUNS_MIN_DAYS:-$(kept UWU_KEPT_RUNS_MIN_DAYS)}
 cat > "$HOME_DIR/app/.env" <<EOF
 UWU_ENGINE_NETWORK=$ENGINE_NETWORK
 UWU_ENGINE_URL=$ENGINE_URL
 UWU_SECRETS_DIR=$HOME_DIR/secrets
 UWU_EGRESS_PROXY=$EGRESS_PROXY
+UWU_KEPT_RUNS_MAX_GB=$KEPT_MAX_GB
+UWU_KEPT_RUNS_MIN_DAYS=$KEPT_MIN_DAYS
 UWU_REPORT_URL=$REPORT_URL
 UWU_REPORT_SECRET_FILE=$REPORT_SECRET_FILE
 EOF

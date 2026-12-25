@@ -347,6 +347,14 @@ class InstallTest(unittest.TestCase):
         self.install()
         self.assertEqual({name: self.env_file()[name] for name in by_hand}, by_hand, 'an install run again does not drop them')
 
+    def test_the_settings_of_what_ended_runs_may_keep_are_written_and_kept(self) -> None:
+        names = ('UWU_KEPT_RUNS_MAX_GB', 'UWU_KEPT_RUNS_MIN_DAYS')
+        self.install()
+        self.assertEqual([self.env_file()[name] for name in names], ['', ''], 'empty: the service then takes its own')
+        self.install(given={'UWU_KEPT_RUNS_MAX_GB': '20', 'UWU_KEPT_RUNS_MIN_DAYS': '45'})
+        self.install()
+        self.assertEqual([self.env_file()[name] for name in names], ['20', '45'], 'kept')
+
     def test_a_second_stack_has_its_own_folder_project_and_keys_and_leaves_the_first_alone(self) -> None:
         self.install()
         first_env, first_media_key = self.env_file(), self.key('secrets/media.key')

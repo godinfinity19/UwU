@@ -43,14 +43,16 @@ it cut short, and `pick` (of an owner's file) and `store` wait twice as long to 
 video without a presenter (a table seen from above, a screen, hands at work) is made into clips, framed on its scene;
 until then every clip of it was dropped (`no-presenter`), and the run with them (ADR-212, below). Since 0.18.0 (ADR-202) a
 start may carry a key (`start` in its input): the key begins one run, whatever run ids it comes with, and asks about that
-run as its id does.
+run as its id does. Since 0.19.0 ended runs also keep no more bytes than a ceiling, and a server under 5 GB free
+takes no new run (`no-room`).
 
 ## What is here
 
 | Path | What it is |
 |---|---|
 | `uwu_media/progress.py` | A run's stages and the reports about them: the producer's half of the progress contract |
-| `uwu_media/runs.py` | Taking runs and working them, one at a time; ending a run that a restart cut short; keeping the folders of the newest ended runs |
+| `uwu_media/runs.py` | Taking runs and working them, one at a time; ending a run that a restart cut short; keeping the folders of ended runs within their count and ceiling |
+| `uwu_media/kept.py` | Which ended runs' folders go when their bytes pass the ceiling |
 | `uwu_media/starts.py` | Start keys: which run each key began, so a start asked for again is the run it began the first time |
 | `uwu_media/reporting.py` | Where events go: a log in the run's folder, and signed to the control plane, newest first |
 | `uwu_media/steps.py` | A stepped run's gates: each stage asked for once, in its plan's order. A gate waits ten minutes, twice that before the two stages a model is asked something for, or, for `receive` while its owner's file is still coming in, as long as that file may take |
@@ -248,7 +250,13 @@ five minutes at most, until it is taken or a newer event of its run replaces it:
 control plane was away reaches it once it is back. One it refuses for good (a wrong secret or address) is
 not sent again. Either way the service's log says so, once for each run.
 
-The folders of the newest 200 ended runs are kept, as their runs are in memory, and older ones are removed.
+The folders of the newest 200 ended runs are kept, as their runs are in memory, and older ones are removed. Their
+bytes are kept under a ceiling too (`UWU_KEPT_RUNS_MAX_GB`, half of the disk unless set), the oldest removed first,
+a file two runs share counted once. Size alone never removes the newest ended run, nor one that ended less than
+`UWU_KEPT_RUNS_MIN_DAYS` ago (30: a publication is scheduled at most 29 days ahead, and its clip is read from the
+folder at its hour); when the ceiling cannot be met for that reason the log says so once. A run that waits or works
+is never counted or removed. Under 5 GB of free disk what has aged out is removed, and a new run is then refused as
+`no-room` (507).
 A run's result is written to `runs/<id>/result.json` as it ends, before its end is said, so a run that ended
 before a restart is still answered at `GET /v1/runs/<id>`: read back from its folder (`run.json`, its log's
 last event and `result.json`); a folder that cannot be read is not found. At a restart only the folders of
@@ -280,6 +288,8 @@ A report never carries what a run was asked for, a path, or a tool's own message
 | `UWU_MEDIA_PORT` | Default `8080` |
 | `UWU_REPORT_URL`, `UWU_REPORT_SECRET_FILE` | The control plane's run-event address for this connection and the file with its signing secret. Both or neither |
 | `UWU_EGRESS_PROXY` | `http://host:port` of the address bought for this server (ADR-097), `http://` written in lowercase: ffmpeg passes any other spelling by, so the service refuses to start on one. A clips run reaches YouTube through it and nothing else; without it a clips run fails at its first stage (`no-egress`) |
+| `UWU_KEPT_RUNS_MAX_GB` | The most GB ended runs keep, a whole number. Empty: half of the disk that holds the service's home |
+| `UWU_KEPT_RUNS_MIN_DAYS` | Days after its end before size alone may remove a run, 0 to 3650. Empty: 30 |
 | `UWU_CLEAN_DIR` | The folder shared with the voice cleaner (default `/var/lib/uwu-clean`; `compose.yaml` gives both containers the same volume there). The cleaner reads `UWU_DEEP_FILTER` for its tool's path (default `/usr/local/bin/deep-filter`) |
 
 ## Tests
@@ -330,7 +340,7 @@ owner says it may be deleted. A publish is checked by what n8n says once it has 
 the change applies only after a restart, the install says so: restart the engine when no run is in progress.
 Whether it holds one is read from n8n's own words (the credential's id, or «No credentials found» on 2.47.3);
 on any other answer the install stops before it gives n8n anything. An install given no `UWU_EGRESS_PROXY`,
-`UWU_REPORT_URL` or `UWU_REPORT_SECRET_FILE` keeps the value the last `.env` held, written by an install or by
+`UWU_REPORT_URL`, `UWU_REPORT_SECRET_FILE`, `UWU_KEPT_RUNS_MAX_GB` or `UWU_KEPT_RUNS_MIN_DAYS` keeps the value the last `.env` held, written by an install or by
 hand. The second starts a run the way the dashboard will and prints each report until the run ends. An install
 given `UWU_ENGINE_CONTAINER` needs the same variable for the second.
 
