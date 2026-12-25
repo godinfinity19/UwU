@@ -6,6 +6,7 @@
 mod common;
 
 use std::fs;
+use std::io;
 use std::path::Path;
 use std::time::Duration;
 
@@ -17,6 +18,8 @@ use common::server::Server;
 use common::{release, NOW};
 use uwu_agent::{Action, Component, Ended, Generation, Host, Manifest, NotInstalled, Reason, Systemd};
 use Component::{Engine, Media};
+
+const ENGINE_STAYS: &str = "engine runs on in this release: its data is past the one before it";
 
 /// Both components, the engine of one version and the media service of another.
 fn images(engine: char, media: char) -> Vec<u8> {
@@ -194,10 +197,48 @@ fn a_release_that_fails_leaves_an_engine_it_moved_on_and_puts_the_rest_back() {
     let once = ["fetch engine", "install engine", "restart engine"];
     assert_eq!(stops, [once, once].concat(), "never asked for on the way back");
     drop(machine);
-    let why = "engine runs on in this release: its data is past the one before it";
-    assert_eq!(server.said(why), 1, "{:?}", server.said);
+    // as the way back first stopped, and as the release ended
+    assert_eq!(server.said(ENGINE_STAYS), 2, "{:?}", server.said);
 
     ends_in_the_newer_engine_and_goes_on(server, "with no reboot");
+}
+
+/// The last way back that fails is its end. Until the product hears that, it cannot tell an engine that is down from
+/// one that is at work, and would hold back the very release that mends this one.
+#[test]
+fn the_product_is_told_that_it_is_stuck_before_it_is_asked_for_another_and_until_it_answers() {
+    let server = offered_a_newer_engine_and_a_sick_media_service();
+    server.office.borrow_mut().asked.clear();
+    let mut program = server.program(io::sink());
+    let mut turns = |number: usize| {
+        for _ in 0..number {
+            program.turn(|| NOW).unwrap_or_else(|e| panic!("{e}"));
+        }
+    };
+
+    turns(6);
+    server.office.borrow_mut().is_at_work = true;
+    server.office.borrow_mut().lost = vec!["report"];
+    turns(3);
+
+    let asked = [
+        "enroll", "report", "newest", "newest", "standing", "standing", "report", "report", "newest",
+    ];
+    assert_eq!(server.office.borrow().asked, asked);
+    assert_eq!(server.reports(), [(1, Ended::Healthy), (2, Ended::Stuck)]);
+}
+
+/// What stopped it stands beside its end: an agent that was started anew before the last try never said it before.
+#[test]
+fn the_line_that_says_it_is_stuck_says_what_stopped_its_way_back() {
+    let mut server = offered_a_newer_engine_and_a_sick_media_service();
+    // begun and taken back once, and once at each start after
+    for turns in [4, 1, 1] {
+        server.run(turns);
+    }
+
+    let line = format!(r#"{{"event":"release","at":{NOW},"release":2,"ended":"stuck","answer":"{ENGINE_STAYS}"}}"#);
+    assert_eq!(server.said.last(), Some(&line), "{:?}", server.said);
 }
 
 /// It fell while it took the next release: what its unit starts by then is the stack file as Root left it, and that
@@ -303,5 +344,8 @@ fn a_release_whose_generation_is_over_leaves_an_engine_it_moved_on_too() {
     let said = format!(r#""event":"release_taken_back","at":{NOW},"release":2,"to":"stuck""#);
     assert_eq!(server.said(&said), 1, "{:?}", server.said);
     assert_eq!(files(&server), ["engine.env 2", "media.env 3"]);
-    assert_eq!(server.reports(), [(1, Ended::Healthy), (3, Ended::Healthy)]);
+    assert_eq!(
+        server.reports(),
+        [(1, Ended::Healthy), (2, Ended::Stuck), (3, Ended::Healthy)]
+    );
 }

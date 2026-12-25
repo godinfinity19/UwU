@@ -61,7 +61,8 @@ impl From<io::Error> for HomeError {
     }
 }
 
-/// Why `apply` stopped before the release was settled. Called again, it goes on from the journal.
+/// Why `apply` stopped. Called again, it goes on from the journal, which alone says whether the release has ended
+/// meanwhile: what stops the last way back ends it.
 #[derive(Debug)]
 pub enum Halt {
     /// The journal could not be written: nothing more is done that it would not know of.
@@ -207,15 +208,9 @@ impl Home {
         host: &mut M,
     ) -> Result<Verdict, Halt> {
         loop {
-            let work = match next_step_back(manifest, self.journal.entries()) {
+            match next_step_back(manifest, self.journal.entries()) {
                 Next::Rest(verdict) => return Ok(verdict),
-                Next::Do(work) => work,
-            };
-            if let Err(halt) = self.work(manifest, work, hasher, host) {
-                // The last try that fails settles it, and nobody asks for this release again to hear so.
-                if matches!(next_step_back(manifest, self.journal.entries()), Next::Do(_)) {
-                    return Err(halt);
-                }
+                Next::Do(work) => self.work(manifest, work, hasher, host)?,
             }
         }
     }

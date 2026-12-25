@@ -122,15 +122,17 @@ impl<P: Product, H: Host, W: Write> Program<P, H, W> {
             self.said = settled.clone();
         }
         Ok(match settled {
-            Settled::Ended(release, ended) => {
+            Settled::Ended { release, ended, .. } => {
                 self.untold = Some((release, ended));
                 AT_ONCE_MS
             }
             Settled::Halted { .. } => self.settled_nothing(),
             // offered now, it was offered at a moment when no work of the customer's was under way
             Settled::Brought(_) => AT_ONCE_MS,
-            // the newest one was not looked at yet
-            Settled::TakenBack(..) => AT_ONCE_MS,
+            Settled::TakenBack(..) => {
+                self.untold = self.updates.last_ending();
+                AT_ONCE_MS
+            }
             Settled::Nothing if !self.has_asked_newest => AT_ONCE_MS,
             Settled::Nothing => self.settled(),
         })

@@ -9,6 +9,9 @@
 //! the host was brought at its first boot, then that it is for this server under the generation the product just said,
 //! and only then does anything run. One left half applied under a generation that is over is the exception: nobody will
 //! ever say more of it, so it is taken back, and the releases of the generation the host is under now find it settled.
+//!
+//! How a release ended is the journal's word, and no try's (`Updates::came_to`): the last way back that fails ends it,
+//! while the try that failed only stopped. So the product hears at once what it would hear at the agent's next start.
 
 use std::io;
 
@@ -31,16 +34,27 @@ pub(crate) enum Settled {
     Nothing,
     /// Its images are on the host: it is begun when it is offered again.
     Brought(Sequence),
-    Ended(Sequence, Ended),
-    /// It was left half applied and its generation is over: what the host was taken back to. Nobody waits to be told:
-    /// it is no release of the generation the host is in under now.
+    Ended {
+        release: Sequence,
+        ended: Ended,
+        /// What stopped its last way back, as in `Halted`.
+        answer: Option<String>,
+    },
+    /// It was left half applied and its generation is over: what the host was taken back to. It ended here as any
+    /// other, and the product keeps how.
     TakenBack(Sequence, &'static str),
     /// It stopped before it ended, and goes on when it is tried again. `answer` is what the disk or the service manager
     /// said, where one of them stopped it.
-    Halted {
-        why: &'static str,
-        answer: Option<String>,
-    },
+    Halted { why: &'static str, answer: Option<String> },
+}
+
+impl Settled {
+    fn answer(self) -> Option<String> {
+        match self {
+            Settled::Ended { answer, .. } | Settled::Halted { answer, .. } => answer,
+            Settled::Nothing | Settled::Brought(_) | Settled::TakenBack(..) => None,
+        }
+    }
 }
 
 /// The release whose images were asked for last.
@@ -107,7 +121,11 @@ impl<H: Host> Updates<H> {
                 .unwrap_or_else(|why| waiting(why.word())),
             Ok(None) => offered.map_or(Settled::Nothing, |offered| {
                 self.take(signer, &facts, &offered)
-                    .unwrap_or_else(|why| Settled::Ended(offered.release, Ended::Refused(why)))
+                    .unwrap_or_else(|why| Settled::Ended {
+                        release: offered.release,
+                        ended: Ended::Refused(why),
+                        answer: None,
+                    })
             }),
             Err(error) => stopped("disk", &error),
         }
@@ -125,7 +143,10 @@ impl<H: Host> Updates<H> {
         match verify(&manifest, signature, facts, signer) {
             Err(Refusal::OtherGeneration { release, host }) if release < host => {
                 let back = self.home.take_back(&manifest, &Sha256Hasher, &mut self.host);
-                back.map_or_else(halted, |verdict| taken_back(&manifest, &verdict))
+                Ok(match self.came_to(manifest.sequence, back)? {
+                    Settled::Ended { release, ended, .. } => Settled::TakenBack(release, left_at(&manifest, ended)),
+                    waiting => waiting,
+                })
             }
             // its artifact was on the disk whole before it was begun
             verified => self.apply(&verified?, &[]),
@@ -157,7 +178,7 @@ impl<H: Host> Updates<H> {
         });
         match brought {
             Ok(None) => Ok(Settled::Brought(sequence)),
-            Ok(Some(verdict)) => ended(sequence, &verdict),
+            Ok(Some(verdict)) => self.came_to(sequence, Ok(verdict)),
             Err(Halt::Images(_)) if self.host.now_ms().saturating_sub(since_ms) >= IMAGES_WITHIN_MS => {
                 Err(Reason::NoImages)
             }
@@ -167,7 +188,30 @@ impl<H: Host> Updates<H> {
 
     fn apply(&mut self, release: &Verified<'_>, mut artifact: &[u8]) -> Result<Settled, Reason> {
         let applied = self.home.apply(release, &mut artifact, &Sha256Hasher, &mut self.host);
-        applied.map_or_else(halted, |verdict| ended(release.manifest().sequence, &verdict))
+        self.came_to(release.manifest().sequence, applied)
+    }
+
+    /// What `tried`, one try of `release` or of its way back, came to. Whether that ended the release, and how, is read
+    /// off the journal and nowhere else.
+    fn came_to(&self, release: Sequence, tried: Result<Verdict, Halt>) -> Result<Settled, Reason> {
+        let stopped = match tried {
+            Ok(Verdict::Applied | Verdict::RolledBack(_) | Verdict::Stuck) => None,
+            Ok(Verdict::Busy(_)) => return Ok(waiting("busy")),
+            Ok(Verdict::Superseded(_)) => return Err(Reason::Superseded),
+            Ok(Verdict::Expired) => return Err(Reason::Expired),
+            Ok(Verdict::ValidTooLong) => return Err(Reason::ValidTooLong),
+            Ok(Verdict::NoWayBack(_)) => return Err(Reason::NoWayBack),
+            Ok(Verdict::Outgrown) => return Err(Reason::Incompatible),
+            Ok(Verdict::Unexplained) => return Err(Reason::UnexplainedJournal),
+            Err(halt) => Some(halted(halt)?),
+        };
+        match (self.last_ending(), stopped) {
+            (Some((last, ended)), stopped) if last == release => {
+                let answer = stopped.and_then(Settled::answer);
+                Ok(Settled::Ended { release, ended, answer })
+            }
+            (_, stopped) => stopped.ok_or(Reason::UnexplainedJournal),
+        }
     }
 }
 
@@ -190,29 +234,12 @@ fn waiting(why: &'static str) -> Settled {
     Settled::Halted { why, answer: None }
 }
 
-fn taken_back(manifest: &Manifest, verdict: &Verdict) -> Result<Settled, Reason> {
-    let to = match verdict {
-        Verdict::RolledBack(_) => "healthy_release",
+/// Where the host of a release that was taken back stands.
+fn left_at(manifest: &Manifest, ended: Ended) -> &'static str {
+    match ended {
         // what it had changed stays, until the next release replaces it
-        Verdict::Stuck if manifest.rollback.is_none() => "nothing",
-        Verdict::Stuck => "stuck",
-        other => return ended(manifest.sequence, other),
-    };
-    Ok(Settled::TakenBack(manifest.sequence, to))
-}
-
-fn ended(release: Sequence, verdict: &Verdict) -> Result<Settled, Reason> {
-    let ended = match verdict {
-        Verdict::Applied => Ended::Healthy,
-        Verdict::RolledBack(_) => Ended::RolledBack,
-        Verdict::Stuck => Ended::Stuck,
-        Verdict::Busy(_) => return Ok(waiting("busy")),
-        Verdict::Superseded(_) => return Err(Reason::Superseded),
-        Verdict::Expired => return Err(Reason::Expired),
-        Verdict::ValidTooLong => return Err(Reason::ValidTooLong),
-        Verdict::NoWayBack(_) => return Err(Reason::NoWayBack),
-        Verdict::Outgrown => return Err(Reason::Incompatible),
-        Verdict::Unexplained => return Err(Reason::UnexplainedJournal),
-    };
-    Ok(Settled::Ended(release, ended))
+        Ended::Stuck if manifest.rollback.is_none() => "nothing",
+        Ended::Stuck => "stuck",
+        _ => "healthy_release",
+    }
 }
