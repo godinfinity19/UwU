@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { SESSION_COOKIE_NAME } from '../src/lib/supabase/session-cookie'
 
-import { kindOf, sharesOf, type Kind } from './crowd'
+import { isHeldToItsEnd, kindOf, sharesOf, type Kind } from './crowd'
 import type { Share } from './places'
 import { PASSAGE } from './stand-in'
 
@@ -23,6 +23,18 @@ function inCommon(one: From, other: From): number {
   return sharesFrom(one).filter(({ of }) => names.includes(of)).length
 }
 
+const says = (length: number) => ({ 'content-length': String(length) })
+const IN_PARTS = { 'transfer-encoding': 'chunked' }
+
+describe('how long a write weighs', () => {
+  it('is until it is answered when it is more than an action carries, or does not say how much it is', () => {
+    const TWO_MB = 2 * 1024 * 1024
+    expect(isHeldToItsEnd({ headers: says(TWO_MB) })).toBe(false)
+    expect(isHeldToItsEnd({ headers: says(TWO_MB + 1) })).toBe(true)
+    expect(isHeldToItsEnd({ headers: IN_PARTS })).toBe(true)
+  })
+})
+
 describe('what waits for a place', () => {
   const PAGES = [
     '/overview',
@@ -32,10 +44,8 @@ describe('what waits for a place', () => {
     '/',
     '/api',
   ]
-  const says = (length: number) => ({ 'content-length': String(length) })
   const SMALL = says(64 * 1024)
   const LARGE = says(64 * 1024 + 1)
-  const IN_PARTS = { 'transfer-encoding': 'chunked' }
 
   it('is a page, or a link of one that is fetched ahead', () => {
     for (const url of PAGES) {

@@ -14,6 +14,8 @@ const IN_LINE = 40
 const FOR_GOOD = { keepMs: 600_000 }
 
 const LARGE = 'x'.repeat(64 * 1024 + 1)
+/** One byte more than an action may carry, as a stretch of a file is. */
+const STRETCH = 'x'.repeat(2 * 1024 * 1024 + 1)
 
 /** An app that takes every write in and answers each only once it is told to. */
 async function serveWrites(times?: Parameters<typeof serve>[1]) {
@@ -39,17 +41,9 @@ const writes = (
     return asked
   })
 
-/** A body that has begun, does not say its length, and goes on once it is told to. */
-function slowBody() {
-  let finish = (): void => undefined
-  const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(new Uint8Array(1_000))
-      finish = () => controller.close()
-    },
-  })
-  return { body, finish: () => finish() }
-}
+/** A body that has begun, does not say its length, and never goes on. */
+const slowBody = (): ReadableStream<Uint8Array> =>
+  new ReadableStream({ start: (controller) => controller.enqueue(new Uint8Array(1_000)) })
 
 afterEach(stopAll)
 
@@ -76,23 +70,35 @@ describe('a crowd of large writes at the front', () => {
     await until(() => held.length === AT_ONCE + 3)
   })
 
-  it('keeps a place while a body is on its way, since that is what weighs, and a while longer', async () => {
+  it('keeps a place while a body is on its way, since that is what weighs', async () => {
     const { url, held } = await serveWrites({ keepMs: 20 })
-    const bodies = Array.from({ length: AT_ONCE }, slowBody)
-    const next = bodies[Symbol.iterator]()
-    writes(url, AT_ONCE, () => next.next().value?.body ?? 'x')
+    writes(url, AT_ONCE, slowBody)
     await until(() => held.length === AT_ONCE)
     writes(url, 1)
     await pause(80)
     expect(held).toHaveLength(AT_ONCE)
-    // whole now, and not answered for minutes, as a publication
-    bodies[0]?.finish()
+  })
+
+  it('gives the place of an action on a while after its body has come, as of a publication', async () => {
+    const { url, held } = await serveWrites({ keepMs: 20 })
+    writes(url, AT_ONCE + 1)
+    await until(() => held.length === AT_ONCE + 1)
+  })
+
+  it('keeps the place of a stretch of a file until it is answered, since the app holds it that long', async () => {
+    const { url, held, done } = await serveWrites({ keepMs: 20 })
+    writes(url, AT_ONCE, () => STRETCH)
+    await until(() => held.length === AT_ONCE)
+    writes(url, 1)
+    await pause(200)
+    expect(held).toHaveLength(AT_ONCE)
+    done(held[0])
     await until(() => held.length === AT_ONCE + 1)
   })
 
   it('ends a write whose body does not come whole in time, says so, and gives its place on', async () => {
     const { url, held, told } = await serveWrites({ ...FOR_GOOD, bodyMs: 60 })
-    const slow = writes(url, AT_ONCE, () => slowBody().body)
+    const slow = writes(url, AT_ONCE, slowBody)
     await until(() => held.length === AT_ONCE)
     writes(url, 1)
     await until(() => held.length === AT_ONCE + 1)
@@ -113,7 +119,7 @@ describe('a crowd of large writes at the front', () => {
   it('says nothing of a body whose sender left, and gives their place on', async () => {
     const { url, held, told } = await serveWrites({ ...FOR_GOOD, bodyMs: 80 })
     const leaving = new AbortController()
-    writes(url, AT_ONCE, () => slowBody().body, leaving.signal)
+    writes(url, AT_ONCE, slowBody, leaving.signal)
     await until(() => held.length === AT_ONCE)
     writes(url, 1)
     leaving.abort()

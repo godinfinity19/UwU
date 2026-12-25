@@ -10,7 +10,7 @@ import { quietWindow } from '../src/lib/observability/quiet'
 import { ORIGIN_HEADER, ORIGIN_MARK, PASSAGE_HEADER } from '../src/lib/origin/headers'
 import { readPassage, type Passage, type PassageReading } from '../src/lib/origin/passage'
 
-import { kindOf, sharesOf, type Kind } from './crowd'
+import { isHeldToItsEnd, kindOf, sharesOf, type Kind } from './crowd'
 import { handOn, type HandOnOptions } from './hand-on'
 import { HEADERS_MAX, REQUEST_MAX_MS } from './limits'
 import { openPlaces, type Places } from './places'
@@ -98,7 +98,7 @@ async function hasPlace(crowd: Crowd, kind: Kind, asked: Admitted): Promise<bool
       tell('a write was ended: its body took too long to come')
       res.destroy()
     })
-    req.once('end', () => place.keepFor(keepMs))
+    req.once('end', () => place.keepFor(isHeldToItsEnd(req) ? REQUEST_MAX_MS : keepMs))
   } else place.keepFor(keepMs)
   return true
 }

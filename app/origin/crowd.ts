@@ -51,15 +51,26 @@ const READ_AT_ONCE = ['/api/', '/auth/', '/_next/static/']
 const OWN_CALLS = '/api/internal/'
 /** A body that says it is no larger never waits: a sign-in, a publication and a report are this small. */
 const SMALL_BODY = 64 * 1024
+/** What a page's own action carries at the most (`next.config.mjs`). What is larger is a stretch of a file. */
+const ACTION_BODY = 2 * 1024 * 1024
 
 type Asked = Pick<IncomingMessage, 'method' | 'url' | 'headers'>
+
+/** Whether a body says it is no larger than this. One that does not say its length may have any. */
+const isWithin = (bytes: number, headers: IncomingHttpHeaders): boolean =>
+  Number(headers['content-length']) <= bytes
+
+/**
+ * Whether a write weighs until it is answered: the app holds a stretch of a file for as long as the engine it goes to
+ * takes over it, and an engine may be anybody's. Of an action little is left once it runs, which may be for minutes.
+ */
+export const isHeldToItsEnd = ({ headers }: Pick<Asked, 'headers'>): boolean =>
+  !isWithin(ACTION_BODY, headers)
 
 /** What a request waits as, or null when it goes straight in. */
 export function kindOf({ method, url = '', headers }: Asked): Kind | null {
   if (method !== 'GET' && method !== 'HEAD') {
-    // one that does not say its length may have any
-    const isSmall = Number(headers['content-length']) <= SMALL_BODY
-    return isSmall || url.startsWith(OWN_CALLS) ? null : 'write'
+    return isWithin(SMALL_BODY, headers) || url.startsWith(OWN_CALLS) ? null : 'write'
   }
   if (READ_AT_ONCE.some((path) => url.startsWith(path))) return null
   return headers['next-router-prefetch'] === undefined ? 'page' : 'link'
