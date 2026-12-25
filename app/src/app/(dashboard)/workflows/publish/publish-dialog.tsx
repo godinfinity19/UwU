@@ -10,7 +10,6 @@ import { SPRING } from '@/lib/motion';
 import { usePrefs, useT } from '@/lib/prefs';
 import type { MentionSuggestion } from '@/lib/publishing/mention-handles';
 import { facebookDoor } from '@/lib/publishing/options/compose';
-import { COVERS_PER_REQUEST_MAX } from '@/lib/publishing/options/limits';
 import type { PublishRequest } from '@/lib/publishing/options/types';
 import type { SocialPlatformId } from '@/lib/publishing/platforms';
 import type { Publication } from '@/lib/publishing/publications';
@@ -29,7 +28,7 @@ import { factOf, useAccountFacts } from './account-reads';
 import { useCinematic, useEditorReady } from './cinematic';
 import { ClipPreview, type PreviewHandle, type PreviewOverlay } from './clip-preview';
 import { CoverStep } from './cover';
-import { momentOf, pictureFor, resolveCover, type CoverPlatform, type Covers } from './cover-model';
+import type { Covers } from './cover-model';
 import { useObjectUrl } from './object-url';
 import { Destinations, firstView, tabIdOf, viewsOf, type View } from './destinations';
 import {
@@ -43,12 +42,7 @@ import {
   defaultYouTube,
   finishedInApp,
 } from './draft';
-import {
-  buildRequest,
-  tiktokProblem,
-  type DraftAccount,
-  type WhenDraft,
-} from '@/lib/publishing/draft';
+import { tiktokProblem, type DraftAccount, type WhenDraft } from '@/lib/publishing/draft';
 import { FacebookAdvanced, FacebookWords } from './facebook-panel';
 import { InstagramAdvanced, InstagramWords } from './instagram-panel';
 import { Swap } from './motion';
@@ -57,9 +51,7 @@ import { PinterestAdvanced, PinterestWords } from './pinterest-panel';
 import { postWords, type PostDrafts } from './post-words';
 import { ReviewStep } from './review';
 import { PreviewColumn } from './preview-column';
-import { carrySends } from './send-in-browser';
-import { inSends, pressGate, type Send } from './send-model';
-import { SEND_MARK_ID, SendOverlay, type Sending } from './send-progress';
+import { SEND_MARK_ID, SendOverlay } from './send-progress';
 import { SnapchatAdvanced, SnapchatWords } from './snapchat-panel';
 import { STEPS, Stepper, type StepId } from './stepper';
 import { creatorStateOf, withCreator, type CreatorState } from './tiktok-creator';
@@ -67,6 +59,7 @@ import { TikTokAdvanced, TikTokWords } from './tiktok-panel';
 import { AccountHeader, LockedView, OffNote } from './views';
 import { VimeoAdvanced, VimeoWords } from './vimeo-panel';
 import { viewsAllowed, withVimeoViews, type VimeoViewsRead } from './vimeo-views';
+import { useSendClip } from './use-send-clip';
 import { useJoinedAccounts, useReadOnReturn } from './window-hooks';
 import { WriterBar } from './writer';
 import { XAdvanced, XWords } from './x-panel';
@@ -83,7 +76,7 @@ import { YouTubeAdvanced, YouTubeWords, type CategoriesRead } from './youtube-pa
  * chosen once, with a different one for a platform folded under "A cover of its own" (`cover.tsx`). The window is as
  * tall as the step it shows. It comes out of the button that opened it and goes back into it (`Modal`'s genie).
  *
- * What is typed becomes the request in `draft.ts`, and the window sends it one account at a time (`send-model.ts`),
+ * What is typed becomes the request in `draft.ts`, and the window sends it one account at a time (`use-send-clip.ts`, `send-model.ts`),
  * so each answers on its own and the sending is shown as it is (`send-progress.tsx`): the covers go beside the
  * requests of the platforms that take a picture, and the server reads everything again before anything is sent. A
  * TikTok account's settings are read as the window opens (`tiktok-creator.ts`), as TikTok's guidelines ask.
@@ -91,14 +84,6 @@ import { YouTubeAdvanced, YouTubeWords, type CategoriesRead } from './youtube-pa
 
 /** The clock the window checks a time against moves on while it is open. */
 const CLOCK_MS = 30_000;
-
-/** The platforms a cover is sent to as a picture, each under its own name in the form beside its request. */
-const PICTURE_FIELD = { facebook: 'cover', pinterest: 'cover-pinterest', instagram: 'cover-instagram', youtube: 'cover-youtube' } as const satisfies Partial<
-  Record<CoverPlatform, string>
->;
-type PicturePlatform = keyof typeof PICTURE_FIELD;
-const PICTURE_PLATFORMS = Object.keys(PICTURE_FIELD) as PicturePlatform[];
-const isPicturePlatform = (platform: PublishingPlatform): platform is PicturePlatform => Object.hasOwn(PICTURE_FIELD, platform);
 
 export function PublishDialog({
   runId,
@@ -149,7 +134,6 @@ export function PublishDialog({
   const panelId = useSteadyId();
   const holdHintId = useSteadyId();
   const handle = useRef<PreviewHandle | null>(null);
-  const gate = useRef(pressGate());
   // a clip a Reel refuses goes to a Page as a video, which takes none of the Reel's own switches (PRD-37)
   const pageVideo = facebookDoor(seconds) === 'video';
   // every account's settings, boards, plan and lists arrive in one request, and each panel takes its own part (ADR-155)
@@ -192,7 +176,6 @@ export function PublishDialog({
   const [vimeo, setVimeo] = useState(() => seed?.vimeo ?? defaultVimeo());
   const [versionCovers, setVersionCovers] = useState<readonly (Blob | null)[]>([]);
   const [now, setNow] = useState(() => Date.now());
-  const [sending, setSending] = useState<Sending | null>(null);
   const paintReady = useEditorReady();
   const cinematic = useCinematic({ runId, clip: n, preview: handle, covers, onCovers });
 
@@ -244,87 +227,21 @@ export function PublishDialog({
   const toggle = (accountId: string, next: boolean): void =>
     setChosen((list) => (next ? [...list.filter((id) => id !== accountId), accountId] : list.filter((id) => id !== accountId)));
 
-  /** Each picture a platform is sent: the one ready, or a frame drawn now from the window's one video. */
-  const picturesToSend = async (): Promise<Record<PicturePlatform, Blob | null>> => {
-    const pictures: Record<PicturePlatform, Blob | null> = { facebook: null, pinterest: null, instagram: null, youtube: null };
-    for (const platform of PICTURE_PLATFORMS) {
-      if (!isOn(platform)) continue;
-      const picture = pictureFor(platform, covers, hasPreview);
-      if (picture !== 'draw') {
-        pictures[platform] = picture;
-        continue;
-      }
-      const { pick } = resolveCover(platform, covers, hasPreview);
-      pictures[platform] = pick.mode === 'frame' ? ((await handle.current?.frameAt(pick.atMs / 1000)) ?? null) : null;
-    }
-    return pictures;
-  };
-
-  const sendClip = async (): Promise<void> => {
-    if (sending) return;
-    const pictures = await picturesToSend();
-    const draft = {
-      chosen,
-      when,
-      facebook,
-      instagram: { ...instagram, coverAtMs: momentOf('instagram', covers, hasPreview) },
-      youtube,
-      tiktok: { ...tiktok, coverAtMs: momentOf('tiktok', covers, hasPreview) },
-      snapchat,
-      x,
-      pinterest,
-      vimeo: { ...vimeo, coverAtMs: momentOf('vimeo', covers, hasPreview) },
-    };
-    const built = buildRequest(draft, {
-      runId,
-      clip: n,
-      accounts,
-      nowMs: Date.now(),
-      hasCover: pictures.facebook !== null,
-      hasPinterestCover: pictures.pinterest !== null,
-      vimeoViews,
-      pageVideo,
-    });
-    if (!built.ok) {
-      toast('bad', t(built.key, built.params));
-      return;
-    }
-    // a Reel's test versions' covers go with a request that holds a Page
-    const versionPictures = (built.request.facebook?.abTest?.versions ?? []).filter((_, index) => versionCovers[index]).length;
-    /** How many covers a request for these platforms carries: each picture platform's own, and a Reel's versions'. */
-    const coversFor = (platforms: ReadonlySet<PublishingPlatform>): number =>
-      [...platforms].filter((platform) => isPicturePlatform(platform) && pictures[platform] !== null).length + (platforms.has('facebook') ? versionPictures : 0);
-    /** The pictures that go beside one request: each of its platforms' cover, and a Reel's test versions' covers. */
-    const formOf = (send: Send): FormData | undefined => {
-      const form = new FormData();
-      for (const platform of new Set(send.accounts.map((account) => account.platform))) {
-        const picture = isPicturePlatform(platform) ? pictures[platform] : null;
-        if (picture && isPicturePlatform(platform)) form.set(PICTURE_FIELD[platform], picture, `${PICTURE_FIELD[platform]}.jpg`);
-      }
-      send.request.facebook?.abTest?.versions.forEach((_, index) => {
-        const image = versionCovers[index];
-        if (image) form.set(`cover-${index + 1}`, image, `cover-${index + 1}.jpg`);
-      });
-      return [...form.keys()].length > 0 ? form : undefined;
-    };
-
-    const sends = inSends(built.request, accounts, { fits: (platforms) => coversFor(platforms) <= COVERS_PER_REQUEST_MAX });
-    setSending({
-      rows: sends.flatMap((send) => send.accounts.map((account) => ({ account, sent: null }))),
-      at: 0,
-      scheduled: built.request.when.mode === 'schedule',
-    });
-    await carrySends(
-      sends.map((send) => {
-        const form = formOf(send);
-        return { accounts: send.accounts, form, post: () => publishing.publish(send.request, form, fromDraft?.id) };
-      }),
-      (change) => setSending((state) => (state ? change(state) : state)),
-      onSent,
-    );
-  };
-  // a second press while the first is still drawing the cover or sending is ignored: the clip goes once
-  const send = (): Promise<void> => gate.current.run(sendClip);
+  const { sending, send, dismiss } = useSendClip({
+    runId,
+    clip: n,
+    draftId: fromDraft?.id,
+    draft: { chosen, when, ...drafts },
+    accounts,
+    isOn,
+    covers,
+    versionCovers,
+    hasPreview,
+    preview: handle,
+    vimeoViews,
+    pageVideo,
+    onSent,
+  });
 
   // a YouTube language's words written by the writer, laid in by the window as the state stands when they come back
   const writeTranslation: TranslationWriter | null =
@@ -455,7 +372,7 @@ export function PublishDialog({
           />
         </PreviewColumn>
       }
-      overlay={sending ? <SendOverlay n={n} sending={sending} publications={publications} onClose={onClose} onBack={() => setSending(null)} /> : undefined}
+      overlay={sending ? <SendOverlay n={n} sending={sending} publications={publications} onClose={onClose} onBack={dismiss} /> : undefined}
       footer={
         // on a phone a sentence beside the buttons takes a line of its own above them, and the buttons keep theirs
         <div className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-2">
