@@ -16,8 +16,8 @@ export interface Share {
 export interface Place {
   /** True once it is theirs; false when there was no room to wait, or the wait is over. */
   readonly comes: Promise<boolean>
-  /** From now on it is theirs this long and no longer, whatever holds them up. */
-  keepFor(ms: number): void
+  /** From now on it is theirs this long and no longer. `onOver` hears it when it is taken back by then. */
+  keepFor(ms: number, onOver?: () => void): void
   /** Gives the place back or leaves the line, whichever it is by then. */
   leave(): void
 }
@@ -70,8 +70,13 @@ export function openPlaces({ waitMs }: PlacesOptions): Places {
     asker.timer = setTimeout(leave, waitMs, asker)
   }
 
-  function keepFor(asker: Asker, ms: number): void {
-    if (inside.has(asker)) asker.timer = setTimeout(leave, ms, asker)
+  function keepFor(asker: Asker, ms: number, onOver?: () => void): void {
+    if (!inside.has(asker)) return
+    clearTimeout(asker.timer)
+    asker.timer = setTimeout(() => {
+      leave(asker)
+      onOver?.()
+    }, ms)
   }
 
   return {
@@ -82,7 +87,7 @@ export function openPlaces({ waitMs }: PlacesOptions): Places {
       if (hasRoom(asker, inside, 'places')) letIn(asker)
       else if (hasRoom(asker, line, 'line')) standInLine(asker)
       else settle(false)
-      return { comes, keepFor: (ms) => keepFor(asker, ms), leave: () => leave(asker) }
+      return { comes, keepFor: (...time) => keepFor(asker, ...time), leave: () => leave(asker) }
     },
   }
 }

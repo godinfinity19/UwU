@@ -36,11 +36,12 @@ const ROOMS: Readonly<Record<Kind, Rooms>> = {
     address: { places: 3, line: 40 },
     session: { places: 2, line: 20 },
   },
+  // what the app's memory has room for (`infra/api/compose.yaml`): a body stands there two or three times over. It is
   // more than anybody needs: a tab sends its writes one at a time, a publish window up to three
   write: {
-    all: { places: 32, line: 200 },
-    address: { places: 16, line: 80 },
-    session: { places: 8, line: 40 },
+    all: { places: 16, line: 100 },
+    address: { places: 8, line: 40 },
+    session: { places: 4, line: 20 },
   },
 }
 

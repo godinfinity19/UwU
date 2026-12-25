@@ -109,6 +109,21 @@ describe('places', () => {
     come('a')
     expect(await news()).toEqual([])
   })
+
+  it('are theirs for the time that was said last, and whoever is out of it hears so', async () => {
+    const [first, second] = [come('a'), come('a')]
+    const over: string[] = []
+    first.keepFor(1_000, () => over.push('first'))
+    first.keepFor(2_000, () => over.push('first, later'))
+    await vi.advanceTimersByTimeAsync(1_999)
+    expect([await news(), over]).toEqual([['a in'], []])
+    await vi.advanceTimersByTimeAsync(1)
+    expect([await news(), over]).toEqual([['a in'], ['first, later']])
+    second.keepFor(1_000, () => over.push('second'))
+    second.leave()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(over).toEqual(['first, later'])
+  })
 })
 
 describe('the line', () => {

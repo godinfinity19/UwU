@@ -8,8 +8,8 @@ import { stopAll } from './stand-in'
 import { ask, markOf, pause, serve, until } from './stand-in-front'
 
 /** How many large writes from one address the app may hold at once, and how many more may wait (`crowd.ts`). */
-const AT_ONCE = 16
-const IN_LINE = 80
+const AT_ONCE = 8
+const IN_LINE = 40
 /** Longer than any test: a place comes back because it was given back, never because its time was over. */
 const FOR_GOOD = { keepMs: 600_000 }
 

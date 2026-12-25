@@ -13,7 +13,7 @@ import { readPassage, type Passage, type PassageReading } from '../src/lib/origi
 import { kindOf, sharesOf, type Kind } from './crowd'
 import { handOn, type HandOnOptions } from './hand-on'
 import { HEADERS_MAX, REQUEST_MAX_MS } from './limits'
-import { openPlaces, type Place, type Places } from './places'
+import { openPlaces, type Places } from './places'
 
 /** Well inside the 125 seconds Cloudflare waits for an answer to begin. */
 const PATIENCE_MS = 60_000
@@ -77,34 +77,30 @@ interface Crowd {
   readonly tell: Tell
 }
 
-/** A write weighs by its body: its time begins once that has come whole, which may not take for ever. */
-function timeWrite(place: Place, { req, res }: Admitted, { keepMs, bodyMs, tell }: Crowd): void {
-  const late = setTimeout(() => {
-    tell('a write was ended: its body took too long to come')
-    res.destroy()
-  }, bodyMs)
-  res.once('close', () => clearTimeout(late))
-  req.once('end', () => {
-    clearTimeout(late)
-    place.keepFor(keepMs)
-  })
-}
-
 /** Waits for a place, given back once the answer is over. False when it was turned away, or its asker left. */
 async function hasPlace(crowd: Crowd, kind: Kind, asked: Admitted): Promise<boolean> {
+  const { places, keepMs, bodyMs, tell } = crowd
   const { req, res, passage } = asked
   // gone while the passage was read: nothing would ever give their place back
   if (res.destroyed) return false
-  const place = crowd.places.ask(sharesOf(kind, req.headers, passage))
+  const place = places.ask(sharesOf(kind, req.headers, passage))
   res.once('close', place.leave)
   const isTheirs = await place.comes
   if (res.destroyed) return false
   if (!isTheirs) {
-    crowd.tell(`a ${kind} was turned away: too many were asked for at once`)
+    tell(`a ${kind} was turned away: too many were asked for at once`)
     turnAway(res)
-  } else if (kind === 'write') timeWrite(place, asked, crowd)
-  else place.keepFor(crowd.keepMs)
-  return isTheirs
+    return false
+  }
+  if (kind === 'write') {
+    // it weighs by its body, so its time begins once that has come whole, which may not take for ever
+    place.keepFor(bodyMs, () => {
+      tell('a write was ended: its body took too long to come')
+      res.destroy()
+    })
+    req.once('end', () => place.keepFor(keepMs))
+  } else place.keepFor(keepMs)
+  return true
 }
 
 export function createFront(options: FrontOptions): http.Server {
