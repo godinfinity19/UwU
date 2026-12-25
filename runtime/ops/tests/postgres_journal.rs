@@ -392,6 +392,7 @@ impl ReleasesBench for PgServers {
             ReleaseEnded::RolledBack => ("ops_release_report", "rolled_back"),
             ReleaseEnded::Stuck => ("ops_release_report", "stuck"),
             ReleaseEnded::Refused => ("ops_release_refuse", "expired"),
+            ReleaseEnded::NoWayBack => ("ops_release_refuse", "no_way_back"),
         };
         let verdict = self.admin.text(
             &format!(

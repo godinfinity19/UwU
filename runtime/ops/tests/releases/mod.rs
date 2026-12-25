@@ -21,7 +21,8 @@ pub trait ReleasesBench: AuthoritiesBench {
     fn offers(&mut self, allocation: &AllocationId, sequence: u64) -> Offered;
 }
 
-/// Every way a release ends but the one that leaves the server running it.
+/// Every way a release ends but the one that leaves the server running it. Refused for the one it goes back to, it is
+/// refused as well, and has rules of its own.
 const NOT_HEALTHY: [ReleaseEnded; 4] = [
     ReleaseEnded::RolledBack,
     ReleaseEnded::Stuck,
@@ -35,6 +36,9 @@ macro_rules! releases_contract {
         releases_contract!(@each $bench;
             gives_a_number_once_whatever_became_of_the_one_before,
             names_the_last_healthy_release_to_go_back_to,
+            names_none_to_go_back_to_from_before_its_server_was_reinstalled,
+            names_no_release_again_that_its_host_would_not_go_back_to,
+            names_the_one_that_ended_healthy_while_the_next_was_issued,
             keeps_what_was_signed_once_under_its_number,
             waits_for_its_customers_work_unless_its_operator_said_not_to,
             keeps_nothing_under_a_number_it_did_not_give_for_the_generation,
@@ -139,8 +143,66 @@ pub fn names_the_last_healthy_release_to_go_back_to<B: ReleasesBench>(mut bench:
     }
     issued(&mut bench, &server, first);
     assert_eq!(reserved(&mut bench, &server, first), number(7, Some(healthy)));
+    // called off, a handover leaves the server where it was, with what it runs
     let next = retire(bench.store(), &server).generation;
-    assert_eq!(reserved(&mut bench, &server, next), number(8, None));
+    assert_eq!(reserved(&mut bench, &server, next), number(8, Some(healthy)));
+}
+
+/// A reinstall is what empties a server's disk. Nothing else that issues its next generation does, the end of its return
+/// among them.
+pub fn names_none_to_go_back_to_from_before_its_server_was_reinstalled<B: ReleasesBench>(mut bench: B) {
+    let server = bench.adopt();
+    let before = issued(&mut bench, &server, Generation(1));
+    bench.release_ends(&server, before, ReleaseEnded::Healthy);
+    let begun = rebuild_begun(&mut bench, &server);
+    assert_eq!(reserved(&mut bench, &server, begun.generation), number(2, None));
+    let mut stands = walked_from(&mut bench, &server, begun, &[Event::ReinstallVerified]);
+    assert_eq!(bench.host_asks(&server), HostSeen::LetIn);
+    let since = issued(&mut bench, &server, stands.generation);
+    bench.release_ends(&server, since, ReleaseEnded::Healthy);
+    for event in [Event::Restored, Event::Resume] {
+        let AuthorityMoved::Moved(next) = moved(&mut bench, &server, stands.revision, event) else {
+            panic!("{event:?} from {stands:?} did not move");
+        };
+        stands = next;
+    }
+    assert!(stands.generation > begun.generation);
+    assert_eq!(reserved(&mut bench, &server, stands.generation), number(4, Some(since)));
+    // and it emptied no other server's
+    let neighbour = bench.adopt();
+    let healthy = issued(&mut bench, &neighbour, Generation(1));
+    bench.release_ends(&neighbour, healthy, ReleaseEnded::Healthy);
+    assert_eq!(
+        reserved(&mut bench, &neighbour, Generation(1)),
+        number(2, Some(healthy))
+    );
+}
+
+/// A host whose disk holds less than was heard of it, as when a snapshot was put back, would refuse every release after.
+pub fn names_no_release_again_that_its_host_would_not_go_back_to<B: ReleasesBench>(mut bench: B) {
+    let server = bench.adopt();
+    let first = Generation(1);
+    for ended in [ReleaseEnded::Healthy, ReleaseEnded::Healthy, ReleaseEnded::NoWayBack] {
+        let sequence = issued(&mut bench, &server, first);
+        bench.release_ends(&server, sequence, ended);
+    }
+    // nor the one before it, which that disk may hold as little
+    assert_eq!(reserved(&mut bench, &server, first), number(4, None));
+    let since = issued(&mut bench, &server, first);
+    bench.release_ends(&server, since, ReleaseEnded::Healthy);
+    assert_eq!(reserved(&mut bench, &server, first), number(6, Some(since)));
+}
+
+/// A release issued while its server was still applying the one before goes back past that one, and is refused for it.
+pub fn names_the_one_that_ended_healthy_while_the_next_was_issued<B: ReleasesBench>(mut bench: B) {
+    let server = bench.adopt();
+    let first = Generation(1);
+    let healthy = issued(&mut bench, &server, first);
+    bench.release_ends(&server, healthy, ReleaseEnded::Healthy);
+    let (applied, too_soon) = (issued(&mut bench, &server, first), issued(&mut bench, &server, first));
+    bench.release_ends(&server, applied, ReleaseEnded::Healthy);
+    bench.release_ends(&server, too_soon, ReleaseEnded::NoWayBack);
+    assert_eq!(reserved(&mut bench, &server, first), number(4, Some(applied)));
 }
 
 pub fn keeps_what_was_signed_once_under_its_number<B: ReleasesBench>(mut bench: B) {

@@ -83,21 +83,16 @@ impl Last<'_> {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Standing<'j> {
-    healthy: Option<&'j Begun>,
+    /// The last release that was healthy here, which the next one goes back to. A host left in one that failed after it
+    /// keeps it: what stopped that way back may have passed, and the product, which names it, hears that a release is
+    /// healthy and not where its host was left.
+    pub healthy: Option<&'j Begun>,
     pub last: Option<Last<'j>>,
 }
 
 impl<'j> Standing<'j> {
     pub fn of(journal: &'j [Entry]) -> Result<Self, Unexplained> {
         journal.iter().try_fold(Standing::default(), Standing::after)
-    }
-
-    /// The healthy release the host can be put back to: none while it is left in one that failed.
-    pub fn way_back(&self) -> Option<&'j Begun> {
-        match self.last {
-            Some(last) if last.is_stuck() => None,
-            _ => self.healthy,
-        }
     }
 
     fn after(self, entry: &'j Entry) -> Result<Self, Unexplained> {
@@ -120,15 +115,14 @@ impl<'j> Standing<'j> {
         let follows = self
             .last
             .is_none_or(|last| last.is_settled() && last.begun.sequence < begun.sequence);
-        let healthy = self.way_back();
-        let goes_back_to_it = begun.rollback.is_none() || begun.rollback.as_ref() == healthy.map(|b| &b.release);
+        let goes_back_to_it = begun.rollback.is_none() || begun.rollback.as_ref() == self.healthy.map(|b| &b.release);
         if !follows || !goes_back_to_it {
             return Err(Unexplained);
         }
         let progress = Progress::Running { done: 0, tries: 0 };
         Ok(Standing {
-            healthy,
             last: Some(Last { begun, progress }),
+            ..self
         })
     }
 }

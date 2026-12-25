@@ -15,13 +15,12 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use common::machine::{Disk, Machine};
+use common::{door_limit, RESTART_AFTER};
 use serde_json::{json, Value};
 use uwu_agent::{Answer, Ask, Generation, Prepared, Product, Program, Start, Turn, Unheard, Unready};
 
 const SERVER: &str = "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13";
 const NOW: u64 = 1_766_300_000_000;
-/// `RestartSec=` in `deploy/uwu-agent.service`.
-const RESTART_AFTER: u64 = 30_000;
 
 fn token() -> String {
     "a1".repeat(32)
@@ -264,16 +263,6 @@ fn hosts_turned_back_together_do_not_all_wait_the_same() {
         })
         .collect();
     assert!(waits.len() > 900, "{} waits among 1,000 hosts", waits.len());
-}
-
-/// What the door takes from one address in a minute, the number its own suite reads too.
-fn door_limit() -> usize {
-    let limits: Value = serde_json::from_str(include_str!("contract/enrollment/limits.json"))
-        .unwrap_or_else(|error| panic!("limits.json: {error}"));
-    limits["requestsPerMinute"]
-        .as_u64()
-        .and_then(|limit| usize::try_from(limit).ok())
-        .unwrap_or_else(|| panic!("limits.json names no requestsPerMinute: {limits}"))
 }
 
 /// The service manager starts a program that failed again after 30 seconds, so the busiest minute holds the first half

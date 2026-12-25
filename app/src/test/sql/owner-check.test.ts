@@ -1427,11 +1427,14 @@ describe('the owner’s check after 0054, a release its host never began (W-321)
   const IN = 'a host being turned away is waited for, then not heard'
   const PRESENT = 'only what was kept for the present generation ends so'
   const FIRST = 'the first word on how a release ended stands'
+  const BACK = 'a release goes back only to what its host still holds'
   const DOORS = 'each door runs as its owner, for its own role alone'
-  const applied = { [CLOSED]: true, [WHY]: true, [BUSY]: true, [IN]: true, [PRESENT]: true, [FIRST]: true, [DOORS]: true }
+  const applied = { [CLOSED]: true, [WHY]: true, [BUSY]: true, [IN]: true, [PRESENT]: true, [FIRST]: true, [BACK]: true, [DOORS]: true }
   const missing = (...columns: string[]) => ({ ...applied, ...Object.fromEntries(columns.map((column) => [column, false])) })
+  const bodyOf = (name: string, migration: string): string =>
+    new RegExp(`create or replace function public\\.${name}\\([\\s\\S]*?\\n\\$\\$;`).exec(readMigration(migration))?.[0] ?? ''
   const without = (name: string, text: string, by = ''): string => {
-    const body = new RegExp(`create or replace function public\\.${name}\\([\\s\\S]*?\\n\\$\\$;`).exec(readMigration('0054_ops_releases_refused.sql'))?.[0] ?? ''
+    const body = bodyOf(name, '0054_ops_releases_refused.sql')
     return body.includes(text) ? body.replaceAll(text, by) : ''
   }
   const ruled = (name: string, rule: string): string =>
@@ -1468,6 +1471,13 @@ describe('the owner’s check after 0054, a release its host never began (W-321)
     [without('ops_release_put_off', ' and r.kept_at is not null'), [PRESENT]],
     [without('ops_release_refuse', 'if v_ended is null then', 'if true then'), [FIRST]],
     [without('ops_release_put_off', 'if v_ended is null then', 'if true then'), [FIRST]],
+    [without('ops_release_reserve', " and i.outcome = 'accepted'"), [BACK]],
+    [without('ops_release_reserve', " and n.refusal = 'no_way_back'"), [BACK]],
+    [without('ops_release_reserve', 'v_generation, v_healthy);', 'v_generation, null);'), [BACK]],
+    // 0053 run again over 0054 puts its own body back
+    [bodyOf('ops_release_reserve', '0053_ops_releases.sql'), [BACK]],
+    ['grant update (way_back) on public.ops_releases to uwu_ops', [CLOSED]],
+    ['alter function public.ops_release_reserve(uuid, bigint) security invoker', [DOORS]],
     ['alter function public.ops_release_refuse(text, bigint, text) security invoker', [DOORS]],
     ['alter function public.ops_release_put_off(uuid, bigint) reset search_path', [DOORS]],
     ['alter function public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text) security invoker', [DOORS]],

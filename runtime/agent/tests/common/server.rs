@@ -20,12 +20,14 @@ use super::{release, NOW};
 
 pub const BOTH: [Component; 2] = [Component::Engine, Component::Media];
 
-/// The product's side of the door: the newest release of the host's generation while nobody reported it, and each
-/// release's first report.
+/// The product's side of the door: the newest release of the host's generation while nobody reported it, and the first
+/// report of each release of that generation. It knows no other by its number.
 #[derive(Default)]
 pub struct Office {
     pub generation: u64,
     pub newest: Option<(u64, Issued)>,
+    /// The generation each release was offered under.
+    pub offered: BTreeMap<u64, u64>,
     pub reports: BTreeMap<u64, Ended>,
     /// Work of the customer's is under way: a release that waits for a host is not offered to it.
     pub is_at_work: bool,
@@ -56,30 +58,34 @@ impl Product for Door {
             ended,
         } = ask
         {
-            office.reports.entry(sequence).or_insert(ended);
+            if office.offered.get(&sequence) == Some(&office.generation) {
+                office.reports.entry(sequence).or_insert(ended);
+            }
         }
         if let Some(at) = office.lost.iter().position(|lost| *lost == name) {
             office.lost.remove(at);
             return Err(Unheard::Silent);
         }
         let generation = Generation(office.generation);
-        let unreported = office
-            .newest
+        let Office { newest, reports, .. } = &*office;
+        let unreported = newest
             .as_ref()
-            .filter(|(sequence, _)| name == "newest" && !office.reports.contains_key(sequence));
-        Ok(match unreported {
-            Some(_) if office.is_at_work => Answer::Later,
-            Some((sequence, issued)) => Answer::Release(
-                generation,
-                Envelope {
-                    release: Sequence(*sequence),
-                    manifest: issued.manifest.clone(),
-                    signature: issued.signature.clone(),
-                    artifact: issued.artifact.clone(),
-                },
-            ),
-            None => Answer::Held(generation),
-        })
+            .filter(|(sequence, _)| name == "newest" && !reports.contains_key(sequence));
+        let Some((sequence, issued)) = unreported else {
+            return Ok(Answer::Held(generation));
+        };
+        if office.is_at_work {
+            return Ok(Answer::Later);
+        }
+        let release = Sequence(*sequence);
+        let offered = Envelope {
+            release,
+            manifest: issued.manifest.clone(),
+            signature: issued.signature.clone(),
+            artifact: issued.artifact.clone(),
+        };
+        office.offered.insert(release.0, generation.0);
+        Ok(Answer::Release(generation, offered))
     }
 }
 

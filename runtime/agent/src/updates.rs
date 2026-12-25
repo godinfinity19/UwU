@@ -15,6 +15,7 @@ use crate::crypto::{Ed25519Verifier, Sha256Hasher};
 use crate::home::{Halt, Home, Host};
 use crate::install::Verdict;
 use crate::release::{Generation, Manifest, Sequence, ServerId, Signature, Version};
+use crate::standing::Progress;
 use crate::verify::{open, verify, HostFacts, Refusal, Verified};
 
 /// How long the images of a release may be in coming, from the first try. A registry that is away for a while ends no
@@ -29,8 +30,8 @@ pub(crate) enum Settled {
     /// Its images are on the host: it is begun when it is offered again.
     Brought(Sequence),
     Ended(Sequence, Ended),
-    /// It was left half applied and its generation is over: what the host was taken back to. The product is not told,
-    /// since it is no release of the generation it would be told under.
+    /// It was left half applied and its generation is over: what the host was taken back to. Nobody waits to be told:
+    /// it is no release of the generation the host is in under now.
     TakenBack(Sequence, &'static str),
     /// It stopped before it ended, and goes on when it is tried again.
     Halted(&'static str),
@@ -62,6 +63,19 @@ impl<H: Host> Updates<H> {
             host,
             images: None,
         }
+    }
+
+    /// How the last release begun here ended, by the journal alone: what the product may not have heard when the agent
+    /// starts again. None while it is half applied, and where there was none.
+    pub fn last_ending(&self) -> Option<(Sequence, Ended)> {
+        let last = self.home.last()?;
+        let ended = match last.progress {
+            Progress::Healthy => Ended::Healthy,
+            Progress::RolledBack => Ended::RolledBack,
+            Progress::GoingBack { .. } if last.is_stuck() => Ended::Stuck,
+            Progress::GoingBack { .. } | Progress::Running { .. } => return None,
+        };
+        Some((last.begun.sequence, ended))
     }
 
     /// One release at a time: a newer one waits for the next ask while an older one is finished.

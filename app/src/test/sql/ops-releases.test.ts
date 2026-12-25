@@ -75,6 +75,15 @@ const reserve = async (server: string, generation = 1): Promise<{ verdict: strin
   return rows[0] ?? { verdict: 'none', sequence: null }
 }
 
+/** The next number of a server's present generation: which release it is told to go back to. */
+const wayBack = async (server: string): Promise<number | null | undefined> =>
+  (
+    await db.query<{ healthy: number | null }>(
+      `select r.healthy from public.ops_allocations a, lateral public.ops_release_reserve(a.server_id, a.generation) r where a.server_id = $1`,
+      [server],
+    )
+  ).rows[0]?.healthy
+
 const KEEP = `select public.ops_release_keep($1, $2, $3, $4, $5, $6) as verdict`
 const keep = async (server: string, generation: number, sequence: number, written: Written): Promise<string | undefined> => {
   const { manifest, signature, artifact } = written
@@ -132,20 +141,6 @@ describe('a release’s number', () => {
     expect(await reserve(server)).toEqual({ verdict: 'reserved', sequence: 2 })
   })
 
-  it('comes with the last its host said is healthy under this generation, the one to go back to', async () => {
-    const server = await newServer()
-    const healthy = async (generation = 1): Promise<number | null | undefined> =>
-      (await ops(() => db.query<{ healthy: number | null }>(`select healthy from public.ops_release_reserve($1, $2)`, [server, generation]))).rows[0]?.healthy
-    const key = await letIn(server)
-    expect(await healthy()).toBeNull()
-    const first = await issueRelease(db, server)
-    await report(key, first, 'healthy')
-    await report(key, await issueRelease(db, server), 'rolled_back')
-    await issueRelease(db, server)
-    expect(await healthy()).toBe(first)
-    expect(await healthy(await retire(db, server))).toBeNull()
-  })
-
   it('is given under the server’s present generation only, while the company runs it', async () => {
     const server = await newServer()
     const generation = await retire(db, server)
@@ -154,6 +149,46 @@ describe('a release’s number', () => {
     const { rows } = await db.query<{ revision: number }>(`select revision from public.ops_allocations where server_id = $1`, [server])
     await moveServer(db, server, rows[0]?.revision ?? null, 'request_handover', 'handover_requested')
     expect(await reserve(server, generation)).toEqual({ verdict: 'held', sequence: null })
+  })
+})
+
+describe('the release the next one goes back to', () => {
+  it('is the last its host said is healthy, whatever ended since, and still is once a handover was called off', async () => {
+    const server = await newServer()
+    const key = await letIn(server)
+    expect(await wayBack(server)).toBeNull()
+    const first = await issueRelease(db, server)
+    await report(key, first, 'healthy')
+    await report(key, await issueRelease(db, server), 'rolled_back')
+    await report(key, await issueRelease(db, server), 'stuck')
+    await issueRelease(db, server)
+    expect(await wayBack(server)).toBe(first)
+    await retire(db, server)
+    expect(await wayBack(server)).toBe(first)
+  })
+
+  it('is none its host would not go back to, nor one before that, and is the first healthy since', async () => {
+    const server = await newServer()
+    const key = await letIn(server)
+    for (const ended of ['healthy', 'healthy']) await report(key, await issueRelease(db, server), ended)
+    await refuse(key, await issueRelease(db, server), 'expired')
+    expect(await wayBack(server)).toBe(2)
+    await refuse(key, await issueRelease(db, server), 'no_way_back')
+    expect(await wayBack(server)).toBeNull()
+    const since = await issueRelease(db, server)
+    await report(key, since, 'healthy')
+    expect(await wayBack(server)).toBe(since)
+  })
+
+  it('is the one that ended healthy while the next was being issued, which its host refused for going back past it', async () => {
+    const server = await newServer()
+    const key = await letIn(server)
+    await report(key, await issueRelease(db, server), 'healthy')
+    const applied = await issueRelease(db, server)
+    const tooSoon = await issueRelease(db, server)
+    await report(key, applied, 'healthy')
+    await refuse(key, tooSoon, 'no_way_back')
+    expect(await wayBack(server)).toBe(applied)
   })
 })
 
@@ -536,6 +571,23 @@ describe('a server that comes back', () => {
     const server = await newServer()
     await issueRelease(db, server)
     expect(await restored(await comingBack(server))).toBe('moved')
+  })
+
+  it('goes back to nothing from before its reinstall, and once its return is over to what was healthy since', async () => {
+    const server = await newServer()
+    await report(await letIn(server), await issueRelease(db, server), 'healthy')
+    await comingBack(server)
+    expect(await wayBack(server)).toBeNull()
+    const since = await issueRelease(db, server)
+    await report(await keyOf(server), since, 'healthy')
+    expect(await restored(server)).toBe('moved')
+    expect(await moveServer(db, server, READY + 1, 'resume', 'managed')).toBe('moved')
+    expect(await wayBack(server)).toBe(since)
+    // and it emptied no other server's disk
+    const neighbour = await newServer()
+    const healthy = await issueRelease(db, neighbour)
+    await report(await letIn(neighbour), healthy, 'healthy')
+    expect(await wayBack(neighbour)).toBe(healthy)
   })
 
   it('holds the owner’s hand to the same', async () => {

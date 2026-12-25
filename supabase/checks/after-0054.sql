@@ -9,7 +9,8 @@ with releases (rel) as (
 ), said (rel, name, att, kept, by_itself) as (
   select a.attrelid, a.attname, a.attnum, a.attnotnull, pg_get_expr(d.adbin, d.adrelid)
     from releases r
-    join pg_attribute a on a.attrelid = r.rel and a.attname in ('refusal', 'over_work') and not a.attisdropped
+    join pg_attribute a on a.attrelid = r.rel and a.attname in ('refusal', 'over_work', 'way_back')
+      and not a.attisdropped
     left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
 ), rules (name, says) as (
   select c.conname, pg_get_constraintdef(c.oid) from pg_constraint c
@@ -18,7 +19,8 @@ with releases (rel) as (
   select p.proname, d.holder, p.oid, p.prosrc, p.prosecdef and coalesce('search_path=""' = any (p.proconfig), false)
     from (values ('public.ops_release_refuse(text, bigint, text)', 'service_role'),
                  ('public.ops_release_put_off(uuid, bigint)', 'service_role'),
-                 ('public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text)', 'uwu_ops')) d (signature, holder)
+                 ('public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text)', 'uwu_ops'),
+                 ('public.ops_release_reserve(uuid, bigint)', 'uwu_ops')) d (signature, holder)
     join pg_proc p on p.oid = to_regprocedure(d.signature)
 ), ends (name, src) as (
   select name, src from doors where name in ('ops_release_refuse', 'ops_release_put_off')
@@ -26,7 +28,7 @@ with releases (rel) as (
   select r.oid, r.rolname from pg_roles r where r.rolname in ('anon', 'authenticated', 'service_role', 'uwu_ops')
 )
 select
-  coalesce((select count(*) = 8 and bool_and(
+  coalesce((select count(*) = 12 and bool_and(
           has_column_privilege(r.oid, s.rel, s.att, 'SELECT') = (r.rolname = 'service_role')
           and not has_any_column_privilege(r.oid, s.rel, 'INSERT,UPDATE'))
       from roles r cross join said s), false)
@@ -45,6 +47,10 @@ select
     as "only what was kept for the present generation ends so",
   coalesce((select count(*) = 2 and bool_and(src ~ 'if v_ended is null then') from ends), false)
     as "the first word on how a release ended stands",
-  coalesce((select count(*) = 12 and bool_and(d.as_owner and has_function_privilege(r.oid, d.fn, 'execute') = (r.rolname = d.holder))
+  exists (select 1 from doors where name = 'ops_release_reserve'
+      and src ~ 'i\.kind = ''reinstall'' and i\.outcome = ''accepted''' and src ~ 'max\(n\.way_back\)'
+      and src ~ 'n\.refusal = ''no_way_back''' and src ~ 'v_generation, v_healthy\)')
+    as "a release goes back only to what its host still holds",
+  coalesce((select count(*) = 16 and bool_and(d.as_owner and has_function_privilege(r.oid, d.fn, 'execute') = (r.rolname = d.holder))
       from roles r cross join doors d), false)
     as "each door runs as its owner, for its own role alone";

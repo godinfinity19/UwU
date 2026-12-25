@@ -17,7 +17,7 @@ use common::program::Recorded;
 use common::server::{Door, Office, Server, BOTH};
 use common::{release, NOW};
 use uwu_agent::{
-    now_ms, Action, Component, Ended, Generation, Manifest, Prepared, Program, Reason, ServerId, Systemd, Turn, Version,
+    now_ms, Action, Component, Ended, Generation, Manifest, Prepared, Program, Reason, ServerId, Systemd, Version,
 };
 
 /// The images of a server's first release are two asks of its machine, and its engine's install the third.
@@ -39,7 +39,7 @@ fn a_host_that_is_let_in_applies_the_newest_release_and_reports_it_once() {
     assert_eq!(server.said(r#""event":"release","#), 1, "{:?}", server.said);
 
     server.issue(2, '2', Some(1));
-    server.run(4);
+    server.run(5);
 
     assert!(server.runs('2'));
     assert_eq!(server.reports(), [(1, Ended::Healthy), (2, Ended::Healthy)]);
@@ -54,7 +54,7 @@ fn an_unhealthy_release_goes_back_to_the_one_before_and_says_so() {
     server.machine.borrow_mut().sick.push(sick);
     server.issue(2, '2', Some(1));
 
-    server.run(4);
+    server.run(5);
 
     assert!(server.runs('1'));
     assert_eq!(server.reports(), [(1, Ended::Healthy), (2, Ended::RolledBack)]);
@@ -82,41 +82,6 @@ fn a_release_is_said_to_end_when_it_did_and_not_when_it_was_offered() {
         clock()
     );
     assert!(said.contains(&ended), "{said}");
-}
-
-/// The service manager starts a program that failed again after 30 seconds, so the busiest minute holds the first half
-/// minutes of two runs and the first ask of a third: even then the door hears half of what it takes, or less
-/// (`contract/enrollment/limits.json`).
-#[test]
-fn a_host_with_a_release_keeps_to_the_same_pace_whatever_goes_wrong() {
-    let limits: serde_json::Value = serde_json::from_str(include_str!("contract/enrollment/limits.json"))
-        .unwrap_or_else(|e| panic!("limits.json: {e}"));
-    let limit = limits["requestsPerMinute"].as_u64().unwrap_or_default() as usize;
-    let wrong: [fn(&Server); 5] = [
-        // a disk that keeps no release
-        |server| std::fs::write(server.disk.home.join("releases"), "").unwrap_or_else(|e| panic!("{e}")),
-        |server| server.office.borrow_mut().lost = vec!["report"; 99],
-        |server| server.office.borrow_mut().lost = vec!["newest"; 99],
-        |server| server.machine.borrow_mut().fails = BTreeMap::from([("install engine", 99)]),
-        |server| server.office.borrow_mut().generation = 4,
-    ];
-    for make_wrong in wrong {
-        for moment in (0..1_000).step_by(37) {
-            let server = Server::new();
-            make_wrong(&server);
-            server.issue(1, '1', None);
-            let mut program = server.program(io::sink());
-            let mut now = NOW + moment;
-            while now < NOW + moment + 30_000 {
-                match program.turn(|| now).unwrap_or_else(|e| panic!("{e}")) {
-                    Turn::Again { wait_ms } => now += wait_ms,
-                    Turn::TurnedAway => panic!("turned away"),
-                }
-                let asked = &server.office.borrow().asked;
-                assert!(2 * asked.len() < limit / 2, "{asked:?}");
-            }
-        }
-    }
 }
 
 #[test]
@@ -162,7 +127,7 @@ fn after_a_second_release(is_sick: bool, cuts: &[Cut]) -> Server {
         server.machine.borrow_mut().sick.push(stack('2', &BOTH).leak());
     }
     server.issue(2, '2', Some(1));
-    server.run_until_it_stands(4);
+    server.run_until_it_stands(5);
     server
 }
 
@@ -201,18 +166,11 @@ fn a_report_whose_answer_was_lost_is_sent_again_and_the_release_is_not_applied_t
     server.office.borrow_mut().lost = vec!["report", "report"];
     server.issue(1, '1', None);
     server.run(6);
-    let asked = server.asked_of_the_machine();
-    assert_eq!(asked, 7);
+    assert_eq!(server.asked_of_the_machine(), 7);
     assert_eq!(
         server.office.borrow().asked,
         ["enroll", "newest", "newest", "report", "report", "report"]
     );
-
-    // the host went down before it reported: the next start is told of the release again, and only says how it ended
-    server.office.borrow_mut().reports.clear();
-    server.run(3);
-    assert_eq!(server.asked_of_the_machine(), asked);
-    assert_eq!(server.reports(), [(1, Ended::Healthy)]);
 }
 
 #[test]

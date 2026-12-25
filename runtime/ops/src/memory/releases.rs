@@ -2,9 +2,9 @@
 //! `0054_ops_releases_refused.sql`. It takes a release's word for what it says: that a manifest names the row it is kept
 //! in is the database's to hold, and so is why a host refused one.
 
-use crate::journal::JournalFault;
+use crate::journal::{AttemptState, JournalFault};
 use crate::releases::{takes_releases, Offered, ReleaseEnded, ReleaseKept, ReleaseReserved, Releases, SignedRelease};
-use crate::state::{AllocationId, Generation};
+use crate::state::{AllocationId, CommandKind, Generation};
 
 use super::MemoryJournal;
 
@@ -12,6 +12,8 @@ use super::MemoryJournal;
 #[derive(Debug)]
 pub(super) struct Given {
     generation: Generation,
+    /// The release it goes back to, as its number came with it.
+    way_back: Option<u64>,
     signed: Option<SignedRelease>,
     offered: Offered,
     ended: Option<ReleaseEnded>,
@@ -43,6 +45,31 @@ impl MemoryJournal {
         given
             .find(|one| one.generation == generation && one.signed.is_some())
             .is_none_or(|newest| newest.ended == Some(ReleaseEnded::Healthy))
+    }
+
+    /// The generation whose reinstall emptied the server's disk last.
+    fn wiped_under(&self, allocation: &AllocationId) -> Option<Generation> {
+        self.attempts
+            .iter()
+            .filter(|one| one.intent.allocation == *allocation && one.intent.kind == CommandKind::Reinstall)
+            .filter(|one| one.state == AttemptState::Accepted)
+            .map(|one| one.intent.generation)
+            .max()
+    }
+
+    /// The release the server's next one goes back to: the last its host said is healthy, of those its disk may still
+    /// hold. Not one from before a reinstall emptied it, nor one no newer than what its host would not go back to.
+    fn way_back(&self, allocation: &AllocationId) -> Option<u64> {
+        let given = self.releases.get(allocation)?;
+        let wiped_under = self.wiped_under(allocation);
+        let would_not = given.iter().filter(|one| one.ended == Some(ReleaseEnded::NoWayBack));
+        let refused = would_not.filter_map(|one| one.way_back).max();
+        (1u64..)
+            .zip(given)
+            .filter(|(_, one)| one.ended == Some(ReleaseEnded::Healthy) && Some(one.generation) >= wiped_under)
+            .map(|(sequence, _)| sequence)
+            .filter(|sequence| Some(*sequence) > refused)
+            .last()
     }
 
     fn given(&mut self, allocation: &AllocationId, sequence: u64) -> Option<&mut Given> {
@@ -82,14 +109,11 @@ impl Releases for MemoryJournal {
             Err(NotNow::Unadopted) => return Ok(ReleaseReserved::Unadopted),
             Ok(()) => {}
         }
+        let healthy = self.way_back(allocation);
         let given = self.releases.entry(allocation.clone()).or_default();
-        let healthy = (1u64..)
-            .zip(given.iter())
-            .filter(|(_, one)| one.generation == seen && one.ended == Some(ReleaseEnded::Healthy))
-            .map(|(sequence, _)| sequence)
-            .last();
         given.push(Given {
             generation: seen,
+            way_back: healthy,
             signed: None,
             offered: Offered::OnceQuiet,
             ended: None,

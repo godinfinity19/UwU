@@ -13,16 +13,22 @@
 --   · `customer_busy` is a fifth word of `ended`, the product's own and no host's: `ops_release_put_off` writes it;
 --   · `over_work` is the operator's word, given as a release is issued (`ops_release_keep_over_work`), that this one is
 --     offered whatever its customer is doing. No clock ever says it.
+-- And a release is told to go back to one its host still has, or to none, so that one that ended badly closes no road:
+--   · `ops_release_reserve` named the last healthy one of the present generation. A handover called off and a return that
+--     is over each issue the next generation over a disk nobody touched, and the first release after either had no way
+--     back. It names the last healthy one since that disk was emptied, by a reinstall a provider took;
+--   · `way_back` keeps what it named. A host that refuses a release for that (`no_way_back`) holds less than was heard of
+--     it, as after a snapshot was put back, and would refuse every later one the same: what it refused is named no more.
 -- What 0053 asks of a release's end is that there is none yet (it is offered) or that it is `healthy` (it is gone back
--- to, and a server that comes back stands on it), so one of the new two is none of these, and no body changes here.
+-- to, and a server that comes back stands on it), so one of the new two is none of these, and no other body changes.
 --
--- Expand only: two columns, a check made wider, a check and three functions. Nothing calls the functions while
+-- Expand only: three columns, a check made wider, a check, three functions, and a body replaced. Nothing calls them while
 -- `OPS_AGENT_DOOR` is unset and Rust Ops has no release key.
--- Undo, while no release is kept as refused or put off:
+-- Undo, while no release is kept as refused or put off: `ops_release_reserve` back to 0053's body, then
 --   drop function public.ops_release_refuse(text, bigint, text), public.ops_release_put_off(uuid, bigint),
 --     public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text);
 --   alter table public.ops_releases drop constraint ops_releases_refused_why, drop column refusal, drop column over_work,
---     drop constraint ops_releases_ended_check,
+--     drop column way_back, drop constraint ops_releases_ended_check,
 --     add constraint ops_releases_ended_check check (ended in ('healthy', 'rolled_back', 'stuck'));
 -- ============================================================================
 
@@ -32,6 +38,7 @@ begin;
 
 alter table public.ops_releases add column if not exists refusal text;
 alter table public.ops_releases add column if not exists over_work boolean not null default false;
+alter table public.ops_releases add column if not exists way_back bigint;
 
 alter table public.ops_releases drop constraint if exists ops_releases_ended_check;
 alter table public.ops_releases add constraint ops_releases_ended_check
@@ -54,6 +61,8 @@ comment on column public.ops_releases.ended is
   'server''s customer never came to an end. Null until either.';
 comment on column public.ops_releases.over_work is
   'Whether its operator chose, as it was issued, that it is offered whatever work of the customer''s it stops.';
+comment on column public.ops_releases.way_back is
+  'The number of the release it was told to go back to if it did not take, as its own was given. Null for none.';
 comment on column public.ops_releases.refusal is
   'Why its host would not apply it, in the agent''s own word. Null for a release that ended any other way.';
 
@@ -155,11 +164,65 @@ begin
 end
 $$;
 
+-- ── what the next one goes back to ───────────────────────────────────────────────
+
+-- 0053's body and its answers, with another release to go back to: the last its host said is healthy, of those its disk
+-- may still hold. Not one from before the last reinstall a provider took, which emptied it, and not one that is no newer
+-- than what its host refused to go back to. A release issued while the one before was still being applied goes back past
+-- that one and is refused for it, which says nothing against the newer: so what is let go of is the number it named.
+create or replace function public.ops_release_reserve(p_server uuid, p_generation bigint)
+returns table (verdict text, sequence bigint, healthy bigint)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_org         uuid;
+  v_generation  bigint;
+  v_stage       text;
+  v_sequence    bigint;
+  v_healthy     bigint;
+begin
+  -- The allocation row first, as every door of the journal: two signers wait for each other here, and the second reads
+  -- the number the first was given.
+  select a.org_id, a.generation, a.stage into v_org, v_generation, v_stage
+    from public.ops_allocations a where a.server_id = p_server for no key update;
+  if not found then
+    return query select 'unadopted'::text, null::bigint, null::bigint;
+    return;
+  end if;
+  if p_generation is distinct from v_generation then
+    return query select 'stale'::text, null::bigint, null::bigint;
+    return;
+  end if;
+  if not public.ops_takes_releases(v_stage) then
+    return query select 'held'::text, null::bigint, null::bigint;
+    return;
+  end if;
+  select coalesce(max(r.sequence), 0) + 1 into v_sequence
+    from public.ops_releases r where r.server_id = p_server;
+  select max(r.sequence) into v_healthy
+    from public.ops_releases r
+   where r.server_id = p_server and r.ended = 'healthy'
+     and r.generation >= coalesce((select max(i.generation) from public.ops_intents i
+           where i.server_id = p_server and i.kind = 'reinstall' and i.outcome = 'accepted'), 0)
+     and r.sequence > coalesce((select max(n.way_back) from public.ops_releases n
+           where n.server_id = p_server and n.refusal = 'no_way_back'), 0);
+  insert into public.ops_releases (server_id, org_id, sequence, generation, way_back)
+  values (p_server, v_org, v_sequence, v_generation, v_healthy);
+  return query select 'reserved'::text, v_sequence, v_healthy;
+end
+$$;
+
 revoke execute on function
   public.ops_release_put_off(uuid, bigint),
-  public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text)
+  public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text),
+  public.ops_release_reserve(uuid, bigint)
 from public, anon, authenticated, service_role, uwu_ops;
 grant execute on function public.ops_release_put_off(uuid, bigint) to service_role;
-grant execute on function public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text) to uwu_ops;
+grant execute on function
+  public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text),
+  public.ops_release_reserve(uuid, bigint)
+to uwu_ops;
 
 commit;

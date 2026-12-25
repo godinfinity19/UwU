@@ -154,7 +154,10 @@ async function itsNewest(key: string, nowMs: number): Promise<Response> {
   }
 }
 
-/** A host that says how a release ended, or why it would not apply it. Said twice, as after an answer the network lost, it is kept once. */
+/**
+ * A host that says how a release ended, or why it would not apply it. Said again, as after an answer the network lost or
+ * at a start of its agent, it is kept once.
+ */
 async function howItEnded(ask: ReportAsk, key: string): Promise<Response> {
   const admin = createSupabaseAdminClient();
   const release = { p_key: key, p_sequence: ask.release };

@@ -471,6 +471,8 @@ export type OpsReleaseRow = {
   signature: string | null
   artifact: string | null
   kept_at: string | null
+  /** the number of the release it was told to go back to, as its own was given; none when its host had none */
+  way_back: number | null
   /** its operator's word, given as it was issued, that it is offered whatever work of the customer's it stops */
   over_work: boolean
   /** in its host's word, or `customer_busy` for one the product put off */

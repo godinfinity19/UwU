@@ -32,7 +32,7 @@ pub enum ReleaseReserved {
     /// The number is the caller's, to sign under or to leave unused.
     Reserved {
         sequence: u64,
-        /// The last release the server's host said is healthy under this generation: the one it goes back to.
+        /// The release it goes back to: the last the server's host said is healthy, of those its disk may still hold.
         healthy: Option<u64>,
     },
     /// The generation moved since the one the caller saw.
@@ -67,6 +67,8 @@ pub enum ReleaseEnded {
     Stuck,
     /// The host would not apply it, and nothing ran for it.
     Refused,
+    /// It would not apply it since the release it goes back to is not the last healthy one that host holds.
+    NoWayBack,
     /// The product put it off: work of the customer's was under way for as long as a release may wait.
     CustomerBusy,
 }

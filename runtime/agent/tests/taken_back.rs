@@ -27,7 +27,7 @@ fn half_way(cut: fn(u32) -> Cut, step: u32) -> Server {
     let before = FETCHES + STEPS + FETCHES;
     server.machine.borrow_mut().cuts.push(cut(before + step));
     server.issue(2, '2', Some(1));
-    assert!(!server.run(3));
+    assert!(!server.run(4));
     moved(&server, 3);
     server
 }
@@ -68,9 +68,9 @@ fn it_goes_back_to_the_healthy_one_before_then_the_new_one_is_taken() {
             assert!(server.runs('1'), "{:?}", cut(step));
             assert_eq!(taken_back(&server, 2, "healthy_release"), 1, "{:?}", server.said);
 
-            assert!(server.run(4));
+            assert!(server.run(5));
             assert!(server.runs('3'), "{:?}", cut(step));
-            // nobody is told how it ended: whoever issued it has no say over this server any more
+            // how it ended is no news of a release of this generation, which is all the product keeps
             assert_eq!(server.reports(), [(1, Ended::Healthy), (3, Ended::Healthy)]);
         }
     }

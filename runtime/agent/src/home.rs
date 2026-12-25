@@ -16,7 +16,7 @@ use crate::identity::{self, IdentityError};
 use crate::install::{next_step, next_step_back, Next, Verdict, Work};
 use crate::release::{Action, Component, Manifest, Signature};
 use crate::releases::{NotKept, Releases};
-use crate::standing::{Begun, Entry, Standing};
+use crate::standing::{Begun, Entry, Last, Standing};
 use crate::verify::{Hasher, Verified};
 
 /// The bits of a directory's mode that let its group or anybody else in.
@@ -142,8 +142,12 @@ impl Home {
     }
 
     fn begun_and_unsettled(&self) -> Option<&Begun> {
-        let last = Standing::of(self.journal.entries()).ok()?.last?;
-        (!last.is_settled()).then_some(last.begun)
+        self.last().filter(|last| !last.is_settled()).map(|last| last.begun)
+    }
+
+    /// The last release begun here, and how far it went. None before the first, and in a journal nobody can explain.
+    pub(crate) fn last(&self) -> Option<Last<'_>> {
+        Standing::of(self.journal.entries()).ok()?.last
     }
 
     /// Have on the host whatever a verified release needs before anything there is changed: its artifact, kept, and the
@@ -217,7 +221,7 @@ impl Home {
     fn keep<H: Hasher>(&self, release: &Verified<'_>, artifact: &mut dyn Read, hasher: &H) -> Result<(), NotKept> {
         let needed = Standing::of(self.journal.entries())
             .ok()
-            .and_then(|standing| standing.way_back())
+            .and_then(|standing| standing.healthy)
             .map(|begun| begun.sequence);
         self.releases.keep(release, needed, artifact, hasher)
     }
