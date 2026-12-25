@@ -29,8 +29,9 @@ before(async () => (own = await makeWorkspace()))
 async function send({ path, address, body, headers = {} }) {
   const said = { 'cf-connecting-ip': address, origin: `https://${DASHBOARD}`, ...headers }
   try {
-    const { answer } = await open(HOMES.ovh, { path, method: 'POST', headers: said, body: Readable.from(body) })
-    answer.resume()
+    const { answer, asked } = await open(HOMES.ovh, { path, method: 'POST', headers: said, body: Readable.from(body) })
+    // a body that has no end is over with its answer
+    answer.resume().once('end', () => asked.destroy())
     return answer.statusCode
   } catch ({ code }) {
     return code
@@ -101,7 +102,7 @@ test('files for an engine that takes its time: no more of them stand in the app 
   assert.ok(answers.includes(200), 'what had a place was taken in')
 })
 
-/** A body that says no length and sends next to nothing for as long as anybody reads it. */
+/** A body that brings next to nothing for as long as anybody reads it. */
 async function* dripping() {
   for (;;) {
     yield 'x'
@@ -114,12 +115,20 @@ function dripFrom(headers) {
   const path = `/api/clips/${own.run}/source?offset=0&total=${STRETCH_BYTES}`
   const started = performance.now()
   const sent = Array.from({ length: 16 }, async (_, i) => {
-    const said = headers.cookie ? { cookie: `${headers.cookie}${i}` } : {}
+    const said = { 'content-length': STRETCH_BYTES, ...(headers.cookie && { cookie: `${headers.cookie}${i}` }) }
     const answer = await send({ path, headers: said, address: `198.51.100.${1 + (i % 2)}`, body: dripping() })
     return { answer, ms: performance.now() - started }
   })
   return Promise.all(sent)
 }
+
+test('a large body that does not say how long it is, is refused before any of it is taken in', async () => {
+  const answers = ['/api/engine-model', `/api/clips/${own.run}/source?offset=0`, '/login'].map((path) =>
+    send({ path, address: '198.51.100.3', body: dripping() }),
+  )
+  assert.deepEqual(await Promise.all(answers), [411, 411, 411])
+  assert.match(logOf(container()), /a write was refused: it does not say how long it is/)
+})
 
 for (const [who, headers] of Object.entries({
   'who are nobody': {},
@@ -144,7 +153,8 @@ for (const [who, headers] of Object.entries({
       assert.ok(took < AT_ONCE_MS, `${what} waited`)
     }
     const ended = await slow
-    t.diagnostic(`the slow ones were answered ${counted(ended.map(({ answer }) => answer))}, the last after ${seconds(Math.max(...ended.map(({ ms }) => ms)))}`)
+    const after = ended.map(({ ms }) => ms).sort((a, b) => a - b)
+    t.diagnostic(`the slow ones were answered ${counted(ended.map(({ answer }) => answer))}: half within ${seconds(after[after.length >> 1])}, all within ${seconds(after.at(-1))}`)
     const log = logOf(container())
     assert.match(log, /a file was ended: its body took too long to come/)
     assert.doesNotMatch(log, /MaxListenersExceededWarning/, 'no request brings a warning of its own')

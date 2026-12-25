@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { after, before, test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
 
-import { bring, counted, seconds, slowDown, statusOf, STRETCH_BYTES } from './bodies.mjs'
+import { bring, counted, seconds, slowDown, statusOf, STRETCH_BYTES, timesBeside } from './bodies.mjs'
 import { sumOf } from './edge.mjs'
 import { ENGINE, HOMES, ask, memory, restarts, swap, watchMemory } from './scene.mjs'
 import { makeWorkspace, waitForFile } from './workspace.mjs'
@@ -73,23 +73,6 @@ async function write(i) {
   await wait((i % 10) * 1_500)
   const headers = { 'content-length': WRITE_BYTES, 'cf-connecting-ip': `203.0.113.${100 + (i % 5)}`, cookie: `sb-made-up-auth-token=base64-${i % 25}` }
   return statusOf(ask(HOMES.ovh, { path: '/api/nothing-here', method: 'POST', headers, body: Buffer.alloc(WRITE_BYTES) }))
-}
-
-/** Asks for a page and for the health again and again until `over`; how long each of them took, the quickest first. */
-async function timesBeside(over) {
-  let isOver = false
-  void over.finally(() => (isOver = true))
-  const times = { '/login': [], '/api/health': [] }
-  while (!isOver) {
-    for (const [path, took] of Object.entries(times)) {
-      const { status, ms } = await ask(HOMES.ovh, { path })
-      assert.equal(status, 200, path)
-      took.push(ms)
-    }
-    await wait(250)
-  }
-  for (const took of Object.values(times)) took.sort((a, b) => a - b)
-  return times
 }
 
 /** What everything under way at once was answered, and that the container and whoever asked beside it came through. */
