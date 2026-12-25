@@ -9,7 +9,7 @@ import { memoryStore, type MemoryStore } from './vault-memory-store';
 export const CONSUMER: Caller = { kind: 'consumer', org: 'org-a', consumer: 'node-1' };
 
 export const ANALYZE: VaultFunction = {
-  id: 'media.analyze',
+  id: 'vault://media/analyze',
   version: 1,
   units: 2,
   input: z.strictObject({ excerpt: z.string().max(200) }),
