@@ -51,9 +51,10 @@ fn taken_back(server: &Server, release: u64, to: &str) -> usize {
     ))
 }
 
+/// The whole line: nothing on this host was asked for, so nothing answered.
 fn halted(server: &Server, why: &str) -> usize {
     server.said(&format!(
-        r#""event":"release_halted","at":{},"why":"{why}""#,
+        r#"{{"event":"release_halted","at":{},"why":"{why}"}}"#,
         common::NOW
     ))
 }

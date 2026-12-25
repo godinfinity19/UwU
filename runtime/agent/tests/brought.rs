@@ -152,7 +152,7 @@ fn images_that_do_not_come_are_asked_for_again_for_an_hour() {
     assert_eq!(server.journal(), "");
     drop(program);
     let said = String::from_utf8_lossy(&lines);
-    let halted = format!(r#"{{"event":"release_halted","at":{NOW},"why":"images"}}"#);
+    let halted = format!(r#"{{"event":"release_halted","at":{NOW},"why":"images","answer":"fetch media failed"}}"#);
     assert_eq!(said.matches(&halted).count(), 1, "{said}");
 
     server.machine.borrow_mut().fails.clear();

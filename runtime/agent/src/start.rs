@@ -45,18 +45,18 @@ pub struct Start {
 }
 
 /// Why the program cannot start. Neither names an address, a token or a path.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum Unready {
     /// Something handed to the program that it will not run with, and what it should hold: a person looks at it.
     Refused { what: &'static str, why: &'static str },
     /// The host's disk did not do what was asked of it; another start may find that it does.
-    Disk(io::ErrorKind),
+    Disk(io::Error),
 }
 
 impl From<HomeError> for Unready {
     fn from(error: HomeError) -> Self {
         let why = match error {
-            HomeError::Io(error) | HomeError::Journal(JournalError::Io(error)) => return Unready::Disk(error.kind()),
+            HomeError::Io(error) | HomeError::Journal(JournalError::Io(error)) => return Unready::Disk(error),
             HomeError::NotADirectory => "the agent's home is a directory",
             HomeError::OpenToOthers => "nobody else on the host may open the agent's home (StateDirectoryMode=0700)",
             HomeError::OtherOwner => "the agent's home is the agent's own",
@@ -71,7 +71,7 @@ impl From<HomeError> for Unready {
 impl From<IdentityError> for Unready {
     fn from(error: IdentityError) -> Self {
         match error {
-            IdentityError::Io(error) => Unready::Disk(error.kind()),
+            IdentityError::Io(error) => Unready::Disk(error),
             IdentityError::Damaged => Unready::Refused {
                 what: "home",
                 why: "the host's key is the 32 bytes the agent wrote",

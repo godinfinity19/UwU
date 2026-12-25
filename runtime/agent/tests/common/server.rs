@@ -9,8 +9,8 @@ use std::path::Path;
 use std::rc::Rc;
 
 use uwu_agent::{
-    Action, Answer, Ask, Component, Ended, Envelope, Generation, Host, Manifest, Prepared, Product, Program, Sequence,
-    Turn, Unheard,
+    Action, Answer, Ask, Component, Ended, Envelope, Generation, Home, Host, Manifest, Prepared, Product, Program,
+    Sequence, Turn, Unheard,
 };
 
 use super::issued::{enrollment, issue, manifest, signer_hex, stack, Issued};
@@ -154,9 +154,17 @@ impl Server {
     }
 
     pub fn program<W: io::Write>(&self, out: W) -> Program<Door, Shared, W> {
+        self.program_on(self.disk.open(), self.host(), out)
+    }
+
+    pub fn host(&self) -> Shared {
+        Shared(self.machine.clone())
+    }
+
+    /// The program with another home or another host than the ones in memory.
+    pub fn program_on<H: Host, W: io::Write>(&self, home: Home, host: H, out: W) -> Program<Door, H, W> {
         let prepared = Prepared::read(self.prepared.as_bytes()).unwrap_or_else(|_| panic!("not prepared"));
-        let (door, host) = (Door(self.office.clone()), Shared(self.machine.clone()));
-        Program::new(prepared, door, self.disk.open(), host, out)
+        Program::new(prepared, Door(self.office.clone()), home, host, out)
     }
 
     /// One start of the agent, for as many turns; false when the host went down under it.

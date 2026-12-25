@@ -59,7 +59,7 @@ fn usage() -> io::Result<ExitCode> {
 
 fn setup() -> io::Result<ExitCode> {
     if let Err(error) = lay_host_files(Path::new("/")) {
-        Log::new(io::stdout()).unavailable(now_ms(), error.kind())?;
+        Log::new(io::stdout()).unavailable(now_ms(), &error)?;
         return Ok(ExitCode::from(UNAVAILABLE));
     }
     Ok(ExitCode::SUCCESS)
@@ -107,7 +107,7 @@ fn one_shot(
             return Ok(ExitCode::from(CONFIG));
         }
         Err(NotInstalled::NoImages) => log.no_images(now_ms(), component)?,
-        Err(NotInstalled::Disk(error)) => log.unavailable(now_ms(), error.kind())?,
+        Err(NotInstalled::Disk(error)) => log.unavailable(now_ms(), &error)?,
     }
     Ok(ExitCode::from(UNAVAILABLE))
 }
@@ -121,8 +121,8 @@ fn run() -> io::Result<ExitCode> {
             log.refused(now_ms(), what, why)?;
             return Ok(ExitCode::from(CONFIG));
         }
-        Err(Unready::Disk(why)) => {
-            log.unavailable(now_ms(), why)?;
+        Err(Unready::Disk(error)) => {
+            log.unavailable(now_ms(), &error)?;
             return Ok(ExitCode::from(UNAVAILABLE));
         }
     };

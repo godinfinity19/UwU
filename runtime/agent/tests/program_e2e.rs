@@ -145,7 +145,7 @@ fn ends_as_its_service_file_counts_on() {
     assert_eq!(code, Some(69));
     assert_eq!(
         (said[0]["event"].clone(), said[0]["why"].clone()),
-        ("unavailable".into(), "entity not found".into())
+        ("unavailable".into(), "No such file or directory (os error 2)".into())
     );
 
     // a log that takes no line

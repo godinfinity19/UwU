@@ -222,7 +222,8 @@ a_release_is_taken_back() {
   since=$(running)
   touch "$HERE/registry-down"
   shows 'a release is issued while the registry is down' issues 3 "$elsewhere"
-  shows 'its image does not come' says uwu-agent '"why":"images"' 300
+  shows 'its image does not come, and the log says what the service manager answered' \
+    says uwu-agent '"why":"images","answer":"Job for uwu-fetch@engine.service failed' 300
   shows 'it is not begun without it' is_not_begun 3
   shows 'nor was the engine stopped' is_untouched_since "$since"
   rm "$HERE/registry-down"

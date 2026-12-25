@@ -22,7 +22,8 @@ use crate::verify::{Hasher, Verified};
 /// The bits of a directory's mode that let its group or anybody else in.
 const OTHERS: u32 = 0o077;
 
-/// The machine the agent works on: its clock, the allowlisted actions, and whether its components answer.
+/// The machine the agent works on: its clock, the allowlisted actions, and whether its components answer. What an error
+/// says is written in the host's log as it is, so it holds nothing secret.
 pub trait Host {
     fn now_ms(&self) -> u64;
 
@@ -61,7 +62,7 @@ impl From<io::Error> for HomeError {
 #[derive(Debug)]
 pub enum Halt {
     /// The journal could not be written: nothing more is done that it would not know of.
-    Journal(JournalError),
+    Journal(io::Error),
     /// The bytes that came are not the artifact the manifest names. Nothing was begun with them.
     NotTheArtifact,
     /// The artifact could not be read, or not be kept on the disk.
@@ -70,12 +71,6 @@ pub enum Halt {
     Images(io::Error),
     /// A step failed. It is tried three times, then the release is taken back; so is each way back, then it is stuck.
     Step(io::Error),
-}
-
-impl From<JournalError> for Halt {
-    fn from(error: JournalError) -> Self {
-        Halt::Journal(error)
-    }
 }
 
 impl From<NotKept> for Halt {
@@ -226,6 +221,10 @@ impl Home {
         self.releases.keep(release, needed, artifact, hasher)
     }
 
+    fn note(&mut self, entry: Entry) -> Result<(), Halt> {
+        self.journal.append(entry).map_err(Halt::Journal)
+    }
+
     fn work<H: Hasher, M: Host>(
         &mut self,
         manifest: &Manifest,
@@ -235,29 +234,29 @@ impl Home {
     ) -> Result<(), Halt> {
         let id = || manifest.release.clone();
         match work {
-            Work::Begin => self.journal.append(Entry::Begun(Begun {
+            Work::Begin => self.note(Entry::Begun(Begun {
                 release: id(),
                 sequence: manifest.sequence,
                 digest: manifest.digest.clone(),
                 rollback: manifest.rollback.clone(),
             }))?,
             Work::Run { step, action } => {
-                self.journal.append(Entry::Tried { release: id(), step })?;
+                self.note(Entry::Tried { release: id(), step })?;
                 host.run(action, &self.releases.artifact(manifest.sequence))
                     .map_err(Halt::Step)?;
-                self.journal.append(Entry::StepDone { release: id(), step })?;
+                self.note(Entry::StepDone { release: id(), step })?;
             }
             Work::CheckHealth { step } => {
-                self.journal.append(Entry::Tried { release: id(), step })?;
+                self.note(Entry::Tried { release: id(), step })?;
                 let found = if host.is_healthy() {
                     Entry::Healthy
                 } else {
                     Entry::Unhealthy
                 };
-                self.journal.append(found(id()))?;
+                self.note(found(id()))?;
             }
-            Work::GiveUp => self.journal.append(Entry::Unhealthy(id()))?,
-            Work::Withdraw => self.journal.append(Entry::Withdrawn(id()))?,
+            Work::GiveUp => self.note(Entry::Unhealthy(id()))?,
+            Work::Withdraw => self.note(Entry::Withdrawn(id()))?,
             Work::GoBack(healthy) => self.go_back(manifest, healthy, hasher, host)?,
         }
         Ok(())
@@ -270,7 +269,7 @@ impl Home {
         hasher: &H,
         host: &mut M,
     ) -> Result<(), Halt> {
-        self.journal.append(Entry::GoingBack(release.clone()))?;
+        self.note(Entry::GoingBack(release.clone()))?;
         if !self
             .releases
             .is_whole(healthy.sequence, &healthy.digest, hasher)
@@ -289,7 +288,7 @@ impl Home {
                 "the host does not answer in the release before it either",
             )));
         }
-        self.journal.append(Entry::RolledBack {
+        self.note(Entry::RolledBack {
             from: release.clone(),
             to: healthy.release,
         })?;

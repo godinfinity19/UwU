@@ -47,7 +47,7 @@ pub struct Program<P, H, W> {
     untold: Option<(Sequence, Ended)>,
     /// Whether this start has asked for a release yet.
     has_asked_newest: bool,
-    /// What was last said of a release: one that halts at every ask is said once.
+    /// What was last said of a release: one that halts at every ask is said once, until it halts on something else.
     said: Settled,
     /// Asks in a row that settled nothing.
     unsettled: u32,
@@ -118,15 +118,15 @@ impl<P: Product, H: Host, W: Write> Program<P, H, W> {
         };
         let settled = self.updates.settle(signer, &self.prepared.server, generation, offered);
         if settled != self.said {
-            self.log.settled(clock(), settled)?;
-            self.said = settled;
+            self.log.settled(clock(), &settled)?;
+            self.said = settled.clone();
         }
         Ok(match settled {
             Settled::Ended(release, ended) => {
                 self.untold = Some((release, ended));
                 AT_ONCE_MS
             }
-            Settled::Halted(_) => self.settled_nothing(),
+            Settled::Halted { .. } => self.settled_nothing(),
             // offered now, it was offered at a moment when no work of the customer's was under way
             Settled::Brought(_) => AT_ONCE_MS,
             // the newest one was not looked at yet

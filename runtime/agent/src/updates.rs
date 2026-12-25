@@ -10,6 +10,8 @@
 //! and only then does anything run. One left half applied under a generation that is over is the exception: nobody will
 //! ever say more of it, so it is taken back, and the releases of the generation the host is under now find it settled.
 
+use std::io;
+
 use crate::ask::{Ended, Envelope, Reason};
 use crate::crypto::{Ed25519Verifier, Sha256Hasher};
 use crate::home::{Halt, Home, Host};
@@ -23,7 +25,7 @@ use crate::verify::{open, verify, HostFacts, Refusal, Verified};
 const IMAGES_WITHIN_MS: u64 = 60 * 60 * 1000;
 
 /// What became of the release at hand. The words are its log's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Settled {
     /// There was none.
     Nothing,
@@ -33,8 +35,12 @@ pub(crate) enum Settled {
     /// It was left half applied and its generation is over: what the host was taken back to. Nobody waits to be told:
     /// it is no release of the generation the host is in under now.
     TakenBack(Sequence, &'static str),
-    /// It stopped before it ended, and goes on when it is tried again.
-    Halted(&'static str),
+    /// It stopped before it ended, and goes on when it is tried again. `answer` is what the disk or the service manager
+    /// said, where one of them stopped it.
+    Halted {
+        why: &'static str,
+        answer: Option<String>,
+    },
 }
 
 /// The release whose images were asked for last.
@@ -87,7 +93,7 @@ impl<H: Host> Updates<H> {
         offered: Option<Envelope>,
     ) -> Settled {
         let Ok(agent) = Version::of_this_agent() else {
-            return Settled::Halted(Reason::Incompatible.word());
+            return waiting(Reason::Incompatible.word());
         };
         let facts = HostFacts {
             server: server.clone(),
@@ -98,12 +104,12 @@ impl<H: Host> Updates<H> {
             // it was begun, so it is not said to be refused: it may still end
             Ok(Some((manifest, signature))) => self
                 .finish(signer, &facts, &manifest, &signature)
-                .unwrap_or_else(|why| Settled::Halted(why.word())),
+                .unwrap_or_else(|why| waiting(why.word())),
             Ok(None) => offered.map_or(Settled::Nothing, |offered| {
                 self.take(signer, &facts, &offered)
                     .unwrap_or_else(|why| Settled::Ended(offered.release, Ended::Refused(why)))
             }),
-            Err(_) => Settled::Halted("disk"),
+            Err(error) => stopped("disk", &error),
         }
     }
 
@@ -168,10 +174,20 @@ impl<H: Host> Updates<H> {
 fn halted(halt: Halt) -> Result<Settled, Reason> {
     match halt {
         Halt::NotTheArtifact => Err(Reason::OtherArtifact),
-        Halt::Step(_) => Ok(Settled::Halted("step")),
-        Halt::Images(_) => Ok(Settled::Halted("images")),
-        Halt::Journal(_) | Halt::Artifact(_) => Ok(Settled::Halted("disk")),
+        Halt::Step(error) => Ok(stopped("step", &error)),
+        Halt::Images(error) => Ok(stopped("images", &error)),
+        Halt::Journal(error) | Halt::Artifact(error) => Ok(stopped("disk", &error)),
     }
+}
+
+/// What the disk or the service manager did not do, in its own words too.
+fn stopped(why: &'static str, by: &io::Error) -> Settled {
+    let answer = Some(by.to_string());
+    Settled::Halted { why, answer }
+}
+
+fn waiting(why: &'static str) -> Settled {
+    Settled::Halted { why, answer: None }
 }
 
 fn taken_back(manifest: &Manifest, verdict: &Verdict) -> Result<Settled, Reason> {
@@ -190,7 +206,7 @@ fn ended(release: Sequence, verdict: &Verdict) -> Result<Settled, Reason> {
         Verdict::Applied => Ended::Healthy,
         Verdict::RolledBack(_) => Ended::RolledBack,
         Verdict::Stuck => Ended::Stuck,
-        Verdict::Busy(_) => return Ok(Settled::Halted("busy")),
+        Verdict::Busy(_) => return Ok(waiting("busy")),
         Verdict::Superseded(_) => return Err(Reason::Superseded),
         Verdict::Expired => return Err(Reason::Expired),
         Verdict::ValidTooLong => return Err(Reason::ValidTooLong),

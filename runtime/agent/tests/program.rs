@@ -416,12 +416,12 @@ fn refuses_by_its_name_whatever_starting_again_would_not_change() {
 #[test]
 fn how_long_a_component_has_to_come_up_is_its_unit_s_to_say() {
     const SETTING: &str = "UWU_PATIENCE_SECONDS";
-    let patience = |service: &Service| service.start().map(|start| start.patience);
+    let patience = |service: &Service| service.start().ok().map(|start| start.patience);
 
-    assert_eq!(patience(&Service::new()), Ok(Duration::from_secs(180)));
+    assert_eq!(patience(&Service::new()), Some(Duration::from_secs(180)));
     for (said, seconds) in [("60", 60), ("180", 180), ("3600", 3_600)] {
         let service = Service::new().set(SETTING, said);
-        assert_eq!(patience(&service), Ok(Duration::from_secs(seconds)), "{said}");
+        assert_eq!(patience(&service), Some(Duration::from_secs(seconds)), "{said}");
     }
     let wrong = [
         "", "59", "3601", "+180", "-180", " 180", "180 ", "180s", "3min", "1e3", "180.0", "0xb4",
@@ -437,11 +437,15 @@ fn how_long_a_component_has_to_come_up_is_its_unit_s_to_say() {
 
 #[test]
 fn says_the_disk_did_not_answer_rather_than_refusing_it() {
+    let answer = |service: &Service| match service.start() {
+        Err(Unready::Disk(error)) => error.to_string(),
+        other => panic!("{other:?}"),
+    };
     let no_home = Service::new().set("STATE_DIRECTORY", "/nowhere/uwu-agent");
-    assert!(matches!(no_home.start(), Err(Unready::Disk(io::ErrorKind::NotFound))));
+    assert_eq!(answer(&no_home), "No such file or directory (os error 2)");
     let no_key = Service::new();
     fs::create_dir(no_key.home.home.join("identity")).unwrap_or_else(|e| panic!("{e}"));
-    assert!(matches!(no_key.start(), Err(Unready::Disk(_))));
+    assert_eq!(answer(&no_key), "Is a directory (os error 21)");
 }
 
 /// `deploy/uwu-agent.service`, as a host gets it: it hands the program the file the product's first boot leaves and a

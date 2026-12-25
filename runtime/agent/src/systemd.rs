@@ -12,7 +12,7 @@ use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -27,6 +27,8 @@ const PACE: Duration = Duration::from_secs(3);
 const ROOT_WITHIN: Duration = Duration::from_secs(25 * 60);
 /// A component on the host's own loopback that takes longer than this does not answer.
 const ANSWER_WITHIN: Duration = Duration::from_secs(2);
+/// The most that is kept of why the service manager did not do something, in characters. systemd's own are about 200.
+const WHY_MAX: usize = 1_000;
 /// The start of every answer that says a component is well.
 const WELL: [&[u8]; 2] = [b"HTTP/1.1 200", b"HTTP/1.0 200"];
 
@@ -81,29 +83,32 @@ impl Systemd {
         fs::rename(&partial, self.home.join(HANDED))
     }
 
-    fn systemctl(&self, words: &[&str]) -> Command {
-        let mut command = Command::new(&self.systemctl);
-        command
+    /// What the service manager answers once it has done what it is asked. Where it has not, the error is its own words
+    /// for why, which name the unit whose journal says the rest.
+    fn ask(&self, words: &[&str]) -> io::Result<Vec<u8>> {
+        let answer = Command::new(&self.systemctl)
             .arg("--no-ask-password")
             .args(words)
             .env_clear()
-            .stdin(Stdio::null());
-        command
-    }
-
-    fn ask(&self, words: &[&str]) -> io::Result<()> {
-        done(self.systemctl(words).status()?)
+            .stdin(Stdio::null())
+            .output()?;
+        if answer.status.success() {
+            return Ok(answer.stdout);
+        }
+        let why = String::from_utf8_lossy(&answer.stderr);
+        let why: String = why.trim().chars().take(WHY_MAX).collect();
+        Err(io::Error::other(if why.is_empty() {
+            answer.status.to_string()
+        } else {
+            why
+        }))
     }
 
     /// Whether none of Root's one-shots works, or waits to: one that waits for Docker to come up is `inactive` until it
     /// does, so it is their jobs that are asked for, and none is an empty answer.
     fn is_root_at_rest(&self) -> io::Result<bool> {
-        let said = self
-            .systemctl(&["list-jobs", "--no-legend", "uwu-fetch@*", "uwu-install@*"])
-            .stderr(Stdio::inherit())
-            .output()?;
-        done(said.status)?;
-        Ok(said.stdout.is_empty())
+        let jobs = self.ask(&["list-jobs", "--no-legend", "uwu-fetch@*", "uwu-install@*"])?;
+        Ok(jobs.is_empty())
     }
 
     /// Have the component run what Root's one-shot wrote. One that is up takes only what differs from what it runs
@@ -118,7 +123,7 @@ impl Systemd {
                 return Ok(());
             }
         }
-        self.ask(&["restart", unit(component)])
+        self.ask(&["restart", unit(component)]).map(drop)
     }
 
     /// Whether it is so by then, looked for at the host's pace. One look is always taken.
@@ -169,7 +174,7 @@ impl Host for Systemd {
     /// Every ask waits for the unit's job, so this ends once it is done or failed.
     fn bring(&mut self, component: Component, artifact: &Path) -> io::Result<()> {
         self.hand(artifact)?;
-        self.ask(&["start", fetcher(component)])
+        self.ask(&["start", fetcher(component)]).map(drop)
     }
 
     /// As above, a step ends once it is done or failed.
@@ -177,7 +182,7 @@ impl Host for Systemd {
         match action {
             Action::Install(component) => {
                 self.hand(artifact)?;
-                self.ask(&["start", installer(component)])
+                self.ask(&["start", installer(component)]).map(drop)
             }
             Action::Restart(component) => self.renew(component),
         }
@@ -185,14 +190,6 @@ impl Host for Systemd {
 
     fn is_healthy(&mut self) -> bool {
         self.comes_to(self.patience, || Ok(self.are_well())).unwrap_or(false)
-    }
-}
-
-fn done(status: ExitStatus) -> io::Result<()> {
-    if status.success() {
-        Ok(())
-    } else {
-        Err(io::Error::other("the service manager did not do it"))
     }
 }
 
