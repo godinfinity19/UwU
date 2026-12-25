@@ -78,12 +78,13 @@ that refuses everybody. `install.sh` takes no release while the machine says its
   browsers fetch ahead of a press. The rest wait in line for up to twenty seconds. Whoever finds the line full, or waits
   longer, sees "back in a few minutes", or as a program 503 with `Retry-After`, and `docker logs` says so.
 - **Many send large bodies at once:** the front takes each in whole, and gives the app only as many as it has room for:
-  seven stretches of files at a time, three of one session, and twenty sounds of long videos, each until its engine has it
-  or it is heard. What came whole waits up to three minutes for that; the rest are told as above, and an upload that is
-  told so goes on by itself. A body that does not say how long it is (411), or is longer than its door in the app takes
-  (413: a sound 4.5 MiB, a stretch 8, any other 2), is refused before any of it comes, and `docker logs` says so. So is
-  one of any size whose `content-type` is longer than 128 letters (400): the longest honest one has some 116, and a form
-  is looked through for the words its type names, which takes seconds once they are long.
+  seven stretches of files at a time, three of one session, and twenty sounds of long videos, each until its engine has
+  it or it is heard. What came whole waits up to three minutes for that; the rest are told as above, and an upload that
+  is told so goes on by itself. That may come to one person who sends four files at once to a slow engine: a session has
+  room for three stretches at the front as well. A body that does not say how long it is (411), or is longer than its
+  door in the app takes (413: a sound 4.5 MiB, a stretch 8, any other 2), is refused before any of it comes, and
+  `docker logs` says so. So is one of any size whose `content-type` is longer than 128 letters (400): the longest honest
+  one has some 116, and a form is looked through for the words its type names, which takes seconds once they are long.
 - **Somebody sends next to nothing:** what brings less than 16 KiB a second, or is not whole after three minutes, is ended.
   A page whose connection is slow sends its file in smaller stretches. How many it takes to hold others up all the same is
   under "What it does not cover".
@@ -103,18 +104,19 @@ that refuses everybody. `install.sh` takes no release while the machine says its
 
 ## What it takes
 
-The container may hold 1.5 GB, and while a swap goes on there are two of them. Measured on four cores that others used
-too:
+The container may hold 1.5 GB, and while a swap goes on there are two of them. The most that any run of
+`tests/rehearse.sh` saw, on four cores that others used too:
 
 | What goes on | Held at the most |
 | --- | --- |
 | Nobody, after a start | 145 MiB |
-| Forty people side by side on the fullest pages, for a minute | 267 MiB |
-| Three hundred writes of two megabytes at once | 224 MiB |
+| Forty people side by side on the fullest pages, for a minute | 284 MiB |
+| Three hundred writes of two megabytes at once | 264 MiB |
+| As many files as it takes at a time, for engines that are slow to take them | 600 MiB |
 | The sounds of six hours of video, sent at once | 614 MiB |
-| The same beside sixteen stretches of files | 898 MiB |
-| Every room of the front full: eighty sounds, twenty-eight stretches, two hundred writes | 1112 MiB |
-| A clip of 200 MiB to a slow reader | 17 MiB beside the rest |
+| The same beside sixteen stretches of files | 978 MiB |
+| Every room of the front full: eighty sounds, twenty-eight stretches, two hundred writes | 1148 MiB |
+| A clip of 200 MiB to a slow reader | 52 MiB beside the rest |
 
 384 MB of it may be heap, and no more than 150 were ever in use there. A large body stands outside the heap once at the
 front and six to eight times in the app, so the front's rooms (`app/origin/rooms.ts`) and the container's limit are moved
