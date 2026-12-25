@@ -11,11 +11,11 @@ PostgreSQL, sign-in, the data API, file storage and Redis on a server of our own
 | `settings.env.example` | Every setting that is not a secret. Copy it to `settings.env`. |
 | `install.sh` | Puts it up, or brings it to what the files say. Makes the secrets once, in `secrets.env`. |
 | `check.sh` | Made-up people through the gateway, a killed database, Redis at its limit. For an empty stack; ends with 1 on any failure. |
-| `copies.py` | Sealed copies, here and in a bucket, and the way back. `copies.py` alone prints its commands. |
+| `copies.py` | Sealed copies, here and in a bucket, and the way back: the database, its files and the n8n engines named in `COPIED_ENGINES`. `copies.py` alone prints its commands. |
 | `units/` | A copy every hour; every night (02:30 UTC) one tried on a second database before it is sent; `uwu-watch` runs `watch.py` every minute. |
 | `watch.py` | Looks at the services, the disk, the site, the age of the copies, and what each engine's own folder holds (a warning past `ENGINE_STORE_MOST_MB`; it removes nothing). One mail for a fault that has lasted five minutes, and no second one about it. `watch.py --say` prints the look and tells nobody. |
 | `trouble.py` | That mail, from the company's mailbox to itself. |
-| `tests/` | `watch.py` and `trouble.py` against a made-up server: `python3 -m unittest discover -s infra/database/stack/tests` from the repository's root. |
+| `tests/` | `watch.py`, `trouble.py` and the engines in `copies.py` against a made-up server (the last one as root, with `gpg`): `python3 -m unittest discover -s infra/database/stack/tests` from the repository's root. |
 | `move/copy.sh` | The old database copied, laid in here and compared. Reads the old one, writes nothing there. |
 | `move/switch.sh` | The server's half of the switch, and the way back. |
 
@@ -49,6 +49,20 @@ bucket, so the rules that keep and end the copies are the bucket's own, set once
 
 Cloudflare takes up to a day to remove what has expired. `units/uwu-copies.conf` (for `/etc/tmpfiles.d`) ends the ones
 on this machine after four days, should the timers ever stand still.
+
+## An engine put back from a copy
+
+An engine's copy holds its database and the key its credentials are sealed with; every copy but the hourly also holds the files of
+its runs. It is laid into an empty folder, looked at, and only then takes the place of the one at work, which is moved aside and
+never deleted:
+
+```bash
+copies.py bring <copy>                        # when it is only in the bucket
+mkdir <data>.new && copies.py engine <copy> <container> <data>.new
+docker stop <container> && mv <data> <data>.aside && mv <data>.new <data> && docker start <container>
+```
+
+`<data>` is the folder the container has at `/home/node/.n8n`. What the engine did after the copy is in `<data>.aside` alone.
 
 ## A trap
 
