@@ -31,6 +31,7 @@ export const HANDED_NAMES = [
   'OPS_AGENT_DOOR',
   'OPS_RELEASE_KEY',
   'OPS_REINSTALL',
+  'VAULT_CALL_DOOR',
 ] as const
 
 export type HandedName = (typeof HANDED_NAMES)[number]

@@ -530,6 +530,50 @@ export type PortabilityExportRow = {
 
 // Shape matches supabase-js generated types (Relationships is required for the
 // client to infer Row types instead of falling back to `any`).
+export type VaultConsumerRow = {
+  id: string
+  org_id: string
+  name: string
+  kind: 'server' | 'standalone'
+  secret_digest: string
+  issued_by: string
+  issued_at: string
+  revoked_at: string | null
+  revision: number
+}
+
+export type VaultGrantRow = {
+  id: string
+  org_id: string
+  consumer_id: string
+  function_id: string
+  version: number
+  budget_units: number
+  expires_at: string
+  issued_by: string
+  issued_at: string
+  revoked_at: string | null
+}
+
+export type VaultInvocationRow = {
+  org_id: string
+  consumer_id: string
+  request_id: string
+  fingerprint: string
+  grant_id: string
+  function_id: string
+  version: number
+  units: number
+  expires_at: string
+  state: 'running' | 'unresolved' | 'settled' | 'released' | 'forgotten'
+  output: unknown
+  why: 'failed' | 'bad-output' | null
+  started_at: string
+  ended_at: string | null
+  resolved_by: string | null
+  told_at: string | null
+}
+
 type Table<Row> = {
   Row: Row
   Insert: Partial<Row>
@@ -566,6 +610,9 @@ export type Database = {
       clips: Table<ClipFileRow>
       portability_grants: Table<PortabilityGrantRow>
       portability_exports: Table<PortabilityExportRow>
+      vault_consumers: Table<VaultConsumerRow>
+      vault_grants: Table<VaultGrantRow>
+      vault_invocations: Table<VaultInvocationRow>
     }
     Views: Record<string, never>
     Functions: {
@@ -679,6 +726,23 @@ export type Database = {
         }[]
       }
       /** the account's organizations erased as the confirmed plan says, in one transaction — see 0038 */
+      /** one consumer's records, their revision and the moment — see 0055 */
+      vault_view: { Args: { p_org: string; p_consumer: string; p_request: string }; Returns: unknown }
+      vault_write: { Args: { p_org: string; p_consumer: string; p_seen: number; p_record: unknown }; Returns: string }
+      vault_consumer_issue: {
+        Args: { p_consumer: string; p_org: string; p_name: string; p_kind: string; p_digest: string; p_by: string }
+        Returns: string
+      }
+      vault_consumer_revoke: { Args: { p_org: string; p_consumer: string }; Returns: string }
+      vault_grant_issue: {
+        Args: { p_grant: string; p_org: string; p_consumer: string; p_function: string; p_version: number; p_budget: number; p_expires: string; p_by: string }
+        Returns: string
+      }
+      vault_grant_revoke: { Args: { p_org: string; p_grant: string }; Returns: string }
+      vault_tell_waiting: {
+        Args: { p_releasable: readonly string[]; p_limit: number }
+        Returns: { org_id: string; consumer_id: string; request_id: string; function_id: string }[]
+      }
       erase_account: {
         Args: { p_account: string; p_erase: string[] }
         Returns: { erased: string[]; left: string[] }

@@ -24,37 +24,37 @@ async function unknown(): Promise<World> {
 describe('resolveInvocation', () => {
   it('charges a call found to have run, once, and answers it from then on', async () => {
     const on = await unknown();
-    expect(await resolveInvocation(on.deps, ADDRESS, DID)).toEqual({ ok: true });
-    expect(await resolveInvocation(on.deps, ADDRESS, DID)).toEqual({ ok: false, why: 'already-final' });
-    expect(await resolveInvocation(on.deps, ADDRESS, DID_NOT)).toEqual({ ok: false, why: 'already-final' });
+    expect(await resolveInvocation(on.deps, ADDRESS, DID, 'operator')).toEqual({ ok: true });
+    expect(await resolveInvocation(on.deps, ADDRESS, DID, 'operator')).toEqual({ ok: false, why: 'already-final' });
+    expect(await resolveInvocation(on.deps, ADDRESS, DID_NOT, 'operator')).toEqual({ ok: false, why: 'already-final' });
     expect(await ask(on)).toEqual({ ok: true, output: { label: 'found' }, charged: 2, replayed: true });
     expect(charged(on)).toBe(2);
   });
 
   it('frees a call found not to have run', async () => {
     const on = await unknown();
-    expect(await resolveInvocation(on.deps, ADDRESS, DID_NOT)).toEqual({ ok: true });
+    expect(await resolveInvocation(on.deps, ADDRESS, DID_NOT, 'operator')).toEqual({ ok: true });
     expect(await ask(on)).toEqual({ ok: false, why: 'failed' });
     expect(charged(on)).toBe(0);
   });
 
   it('keeps the reservation when the answer found is outside the schema', async () => {
     const on = await unknown();
-    expect(await resolveInvocation(on.deps, ADDRESS, { kind: 'done', output: 1 })).toEqual({ ok: false, why: 'bad-output' });
+    expect(await resolveInvocation(on.deps, ADDRESS, { kind: 'done', output: 1 }, 'operator')).toEqual({ ok: false, why: 'bad-output' });
     expect(await ask(on)).toEqual({ ok: false, why: 'unresolved' });
   });
 
   it('refuses a call that is not there, and one still within its reservation', async () => {
     const on = world();
-    expect(await resolveInvocation(on.deps, ADDRESS, DID)).toEqual({ ok: false, why: 'not-found' });
+    expect(await resolveInvocation(on.deps, ADDRESS, DID, 'operator')).toEqual({ ok: false, why: 'not-found' });
     let answer: (outcome: ExecuteOutcome) => void = () => {};
     const waiting = new Promise<ExecuteOutcome>((resolve) => (answer = resolve));
     on.behave = () => waiting;
     const first = ask(on);
     await vi.waitFor(() => expect(on.asked).toHaveLength(1));
-    expect(await resolveInvocation(on.deps, ADDRESS, DID_NOT)).toEqual({ ok: false, why: 'still-running' });
+    expect(await resolveInvocation(on.deps, ADDRESS, DID_NOT, 'operator')).toEqual({ ok: false, why: 'still-running' });
     on.clock += RESERVATION_MS;
-    expect(await resolveInvocation(on.deps, ADDRESS, DID_NOT)).toEqual({ ok: true });
+    expect(await resolveInvocation(on.deps, ADDRESS, DID_NOT, 'operator')).toEqual({ ok: true });
     // the executor answers after all: what was resolved stands, and nothing is charged behind it
     answer(DONE);
     expect(await first).toEqual({ ok: false, why: 'failed' });
@@ -87,7 +87,7 @@ async function randomStep(on: World, pick: (below: number) => number): Promise<v
   on.behave = OUTCOMES[pick(OUTCOMES.length)]!;
   if (move < 6) await invokeFunction(on.deps, CONSUMER, call(requestId, `line ${pick(2)}`));
   else if (move < 7) await Promise.all([ask(on, requestId), ask(on, requestId), ask(on, `request-${pick(8)}`)]);
-  else if (move < 9) await resolveInvocation(on.deps, { ...ADDRESS, requestId }, pick(2) === 0 ? DID : DID_NOT);
+  else if (move < 9) await resolveInvocation(on.deps, { ...ADDRESS, requestId }, pick(2) === 0 ? DID : DID_NOT, 'operator');
   else on.clock += pick(RESERVATION_MS);
 }
 

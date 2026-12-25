@@ -6,6 +6,8 @@ import type { StopStep } from '@/lib/ops/stops'
 import type { Connected, ErasureStep, ErasureStop, NoPlan } from '@/lib/org/erasure'
 import type { ErasureFate } from '@/types/db'
 
+import { vaultCopy, type VaultCopy } from './vault-copy'
+
 /**
  * The words of the platform page (`/platform`): tools that act on the whole
  * installation, for its platform administrators only (ADR-087).
@@ -30,6 +32,8 @@ type ToolCopy = {
 }
 
 export type PlatformCopy = {
+  /** the Vault cards, in a file of their own */
+  vault: VaultCopy
   title: string
   lede: string
   signIn: string
@@ -120,6 +124,7 @@ export type PlatformCopy = {
 }
 
 const en: PlatformCopy = {
+  vault: vaultCopy('en'),
   title: 'Platform',
   lede: 'Tools that act on the whole installation, not on one organization. Only platform administrators can open this page.',
   signIn: 'Sign in again to use this tool.',
@@ -271,6 +276,7 @@ const en: PlatformCopy = {
 }
 
 const ar: PlatformCopy = {
+  vault: vaultCopy('ar'),
   title: 'المنصّة',
   lede: 'أدوات تعمل على المنصّة كلها، لا على مؤسسة واحدة. لا يفتح هذه الصفحة إلا مديرو المنصّة.',
   signIn: 'سجّل الدخول مرة أخرى لتستخدم هذه الأداة.',

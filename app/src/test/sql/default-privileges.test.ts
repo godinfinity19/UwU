@@ -28,6 +28,9 @@ const KEPT_FOR_GOOD = [
   'ops_releases',
   'ops_reports',
   'product_installs',
+  'vault_consumers',
+  'vault_grants',
+  'vault_invocations',
 ] as const
 
 /**
@@ -46,7 +49,8 @@ const LET_GO_THROUGH_DOORS = ['ops_starts'] as const
  * under the server's allocation (0043, ADR-199), a host let in as its agent only by the token its server was
  * ordered with (0047, ADR-206), an install of a product only through `product_install` and `product_uninstall`,
  * against the version of the installs it was decided from (0052, W-222), and a release only by its number, then by what
- * was signed under it, then by its host's word (0053, W-221). A direct write would pass every guard the functions hold.
+ * was signed under it, then by its host's word (0053, W-221), and a Vault consumer, grant or call only through the vault doors, which check the consumer's revision
+ * and the right before they write (0055, W-318). A direct write would pass every guard the functions hold.
  */
 const WRITTEN_THROUGH_DOORS = [
   'ops_agents',
@@ -59,6 +63,9 @@ const WRITTEN_THROUGH_DOORS = [
   'ops_reports',
   'ops_starts',
   'product_installs',
+  'vault_consumers',
+  'vault_grants',
+  'vault_invocations',
 ] as const
 
 /**
