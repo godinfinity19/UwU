@@ -86,6 +86,18 @@ test('a graph stamped before a code commit fails, naming the commits and the fil
   }
 })
 
+test('a code file moved to a name that is no code is one the graph has not read', () => {
+  const { r } = graphedThenChanged({ 'app/b.ts': 'the same words before and after\n' })
+  try {
+    const report = stampedAt(r.git('rev-parse', '--short=8', 'HEAD'))
+    r.git('mv', 'app/b.ts', 'app/b.txt')
+    r.commit('moved', {})
+    assert.match(judgeGraph(r.run, report)?.detail ?? '', /app\/b\.ts/)
+  } finally {
+    r.done()
+  }
+})
+
 test('a checkout older than the graph is a warning, not a failure: nothing was committed after it', () => {
   const { r } = graphedThenChanged({ 'app/b.ts': '1' })
   try {

@@ -9,8 +9,10 @@
  * branches, for a Deploy to refuse it (`BUG-67`). Each check runs on its folder as HEAD holds it, unpacked apart from
  * the working tree (`exportCommitted`), so an edit not committed can neither pass a broken commit nor stop a sound one,
  * and generated files the tree keeps (`.next/types`, `next-env.d.ts`) are absent there as they are on the Deploy's
- * runner. A check runs only for a branch whose commits since main touched what it reads; a tool missing or a folder
- * unread stops the push, since a gate that could not run has checked nothing.
+ * runner. The Rust checks and the deploy's tests read files beside their folder, so their copy holds the whole commit:
+ * one of `runtime/` alone could not be compiled, and refused every push that changed it. A check runs only for a branch
+ * whose commits since main touched what it reads; a tool missing or a folder unread stops the push, since a gate that
+ * could not run has checked nothing.
  *
  * The TypeScript check is the one `npm run typecheck` names, run in the copy with the tree's `app/node_modules` linked
  * in: about 26 seconds on 2026-12-21, against 8 in the tree, whose incremental cache the copy cannot use. The Rust
@@ -20,8 +22,9 @@
  * commit (`ME-290`). The copy's files are dated when unpacked, so the gate's own builds of the workspace's crates are
  * always made again, from what HEAD holds, and only the dependencies are kept: about 15 seconds on 2026-12-21, 26 the
  * first time a machine builds them (1.1 GB kept), against 14 for `npm run runtime:test` in the tree. A tree that passed
- * is remembered by its hash in git's own folder, so a push that changed nothing there (the commit that writes a row's
- * hash) does not wait for it again; one that failed is never remembered.
+ * is remembered in git's own folder, by its hash and those of the files outside it that it was built from, so a push that
+ * changed none of them (the commit that writes a row's hash) does not wait for it again; one that failed is never
+ * remembered.
  *
  * The deploy's tests are `npm run deploy:test`: what the development Worker may not share with production, what a
  * bundle may not carry, and how a release for our own server is packed, tried and put in place. They ended in about a
@@ -41,26 +44,33 @@ import { readBranch } from './skill-gate.mjs'
 
 const APP = 'app'
 const RUNTIME = 'runtime'
+/**
+ * What the crates of `runtime/` are built from outside it: the media stack an agent lays down is held to the add-on's
+ * own Compose file. One changed asks the Rust checks again, and no pass is remembered over it.
+ */
+const RUST_OUTSIDE = ['addons/media/compose.yaml']
 /** What `tsc` reads under `app/`: sources, declarations, and the JSON it imports or is configured by. */
 const TYPES_INPUT = /^app\/.+\.(?:[cm]?ts|tsx|jsonc?)$/
 /**
  * What `npm run deploy:test` judges, so a branch that touched one of these runs it: the workflow whose shares and waits
  * it checks, the one that turns production's settings and the watch over what the repository pins; the packages with the
  * commands they are held to; the scripts that put the app on our own server, and the sign-in mails with the database
- * stack that sends them; the scripts under test, the front of our own server's release with the modules it is bundled
- * from, and the system a customer's server runs; and wherever one may appear, a Wrangler file, a file that pins an image
- * or a crate, and a suite of Python's. What it reads needs no list: its copy holds everything HEAD holds.
+ * stack that sends them; the scripts under test, the lint rules one of them breaks on purpose, the front of our own
+ * server's release with the modules that are its own, and the system a customer's server runs; and wherever one may
+ * appear, a Wrangler file, a file that pins an image or a crate, and a suite of Python's. The modules the front shares
+ * with the app are the TypeScript check's here, and the Deploy runs these tests over every commit. What it reads needs
+ * no list: its copy holds everything HEAD holds.
  */
 const DEPLOY_INPUT = [
   /^\.github\/(?:dependabot|workflows\/(?:deploy|switch))\.yml$/,
   /^(?:app\/)?package(?:-lock)?\.json$/,
   /^infra\/(?:api|database\/(?:mail|stack))\//,
-  /^app\/(?:scripts\/|origin\/|src\/lib\/(?:origin\/|contabo\/products\.ts$))/,
+  /^app\/(?:\.eslintrc\.json$|scripts\/|origin\/|src\/lib\/(?:origin\/|contabo\/products\.ts$))/,
   /(?:^|\/)(?:wrangler[^/]*\.(?:jsonc?|toml)|Dockerfile|compose[^/]*\.ya?ml|Cargo\.lock|test_[^/]+\.py)$/,
 ]
 /** The hash of the last tree of `app/` the TypeScript check passed, in git's own folder (`git rev-parse --git-path`). */
 const TYPES_PASSED = 'uwu-types-passed'
-/** The hash of the last tree of `runtime/` that rustfmt, clippy and the tests all passed, beside it. */
+/** The hash of the last tree of `runtime/` that rustfmt, clippy and the tests all passed, with what it was built from outside it. */
 const RUST_PASSED = 'uwu-runtime-passed'
 /** What a check may print before it is cut: tsc names every error, and a branch may break hundreds. */
 const TOOL_OUTPUT_MAX = 64 * 1024 * 1024
@@ -115,7 +125,7 @@ export function checksFor(branch) {
   if ('unread' in branch) return branch
   const paths = branch.commits.flatMap((commit) => commit.files)
   return {
-    rust: paths.some((path) => path.startsWith(`${RUNTIME}/`)),
+    rust: paths.some((path) => path.startsWith(`${RUNTIME}/`) || RUST_OUTSIDE.includes(path)),
     types: paths.some((path) => TYPES_INPUT.test(path)),
     deploy: paths.some((path) => DEPLOY_INPUT.some((judged) => judged.test(path))),
   }
@@ -176,7 +186,7 @@ export function judgeTypes(root, { run = gitIn(root), typecheck = typecheckIn } 
       detail: `${answer.why}\n← fix it, commit, and push again; npm run typecheck reads the tree, this read HEAD`,
     }
   }
-  writeFileSync(tree.passedFile, `${tree.hash}\n`)
+  tree.remember()
   return { passed: `the TypeScript check passed on ${APP}/ as HEAD holds it (${tree.hash.slice(0, 7)})` }
 }
 
@@ -214,7 +224,7 @@ export function judgeDeploy(root, { test = deployTestsIn(root) } = {}) {
  * }} [using]
  */
 export function judgeRust(root, { run = gitIn(root), format = rustfmtIn, lint = clippyIn(root), test = testsIn(root) } = {}) {
-  const tree = treeOf(root, run, RUNTIME, RUST_PASSED)
+  const tree = treeOf(root, run, RUNTIME, RUST_PASSED, RUST_OUTSIDE)
   if ('refused' in tree) return tree
   if (tree.remembered) {
     return { passed: `rustfmt, clippy and the Rust tests already passed on this tree of ${RUNTIME}/ (${tree.hash.slice(0, 7)})` }
@@ -222,12 +232,12 @@ export function judgeRust(root, { run = gitIn(root), format = rustfmtIn, lint = 
   const checks = { format, lint, test }
   let refusal
   try {
-    refusal = withCommitted(root, RUNTIME, (workspace) => firstRefusal(RUST_STEPS, checks, workspace))
+    refusal = withCommitted(root, RUNTIME, (workspace) => firstRefusal(RUST_STEPS, checks, workspace), { whole: true })
   } catch (error) {
     return unreadFolder(RUNTIME, String(error?.message ?? error))
   }
   if (refusal) return refusal
-  writeFileSync(tree.passedFile, `${tree.hash}\n`)
+  tree.remember()
   return { passed: `rustfmt, clippy and the Rust tests passed on ${RUNTIME}/ as HEAD holds it (${tree.hash.slice(0, 7)})` }
 }
 
@@ -241,17 +251,25 @@ function firstRefusal(steps, checks, workspace) {
 }
 
 /**
- * The folder's tree as HEAD holds it, where a pass of that tree is remembered, and whether this one already passed; or
- * why git could not say, which stops the push.
+ * The folder's tree as HEAD holds it, whether it already passed with these words in the files `outside` it, and
+ * `remember`, which writes down that it did; or why git could not say, which stops the push.
  */
-function treeOf(root, run, folder, memoName) {
+function treeOf(root, run, folder, memoName, outside = []) {
   const tree = attempt(run, ['rev-parse', `HEAD:${folder}`])
   if ('error' in tree) return unreadFolder(folder, `git: ${reasonOf(tree.error)}`)
+  // ls-tree with no path named answers the top directory, and one that HEAD does not hold is left out, never refused
+  const beside = outside.length === 0 ? { out: '' } : attempt(run, ['ls-tree', 'HEAD', '--', ...outside])
+  if ('error' in beside) return unreadFolder(folder, `git: ${reasonOf(beside.error)}`)
   const memo = attempt(run, ['rev-parse', '--git-path', memoName])
   if ('error' in memo) return unreadFolder(folder, `git: ${reasonOf(memo.error)}`)
+
   const passedFile = resolve(root, memo.out)
-  const remembered = existsSync(passedFile) && readFileSync(passedFile, 'utf8').trim() === tree.out
-  return { hash: tree.out, passedFile, remembered }
+  const judged = `${tree.out}\n${beside.out}`.trim()
+  return {
+    hash: tree.out,
+    remembered: existsSync(passedFile) && readFileSync(passedFile, 'utf8').trim() === judged,
+    remember: () => writeFileSync(passedFile, `${judged}\n`),
+  }
 }
 
 const unreadFolder = (folder, detail) => ({ refused: `${folder}/ could not be read as HEAD holds it`, detail })

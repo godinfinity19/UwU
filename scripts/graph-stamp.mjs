@@ -60,7 +60,7 @@ function compareWithHead(run, built) {
   // the snapshot the graph was built from against the one checked out, in the files `graphify update` reads: a commit
   // of memory files, docs or pictures leaves it nothing to write, so its stamp could never reach that commit (ISSUES §3),
   // and a merge of code the graph already read changes none of them
-  const diff = attempt(run, ['diff', '--name-only', built, 'HEAD'])
+  const diff = attempt(run, ['diff', '--no-renames', '--name-only', built, 'HEAD'])
   if ('error' in diff) return unread(diff.error)
   const changed = graphedFiles(linesOf(diff.out))
   if (changed.length === 0) return null
