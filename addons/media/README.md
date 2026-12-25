@@ -44,7 +44,13 @@ video without a presenter (a table seen from above, a screen, hands at work) is 
 until then every clip of it was dropped (`no-presenter`), and the run with them (ADR-212, below). Since 0.18.0 (ADR-202) a
 start may carry a key (`start` in its input): the key begins one run, whatever run ids it comes with, and asks about that
 run as its id does. Since 0.19.0 ended runs also keep no more bytes than a ceiling, and a server under 5 GB free
-takes no new run (`no-room`).
+takes no new run (`no-room`). Since 0.20.0 a run made from
+an owner's own file comes out right whatever recorded it: a file whose frames are uneven in time (a phone, a screen
+recording) keeps its sound and picture together, a file whose clock does not start at zero keeps its captions and its
+clips, a video held upright is used upright, pixels that are not square are squared before the frame is cut, a clip is
+30 frames a second on the grid its cuts are made on, a 30-second story is chosen by how many words are said in its 30
+seconds, and a word said across a ten-minute cut of the sound is in the captions once. No kept run is removed for how
+many there are any more (the ceiling in bytes, above, stays). The server check and the workflow are as they were.
 
 ## What is here
 
