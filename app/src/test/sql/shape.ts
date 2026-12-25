@@ -1,6 +1,9 @@
 import type { PGlite } from '@electric-sql/pglite'
 
-/** What a migration can change of `public` without a row: read as text, so that two databases can be held against each other. */
+/**
+ * What a migration can change without a row of the product's: read as text, so that two databases can be held against
+ * each other. Of `auth` and `storage`, which are not ours, what it can hang on them: triggers, policies and buckets.
+ */
 const PARTS = {
   tables: `select c.relname, c.relkind, c.relrowsecurity, c.relforcerowsecurity,
       (select array_agg(a::text order by a::text) from unnest(c.relacl) a) as acl, obj_description(c.oid, 'pg_class') as said
@@ -17,13 +20,18 @@ const PARTS = {
       (select array_agg(a::text order by a::text) from unnest(p.proacl) a) as acl, obj_description(p.oid, 'pg_proc') as said
     from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind in ('f', 'p') order by 1`,
   triggers: `select pg_get_triggerdef(t.oid) as rule, t.tgenabled from pg_trigger t join pg_class c on c.oid = t.tgrelid
-    where c.relnamespace = 'public'::regnamespace and not t.tgisinternal order by 1`,
-  policies: `select tablename, policyname, permissive, roles::text, cmd, qual, with_check from pg_policies where schemaname = 'public' order by 1, 2`,
+    where c.relnamespace in ('public'::regnamespace, 'auth'::regnamespace, 'storage'::regnamespace) and not t.tgisinternal order by 1`,
+  policies: `select schemaname, tablename, policyname, permissive, roles::text, cmd, qual, with_check from pg_policies
+    where schemaname in ('public', 'auth', 'storage') order by 1, 2, 3`,
+  buckets: `select id, name, public, file_size_limit, allowed_mime_types from storage.buckets order by id`,
   types: `select t.typname, (select array_agg(e.enumlabel order by e.enumsortorder) from pg_enum e where e.enumtypid = t.oid) as labels
     from pg_type t where t.typnamespace = 'public'::regnamespace and t.typtype in ('e', 'd') order by 1`,
 } as const
 
-/** Everything of `public` but its rows: tables, columns, keys, indexes, functions, triggers, policies and who may do what. */
+/**
+ * Everything of `public` but its rows (tables, columns, keys, indexes, functions, triggers, policies and who may do
+ * what), and the triggers, policies and buckets of `auth` and `storage`.
+ */
 export async function shapeOf(db: PGlite): Promise<Readonly<Record<keyof typeof PARTS, readonly unknown[]>>> {
   const read = async (sql: string): Promise<readonly unknown[]> => (await db.query(sql)).rows
   return {
@@ -35,5 +43,6 @@ export async function shapeOf(db: PGlite): Promise<Readonly<Record<keyof typeof 
     triggers: await read(PARTS.triggers),
     policies: await read(PARTS.policies),
     types: await read(PARTS.types),
+    buckets: await read(PARTS.buckets),
   }
 }

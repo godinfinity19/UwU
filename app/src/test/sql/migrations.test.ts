@@ -39,6 +39,14 @@ describe.each(migrationFiles().filter((name) => Number(name.slice(0, 4)) >= FIRS
     expect(undoOf(name)).toMatch(/^begin;\nset local lock_timeout = '5s';\n[\s\S]+;\ncommit;\n$/)
   })
 
+  it('has nothing standing after its one commit, both ways: what stood there would hold its locks with no limit', () => {
+    for (const sql of [readMigration(name), undoOf(name)]) {
+      const statements = sql.replace(/--.*$/gm, '').trimEnd()
+      expect(statements.match(/\bcommit\s*;/gi)).toHaveLength(1)
+      expect(statements.endsWith('commit;')).toBe(true)
+    }
+  })
+
   it('is undone whole by the statements its header names, and may be made again', async () => {
     const files = migrationFiles()
     const before = await freshDatabase({ through: files[files.indexOf(name) - 1] })
