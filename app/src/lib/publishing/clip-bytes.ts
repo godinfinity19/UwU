@@ -2,8 +2,8 @@
  * ── A clip's bytes on their way from the engine to a platform (ADR-108, ADR-118) ──
  *
  * A clip is streamed from the engine's clip door straight into a platform's upload, never held whole and never
- * through a public address. Each upload declares the clip's length, so the stream is sent at exactly that length,
- * and no request carries more than `REQUEST_BYTES_MAX` of it (BUG-61, ADR-171).
+ * through a public address. Each upload declares the clip's length, so the stream is sent at exactly that length
+ * (`sized-body.ts`), and no request carries more than `REQUEST_BYTES_MAX` of it (BUG-61, ADR-171).
  */
 
 import { oneLine } from '@/lib/text';
@@ -25,19 +25,6 @@ export class ClipEndedEarly extends Error {
 export function partsFailure(error: unknown): PlatformError {
   const detail = error instanceof Error ? oneLine(error.message) : 'upload failed';
   return error instanceof ClipEndedEarly ? { kind: 'malformed', detail } : { kind: 'unreachable', detail };
-}
-
-type FixedLengthStreamConstructor = new (length: number) => TransformStream<Uint8Array, Uint8Array>;
-
-/** A stream sent at exactly `length`: a Worker sends a stream with a Content-Length only through `FixedLengthStream`. */
-function fixedLength(stream: ReadableStream<Uint8Array>, length: number): ReadableStream<Uint8Array> {
-  const Fixed = (globalThis as { FixedLengthStream?: FixedLengthStreamConstructor }).FixedLengthStream;
-  return Fixed ? stream.pipeThrough(new Fixed(length)) : stream;
-}
-
-/** The clip as a body of exactly its length. */
-export function sized(clip: ClipBytes): ReadableStream<Uint8Array> {
-  return fixedLength(clip.body, clip.length);
 }
 
 /**
@@ -220,7 +207,7 @@ export async function sendResumable<T>(clip: ClipBytes, send: StretchSender<T>, 
 const FORM_SAFE = /^[^"\r\n]*$/;
 
 /**
- * A multipart form whose last field is the clip, streamed at its declared length and never held whole: an upload
+ * A multipart form whose last field is the clip, streamed and never held whole, with the whole form's length: an upload
  * that takes the file in a form (Pinterest's, into S3) and refuses a body sent in chunks. Null when a field could not
  * be written into the form's head as it is.
  */
@@ -228,7 +215,7 @@ export function clipForm(
   fields: Readonly<Record<string, string>>,
   clip: ClipBytes,
   fileName: string,
-): { readonly body: ReadableStream<Uint8Array>; readonly type: string } | null {
+): (ClipBytes & { readonly type: string }) | null {
   const entries = Object.entries(fields);
   if (![...entries.flat(), fileName].every((part) => FORM_SAFE.test(part))) return null;
   const boundary = `uwu-${crypto.randomUUID()}`;
@@ -256,7 +243,7 @@ export function clipForm(
       return reader.cancel(reason);
     },
   });
-  return { body: fixedLength(stream, head.byteLength + clip.length + tail.byteLength), type: `multipart/form-data; boundary=${boundary}` };
+  return { body: stream, length: head.byteLength + clip.length + tail.byteLength, type: `multipart/form-data; boundary=${boundary}` };
 }
 
 /** Bytes as Base64, a slice at a time (one call with every byte as an argument overflows the stack past ~100 KB). */

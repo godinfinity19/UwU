@@ -11,10 +11,10 @@ import { askForClip } from '@/lib/templates/content-repost/engine';
 import { oneLine } from '@/lib/text';
 import type { PublicationStatus } from '@/types/db';
 
-import { sized } from './clip-bytes';
 import { verifyClipTicket, type ClipTicketClaims } from './clip-ticket';
 import { UNENDED } from './publications';
 import { openRunDoor } from './run-door';
+import { sized } from './sized-body';
 
 /**
  * ── A clip fetched by the platform it was handed to (ADR-172) ────────────────

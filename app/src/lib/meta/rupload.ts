@@ -3,8 +3,9 @@ import 'server-only';
 import { z } from 'zod';
 
 import { readCappedText } from '@/lib/net/capped-body';
-import { release, REQUEST_BYTES_MAX, sendResumable, sized, type ClipBytes, type Reopen, type StretchAnswer } from '@/lib/publishing/clip-bytes';
+import { release, REQUEST_BYTES_MAX, sendResumable, type ClipBytes, type Reopen, type StretchAnswer } from '@/lib/publishing/clip-bytes';
 import { ASK_WAITS_MS, askAfterLoss } from '@/lib/publishing/lost-answer';
+import { carrying } from '@/lib/publishing/sized-body';
 import { oneLine } from '@/lib/text';
 
 import {
@@ -164,14 +165,12 @@ async function postBytes(door: UploadDoor, id: string, auth: MetaAuth, total: nu
   const request: Request = { door, id, auth, total, from };
   let res: Response;
   try {
-    const init: RequestInit & { duplex: 'half' } = {
+    const init = carrying(part, {
       method: 'POST',
       headers: { authorization: `OAuth ${auth.token}`, offset: String(from), file_size: String(total), 'content-type': 'application/octet-stream' },
-      body: sized(part),
       redirect: 'manual',
       signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
-      duplex: 'half',
-    };
+    });
     res = await fetch(`${RUPLOAD_ORIGIN}/${door}/${GRAPH_VERSION}/${id}`, init);
   } catch (error) {
     return heldAfter(request, timing, error instanceof Error ? oneLine(error.message) : 'upload failed');

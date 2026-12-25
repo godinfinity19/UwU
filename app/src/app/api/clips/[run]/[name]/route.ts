@@ -1,7 +1,7 @@
 import { isFailure, type Failure } from '@/lib/action-result'
 import { partOf, partOfStream } from '@/lib/net/byte-range'
 import { measured } from '@/lib/net/mp4-length'
-import { sized } from '@/lib/publishing/clip-bytes'
+import { sized } from '@/lib/publishing/sized-body'
 import { askForClip, clipTypeOf, type ClipFile } from '@/lib/templates/content-repost/engine'
 
 import type { WorkflowRunRow } from '@/types/db'
