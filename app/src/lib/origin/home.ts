@@ -30,11 +30,15 @@ function readAddress(text: string): string | null {
   return isSafe && url.href === `${url.origin}/` ? url.origin : null
 }
 
+/** Where our own server is, whatever `API_HOME` says; null without a usable address. */
+export const originAddressOf = (env: object): string | null =>
+  readAddress(settingOf(env, 'API_ORIGIN_URL'))
+
 /** The API's home as this Worker's settings say it, with what keeps them from being followed. */
 export function readApiHome(env: object): ApiHome {
   const word = settingOf(env, 'API_HOME').toLowerCase()
   if (word === '' || word === 'worker') return { at: 'worker', trouble: null }
   if (word !== 'ovh') return { at: 'worker', trouble: BAD_WORD }
-  const address = readAddress(settingOf(env, 'API_ORIGIN_URL'))
+  const address = originAddressOf(env)
   return address ? { at: 'ovh', address } : { at: 'worker', trouble: BAD_ADDRESS }
 }

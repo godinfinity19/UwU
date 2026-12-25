@@ -5,22 +5,26 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { CONFIG_FILES, readConfig } from './environments.mjs'
-import { SETTINGS, putArguments, switchSetting } from './switch-setting.mjs'
+import { SETTINGS, edges as liveEdges, putArguments, switchSetting } from './switch-setting.mjs'
 
 const RUNNER = { GITHUB_ACTIONS: 'true' }
 const phase = (databasePhase, extra = {}) => ({ databasePhase, databaseAnswers: true, ownDatabaseAnswers: true, servedBy: 'worker', ...extra })
 const both = (site, dashboard = site) => ({ site, dashboard })
+/** What both hosts say to the signed question while our server is fit to take the API. */
+const PROVEN = both({ servedBy: 'ovh', databaseAnswers: true, edgeAnswers: true, sealedOpens: true })
 
 /**
  * A production that says `before` until the setting is put, then `after`: each entry of `after` once, the last one for
  * good. The clock is the sleeps.
  */
-function world({ before, after = [before], putFails = false }) {
+function world({ before, after = [before], putFails = false, proof = [PROVEN] }) {
   const puts = []
+  let proofs = 0
   let clock = 0
   let asked = 0
   const edges = {
     ask: async () => (puts.length === 0 ? before : after[Math.min(asked++, after.length - 1)]),
+    prove: async () => proof[Math.min(proofs++, proof.length - 1)],
     put: async (setting, value) => {
       puts.push([setting, value])
       return !putFails
@@ -30,7 +34,7 @@ function world({ before, after = [before], putFails = false }) {
     },
     now: () => clock,
   }
-  return { edges, puts, seconds: () => clock / 1000, asked: () => asked }
+  return { edges, puts, seconds: () => clock / 1000, asked: () => asked, proofs: () => proofs }
 }
 const turn = (setting, value, at, env = RUNNER) => switchSetting({ setting, value, env }, at.edges)
 const said = (result) => result.lines.join('\n')
@@ -186,7 +190,7 @@ test('a new state is not taken on a host that lacks the field, or an own databas
     const at = world({ before: both(phase('own')), after: [after] })
     const result = await turn('API_HOME', 'ovh', at)
     assert.equal(result.ok, false)
-    assert.match(said(result), /setting API_HOME, value worker/)
+    assert.match(said(result), /API_HOME.*worker/)
   }
 })
 
@@ -205,4 +209,113 @@ test('wrangler is told the setting’s name and the production file, never the v
 test('neither setting is also a plain variable of the production file, which a deploy would set over the secret', () => {
   const production = readConfig(fileURLToPath(new URL(`../${CONFIG_FILES.production}`, import.meta.url)))
   for (const name of Object.keys(SETTINGS)) assert.equal(Object.hasOwn(production.vars ?? {}, name), false, name)
+})
+
+const OWN_ON_WORKER = both(phase('own'))
+const lacking = (extra) => both({ ...PROVEN.site, ...extra })
+
+test('the API is not sent to our server before the signed question proves it, and the sentence says what is missing', async () => {
+  const cases = [
+    [lacking({ servedBy: 'worker' }), /site host did not say servedBy: "ovh"\./],
+    [both({ why: 'stale' }), /did not say servedBy: "ovh" \(stale\)/],
+    [both({}), /did not say servedBy: "ovh"/],
+    [both(PROVEN.site, { why: 'altered' }), /dashboard host did not say servedBy: "ovh" \(altered\)/],
+    [lacking({ databaseAnswers: false }), /did not say databaseAnswers: true\./],
+    [lacking({ edgeAnswers: undefined }), /did not say edgeAnswers: true\./],
+    [lacking({ sealedOpens: false }), /did not say sealedOpens: true\./],
+    [lacking({ sealedOpens: undefined }), /did not say sealedOpens: true\./],
+  ]
+  for (const [answer, words] of cases) {
+    const at = world({ before: OWN_ON_WORKER, proof: [answer] })
+    const result = await turn('API_HOME', 'ovh', at)
+    assert.equal(result.ok, false)
+    assert.match(said(result), words)
+    assert.match(said(result), /Nothing was changed/)
+    assert.deepEqual(at.puts, [])
+  }
+})
+
+test('a server holding another vault key than the Worker is never sent the API', async () => {
+  // what both hosts say when our server refuses the Worker's signature
+  const at = world({ before: OWN_ON_WORKER, proof: [both({ why: 'altered' })] })
+  const result = await turn('API_HOME', 'ovh', at)
+  assert.equal(result.ok, false)
+  assert.match(said(result), /\(altered\).*Nothing was changed/s)
+  assert.deepEqual(at.puts, [])
+})
+
+test('the proof has to hold several times in a row', async () => {
+  const at = world({ before: OWN_ON_WORKER, proof: [PROVEN, PROVEN, PROVEN, PROVEN, lacking({ edgeAnswers: false })] })
+  assert.equal((await turn('API_HOME', 'ovh', at)).ok, false)
+  assert.equal(at.proofs(), 5)
+  assert.deepEqual(at.puts, [])
+})
+
+test('the way back to the Worker, and the database, ask for no proof', async () => {
+  for (const [setting, value, before, after] of [
+    ['API_HOME', 'worker', both(phase('own'), phase('own', { servedBy: 'ovh' })), OWN_ON_WORKER],
+    ['DATABASE_PHASE', 'moving', both(phase('supabase')), both(phase('moving'))],
+  ]) {
+    const at = world({ before, after: [after], proof: [both({})] })
+    assert.equal((await turn(setting, value, at)).ok, true, setting)
+    assert.equal(at.proofs(), 0)
+  }
+})
+
+const PUT_OVH_THEN_WORKER = [['API_HOME', 'ovh'], ['API_HOME', 'worker']]
+
+test('a switch that does not arrive is put back by the script, which waits until both hosts say so', async () => {
+  const away = both(phase('own'), {})
+  // eight minutes of the same answer, then the hosts come to say worker again
+  const after = [...Array(48).fill(away), OWN_ON_WORKER]
+  const at = world({ before: OWN_ON_WORKER, after })
+  const result = await turn('API_HOME', 'ovh', at)
+  assert.equal(result.ok, false)
+  assert.deepEqual(at.puts, PUT_OVH_THEN_WORKER)
+  assert.match(said(result), /did not come to say so.*put API_HOME=worker back, and both hosts say it/s)
+  assert.ok(at.asked() >= 53)
+})
+
+test('when wrangler does not confirm the switch, the script puts worker back too', async () => {
+  const at = world({ before: OWN_ON_WORKER, after: [OWN_ON_WORKER] })
+  const put = at.edges.put
+  at.edges.put = async (setting, value) => (await put(setting, value)) && value === 'worker'
+  const result = await turn('API_HOME', 'ovh', at)
+  assert.equal(result.ok, false)
+  assert.deepEqual(at.puts, PUT_OVH_THEN_WORKER)
+  assert.match(said(result), /did not confirm.*put API_HOME=worker back/s)
+})
+
+test('when putting worker back fails too, it says what to do', async () => {
+  const stuck = both(phase('own'), phase('own', { servedBy: 'ovh', databaseAnswers: false }))
+  for (const at of [world({ before: OWN_ON_WORKER, after: [stuck] }), world({ before: OWN_ON_WORKER, putFails: true })]) {
+    const result = await turn('API_HOME', 'ovh', at)
+    assert.equal(result.ok, false)
+    assert.deepEqual(at.puts, PUT_OVH_THEN_WORKER)
+    assert.match(said(result), /Putting worker back did not work.*setting API_HOME, value worker, and the word switch/s)
+    assert.doesNotMatch(said(result), /both hosts say it/)
+  }
+})
+
+test('a way back to the Worker that fails is tried again, never sent to our server', async () => {
+  const at = world({ before: both({}), putFails: true })
+  const result = await turn('API_HOME', 'worker', at)
+  assert.match(said(result), /setting API_HOME, value worker, and the word switch/)
+  assert.doesNotMatch(said(result), /value ovh/)
+})
+
+test('the hosts are asked for their health, and for the proof by the signed question', async (context) => {
+  const asked = []
+  context.mock.method(globalThis, 'fetch', async (url) => {
+    asked.push(new URL(url))
+    return Response.json({ servedBy: 'ovh', databaseAnswers: true, edgeAnswers: true, sealedOpens: true, why: 'nonsense', extra: 1 })
+  })
+  assert.deepEqual(await liveEdges.prove(), PROVEN)
+  await liveEdges.ask()
+  assert.deepEqual(asked.map((url) => `${url.host}${url.pathname} ${url.searchParams.get('home')}`), [
+    'uwumat9.com/api/health ovh',
+    'dashboard.uwumat9.com/api/health ovh',
+    'uwumat9.com/api/health null',
+    'dashboard.uwumat9.com/api/health null',
+  ])
 })

@@ -34,12 +34,24 @@ export interface OriginCall {
   readonly silenceMs?: number
 }
 
-/** The app's answer, or why none came: 502 when it began and was cut, 503 for the rest. */
+/** What our server's front can say it lacked in a passage (`passage.ts`). */
+const REFUSALS = ['missing', 'stale', 'altered'] as const
+export type Refusal = (typeof REFUSALS)[number]
+
+/**
+ * The app's answer, or why none came: 502 when it began and was cut, 503 for the rest. `refused` is there
+ * when our server answered and would not take the passage.
+ */
 export type OriginAnswer =
   | { readonly came: true; readonly response: Response }
-  | { readonly came: false; readonly status: 502 | 503; readonly why: string }
+  | {
+      readonly came: false
+      readonly status: 502 | 503
+      readonly why: string
+      readonly refused?: Refusal
+    }
 
-const none = (why: string, status: 502 | 503 = 503): OriginAnswer => ({ came: false, status, why })
+const none = (why: string, status: 502 | 503 = 503) => ({ came: false, status, why }) as const
 const wordsOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 function passageOf({ method, headers, url }: Request): Passage {
@@ -144,5 +156,7 @@ export async function askOrigin(
   if (mark === ORIGIN_MARK.app) return passBack(response)
   if (mark === ORIGIN_MARK.envelope) return openAnswer(response.body, call.silenceMs ?? SILENCE_MS)
   void response.body?.cancel()
-  return none(refusalOf(mark, response.status))
+  const refused = REFUSALS.find((one) => mark === `${ORIGIN_MARK.refused}:${one}`)
+  const answer = none(refusalOf(mark, response.status))
+  return refused ? { ...answer, refused } : answer
 }

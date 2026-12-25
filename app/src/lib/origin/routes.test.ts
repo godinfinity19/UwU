@@ -29,8 +29,10 @@ describe('what our own server is asked', () => {
   })
 
   it('is a static file the Worker does not hold, asked by a page of another release', () => {
-    expect(belongsToOrigin(DASHBOARD, '/_next/static/chunks/main-1234.js')).toBe(true)
-    expect(belongsToOrigin(APEX, '/_next/static/chunks/main-1234.js')).toBe(false)
+    // the invitation page on the apex is our server's, so its scripts may be of its release
+    for (const host of [DASHBOARD, APEX])
+      expect(belongsToOrigin(host, '/_next/static/chunks/main-1234.js')).toBe(true)
+    expect(belongsToOrigin(WWW, '/_next/static/chunks/main-1234.js')).toBe(false)
   })
 
   it('is on the apex only what belongs to the API', () => {

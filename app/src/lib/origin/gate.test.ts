@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { TROUBLE_QUIET_MS } from '../observability/quiet'
 
-import { OWN_CALL_MAX_MS } from './gate'
-import { ORIGIN_HEADER, ORIGIN_MARK } from './headers'
+import { OWN_CALL_MAX_MS, PROBE_WAIT_MS } from './gate'
+import { ORIGIN_HEADER, ORIGIN_MARK, PASSAGE_HEADER } from './headers'
+import { noteKey } from './note'
+import { readPassage } from './passage'
 
 const VAULT_KEY = Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => i)).toString('base64')
 const OVH = {
@@ -201,5 +203,118 @@ describe('our server out of reach', () => {
     expect(told[1]).toBe(
       'our server did not answer: a 530 that is not its own (1 more since it was last told)',
     )
+  })
+})
+
+describe('one signed health request, while the API is still on the Worker', () => {
+  const PROBE = '/api/health?home=ovh'
+  const onWorker = { ...OVH, API_HOME: 'worker' }
+  const answeredBy = (answer: Response | Error) =>
+    network.mockImplementation(async () => {
+      if (answer instanceof Error) throw answer
+      return answer
+    })
+
+  it('is sent to our server as every request is after the switch, on either host', async () => {
+    for (const host of ['dashboard.example.com', 'example.com']) {
+      for (const env of [onWorker, { ...OVH, API_HOME: '' }, OVH]) {
+        network.mockClear()
+        const { visit } = await openGate(env)
+        expect(await (await visit(from(host, PROBE)))?.text()).toBe('from our server')
+        const [url, init] = network.mock.calls[0] as [string, RequestInit]
+        expect(url).toBe(`https://origin.example.com${PROBE}`)
+        expect(new Headers(init.headers).get(PASSAGE_HEADER)).toMatch(/^v1\./)
+      }
+    }
+  })
+
+  it('leaves every other request where API_HOME says', async () => {
+    const { visit } = await openGate(onWorker)
+    for (const request of [
+      from('example.com', '/api/health'),
+      from('example.com', '/api/health?home=worker'),
+      from('example.com', '/api/healthz?home=ovh'),
+      dashboard('/overview?home=ovh'),
+      dashboard(PROBE, { method: 'POST', body: '{}' }),
+    ])
+      expect(await visit(request)).toBeNull()
+    expect(network).not.toHaveBeenCalled()
+  })
+
+  it('is the Worker’s ordinary answer without a usable address or a key to sign with', async () => {
+    for (const env of [
+      { ...onWorker, API_ORIGIN_URL: '' },
+      { ...onWorker, API_ORIGIN_URL: 'http://origin.example.com' },
+      { ...onWorker, TOKEN_ENCRYPTION_KEY: 'short' },
+    ]) {
+      const { visit } = await openGate(env)
+      expect(await visit(from('example.com', PROBE))).toBeNull()
+    }
+    expect(network).not.toHaveBeenCalled()
+  })
+
+  it('says in one word why our server gave no answer, and never the calm page', async () => {
+    const refusal = (why: string): Response =>
+      new Response('Forbidden', {
+        status: 403,
+        headers: { [ORIGIN_HEADER]: `${ORIGIN_MARK.refused}:${why}` },
+      })
+    const cases: [Response | Error, number, string][] = [
+      [refusal('missing'), 503, 'missing'],
+      [refusal('stale'), 503, 'stale'],
+      [refusal('altered'), 503, 'altered'],
+      [refusal('<b>10.0.0.1</b>'), 503, 'away'],
+      [new TypeError('connect ECONNREFUSED 10.0.0.1'), 503, 'away'],
+      [new Response('<html>cloudflare</html>', { status: 530 }), 503, 'away'],
+      [new Response('', { headers: { [ORIGIN_HEADER]: ORIGIN_MARK.envelope } }), 502, 'away'],
+    ]
+    for (const [answer, status, why] of cases) {
+      answeredBy(answer)
+      const { visit } = await openGate(onWorker)
+      const given = await visit(dashboard(PROBE, { headers: { accept: 'text/html' } }))
+      expect(given?.status).toBe(status)
+      expect(given?.headers.get('cache-control')).toBe('no-store')
+      expect(await given?.json()).toEqual({ status: 'unavailable', why })
+    }
+  })
+
+  it('gives up before the switch script stops waiting', async () => {
+    vi.useFakeTimers()
+    network.mockImplementation(
+      (_url, init) =>
+        new Promise((_, reject) =>
+          init.signal?.addEventListener('abort', () => reject(init.signal?.reason as Error)),
+        ),
+    )
+    const { visit } = await openGate(onWorker)
+    const given = visit(dashboard(PROBE))
+    // the key is derived off the clock, so the wait starts only once the question is out
+    await vi.waitFor(() => expect(network).toHaveBeenCalled())
+    await vi.advanceTimersByTimeAsync(PROBE_WAIT_MS)
+    expect((await given)?.status).toBe(503)
+    expect(PROBE_WAIT_MS).toBeLessThan(10_000)
+  })
+
+  it('says “altered” when our server holds another vault key than the Worker', async () => {
+    // our server's door as `origin/front.ts` judges a request, with a key of its own
+    const behindTheDoor = (vaultKey: Uint8Array) =>
+      network.mockImplementation(async (url, init) => {
+        const reading = await readPassage(
+          await noteKey(vaultKey, 'forward'),
+          new Headers(init.headers).get(PASSAGE_HEADER),
+          { method: init.method ?? '', target: url.slice(OVH.API_ORIGIN_URL.length), now: Date.now() },
+        )
+        if (reading.ok) return fromApp('from our server')
+        const headers = { [ORIGIN_HEADER]: `${ORIGIN_MARK.refused}:${reading.why}` }
+        return new Response('Forbidden', { status: 403, headers })
+      })
+    const { visit } = await openGate(onWorker)
+    behindTheDoor(new Uint8Array(Buffer.from(VAULT_KEY, 'base64')))
+    expect(await (await visit(dashboard(PROBE)))?.text()).toBe('from our server')
+    behindTheDoor(new Uint8Array(32).fill(9))
+    expect(await (await visit(dashboard(PROBE)))?.json()).toEqual({
+      status: 'unavailable',
+      why: 'altered',
+    })
   })
 })

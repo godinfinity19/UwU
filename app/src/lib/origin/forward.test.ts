@@ -266,6 +266,7 @@ describe('when no answer of our server came', () => {
       came: false,
       status: 503,
       why: 'our server refused a request the Worker signed: stale',
+      refused: 'stale',
     })
     const down = await ask(
       fromVisitor('/overview?tab=runs'),
