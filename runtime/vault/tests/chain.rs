@@ -228,3 +228,15 @@ fn an_answer_from_the_door_ends_the_count_of_unreachable_calls() {
     // two calls unreachable, one refused for quota, two more unreachable: never three in a row
     assert_eq!(door.count(), 6 + 1 + 6);
 }
+
+#[test]
+fn an_answer_larger_than_the_bound_is_not_read() {
+    let large = format!(
+        r#"{{"ok":true,"output":{{"moments":[],"pad":"{}"}},"charged":1,"replayed":false}}"#,
+        "x".repeat(65 * 1024)
+    );
+    let door = StandIn::start(Box::new(move |_| Some((200, large.clone()))));
+    let vault = Vault::at(Some(&door.endpoint));
+    let (_, body) = vault.analyze("caller-id-01");
+    assert_eq!(body["why"], "unavailable");
+}

@@ -44,6 +44,9 @@ echo "== the stand-in door, on the program's own loopback"
 docker run -d --name "$DOOR" --network "container:$VAULT" --entrypoint node -v "$HERE/stand-in.js:/stand-in.js:ro" \
   "$ENGINE_IMAGE" /stand-in.js >/dev/null
 
+docker exec "$VAULT" /usr/local/bin/uwu-vault --health || { echo "the image's health check fails" >&2; exit 1; }
+echo "runs as $(docker inspect -f '{{.Config.User}}' "$VAULT"), read-only root $(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$VAULT")"
+
 echo "== a throwaway n8n on the engine's network, with the example flow and the key"
 docker run -d --name "$ENGINE" --network "$NETWORK" --entrypoint sleep -e N8N_DIAGNOSTICS_ENABLED=false \
   -e N8N_ENCRYPTION_KEY="$(openssl rand -hex 24)" "$ENGINE_IMAGE" infinity >/dev/null
@@ -104,3 +107,7 @@ docker start "$VAULT" >/dev/null
 until curl -fsS --max-time 1 "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; do sleep 0.02; done
 echo "start to healthy: $(($(started_ms) - begin)) ms"
 echo "log lines of the program:"; docker logs "$VAULT" 2>&1 | grep -c '"event":"call"'
+if docker logs "$VAULT" 2>&1 | grep -qF -e "$KEY" -e "$TOKEN" -e "moments-my-video" -e "one habit"; then
+  echo "the log holds what it must not" >&2; exit 1
+fi
+echo "no key, token, id or caption in the log"

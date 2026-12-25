@@ -10,7 +10,7 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
-use support::Vault;
+use support::{answer_of, StandIn, Vault};
 
 use uwu_vault::http::{read_request, serve, Refused, Request, Response, MOST_BODY, MOST_HEAD};
 
@@ -198,4 +198,47 @@ fn a_body_of_very_many_values_is_refused_before_it_is_parsed() {
     let words = format!("1\n00:00:01,000 --> 00:00:02,000\n\"{}\n", ",[{\\".repeat(50_000));
     let (status, answer) = vault.call("many-commas-01", "vault://captions/lines", json!({ "captions": words }));
     assert_eq!((status, answer["ok"].as_bool()), (200, Some(true)), "{answer}");
+}
+
+#[test]
+fn past_eight_calls_at_work_the_next_is_told_busy() {
+    let (release, held) = mpsc::channel::<()>();
+    let held = std::sync::Mutex::new(held);
+    let (arrived, arrivals) = mpsc::channel::<()>();
+    let door = StandIn::start(Box::new(move |_| {
+        arrived.send(()).unwrap();
+        let _ = held.lock().unwrap().recv_timeout(Duration::from_secs(5));
+        Some(answer_of("quota"))
+    }));
+    // the stand-in door answers one at a time, so the other seven wait on it: all eight seats are taken
+    let vault = Vault::at(Some(&door.endpoint));
+    thread::scope(|scope| {
+        for n in 0..8 {
+            let vault = &vault;
+            scope.spawn(move || vault.analyze(&format!("held-call-{n:02}")));
+        }
+        arrivals.recv_timeout(Duration::from_secs(5)).unwrap();
+        thread::sleep(Duration::from_millis(300));
+        let (status, body) = vault.analyze("one-too-many");
+        for _ in 0..8 {
+            release.send(()).unwrap();
+        }
+        assert_eq!((status, body["why"].as_str()), (429, Some("busy")));
+    });
+}
+
+#[test]
+fn a_request_sent_a_byte_at_a_time_is_given_fifteen_seconds_in_all() {
+    let (address, _release) = server();
+    let mut stream = TcpStream::connect(address).unwrap();
+    let started = std::time::Instant::now();
+    // never silent for the five seconds that would end it sooner, never whole
+    while started.elapsed() < Duration::from_secs(25) && stream.write_all(b"a").is_ok() {
+        stream.set_read_timeout(Some(Duration::from_millis(500))).unwrap();
+        let mut answer = [0; 12];
+        if stream.read(&mut answer).is_ok() {
+            break;
+        }
+    }
+    assert!(started.elapsed() < Duration::from_secs(20), "{:?}", started.elapsed());
 }
