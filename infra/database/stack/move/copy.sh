@@ -5,6 +5,8 @@
 #   lay       that picture into this database, all or nothing. What was in this one goes. Refused once LIVE lies in the stack
 #   files     every stored file the picture names, by its version: what is here already is not fetched again
 #   compare   both sides asked the same questions at the same time: rows, columns, rules, functions, rights
+#   settled   the same, but for what a sign-in alone leaves behind: last sign-ins, sessions, links. Sessions may be more here,
+#             never fewer: one that was closed here and is open there would open again. For the way back, before the site opens
 #   forget    the picture away (the files stay: they are the store's own)
 # Several in one go: copy.sh quiet take lay files compare
 # Where the old one is: OLD_DATABASE, OLD_ROOT and OLD_FILES in settings.env. Its secrets, DATABASE_COPY_PASSWORD and
@@ -112,6 +114,8 @@ select format('select %L || count(*) || '' '' || coalesce(md5(string_agg(md5(t::
 \gexec
 SQL
   sed "s/@KEPT@/$1/g" <<'SQL'
+select 'account ' || md5((to_jsonb(u) - '{last_sign_in_at,updated_at,recovery_token,recovery_sent_at}'::text[])::text) from auth.users u;
+select 'session ' || md5(s.id::text) from auth.sessions s where exists (select from auth.refresh_tokens r where r.session_id = s.id and not r.revoked);
 select 'column ' || n.nspname || '.' || c.relname || '.' || attname || ' ' || format_type(atttypid, atttypmod) || ' ' || attnotnull::text || attidentity::text || attgenerated::text || ' ' || coalesce(pg_get_expr(adbin, adrelid), '') from pg_attribute a join pg_class c on c.oid = attrelid join pg_namespace n on n.oid = c.relnamespace left join pg_attrdef d on d.adrelid = attrelid and d.adnum = attnum cross join lateral (select n.nspname as schemaname) k where @KEPT@ and attnum > 0 and not attisdropped and c.relkind in ('r', 'v', 'm', 'p');
 select 'relation ' || n.nspname || '.' || c.relname || ' ' || c.relkind::text || ' ' || c.relowner::regrole::text || ' rls ' || c.relrowsecurity::text || c.relforcerowsecurity::text || ' ' || coalesce(array_to_string(c.reloptions, ','), '-') || ' ' || coalesce((select string_agg(x::text, ' ' order by x::text collate "C") from unnest(c.relacl) x where x::text not like 'uwu_copy=%'), '-') || ' ' || case when c.relkind in ('v', 'm') then md5(pg_get_viewdef(c.oid)) else '' end from pg_class c join pg_namespace n on n.oid = c.relnamespace cross join lateral (select n.nspname as schemaname) k where @KEPT@ and c.relkind in ('r', 'v', 'm', 'p', 'S');
 select 'index ' || schemaname || ' ' || indexdef from pg_indexes where @KEPT@;
@@ -126,7 +130,7 @@ select 'default rights ' || schemaname || ' ' || who || ' ' || what || ' ' || ri
 select 'comment ' || c.oid::regclass::text || ' ' || d.objsubid::text || ' ' || md5(d.description) from pg_description d join pg_class c on c.oid = d.objoid and d.classoid = 'pg_class'::regclass join pg_namespace n on n.oid = c.relnamespace cross join lateral (select n.nspname as schemaname) k where @KEPT@;
 SQL
 }
-compare() {
+compare() { # [settled]
   local which="(schemaname in ('public', 'supabase_migrations', 'auth', 'storage') or schemaname like 'launch%')" began=$SECONDS
   ask "$which" > "$W/questions"
   old psql -X -q -At -v ON_ERROR_STOP=1 < "$W/questions" > "$W/old" 2> "$W/err" & local asked=$!
@@ -140,13 +144,16 @@ compare() {
   local known='^[<>] ((column|constraint|index|relation|function|rows) storage[. ].*(iceberg|lifecycle)|relation storage\.(buckets|objects) |index auth .* idx_users_|rows storage\.migrations |relation launch_backup_[0-9]+\.facts |schema launch_backup_[0-9]+ |$)'
   diff "$W/old" "$W/new" | grep '^[<>]' > "$W/apart" || true
   grep -vE "$known" "$W/apart" > "$W/real" || true
+  if [ "${1:-}" = settled ]; then
+    grep -vE '^([<>] rows auth\.(users|sessions|refresh_tokens|flow_state|mfa_amr_claims|one_time_tokens) |[<>] sequence auth\.refresh_tokens_id_seq |> session )' "$W/real" > "$W/left" || true; mv "$W/left" "$W/real"
+  fi
   echo "known differences of the services' own builds: $(grep -cE "$known" "$W/apart" || true)"
-  if [ ! -s "$W/real" ]; then echo "ok   everything else is the same: $(wc -l < "$W/old") lines"; date -u +%FT%TZ > "$H/COMPARED"
+  if [ ! -s "$W/real" ]; then echo "ok   everything else is the same: $(wc -l < "$W/old") lines"; [ "${1:-}" = settled ] || date -u +%FT%TZ > "$H/COMPARED"
   else echo "FAIL different in $(wc -l < "$W/real") lines (< live, > ours):"; cut -c1-230 "$W/real" | head -${SHOW:-40}; return 1; fi
 }
-[ $# -gt 0 ] || { sed -n '2,13s/^# //p' "$0"; exit 2; }
+[ $# -gt 0 ] || { sed -n '2,15s/^# //p' "$0"; exit 2; }
 for step in "$@"; do case $step in
-  quiet) quiet ;; take) take ;; lay) lay ;; files) files ;; compare) compare ;;
+  quiet) quiet ;; take) take ;; lay) lay ;; files) files ;; compare) compare ;; settled) compare settled ;;
   forget) rm -rf "$M"; echo "the picture is gone" ;;
   *) echo "no such step" >&2; exit 2 ;;
 esac; done
