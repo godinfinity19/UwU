@@ -112,7 +112,7 @@ describe('the Google sign-in callback', () => {
     const { state: sealedState } = await opened()
     state.tokenAnswer = { status: 400, body: { error: 'invalid_grant', error_description: 'Bad Request' } }
     const response = await arrive(`code=the-code&state=${sealedState}`)
-    expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=google_oauth`)
+    expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=google_oauth&next=%2Finvite%2F9f2c`)
     expect(authCalls(state.db, 'signInWithIdToken')).toHaveLength(0)
     expect(state.told).toEqual([['auth.sign-in', expect.stringContaining('expired: Bad Request'), 'error', { step: 'code' }]])
   })
@@ -121,7 +121,7 @@ describe('the Google sign-in callback', () => {
     const { state: sealedState } = await opened()
     state.db.auth.signInWithIdToken = { data: { user: null, session: null }, error: { message: 'Unacceptable audience in id_token' } }
     const response = await arrive(`code=the-code&state=${sealedState}`)
-    expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=google_oauth`)
+    expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=google_oauth&next=%2Finvite%2F9f2c`)
     expect(state.told).toEqual([['auth.sign-in', expect.stringContaining('Unacceptable audience'), 'error', { step: 'token' }]])
     expect(JSON.stringify(state.told)).not.toContain('id.token.signature')
   })
@@ -130,7 +130,7 @@ describe('the Google sign-in callback', () => {
     const { state: sealedState } = await opened()
     vi.stubEnv('YOUTUBE_OAUTH_CLIENT_SECRET', '')
     const response = await arrive(`code=the-code&state=${sealedState}`)
-    expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=google_off`)
+    expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=google_off&next=%2Finvite%2F9f2c`)
     expect(state.told).toEqual([['auth.setup', expect.stringContaining('YOUTUBE_OAUTH_CLIENT_SECRET'), 'error']])
   })
 
@@ -138,5 +138,14 @@ describe('the Google sign-in callback', () => {
     const { state: sealedState } = await opened('//evil.example')
     const response = await arrive(`code=the-code&state=${sealedState}`)
     expect(response.headers.get('location')).toBe(`${DASHBOARD}/overview`)
+  })
+})
+
+describe('a Google sign-in that did not go through', () => {
+  it('keeps the page the sign-in started from, for the next try', async () => {
+    const { state: sealedState } = await opened('/invite/9f2c')
+    state.tokenAnswer = { status: 400, body: { error: 'invalid_grant', error_description: 'Bad Request' } }
+    const response = await arrive(`code=the-code&state=${sealedState}`)
+    expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=google_oauth&next=%2Finvite%2F9f2c`)
   })
 })

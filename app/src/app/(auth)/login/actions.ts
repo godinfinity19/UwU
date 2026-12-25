@@ -185,7 +185,7 @@ export async function forgotPasswordAction(
     redirectTo: callbackUrl(callbackOrigin, RESET_LANDING),
   })
 
-  return error ? signInRefusal(error) : sentToInbox('auth.resetSent')
+  return error ? signInRefusal(error, 'auth.err.reset') : sentToInbox('auth.resetSent')
 }
 
 async function getOrigin(): Promise<string> {
@@ -247,13 +247,13 @@ function refusal(
   return key ? problem(key) : problem(fallback, { detail: isolate(oneLine(error.message)) })
 }
 
-function signInRefusal(error: AuthRefusal): LoginState {
+function signInRefusal(error: AuthRefusal, fallback: MessageKey = 'auth.err.signIn'): LoginState {
   return refusal(error, SIGN_IN_REFUSALS, (m) => {
     if (m.includes('not confirmed')) return 'auth.err.notConfirmed'
     if (m.includes('invalid')) return 'auth.err.credentials'
     if (m.includes('rate') || m.includes('too many')) return 'auth.err.tooMany'
     return undefined
-  }, 'auth.err.signIn')
+  }, fallback)
 }
 
 function signUpRefusal(error: AuthRefusal): LoginState {

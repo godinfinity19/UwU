@@ -55,8 +55,8 @@ import { PinterestAdvanced, PinterestWords } from './pinterest-panel';
 import { postWords, type PostDrafts } from './post-words';
 import { ReviewStep } from './review';
 import { PreviewColumn } from './preview-column';
-import { sendInBrowser } from './send-in-browser';
-import { inSends, pressGate, sentOf, type Send } from './send-model';
+import { carrySends } from './send-in-browser';
+import { inSends, pressGate, type Send } from './send-model';
 import { SEND_MARK_ID, SendOverlay, type Sending } from './send-progress';
 import { SnapchatAdvanced, SnapchatWords } from './snapchat-panel';
 import { STEPS, Stepper, type StepId } from './stepper';
@@ -312,30 +312,14 @@ export function PublishDialog({
       at: 0,
       scheduled: built.request.when.mode === 'schedule',
     });
-    // the page carries the sending, a request after another: this window may be closed, but leaving the page
-    // before the last account has answered would leave the rest unsent, so the browser asks first
-    const askBeforeLeaving = (event: BeforeUnloadEvent): void => event.preventDefault();
-    window.addEventListener('beforeunload', askBeforeLeaving);
-    try {
-      let answered = 0;
-      for (const send of sends) {
-        setSending((state) => (state ? { ...state, flight: send.accounts.length } : state));
-        // a request that got no answer at all is sent again, twice: the server takes a clip once per account. Still
-        // none: each of its lines says to look before sending again, or to reload after a deploy in between (BUG-59)
+    await carrySends(
+      sends.map((send) => {
         const form = formOf(send);
-        const answer = await sendInBrowser(() => publishing.publish(send.request, form, fromDraft?.id), send.accounts.length, form);
-        answered += send.accounts.length;
-        const at = answered;
-        const inSend = new Set(send.accounts.map((account) => account.id));
-        setSending((state) =>
-          state ? { ...state, at, rows: state.rows.map((row) => (inSend.has(row.account.id) ? { ...row, sent: sentOf(answer, row.account.id) } : row)) } : state,
-        );
-        // the page reads the run again after each answer, so the clip's card and this window say the same
-        void onSent();
-      }
-    } finally {
-      window.removeEventListener('beforeunload', askBeforeLeaving);
-    }
+        return { accounts: send.accounts, form, post: () => publishing.publish(send.request, form, fromDraft?.id) };
+      }),
+      (change) => setSending((state) => (state ? change(state) : state)),
+      onSent,
+    );
   };
   // a second press while the first is still drawing the cover or sending is ignored: the clip goes once
   const send = (): Promise<void> => gate.current.run(sendClip);

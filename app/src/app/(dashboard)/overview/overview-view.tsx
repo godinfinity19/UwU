@@ -17,12 +17,12 @@ import { ButtonLink } from '@/components/ui/Button';
 import { Card, CardHead, LinkCard } from '@/components/ui/Card';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { StatusPill, type Tone } from '@/components/ui/Pill';
+import { RUN_TONE } from '@/components/runs/run-tone';
 import { SoonBadge } from '@/components/ui/SoonBadge';
 import { Empty } from '@/components/ui/States';
 import { DegradedNotice } from '@/components/ui/DegradedNotice';
 
 const STEP_ICON: Record<SetupStepId, IconName> = { engine: 'engine', workflow: 'branch', run: 'history' };
-const RUN_TONE = { queued: 'muted', running: 'info', succeeded: 'ok', failed: 'bad', cancelled: 'neutral' } as const satisfies Record<string, Tone>;
 
 /**
  * The first screen. When the workspace is empty it is a three-step setup; once
