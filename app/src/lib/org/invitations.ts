@@ -3,6 +3,7 @@ import 'server-only'
 import { randomBytes } from 'node:crypto'
 
 import type { MessageKey } from '@/lib/messages'
+import { MEMBER_ROLES, asRole, canInviteAs, type MemberRole } from '@/lib/org/types'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import type { Invitation } from '@/types/db'
 
@@ -19,6 +20,14 @@ import type { Invitation } from '@/types/db'
  * no client role since migration 0017 (`SEC-37`). A token becomes an
  * organization here and nowhere else; every write that follows is scoped to
  * the `org_id` this returns.
+ *
+ * ## An invitation is worth what its sender may still give
+ *
+ * A link opens a workspace on its sender's authority, so it stands only while
+ * the sender is a member whose role could send it today. Otherwise an admin who
+ * invites an address of their own walks back in after being removed. The door
+ * (`checkInvitation`) asks every time, and a removal or a lower role ends the
+ * pending links at once (`endInvitationsFrom`), so the roster tells the truth.
  */
 
 const TOKEN_BYTES = 24
@@ -43,7 +52,10 @@ export const INVITATION_PROBLEMS = [
 ] as const satisfies readonly MessageKey[]
 export type InvitationProblem = (typeof INVITATION_PROBLEMS)[number]
 
-export type InvitationRecord = Pick<Invitation, 'id' | 'org_id' | 'email' | 'role' | 'accepted_at' | 'revoked_at' | 'expires_at'>
+export type InvitationRecord = Pick<
+  Invitation,
+  'id' | 'org_id' | 'email' | 'role' | 'invited_by' | 'accepted_at' | 'revoked_at' | 'expires_at'
+>
 
 type Liveness = Pick<Invitation, 'accepted_at' | 'revoked_at' | 'expires_at'>
 
@@ -63,6 +75,21 @@ export type InvitationCheck =
   | { readonly ok: true; readonly invite: InvitationRecord }
   | { readonly ok: false; readonly problem: InvitationProblem | 'err.unexpected' }
 
+/** What stops an invitation because of who sent it: nothing, a sender who could not send it any more, or no answer. */
+async function senderProblem(invite: InvitationRecord): Promise<'invite.err.revoked' | 'err.unexpected' | null> {
+  if (!invite.invited_by) return 'invite.err.revoked'
+
+  const db = createSupabaseAdminClient()
+  const { data: sender, error } = await db
+    .from('memberships')
+    .select('role')
+    .eq('org_id', invite.org_id)
+    .eq('user_id', invite.invited_by)
+    .maybeSingle()
+  if (error) return 'err.unexpected'
+  return sender && canInviteAs(asRole(sender.role), asRole(invite.role)) ? null : 'invite.err.revoked'
+}
+
 /**
  * The invitation `token` names, if it can still be accepted at `now` — or why
  * not. A database that cannot answer is `err.unexpected`, never "invalid
@@ -75,12 +102,37 @@ export async function checkInvitation(token: string, now: Date = new Date()): Pr
   // nosemgrep: no-admin-client-query-without-org-filter — the token is the key; the org is what this read finds (ADR-066)
   const { data, error } = await db
     .from('invitations')
-    .select('id, org_id, email, role, accepted_at, revoked_at, expires_at')
+    .select('id, org_id, email, role, invited_by, accepted_at, revoked_at, expires_at')
     .eq('token', token)
     .maybeSingle()
   if (error) return { ok: false, problem: 'err.unexpected' }
   if (!data) return { ok: false, problem: 'invite.err.invalid' }
 
-  const problem = invitationProblem(data, now)
+  const problem = invitationProblem(data, now) ?? (await senderProblem(data))
   return problem ? { ok: false, problem } : { ok: true, invite: data }
+}
+
+/**
+ * End the pending invitations `userId` had sent into `orgId` that `role` could not send; no role
+ * is a person who has left, whose every link ends. Says how many. A database that refuses is
+ * logged and counts none: the membership has already changed, and the door refuses those links.
+ */
+export async function endInvitationsFrom(orgId: string, userId: string, role: MemberRole | null): Promise<number> {
+  const beyondThem = MEMBER_ROLES.filter((given) => !role || !canInviteAs(role, given))
+  if (beyondThem.length === 0) return 0
+
+  const db = createSupabaseAdminClient()
+  const { data: ended, error } = await db
+    .from('invitations')
+    .update({ revoked_at: new Date().toISOString() })
+    .eq('org_id', orgId)
+    .eq('invited_by', userId)
+    .in('role', beyondThem)
+    .is('accepted_at', null)
+    .is('revoked_at', null)
+    .select('id')
+  if (!error) return ended.length
+
+  console.warn(`[org] the invitations a person had sent could not be ended: ${error.code} ${error.message}`)
+  return 0
 }

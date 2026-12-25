@@ -63,6 +63,7 @@ const as = (userId: string, role: MemberRole) => {
 }
 
 const writes = () => queriesBy(state.db, 'admin').filter((q) => q.op !== 'select')
+const endedInvitations = () => (state.db.tables.invitations ?? []).filter((i) => i.revoked_at !== null).map((i) => i.id)
 const membership = (orgId: string, userId: string) => state.db.tables.memberships?.find((m) => m.org_id === orgId && m.user_id === userId)
 const form = (fields: Record<string, string>) => {
   const data = new FormData()
@@ -76,6 +77,7 @@ const invitation = (overrides: Row = {}): Row => ({
   email: 'new@example.com',
   role: 'member',
   token: TOKEN,
+  invited_by: OWNER,
   accepted_at: null,
   accepted_by: null,
   revoked_at: null,
@@ -125,6 +127,20 @@ describe('changeRole', () => {
     state.db.failures['memberships:update'] = { code: 'P0001', message: 'An organization must keep at least one owner.' }
     expect(await actions.changeRole(ADMIN, 'member')).toEqual({ ok: false, key: 'team.err.lastOwner' })
   })
+
+  it('ends the pending invitations the new role could not send, and keeps the rest', async () => {
+    state.db.tables.memberships?.push({ org_id: ORG, user_id: OUTSIDER, role: 'owner' })
+    state.db.tables.invitations = [
+      invitation({ id: 'by-owner-as-owner', role: 'owner', invited_by: OUTSIDER }),
+      invitation({ id: 'by-owner-as-admin', role: 'admin', invited_by: OUTSIDER }),
+      invitation({ id: 'by-admin', role: 'member', invited_by: ADMIN }),
+    ]
+    expect(await actions.changeRole(OUTSIDER, 'admin')).toEqual({ ok: true, key: 'team.roleChangedAndInvites' })
+    expect(endedInvitations()).toEqual(['by-owner-as-owner'])
+    expect(await actions.changeRole(OUTSIDER, 'owner')).toEqual({ ok: true, key: 'team.roleChanged' })
+    expect(await actions.changeRole(ADMIN, 'member')).toEqual({ ok: true, key: 'team.roleChangedAndInvites' })
+    expect(endedInvitations()).toEqual(['by-owner-as-owner', 'by-admin'])
+  })
 })
 
 describe('removeMember', () => {
@@ -155,6 +171,35 @@ describe('removeMember', () => {
     }
     expect(await actions.removeMember(MEMBER)).toEqual({ ok: false, key: 'err.notFound' })
     expect(membership(ORG, MEMBER)?.role).toBe('admin')
+  })
+
+  it('ends every pending invitation the person had sent here, and nobody else’s', async () => {
+    const before = '2026-10-01T00:00:00.000Z'
+    state.db.tables.invitations = [
+      invitation({ id: 'theirs', role: 'admin', invited_by: ADMIN }),
+      invitation({ id: 'theirs-used', invited_by: ADMIN, accepted_at: before }),
+      invitation({ id: 'theirs-elsewhere', org_id: OTHER_ORG, invited_by: ADMIN }),
+      invitation({ id: 'the-owner’s', invited_by: OWNER }),
+    ]
+    expect(await actions.removeMember(ADMIN)).toEqual({ ok: true, key: 'team.removedAndInvites' })
+    expect(endedInvitations()).toEqual(['theirs'])
+  })
+
+  it('says nothing of invitations when the person had none left to end', async () => {
+    const before = '2026-10-01T00:00:00.000Z'
+    state.db.tables.invitations = [invitation({ invited_by: ADMIN, revoked_at: before })]
+    expect(await actions.removeMember(ADMIN)).toEqual({ ok: true, key: 'team.removed' })
+    expect(state.db.tables.invitations[0]?.revoked_at).toBe(before)
+  })
+
+  it('removes the member even when their invitations could not be ended, and says no more than that', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    state.db.tables.invitations = [invitation({ invited_by: ADMIN })]
+    state.db.failures['invitations:update'] = { code: '08006', message: 'connection failure' }
+    expect(await actions.removeMember(ADMIN)).toEqual({ ok: true, key: 'team.removed' })
+    expect(membership(ORG, ADMIN)).toBeUndefined()
+    expect(warned).toHaveBeenCalledOnce()
+    warned.mockRestore()
   })
 })
 
@@ -243,6 +288,28 @@ describe('acceptInvite', () => {
       expect(await actions.acceptInvite(TOKEN)).toEqual({ ok: false, key })
     }
     expect(membership(ORG, OUTSIDER)).toBeUndefined()
+  })
+
+  it('is refused once whoever sent it could not send it any more', async () => {
+    const cases: [string, Row][] = [
+      ['they left', { invited_by: '00000000-0000-4000-8000-00000000000f' }],
+      ['they are an owner of another organisation alone', { invited_by: OUTSIDER }],
+      ['their role does not invite', { invited_by: MEMBER }],
+      ['their role does not give this one', { invited_by: ADMIN, role: 'owner' }],
+      ['their account is gone', { invited_by: null }],
+    ]
+    for (const [why, overrides] of cases) {
+      state.db.tables.invitations = [invitation(overrides)]
+      expect(await actions.acceptInvite(TOKEN), why).toEqual({ ok: false, key: 'invite.err.revoked' })
+    }
+    expect(membership(ORG, OUTSIDER)).toBeUndefined()
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('never calls the link dead because it could not read who sent it', async () => {
+    state.db.failures['memberships:select'] = { code: '08006', message: 'connection failure' }
+    expect(await actions.acceptInvite(TOKEN)).toEqual({ ok: false, key: 'err.unexpected' })
+    expect(writes()).toHaveLength(0)
   })
 
   it('loses a race cleanly: when someone else claims it first, nobody is joined twice', async () => {
