@@ -72,7 +72,7 @@ fn the_images_are_on_the_host_before_the_component_is_told_of_them() {
     assert_eq!(
         root.docker.asked(),
         [format!(
-            "compose --project-name uwu-engine --env-file {} --file {} pull --quiet",
+            "compose --project-name uwu-engine --env-file {} --file {} pull --policy missing --quiet",
             images.display(),
             shape.display()
         )]

@@ -166,7 +166,8 @@ impl Installer<'_> {
         Ok((manifest, stack.runs().map_err(refused)?))
     }
 
-    /// Every word asked of Docker is written here but the paths, which are Root's own.
+    /// Every word asked of Docker is written here but the paths, which are Root's own. An image is named by its digest,
+    /// so one that is here already is the right one, and going back to it needs no registry, which may be what failed.
     fn bring_images(&self, component: Component, shape: &Path, images: &Path) -> Result<(), NotInstalled> {
         let status = Command::new(self.docker)
             .args(["compose", "--project-name", &format!("uwu-{}", component.name())])
@@ -174,7 +175,7 @@ impl Installer<'_> {
             .arg(images)
             .arg("--file")
             .arg(shape)
-            .args(["pull", "--quiet"])
+            .args(["pull", "--policy", "missing", "--quiet"])
             .env_clear()
             .env("DOCKER_CONFIG", self.credentials)
             .stdin(Stdio::null())
