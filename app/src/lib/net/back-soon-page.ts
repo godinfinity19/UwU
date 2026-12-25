@@ -1,28 +1,20 @@
 /**
- * What a visitor reads while the product is paused: the words, and the one page that says them. It promises and never
- * explains our machinery. One static document with its own nonce, no script, reloading itself every 30 seconds.
+ * The one page of `back-soon.ts`: one static document with its own nonce, no script, reloading itself every 30
+ * seconds. Its picture is a file the Worker answers itself.
  */
 
-export const PAUSE_WORDS = {
-  en: {
-    dir: 'ltr',
-    title: 'Back in a few minutes',
-    body: 'We are improving the service and your work is safe. This page opens by itself when we are done.',
-  },
-  ar: {
-    dir: 'rtl',
-    title: 'نعود بعد دقائق قليلة',
-    body: 'نحسّن الخدمة الآن، وعملك محفوظ. تُفتح هذه الصفحة من نفسها حين ننتهي.',
-  },
+export const BACK_SOON = {
+  en: { dir: 'ltr', title: 'Back in a few minutes' },
+  ar: { dir: 'rtl', title: 'نعود بعد دقائق قليلة' },
 } as const
 
-export type PauseLocale = keyof typeof PAUSE_WORDS
+export type BackSoonLocale = keyof typeof BACK_SOON
 
-export const RELOAD_SECONDS = 30
+const RELOAD_SECONDS = 30
 
 /** The page in `locale`; its one stylesheet carries `nonce`, the only thing its policy lets style it. */
-export function pausePage(locale: PauseLocale, nonce: string): string {
-  const { dir, title, body } = PAUSE_WORDS[locale]
+export function backSoonPage(locale: BackSoonLocale, reason: string, nonce: string): string {
+  const { dir, title } = BACK_SOON[locale]
   return `<!doctype html>
 <html lang="${locale}" dir="${dir}">
 <head>
@@ -46,7 +38,7 @@ p{margin:0;color:#424049}
 <main>
 <img src="/brand/logo-96.png" alt="UwUMat9" width="64" height="64">
 <h1>${title}</h1>
-<p>${body}</p>
+<p>${reason}</p>
 </main>
 </body>
 </html>
