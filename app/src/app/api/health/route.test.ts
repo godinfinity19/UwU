@@ -222,4 +222,11 @@ describe('whether our server is answered by the Worker’s door', () => {
     theDoor(itsOwn)
     expect(await health()).toMatchObject({ edgeAnswers: true })
   })
+
+  it('tells two who ask at once the same, as the switch script does for the two hosts', async () => {
+    onOurServer()
+    theDoor(itsOwn)
+    const both = await Promise.all([health(), health()])
+    expect(both.map((said) => said.edgeAnswers)).toEqual([true, true])
+  })
 })

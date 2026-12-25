@@ -3,6 +3,8 @@ import 'server-only'
 import { remoteLimiter } from '@/lib/edge/remote'
 import { UPLOAD_LIMITER } from '@/lib/guardrails/edge-limiter'
 
+import { keptAnswer } from './kept'
+
 /**
  * ── Whether the Worker's edge door answers our server, for `/api/health` ──
  *
@@ -12,12 +14,7 @@ import { UPLOAD_LIMITER } from '@/lib/guardrails/edge-limiter'
  * counts, a no included; why there was none goes to the log.
  */
 
-const KEPT_FOR_MS = 15_000
 const KEY = 'health:edge-door'
-
-let kept: { readonly atMs: number; readonly answers: boolean } | null = null
-/** A burst of askers sends one question; the rest are told what was said last. */
-let isAsking = false
 
 async function ask(): Promise<boolean> {
   try {
@@ -30,12 +27,4 @@ async function ask(): Promise<boolean> {
   }
 }
 
-export async function edgeAnswers(nowMs: number = Date.now()): Promise<boolean> {
-  if (kept && (nowMs - kept.atMs < KEPT_FOR_MS || isAsking)) return kept.answers
-  if (isAsking) return false
-  isAsking = true
-  const answers = await ask()
-  isAsking = false
-  kept = { atMs: nowMs, answers }
-  return answers
-}
+export const edgeAnswers = keptAnswer(ask)
