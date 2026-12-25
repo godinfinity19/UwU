@@ -268,7 +268,7 @@ export async function startFromVideo(installId: string, video: unknown, choices:
   const runs = await findVideoRuns(s, install.connection_id, brought.videoId);
   if (isFailure(runs)) return runs;
   if (asked.evenIfRunning !== true) {
-    const queued = await videoInQueue(opened.door, runs);
+    const queued = (await videoInQueue(opened.door, runs)) ?? (await videoWaiting(s.orgId, brought.videoId));
     if (queued) return queued;
   }
 
@@ -334,7 +334,7 @@ export async function startFromChannel(installId: string, videoRowId: string, ch
   if (!evenIfRunning) {
     const runs = await findVideoRuns(s, install.connection_id, video.videoId);
     if (isFailure(runs)) return runs;
-    const queued = (await videoInQueue(opened.door, runs)) ?? (await videoWaiting(s.orgId, row.data));
+    const queued = (await videoInQueue(opened.door, runs)) ?? (await videoWaiting(s.orgId, video.videoId));
     if (queued) return queued;
   }
   const destinations = await meantAccounts(s.orgId, asked.destinations);
@@ -354,8 +354,8 @@ export async function startFromChannel(installId: string, videoRowId: string, ch
 }
 
 /** The refusal of a video that already waits for Google: the same question as for one whose run waits. */
-async function videoWaiting(orgId: string, videoRowId: string): Promise<Failure | null> {
-  const waits = await isPickedWaiting(orgId, videoRowId);
+async function videoWaiting(orgId: string, videoId: string): Promise<Failure | null> {
+  const waits = await isPickedWaiting(orgId, videoId);
   if (waits !== true) return waits === false ? null : waits;
   return fail('clips.err.alreadyRunning');
 }
