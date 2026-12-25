@@ -4,6 +4,7 @@ import { readLocale } from '@/lib/locale-server'
 import { PrefsProvider } from '@/lib/prefs'
 import { getActiveOrg } from '@/lib/org/active'
 import { isPlatformAdmin } from '@/lib/platform/admins'
+import { statusCache } from '@/lib/status-cache'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { loadWorkspace } from '@/lib/workspace/load'
 import { DashboardShell } from '@/components/shell/DashboardShell'
@@ -49,7 +50,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const email = profile?.email ?? user.email ?? ''
 
   const active = await getActiveOrg(supabase)
-  const { data, dropped, degraded, failed, loadedAt } = await loadWorkspace(supabase, active.orgId)
+  const cache = await statusCache()
+  const kept = cache ? { role: active.role, cache } : undefined
+  const { data, dropped, degraded, failed, loadedAt } = await loadWorkspace(supabase, active.orgId, kept)
   const locale = await readLocale()
 
   return (

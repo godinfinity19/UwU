@@ -450,6 +450,25 @@ export function editorModelKey(): string | null {
   return EDITOR_KEY_SHAPE.test(key) ? key : null
 }
 
+/* ── the cache of the dashboard's summary (our own server only) ───────────── */
+
+export type StatusCacheSettings = { host: string; port: number; username: string; password: string }
+
+/**
+ * Redis, when this installation keeps the dashboard's summary there: `STATUS_CACHE_URL`, `redis://<user>@<host>:<port>`,
+ * and `REDIS_PASSWORD`. Null when either is unset or the address says anything more: then there is no cache. The
+ * adapter opens its connection outside the outbound guard, so the address is this setting and nothing else.
+ */
+export function statusCacheSettings(): StatusCacheSettings | null {
+  const address = process.env.STATUS_CACHE_URL?.trim() ?? ''
+  const password = process.env.REDIS_PASSWORD ?? ''
+  if (!password || !URL.canParse(address)) return null
+  const url = new URL(address)
+  const isBare = url.password === '' && url.pathname === '' && url.search === '' && url.hash === ''
+  if (url.protocol !== 'redis:' || !url.username || !url.hostname || !url.port || !isBare) return null
+  return { host: url.hostname, port: Number(url.port), username: decodeURIComponent(url.username), password }
+}
+
 /* ── the one-time hand-over to our own server (goes with `platform/handover/`) ── */
 
 /** What the named settings hold, exactly as they were set: nothing is trimmed, parsed or filled in. */
