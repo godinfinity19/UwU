@@ -19,7 +19,9 @@ const BUILT = {
   '.next/standalone/.next/server/app/api/clips/[run]/[name]/route.js': 'exports.GET = 1',
   '.next/standalone/.next/server/app/api/clips/[run]/[name]/route.js.map': '{"sources":[]}',
   '.next/static/chunks/a1.js': 'self.a = 1',
+  '.next/static/chunks/a1.js.map': '{"sources":[]}',
   'public/brand/logo.png': 'a picture',
+  'public/brand/kit.js.map': '{"sources":[]}',
 }
 
 const tidy = (t, folder) => (t.after(() => rmSync(folder, { recursive: true, force: true })), folder)

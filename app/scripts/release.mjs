@@ -56,9 +56,9 @@ export async function layOutRelease({ app, release, commit, settings }) {
   rmSync(release, { recursive: true, force: true })
   // the maps hold the sources, for the error tracker alone, which has them from the build
   const isWanted = (/** @type {string} */ file) => !file.endsWith('.map')
-  cpSync(standalone, release, { recursive: true, dereference: true, filter: isWanted })
-  cpSync(join(app, '.next/static'), join(release, '.next/static'), { recursive: true })
-  cpSync(join(app, 'public'), join(release, 'public'), { recursive: true })
+  for (const [from, to] of [[standalone, ''], [join(app, '.next/static'), '.next/static'], [join(app, 'public'), 'public']]) {
+    cpSync(from, join(release, to), { recursive: true, dereference: true, filter: isWanted })
+  }
   await bundle(FRONT, join(release, 'front.cjs'))
   writeFileSync(join(release, 'app.env'), envLines(settings))
   writeFileSync(join(release, 'COMMIT'), `${commit}\n`)
