@@ -38,6 +38,8 @@ const given = []
 const brought = new Map()
 /** How long the engine takes over a stretch once it has it, and the recogniser over a sound, as last told at /slow. */
 const slowness = { stretchMs: 0, soundMs: 0 }
+/** The stretches with the engine now, and the most there were at once since /slow. The app keeps each until then. */
+const stretches = { now: 0, most: 0 }
 /** Where each name leads: as the resolver gives it (`check`), and as the name server does (`connection`). */
 const names = new Map()
 const connectionOf = (name) => {
@@ -61,7 +63,9 @@ const engineDoors = {
   '/given': (_req, res) => sayJson(res, given),
   // a run's own file, a stretch after another
   '/webhook/uwu/content-repost/source': async (req, res, body) => {
+    stretches.most = Math.max(stretches.most, (stretches.now += 1))
     await delay(slowness.stretchMs)
+    stretches.now -= 1
     const { runId, offset, total } = Object.fromEntries(new URL(req.url, 'https://engine').searchParams)
     const file = Number(offset) === 0 ? { received: 0, sum: createHash('sha256') } : brought.get(runId)
     brought.set(runId, file)
@@ -69,7 +73,11 @@ const engineDoors = {
     file.received += body.length
     sayJson(res, { received: file.received, total: Number(total), complete: file.received === Number(total) })
   },
-  '/slow': (_req, res, body) => sayJson(res, Object.assign(slowness, JSON.parse(body))),
+  '/slow': (_req, res, body) => {
+    stretches.most = stretches.now
+    sayJson(res, Object.assign(slowness, JSON.parse(body)))
+  },
+  '/held': (_req, res) => sayJson(res, stretches),
   '/api/edge': edgeDoor(() => slowness.soundMs),
   '/brought': (req, res) => sayJson(res, brought.get(req.url.split('/')[2]).sum.copy().digest('hex')),
   // an answer that begins late, for the waits of our own (`/late/<seconds>`)

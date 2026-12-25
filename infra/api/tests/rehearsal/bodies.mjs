@@ -11,6 +11,9 @@ export const STRETCH_BYTES = 8 * 1024 * 1024
 export const slowDown = ({ stretchMs = 0, soundMs = 0 } = {}) =>
   fetch(`${ENGINE}/slow`, { method: 'POST', body: JSON.stringify({ stretchMs, soundMs }) })
 
+/** The most stretches the engine had at once since it was last told how long to take. */
+export const mostAtTheEngine = async () => (await (await fetch(`${ENGINE}/held`)).json()).most
+
 /** What was answered, or how the connection broke: the Worker on this machine now and then cuts a large body short. */
 export const statusOf = (asked) => asked.then(({ status }) => status, ({ code }) => code)
 
