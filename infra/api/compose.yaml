@@ -2,16 +2,17 @@
 #
 # It publishes no port. Three networks reach it or are reached by it:
 #   data   the database stack's own, without a way out: `gateway` (the database's one door) and `redis`
-#   door   the tunnel's connector stands here and nothing else, and finds the app as http://uwu-app:8080. Without a way out
 #   out    the only one with a way out: Google, Meta, the engines, the error tracker. The app itself refuses every address
 #          that is not a public one (app/origin/outbound.ts), so none of its own neighbours can be reached through it
+#   door   not here: install.sh makes it, without a way out, and puts a container on it once it has answered for itself.
+#          The tunnel's connector stands there and nothing else, and finds the app as http://uwu-app:8080
 #
 # Set by install.sh:
 #   UWU_RELEASE        the release's folder, named by its commit
 # What the install goes by, set by lib.sh (names.env, when a second one stands on the same server):
 #   UWU_OPENED_DIR     the folder in memory with a file for each sealed setting, readable by uid 10002 alone
 #   UWU_CGROUP_PARENT  a ceiling it shares with other containers, or nothing
-#   UWU_PROJECT, UWU_DATA_NETWORK, UWU_DOOR_NETWORK, UWU_OUT_NETWORK
+#   UWU_PROJECT, UWU_DATA_NETWORK, UWU_OUT_NETWORK
 name: ${UWU_PROJECT:?set by lib.sh}
 
 services:
@@ -39,14 +40,9 @@ services:
     volumes:
       - ${UWU_RELEASE}:/release:ro
       - ${UWU_OPENED_DIR:?set by lib.sh}:/run/uwu-settings:ro
-    networks:
-      data: {}
-      # every install's app is `uwu-app`; a connector that stands on the doors of two finds each by this name alone
-      door: {aliases: ['${UWU_PROJECT}-front']}
-      out: {}
+    networks: [data, out]
     healthcheck: {test: [CMD, uwu-health], interval: 5s, timeout: 10s, retries: 3, start_period: 60s}
 
 networks:
   data: {external: true, name: '${UWU_DATA_NETWORK:?set by lib.sh}'}
-  door: {name: '${UWU_DOOR_NETWORK:?set by lib.sh}', internal: true}
   out: {name: '${UWU_OUT_NETWORK:?set by lib.sh}'}

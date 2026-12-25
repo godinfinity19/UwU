@@ -24,12 +24,42 @@ test('the first release is laid out, started and pointed at', (t) => {
   assert.match(at.install('--back').said, /there is no release before this one/)
 })
 
-test('the next one starts beside the one that runs, which is stopped only once the new one answers', (t) => {
+test('the next one starts beside the one that runs, and stands at the door only once it answers as itself', (t) => {
   const at = server(t)
   at.install(pack(at.work, ONE))
   assert.equal(at.install(pack(at.work, TWO)).status, 0)
-  assert.deepEqual(at.journal(), ['up a1a1', 'up b2b2', 'stop c1'])
+  assert.deepEqual(at.journal(), ['up a1a1', 'door c1', 'up b2b2', 'door c2', 'stop c1'])
   assert.deepEqual(at.running(), ['c2'])
+})
+
+test('the door is a network without a way out, where it goes by the name the tunnel asks for and by its own', (t) => {
+  const at = server(t)
+  at.install(pack(at.work, ONE))
+  assert.deepEqual(at.containers().map(({ doors }) => doors), [[{ network: 'app_door', aliases: ['uwu-app', 'uwu-app-front'] }]])
+  assert.deepEqual(at.networks(), { app_door: { internal: true } })
+
+  at.set({ networks: { app_door: { internal: false } } })
+  const { status, said } = at.install(pack(at.work, TWO))
+  assert.equal(status, 1)
+  assert.match(said, /app_door has a way out/)
+  assert.deepEqual(at.running(), ['c1'])
+})
+
+test('one that cannot be put at the door is taken away, and one that cannot be stopped is named', (t) => {
+  const at = server(t)
+  at.install(pack(at.work, ONE))
+  const next = pack(at.work, TWO)
+  at.set({ refuses: { 'network connect': 'the network is gone' } })
+  const { status, said } = at.install(next)
+  assert.equal(status, 1)
+  assert.match(said, /the network is gone[\s\S]*could not be put at the door/)
+  assert.deepEqual([at.running(), read(at.home, 'release.env')], [['c1'], `UWU_RELEASE=${at.folderOf(ONE)}\n`])
+
+  at.set({ refuses: { stop: 'Docker is busy' } })
+  const both = at.install(next)
+  assert.equal(both.status, 1)
+  assert.match(both.said, /Docker is busy[\s\S]*docker stop c1/)
+  assert.deepEqual([at.running(), read(at.home, 'release.env')], [['c1', 'c3'], `UWU_RELEASE=${at.folderOf(TWO)}\n`])
 })
 
 test('the one that was swapped out is kept as it stopped, for its log, until the next swap', (t) => {
@@ -60,7 +90,7 @@ test('a release that is not sound is taken away and the one that runs is never a
     assert.match(read(at.home, 'refused.log'), /its last words/, 'its container is gone, and its log is not')
     assert.match(said, /runs on, untouched/)
     assert.deepEqual(at.running(), ['c1'])
-    assert.ok(!at.journal().includes('stop c1'))
+    assert.deepEqual(at.journal().slice(2), ['up b2b2', 'rm c2'], 'it never stood at the door, and the other was never asked to stop')
     assert.equal(read(at.home, 'release.env'), `UWU_RELEASE=${at.folderOf(ONE)}\n`, 'the machine starts the good one after a restart')
   }
 })

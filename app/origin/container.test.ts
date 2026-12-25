@@ -40,11 +40,11 @@ describe('the container of the app on our own server', () => {
     expect(app.memswap_limit).toBe(app.mem_limit)
   })
 
-  it('opens no port on the machine, and the network of its door has no way out', () => {
+  it('opens no port on the machine, and stands at no door before install.sh has heard it answer', () => {
     expect(app.ports).toBeUndefined()
-    expect(Object.keys(app.networks as object)).toEqual(['data', 'door', 'out'])
+    expect(app.networks).toEqual(['data', 'out'])
     expect(networks.data).toMatchObject({ external: true })
-    expect(networks.door).toMatchObject({ internal: true })
+    expect(Object.keys(networks)).toEqual(['data', 'out'])
   })
 
   it('has no name of its own for what the scripts name: two installs would share it', () => {

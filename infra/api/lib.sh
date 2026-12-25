@@ -9,7 +9,7 @@ stop() { echo "$*" >&2; exit 1; }
 # next run, `--back` and the unit after a restart of the machine have to find what the first run made.
 UWU_PROJECT=uwu-app
 UWU_DATA_NETWORK=uwu_data
-UWU_DOOR_NETWORK=uwu_app_door
+UWU_DOOR_NETWORK=uwu_app_door                # install.sh makes it; the tunnel's connector joins it
 UWU_OUT_NETWORK=uwu_app_out
 UWU_SEALED_DIR=/etc/uwu-secrets              # sealed to this machine, beside the other programs' values
 UWU_OPENED_DIR=/run/uwu-app/settings         # the same, open, in memory (compose.yaml mounts it)
@@ -31,7 +31,8 @@ read_names() {
   [ -n "${UWU_CGROUP_PARENT+said}" ] || stop "names.env leaves out UWU_CGROUP_PARENT: nothing after the = when it has no ceiling"
 }
 [ ! -e "$H/names.env" ] || read_names
-export UWU_PROJECT UWU_DATA_NETWORK UWU_DOOR_NETWORK UWU_OUT_NETWORK UWU_OPENED_DIR UWU_CGROUP_PARENT
+# for compose.yaml
+export UWU_PROJECT UWU_DATA_NETWORK UWU_OUT_NETWORK UWU_OPENED_DIR UWU_CGROUP_PARENT
 
 APP_USER=10002  # the Dockerfile's
 

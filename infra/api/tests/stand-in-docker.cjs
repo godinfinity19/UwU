@@ -1,13 +1,18 @@
 // A Docker whose containers and networks are lines in a file (`DOCKER_WORLD`), as far as install.sh asks for them. What
 // it changes goes into a journal beside that file. A test writes into the same file how a release behaves
-// (`releases`), what Docker refuses (`refuses`), and where the line of whoever typed drops (`drops`).
-const { appendFileSync, readFileSync, writeFileSync } = require('node:fs')
+// (`releases`), what Docker refuses (`refuses`), and at which of its commands, one after the other, a signal comes down
+// the line of whoever typed (`drops`).
+const { appendFileSync, readFileSync, renameSync, writeFileSync } = require('node:fs')
 const { basename } = require('node:path')
 
 const world = process.env.DOCKER_WORLD
 const args = process.argv.slice(2)
 const state = JSON.parse(readFileSync(world, 'utf8'))
-const keep = () => writeFileSync(world, JSON.stringify(state))
+// whole or not at all: a test looks at the file while a script runs
+const keep = () => {
+  writeFileSync(`${world}.next`, JSON.stringify(state))
+  renameSync(`${world}.next`, world)
+}
 const tell = (line) => appendFileSync(`${world}.journal`, `${line}\n`)
 const fail = (why, status = 1) => {
   console.error(why)
@@ -71,9 +76,11 @@ const verb = Object.keys(VERBS).find((one) => one.split(' ').every((word, at) =>
 if (!verb) fail(`no stand-in for ${args.join(' ')}`, 64)
 if (state.refuses?.[verb]) fail(state.refuses[verb])
 VERBS[verb]()
+const drop = state.drops?.[0]?.at === verb ? state.drops.shift() : undefined
 keep()
-// everyone the line held hears of it, as from a terminal that closed; Docker's own work is done by then
-if (state.drops?.at === verb) {
-  process.on(state.drops.signal, () => {})
-  process.kill(0, state.drops.signal)
+// Everyone on the line of whoever typed hears of it, as when a terminal closes: the script that called, and this command
+// too unless it was given a session of its own. What Docker was asked to do is done by then, whoever left.
+if (drop) {
+  const group = readFileSync(`/proc/${process.ppid}/stat`, 'utf8').split(') ')[1].split(' ')[2]
+  process.kill(-Number(group), drop.signal)
 }

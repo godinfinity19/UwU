@@ -1,7 +1,8 @@
 // The programs the scripts beside this folder call, as small stand-ins on the PATH: a seal that only its own name opens,
 // a Docker (stand-in-docker.cjs), and a systemd that knows which units are on. What the real ones do with these scripts
 // is shown by rehearse.sh.
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
@@ -60,6 +61,18 @@ export function layOut(home, names) {
 export function run(script, args, env) {
   const { status, stdout, stderr } = spawnSync('bash', [script, ...args], { env, encoding: 'utf8' })
   return { status, said: stdout + stderr }
+}
+
+/** The same as the first process of a group of its own, as a line gives it: a signal can reach all of it and no more. */
+export function runOnALine(script, args, env, isRead) {
+  const line = spawn('bash', [script, ...args], { env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  let said = ''
+  for (const words of [line.stdout, line.stderr]) {
+    if (isRead) words.setEncoding('utf8').on('data', (more) => (said += more))
+    else words.destroy()
+  }
+  const ended = once(line, 'exit').then(([status]) => ({ status, said }))
+  return Object.assign(ended, { pid: line.pid })
 }
 
 export const read = (...parts) => readFileSync(join(...parts), 'utf8')

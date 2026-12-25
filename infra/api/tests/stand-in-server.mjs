@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-import { layOut, read, run, sealed, standIns } from './stand-ins.mjs'
+import { layOut, read, run, runOnALine, sealed, standIns } from './stand-ins.mjs'
 
 const digest = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
 
@@ -48,6 +48,9 @@ export function server(t) {
       beside: installIn,
       journal: () => (existsSync(`${world}.journal`) ? read(`${world}.journal`).trim().split('\n') : []),
       install: (argument, more = {}) => run(join(home, 'install.sh'), [argument], { ...env, DOCKER_WORLD: world, ...more }),
+      /** The same, typed on a line that may drop: nobody reads what it says when `isRead` is false. */
+      installOnALine: (argument, isRead = true) => runOnALine(join(home, 'install.sh'), [argument], { ...env, DOCKER_WORLD: world }, isRead),
+      networks: () => state().networks,
       running: () => containers().filter((one) => one.running).map((one) => one.id),
       releases: () => (existsSync(releases) ? readdirSync(releases).map((name) => name.slice(0, 2)).sort() : []),
       folderOf: (commit) => join(releases, readdirSync(releases).find((name) => name.startsWith(commit))),
