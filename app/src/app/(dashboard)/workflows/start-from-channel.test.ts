@@ -118,6 +118,20 @@ afterEach(() => {
 });
 
 describe('a video picked from the channel', () => {
+  // the minute keeps the pick's run and then moves its job on: whichever is read first, the other must see it
+  it('is seen waiting when the minute starts it between the two questions', async () => {
+    state.db.tables.automation_jobs = [waiting()];
+    state.about.mockResolvedValue({ ok: true, value: { status: 'queued' } });
+    state.db.afterRead = (query) => {
+      if (query.table !== 'workflow_runs' && query.table !== 'automation_jobs') return;
+      state.db.afterRead = undefined;
+      state.db.tables.workflow_runs!.push({ id: 'run-9', org_id: ORG, connection_id: CONN, engine_run_id: '99', status: 'queued', request: { v: 1, source: 'youtube', videoId: VIDEO, title: null, channel: null, quality: 'fhd', count: 3, destinations: [] } });
+      Object.assign(jobs()[0]!, { step: 'make' });
+    };
+    expect(await startFromChannel(INSTALL, ROW, CHOICES)).toEqual({ ok: false, key: 'clips.err.alreadyRunning' });
+    expect(jobs()).toHaveLength(1);
+  });
+
   it('becomes one job that waits, with the choices it was picked with, and no engine is asked for anything', async () => {
     const answer = await startFromChannel(INSTALL, ROW, { ...CHOICES, seconds: 120 });
     expect(answer).toMatchObject({ ok: true });
