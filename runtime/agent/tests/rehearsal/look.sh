@@ -277,12 +277,46 @@ dies_and_comes_back() {
   kill -KILL "$died" && waits 90 is_up_since "$died"
 }
 
+# while_its_port_is_taken <command…> by somebody else's program, until the command has ended
+while_its_port_is_taken() {
+  local holder ended
+  python3 -c 'import signal, socket; held = socket.create_server(("127.0.0.1", 5678)); signal.pause()' &
+  holder=$!
+  sleep 1
+  "$@"
+  ended=$?
+  kill "$holder"
+  wait "$holder" 2>/dev/null
+  return "$ended"
+}
+
+is_to_be_started_again() { [ "$(systemctl show --value --property SubState uwu-component@engine.service)" = auto-restart ]; }
+starts_and_fails() { systemctl start uwu-component@engine.service && waits 60 is_to_be_started_again; }
+fails_for_its_port() { systemctl stop uwu-component@engine.service && while_its_port_is_taken starts_and_fails; }
+
+# Docker starts by itself what it ran when the power went, and one whose port it once found taken runs without its
+# network from then on (29.1): up as far as anybody can see, and reached by nobody.
+is_cured_by_a_new_start() {
+  docker stop "$ENGINE"
+  while_its_port_is_taken docker start "$ENGINE"
+  docker start "$ENGINE"
+  echo "Docker started it with the port '$(docker port "$ENGINE")'"
+  systemctl restart uwu-component@engine.service && engine_answers
+}
+
+is_kept_from_its_port() {
+  shows 'the engine starts while its port is taken, and fails' fails_for_its_port
+  shows 'it comes back by itself once the port is free' engine_answers
+  shows 'one that Docker started without its port is cured by a new start' is_cured_by_a_new_start
+}
+
 still_runs() {
   shows 'nothing of the first boot is done again' is_not_done_again
   shows 'what was installed runs again' engine_answers
   shows 'the engine seals with the same key' seals_with_the_key_it_was_given
   shows 'Docker dies and comes back within seconds' dies_and_comes_back
   shows 'and the engine with it' engine_answers
+  is_kept_from_its_port
 }
 
 # What is left to start the engine once a server is its customer's, who took the agent away. Nothing is asked of a unit

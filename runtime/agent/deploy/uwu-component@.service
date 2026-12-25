@@ -17,11 +17,17 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=exec
+# a container that does not run is taken away and made anew, never started again: one that once found its port taken is
+# started by Docker 29 without its network at every later start, and runs on where nobody reaches it. It holds nothing
+# but Docker's log of it: what a component keeps is in its volumes. One that runs is passed over, and if this cannot be
+# done, Compose says why in the line after it
+ExecStartPre=-/usr/bin/docker compose --project-name uwu-%i rm --force
 # its containers are Docker's to keep running. Attached to them, Compose would pass on what they say, which may be a
 # customer's words: those stay with the containers, and why Compose could not start one is this unit's own log
 ExecStart=/usr/bin/docker compose --project-name uwu-%i --env-file /var/lib/uwu-stacks/%i.env --file /etc/uwu-stacks/%i.yaml up --detach --quiet-pull --remove-orphans
 # told of a release while it is up, a component is brought to its files the same way: Compose makes anew the containers
 # that differ from them and leaves the others as they run, so a customer's work is stopped by a change alone
+ExecReload=-/usr/bin/docker compose --project-name uwu-%i rm --force
 ExecReload=/usr/bin/docker compose --project-name uwu-%i --env-file /var/lib/uwu-stacks/%i.env --file /etc/uwu-stacks/%i.yaml up --detach --quiet-pull --remove-orphans
 RemainAfterExit=yes
 # when Docker has died, its new start waits for this stop: Compose would wait for that Docker to answer, and the engine be

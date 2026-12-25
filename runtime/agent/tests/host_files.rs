@@ -147,9 +147,13 @@ fn an_installed_component_runs_by_what_root_wrote() {
     let up = format!(
         "{compose} --env-file {images} --file /etc/uwu-stacks/%i.yaml up --detach --quiet-pull --remove-orphans"
     );
+    // what does not run is made anew and never started again: Docker 29 starts a container that once found its port taken
+    // without that port. Nothing that runs is touched, and where this fails the line after it says why
+    let anew = format!("-{compose} rm --force");
+    assert_eq!(values(component, "ExecStartPre"), [anew.as_str()]);
     assert_eq!(values(component, "ExecStart"), [up.as_str()]);
     // told of a release while it is up, it is brought to its files the same way: Compose touches only what differs
-    assert_eq!(values(component, "ExecReload"), [up]);
+    assert_eq!(values(component, "ExecReload"), [anew, up]);
     assert_eq!(values(component, "RemainAfterExit"), ["yes"]);
     // of a Docker that is there, or Compose waits for one that waits for it; and by its name alone: a component that has
     // left the host has no files to be stopped by
