@@ -1,56 +1,52 @@
-# Supabase — schema, RLS & seed
+# Supabase: migrations, checks and seed
 
-Apply order: **every file in `migrations/` in numeric order** (`0001_schema.sql`
-→ … → `0019_run_progress.sql`); skip `seed.sql` until `BUG-23` closes (below). Do not hand-pick a subset —
-later migrations amend earlier ones (e.g. 0003 adds `n8n_connections`, 0005 the
-`org_secrets` vault, 0013 organizations, 0014 row-level role enforcement, 0016 the
-workspace tables, 0017–0018 server-only writes). `checks/after-0018.sql` confirms the
-last three: one row of five `true`; `checks/after-0019.sql` confirms 0019 with one row of four, and is read
-**before** the Deploy that reads its column: a migration goes on first, then the code that reads it (ADR-102). Production may lack `0015` (a column on the clip-era
-`posts`, `docs/OWNER_TASKS.md` د-٧): since ADR-061 nothing needs it, and applying it is harmless.
-⚠️ A migration reaches production only with the owner's word: he pastes it into Supabase SQL Editor, or the
-session's Supabase connection applies it when he says so (ISSUES §3 «Supabase DDL»).
-⚠️ **A migration that creates a table writes its own grants**: `grant select, insert, update, delete … to
-service_role` and `revoke all … from anon, authenticated`. Supabase announced that new tables stop getting the
-three API roles by default (new projects from 2026-05-30, existing ones from 2026-10-30); production still had
-the old default on 2026-11-12. `app/src/test/sql/default-privileges.test.ts` runs every migration after 0019
-under both defaults.
-⚠️ **On a fresh database `seed.sql` fails today** (`23503` on `content_profile_org_fk`, measured
-2026-11-06 on PGlite after all 18 migrations; ISSUES `BUG-23`): it writes rows for the demo org, and
-nothing creates that org on an empty database. Skip it until `BUG-23` closes; nothing on `main` reads
-the tables it fills.
+The product's database is our own PostgreSQL 17 on our server, with Supabase's open-source sign-in, data API and
+storage beside it (ADR-229; `infra/database/README.md`). The hosted Supabase project is an old copy: nothing is written
+to it.
 
-## Option A — Supabase Cloud (default, easiest)
-1. Create a free project at [supabase.com](https://supabase.com).
-2. Open **SQL Editor** → paste and run every `migrations/*.sql` in numeric
-   order (not `seed.sql`, `BUG-23`)
-3. In **Project Settings → API**, copy:
-   - `Project URL` → `NEXT_PUBLIC_SUPABASE_URL`
-   - `anon public` key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `service_role` key → `SUPABASE_SERVICE_ROLE_KEY` (server-only!)
-4. Put them in `app/.env.local` (see `app/.env.example`).
-5. Create your owner user: **Authentication → Users → Add user** (email + password),
-   or just sign up via the app's login page. Since 0013 the signup trigger
-   (`handle_new_user`) gives every new user an organization of their own, as its owner.
+`migrations/` is applied in numeric order, and no file is skipped: later ones amend earlier ones. `checks/` holds the
+queries that read what a migration left behind.
 
-## Option B — Supabase CLI (self-host / local)
+## Writing a migration
+
+1. A new file in `migrations/`, the next number.
+2. Its own grants. A table it creates gets `grant select, insert, update, delete … to service_role` and
+   `revoke all … from anon, authenticated`; no default is relied on
+   (`app/src/test/sql/default-privileges.test.ts`).
+3. `begin;`, then `set local lock_timeout = '5s';`, and in its header, under `-- Undo:`, the statements that undo it
+   whole. `app/src/test/sql/migrations.test.ts` runs them.
+4. Its check, `checks/after-<number>.sql`: one row, every column `true`.
+5. Proven on the test database first: `cd app && npx vitest run src/test/sql`. Then on a copy of the database, never
+   first on the one at work.
+
+## Running it on the server
+
+Whoever holds the server runs it, and only at the owner's word.
+
+1. A fresh copy of the database (`infra/database/stack/README.md`, `copies.py take`).
+2. The file, through the container's own socket, as the role `postgres`: it owns the database and its tables and is no
+   superuser. Never as `supabase_admin`. `<db>` is the container of the stack's `db` service.
+
 ```bash
-supabase db reset            # applies migrations in ./migrations
+docker exec -i <db> psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 < migrations/<number>_<name>.sql
 ```
 
+3. A lock that is not free within 5 seconds ends it with nothing changed: run it again.
+4. Its `checks/after-<number>.sql`, every column `true`.
+5. `notify pgrst, 'reload schema';`, so the data API sees what changed.
+
+A migration goes on before the deploy that reads it (ADR-102).
+
+## A fresh database
+
+`seed.sql` fails on an empty database until `BUG-23` closes: skip it. It fills clip-era tables that no code on `main`
+reads (ADR-061).
+
 ## Notes
-- **RLS is on for every table.** Rows are scoped by `org_id` through membership
-  (`is_org_member`, 0013), so a signed-in user only sees the rows of organizations they
-  belong to; `auth_org_id()` is only their default org. Since 0017–0018 no client role
-  writes any table: the server writes with the service role, scoped by `org_id`.
-- **Multi-tenant since 0013:** `handle_new_user` creates an organization for every new
-  user. The demo org `00000000-0000-0000-0000-000000000001`, which every account shared
-  before 0013, became a real organization in that migration's backfill wherever it
-  already had rows.
-- Re-running `seed.sql` is safe: profile/settings are left untouched; ideas, tools
-  and cost scenarios are cleared for the demo org and re-inserted. It seeds only
-  clip-era tables, which no code on `main` has read since ADR-061.
-- Platform tokens in `platform_accounts` are stored **encrypted at the app layer**
-  (Phase 3) — the columns hold ciphertext only. That table is clip-era since ADR-061;
-  the live secrets, an engine's key and webhook secret, are sealed the same way in
-  `engine_connections` (0016).
+
+- **Row-level security is on for every table.** A signed-in person sees the rows of the organizations they belong to
+  (`is_org_member`, 0013). No client role writes any table: the server writes with the service role, scoped by `org_id`
+  (ADR-068).
+- **Each sign-up gets an organization of its own** (`handle_new_user`).
+- **A secret is sealed by the app before it is stored** (`app/src/lib/crypto`, ADR-044): an engine's key and webhook
+  secret in `engine_connections`.
