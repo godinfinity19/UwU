@@ -117,12 +117,19 @@ impl Systemd {
     /// (`ExecReload=`), so a customer's work is not stopped for a release that changes nothing of it. One that did not
     /// answer before and does not after was sick and differs in nothing: it is started anew. It has the time to come up
     /// first, since one that is busy, or was only just started, does not answer either.
+    ///
+    /// One that could not take it and answers goes on as it was. One that answers no more fell on the way, as when
+    /// somebody else has its port: it is started, once, and its unit tries that again until it holds (`Restart=`),
+    /// which the service manager never does with a reload.
     fn renew(&self, component: Component) -> io::Result<()> {
         if self.is_installed(component) && self.is_up(component) {
             let was_well = self.answers(component);
-            self.ask(&["reload-or-restart", unit(component)])?;
-            if was_well || self.comes_to(self.patience, || Ok(self.is_well(component)))? {
+            let taken = self.ask(&["reload-or-restart", unit(component)]);
+            if was_well && taken.is_ok() {
                 return Ok(());
+            }
+            if self.comes_to(self.patience, || Ok(self.is_well(component)))? {
+                return taken.map(drop);
             }
         }
         self.ask(&["restart", unit(component)]).map(drop)
