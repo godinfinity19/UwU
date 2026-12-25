@@ -44,6 +44,8 @@ export type WorkspaceLoad = {
   degraded: WorkspaceTable[];
   /** errors that were neither absence nor success — logged and flagged, never swallowed */
   failed: { table: WorkspaceTable; message: string }[];
+  /** the installs are unknown, not none: nothing may be offered as if they were none */
+  installsUnread: boolean;
   loadedAt: string;
   /** the cache was down for this read: what nobody is waiting for should give way (`lib/live/event-reread.ts`) */
   isShedding: boolean;
@@ -177,5 +179,6 @@ export async function loadWorkspace(supabase: SupabaseClient<Database>, orgId: s
     memberCount: members.count ?? EMPTY_WORKSPACE.memberCount,
   };
 
-  return { data, dropped, degraded, failed, loadedAt, isShedding };
+  const installsUnread = [...degraded, ...failed.map(({ table }) => table)].includes('workflow_installs');
+  return { data, dropped, degraded, failed, installsUnread, loadedAt, isShedding };
 }

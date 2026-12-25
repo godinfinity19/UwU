@@ -47,6 +47,8 @@ type Store = {
   dropped: number;
   /** a read came back missing or failed — the details are in the server log, never on the page (ADR-087) */
   incomplete: boolean;
+  /** the installs could not be read: a workflow may be set up though none is here */
+  installsUnread: boolean;
 
   overlay: Overlay;
   openOverlay: (o: Overlay) => void;
@@ -71,12 +73,14 @@ export function WorkspaceProvider({
   data,
   dropped = 0,
   incomplete = false,
+  installsUnread = false,
   loadedAt,
   children,
 }: {
   data: WorkspaceData;
   dropped?: number;
   incomplete?: boolean;
+  installsUnread?: boolean;
   /** when the server took this snapshot — pins every relative label to it */
   loadedAt?: string;
   children: ReactNode;
@@ -137,6 +141,7 @@ export function WorkspaceProvider({
       retry,
       dropped,
       incomplete,
+      installsUnread,
       overlay,
       openOverlay: setOverlay,
       closeOverlay: () => setOverlay({ kind: 'none' }),
@@ -146,7 +151,7 @@ export function WorkspaceProvider({
       toast,
       dismissToast: (id: number) => setToasts((list) => list.filter((t) => t.id !== id)),
     }),
-    [view, stateOf, retry, dropped, incomplete, overlay, activityOpen, toasts, toast],
+    [view, stateOf, retry, dropped, incomplete, installsUnread, overlay, activityOpen, toasts, toast],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

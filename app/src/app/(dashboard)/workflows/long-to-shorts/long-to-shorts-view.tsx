@@ -18,6 +18,7 @@ import type { EngineConnection, WorkflowRun } from '@/lib/workspace/types';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { PlatformTheme, PlatformTile } from '@/components/platforms/PlatformTheme';
 import { WorkflowHeader } from '@/components/shell/WorkflowHeader';
+import { DegradedNotice } from '@/components/ui/DegradedNotice';
 import { Segmented } from '@/components/ui/Segmented';
 import { Tour, type TourStep } from '@/components/tour/Tour';
 
@@ -284,6 +285,8 @@ export function LongToShortsView({
             />
           </WorkflowHeader>
         </RevealItem>
+
+        <DegradedNotice />
 
         <RevealItem>
           <div role="tabpanel" id={panelId} aria-labelledby={`${tabsId}-${tab}`}>
