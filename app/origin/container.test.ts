@@ -10,7 +10,9 @@ import { parse } from 'yaml'
 import { HANDED_NAMES } from '../src/app/(dashboard)/platform/handover/allowlist'
 import { CONTABO_SECRET_NAMES } from '../src/lib/contabo/secrets'
 
+import { sharesOf } from './crowd'
 import { LAST_WORD_MS, STOP_WITHIN_MS } from './limits'
+import { PASSAGE } from './stand-in'
 
 const folder = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../infra/api')
 const text = (file: string): string => readFileSync(path.join(folder, file), 'utf8')
@@ -33,10 +35,13 @@ describe('the container of the app on our own server', () => {
     expect(Number(grace) * 1_000).toBeGreaterThan(STOP_WITHIN_MS + LAST_WORD_MS)
   })
 
-  it('has room beside the heap for what streams through it', () => {
+  it('has room beside the heap for every large body the front lets in at once', () => {
     const heap = /--max-old-space-size=(\d+)/.exec(String(app.command))?.[1]
     const limit = /^(\d+)m$/.exec(String(app.mem_limit))?.[1]
-    expect(Number(heap)).toBeLessThanOrEqual(Number(limit) * 0.6)
+    // Next takes in 10 MB of one, and it stands there three times: kept, for the middleware, and for whoever reads it
+    const [everyone] = sharesOf('write', {}, PASSAGE)
+    const bodies = (everyone?.places ?? NaN) * 10 * 3
+    expect(Number(limit) - Number(heap)).toBeGreaterThanOrEqual(bodies)
     expect(app.memswap_limit).toBe(app.mem_limit)
   })
 

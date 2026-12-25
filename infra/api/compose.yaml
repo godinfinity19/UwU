@@ -19,11 +19,11 @@ services:
   uwu-app:
     build: .
     image: uwu-app-node:22.24.0-3  # Node's version, and a number that rises with the Dockerfile and what it copies
-    # The heap has to stay well under the container's memory: what a stream holds is not in the heap. Both are measured
-    # (README.md, "What it takes").
+    # Measured (README.md, "What it takes"): what is alive in the heap never passed 121 MiB, however many ask. The rest is
+    # for what is not heap: the bodies and the clips on their way through, and Node itself.
     command: [uwu-run, node, --max-old-space-size=384, front.cjs]
-    mem_limit: 768m
-    memswap_limit: 768m
+    mem_limit: 1024m
+    memswap_limit: 1024m
     restart: unless-stopped
     # asked to stop, it lets what runs finish for five minutes, a publication above all (app/origin/main.ts)
     stop_grace_period: 330s
