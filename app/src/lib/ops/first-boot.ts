@@ -2,7 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { agentProgram, isAgentDoorOpen, opsReleaseKey } from '@/lib/env';
+import { agentProgram, isAgentDoorOpen, opsRegistryReader, opsReleaseKey } from '@/lib/env';
 import type { NewServer } from '@/lib/hosting/port';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { dashboardUrl } from '@/lib/urls';
@@ -21,10 +21,15 @@ import { openPublicKey } from './signature';
  *
  * Whose releases the host applies is in that file too, as the signer's public key. It is said here and never by the
  * door: an answer that carried a release and the key it is checked with would prove nothing.
+ *
+ * The company's private images are read with a sign-in of its own, in a second file: Root's install hands it to Docker,
+ * and the agent, which has no use for it, is never told of it.
  */
 
 /** Where the agent finds what its server was prepared with. */
 const ENROLLMENT_FILE = '/etc/uwu-agent/enrollment.json';
+/** Where Root's install finds Docker's sign-in (`runtime/agent/deploy/uwu-install@.service`). */
+const REGISTRY_FILE = '/etc/uwu-agent/registry.json';
 /** Cloudflare's ceiling for one static file, 25 MiB (its Workers limits page, read 2026-12-22); the program is 1.7 MB. */
 const PROGRAM_BYTES_MAX = 25 * 1024 * 1024;
 /** The most `ops_agent_open` gives: a server may take hours to come up, and no other token is opened while it does. */
@@ -44,6 +49,11 @@ const PACKAGES = 'apparmor ca-certificates curl docker-compose-v2 docker.io polk
 /** Seconds before each try, as curl waits by itself between the tries of `--retry 12`. */
 const PAUSES = '0 1 2 4 8 16 32 64 128 256 512 600 600';
 
+/** Who reads the company's private images, and at which registry. */
+type Reader = { readonly registry: string; readonly user: string; readonly token: string };
+/** The registry as an image names it, then a user with no colon, which is what ends his name in a sign-in, then a token. */
+const READER = /^((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}) ([!-9;-~]+) ([!-~]+)$/;
+
 type Preparation = {
   readonly server: string;
   readonly token: string;
@@ -51,13 +61,32 @@ type Preparation = {
   readonly program: string;
   /** the release signer's public key in hex, or null while there is none: the host then applies no release */
   readonly signer: string | null;
+  /** null while there is none: the host then brings public images only */
+  readonly reader: Reader | null;
 };
 
 /** The provider's first-boot data for a host: a cloud-config in JSON, which YAML reads as it stands. */
-export function firstBootDocument({ server, token, door, program, signer }: Preparation): string {
-  const content = JSON.stringify({ v: 1, server, token, door, ...(signer ? { signer } : {}) });
-  const file = { path: ENROLLMENT_FILE, owner: 'root:root', permissions: '0600', content };
-  return `#cloud-config\n${JSON.stringify({ write_files: [file], runcmd: [startProgram(door, program)] })}\n`;
+export function firstBootDocument({ server, token, door, program, signer, reader }: Preparation): string {
+  const files = [rootsFile(ENROLLMENT_FILE, { v: 1, server, token, door, ...(signer ? { signer } : {}) })];
+  if (reader) files.push(rootsFile(REGISTRY_FILE, signInOf(reader)));
+  return `#cloud-config\n${JSON.stringify({ write_files: files, runcmd: [startProgram(door, program)] })}\n`;
+}
+
+/** A file nobody but Root reads. */
+function rootsFile(path: string, content: object): Record<'path' | 'owner' | 'permissions' | 'content', string> {
+  return { path, owner: 'root:root', permissions: '0600', content: JSON.stringify(content) };
+}
+
+/** Docker's own file of sign-ins, holding one. Its hub's stands under an older address than the hub's images do. */
+function signInOf({ registry, user, token }: Reader): object {
+  const known = registry === 'docker.io' ? 'https://index.docker.io/v1/' : registry;
+  return { auths: { [known]: { auth: btoa(`${user}:${token}`) } } };
+}
+
+/** Whom the setting's text names, or null when it names nobody. */
+function readerIn(text: string): Reader | null {
+  const [, registry, user, token] = READER.exec(text) ?? [];
+  return registry && user && token ? { registry, user, token } : null;
 }
 
 /**
@@ -125,7 +154,9 @@ export async function prepareHost(server: string, generation: number): Promise<P
   const program = agentProgram();
   const release = opsReleaseKey();
   const signer = release ? await openPublicKey(release) : null;
-  if (!door || !program || (release && !signer)) return { ok: false, why: 'agent-unset' };
+  const named = opsRegistryReader();
+  const reader = named ? readerIn(named) : null;
+  if (!door || !program || (release && !signer) || (named && !reader)) return { ok: false, why: 'agent-unset' };
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.rpc('ops_agent_open', { p_server: server, p_generation: generation, p_minutes: TOKEN_MINUTES });
   if (error) return { ok: false, why: 'unread', detail: `${error.code ?? ''} ${error.message}`.trim() };
@@ -133,7 +164,8 @@ export async function prepareHost(server: string, generation: number): Promise<P
   if (!read.success) return { ok: false, why: 'unread', detail: 'ops_agent_open answered what the door cannot read' };
   const [said] = read.data;
   if (said.verdict !== 'opened') return { ok: false, why: said.verdict };
-  return { ok: true, data: { cloudInit: firstBootDocument({ server, token: said.token, door, program, signer: signer?.hex ?? null }) } };
+  const cloudInit = firstBootDocument({ server, token: said.token, door, program, signer: signer?.hex ?? null, reader });
+  return { ok: true, data: { cloudInit } };
 }
 
 /** This deployment's dashboard origin, or null when it is not an https address a host may be sent to. */
@@ -142,5 +174,8 @@ function ownAddress(): string | null {
   return address.success ? new URL(address.data).origin : null;
 }
 
-/** A provider may repeat what it was sent in the reason it gives, whole or cut short; a token never reaches a log. */
-export const hideTokens = (text: string): string => text.replace(/[0-9a-f]{16,}/g, '[hidden]');
+/**
+ * A provider may repeat what it was sent in the reason it gives, whole or cut short. Neither the token, which is hex,
+ * nor the sign-in, which is base64, reaches a log.
+ */
+export const hideTokens = (text: string): string => text.replace(/[0-9a-f]{16,}|[A-Za-z0-9+/]{24,}/g, '[hidden]');

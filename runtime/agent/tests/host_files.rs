@@ -99,11 +99,15 @@ fn root_s_one_shot_is_handed_what_the_agent_keeps_and_what_the_first_boot_left()
         values(install, "LoadCredential"),
         [
             values(&laid[AGENT], "LoadCredential")[0],
+            // under the one name Docker looks for its sign-ins by, in the folder it is pointed at
+            "config.json:/etc/uwu-agent/registry.json",
             "manifest:/var/lib/uwu-agent/handed/manifest",
             "signature:/var/lib/uwu-agent/handed/signature",
             "artifact:/var/lib/uwu-agent/handed/artifact",
         ]
     );
+    // a host brought no sign-in still installs: systemd fails a unit whose credential is not there, unless one is set
+    assert_eq!(values(install, "SetCredential"), ["config.json:{}"]);
     // the two folders a component is run from, each the one its unit reads
     for key in ["StateDirectory", "ConfigurationDirectory"] {
         assert_eq!(values(install, key), ["uwu-stacks"]);
@@ -135,12 +139,52 @@ fn an_installed_component_runs_by_what_root_wrote_and_after_every_boot() {
     );
 }
 
-/// What the first boot asks Ubuntu's archive for, in the document the product writes (`tests/contract/first-boot`).
-fn brought() -> Vec<String> {
+/// The document the product writes for a first boot (`tests/contract/first-boot`).
+fn first_boot() -> Value {
     let fixture: Value = serde_json::from_str(include_str!("contract/first-boot/prepared.json"))
         .unwrap_or_else(|e| panic!("a fixture that is not JSON: {e}"));
     let document = fixture["document"].as_str().unwrap_or_default();
-    let (_, asked) = document
+    serde_json::from_str(document.trim_start_matches("#cloud-config\n")).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// What the units are handed from the host's own settings is what the first boot left there, and Root's alone to read.
+/// The agent is handed one of them, which lets it in, and never the sign-in to the company's registry.
+#[test]
+fn the_first_boot_writes_every_setting_the_units_are_handed() {
+    let written: BTreeMap<String, Value> = first_boot()["write_files"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .map(|file| (file["path"].as_str().unwrap_or_default().to_owned(), file.clone()))
+        .collect();
+    let laid = laid();
+    let handed = |unit: &str| -> BTreeSet<String> {
+        values(&laid[unit], "LoadCredential")
+            .into_iter()
+            .filter_map(|credential| Some(credential.split_once(':')?.1.to_owned()))
+            .filter(|path| path.starts_with("/etc/"))
+            .collect()
+    };
+    assert_eq!(handed(INSTALL), written.keys().cloned().collect());
+    assert_eq!(
+        handed(AGENT),
+        BTreeSet::from(["/etc/uwu-agent/enrollment.json".to_owned()])
+    );
+    for (path, file) in written {
+        assert_eq!(
+            (&file["owner"], &file["permissions"]),
+            (&"root:root".into(), &"0600".into()),
+            "{path}"
+        );
+    }
+}
+
+/// What the first boot asks Ubuntu's archive for.
+fn brought() -> Vec<String> {
+    let document = first_boot();
+    let (_, asked) = document["runcmd"][0]
+        .as_str()
+        .unwrap_or_default()
         .split_once(" install ")
         .unwrap_or_else(|| panic!("a first boot that installs nothing"));
     let (packages, _) = asked.split_once(" && ").unwrap_or((asked, ""));

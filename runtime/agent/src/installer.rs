@@ -47,7 +47,8 @@ impl From<io::Error> for NotInstalled {
 /// Where Root's one-shot finds what it needs.
 #[derive(Clone, Copy, Debug)]
 pub struct Installer<'a> {
-    /// The service manager's folder of credentials: the server's enrollment, and the release the agent hands over.
+    /// The service manager's folder of credentials: the server's enrollment, the sign-in to the company's registry as
+    /// Docker's own `config.json`, and the release the agent hands over.
     pub credentials: &'a Path,
     /// Where the stack files are, which say what images each component runs. Only Root writes there.
     pub stacks: &'a Path,
@@ -165,7 +166,7 @@ impl Installer<'_> {
         Ok((manifest, stack.runs().map_err(refused)?))
     }
 
-    /// Every word asked of Docker is written here but the two paths, which are Root's own.
+    /// Every word asked of Docker is written here but the paths, which are Root's own.
     fn bring_images(&self, component: Component, shape: &Path, images: &Path) -> Result<(), NotInstalled> {
         let status = Command::new(self.docker)
             .args(["compose", "--project-name", &format!("uwu-{}", component.name())])
@@ -175,6 +176,7 @@ impl Installer<'_> {
             .arg(shape)
             .args(["pull", "--quiet"])
             .env_clear()
+            .env("DOCKER_CONFIG", self.credentials)
             .stdin(Stdio::null())
             .status()?;
         if status.success() {

@@ -87,6 +87,29 @@ fn the_images_are_on_the_host_before_the_component_is_told_of_them() {
     assert_eq!(root.files(), ["engine.env 1"]);
 }
 
+/// The company's own images are private: Docker reads them by the sign-in the first boot left to Root, and by nothing
+/// that happens to stand in this process's environment.
+#[test]
+fn docker_is_pointed_at_the_sign_in_root_was_handed_and_told_nothing_else() {
+    let root = Root::handed(&prepared(), &first());
+    root.docker.answers("env > \"$0.env\"");
+
+    root.install(Component::Engine).unwrap_or_else(|e| panic!("{e:?}"));
+
+    let told = read(&root.docker.program.with_extension("env"));
+    // what the stand-in's own shell adds
+    let told: Vec<&str> = told
+        .lines()
+        .filter(|line| {
+            !["PWD=", "OLDPWD=", "SHLVL=", "_="]
+                .iter()
+                .any(|own| line.starts_with(own))
+        })
+        .collect();
+    let credentials = root.disk.home.join("credentials");
+    assert_eq!(told, [format!("DOCKER_CONFIG={}", credentials.display())]);
+}
+
 /// The shape is the program's, so another program may bring another, and a component told of one and not the other may
 /// not start at the next boot.
 #[test]
