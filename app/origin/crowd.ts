@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto'
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http'
 
-import { ipv6Groups } from '../src/lib/net/private-address'
+import { networkOf } from '../src/lib/net/caller-address'
 import type { Passage } from '../src/lib/origin/passage'
 
 import type { Share } from './places'
@@ -50,9 +50,6 @@ function sessionOf(cookie = ''): string | null {
   const pieces = cookie.split('; ').filter((pair) => SESSION_PIECE.test(pair))
   return pieces.length > 0 ? createHash('sha256').update(pieces.join()).digest('base64url') : null
 }
-
-/** An IPv6 address by its network, since one home has as many of them as it likes. */
-const networkOf = (address: string): string => ipv6Groups(address)?.slice(0, 4).join(':') ?? address
 
 /** The shares whoever asks counts against in these rooms, which `name` tells apart from all others. */
 export function sharesOf(

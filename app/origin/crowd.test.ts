@@ -150,6 +150,10 @@ describe('who counts together', () => {
     expect(inCommon({ address: '2001:db8:1:2::1' }, { address: '2001:db8:1:3::1' })).toBe(1)
   })
 
+  it('never takes IPv4 addresses for one network because they are written as IPv6', () => {
+    expect(inCommon({ address: '::ffff:203.0.113.7' }, { address: '::ffff:198.51.100.7' })).toBe(1)
+  })
+
   it('is only who asks for the same: no press waits behind links, and no write behind pages', () => {
     const me = { cookie: session('me') }
     expect(inCommon({ ...me, name: 'page' }, { ...me, name: 'link' })).toBe(0)
