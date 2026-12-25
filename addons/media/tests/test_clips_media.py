@@ -76,6 +76,16 @@ class ProbeTest(Folder):
                 facts = media.probe(turned)
                 self.assertEqual((facts['width'], facts['height']), shown)
 
+    def test_a_picture_of_wide_pixels_is_as_wide_as_it_is_shown(self) -> None:
+        # an older camcorder writes 1440x1080 and says each pixel is a third wider than tall: it is shown 1920 wide
+        for name, pixel, turn, shown in (('wide.mp4', '4/3', 0, (212, 120)), ('tall-pixels.mp4', '3/4', 0, (120, 120)),
+                                         ('turned-wide.mp4', '4/3', 90, (90, 160)), ('unknown.mp4', '0', 0, (160, 120))):
+            with self.subTest(name):
+                made = self.make(f'as-{name}', '-f', 'lavfi', '-i', PICTURE, '-t', '1', '-vf', f'setsar={pixel}', '-c:v', 'mpeg4')
+                turned = self.make(name, *(['-display_rotation', str(turn)] if turn else []), '-i', str(made), '-c', 'copy')
+                facts = media.probe(turned)
+                self.assertEqual((facts['width'], facts['height']), shown)
+
     def test_a_picture_that_starts_seconds_after_the_sound_is_seen_where_it_starts(self) -> None:
         # YouTube's sound can begin up to ten seconds before the picture's keyframe. ffprobe's own start for a
         # stream is no help that far in: it reads five seconds of the file, then repeats the file's start

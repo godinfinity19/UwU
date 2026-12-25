@@ -90,6 +90,22 @@ def _on_its_side(video: dict) -> bool:
     return round(float(turn)) % 180 == 90
 
 
+def _pixel(video: dict) -> float:
+    """How many times wider than tall one stored pixel is shown (`4:3` on an older camcorder's 1440x1080); 1 when the
+    file does not say."""
+    num, _, den = str(video.get('sample_aspect_ratio', '')).partition(':')
+    return int(num) / int(den) if num.isdigit() and den.isdigit() and int(num) > 0 and int(den) > 0 else 1.0
+
+
+def _shown(video: dict) -> tuple[int, int]:
+    """The picture's size as it is shown: turned as ffmpeg turns it, its pixels made square as `render.SQUARE` makes
+    them, to an even width."""
+    width, height, pixel = int(video['width']), int(video['height']), _pixel(video)
+    if _on_its_side(video):
+        width, height, pixel = height, width, 1 / pixel
+    return int(width * pixel / 2) * 2, height
+
+
 def probe(media: Path, *, log: Path | None = None) -> dict:
     """Duration, the first video stream's size as it is shown and its frame rate, its HDR transfer (None for SDR), where the file's
     clock starts and where its picture does."""
@@ -98,9 +114,7 @@ def probe(media: Path, *, log: Path | None = None) -> dict:
     video = next((s for s in data.get('streams', []) if s.get('codec_type') == 'video'), None)
     if video is None:
         raise Failed('no-picture')
-    width, height = int(video['width']), int(video['height'])
-    if _on_its_side(video):
-        width, height = height, width
+    width, height = _shown(video)
     return {
         'duration': float(data['format']['duration']),
         'width': width,
