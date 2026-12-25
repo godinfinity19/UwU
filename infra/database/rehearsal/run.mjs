@@ -22,6 +22,7 @@ import { walkB } from './walk/b-moving.mjs'
 import { walkC } from './walk/c-copy.mjs'
 import { walkD } from './walk/d-own.mjs'
 import { walkE } from './walk/e-back.mjs'
+import { walkSettling } from './walk/s-settling.mjs'
 
 const PORTS = { old: 38600, new: 38601, oldDb: 38602, site: 38700, mail: 38625 }
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -55,7 +56,7 @@ const world = { context, report: createReport() }
 let green = false
 try {
   await world.report.step('set up: two stacks, the build, the site', () => setUp(world))
-  for (const [name, walk] of [['A. supabase', walkA], ['B. moving', walkB], ['C. the copy', walkC], ['D. own', walkD], ['E. the way back', walkE]]) {
+  for (const [name, walk] of [['A. supabase', walkA], ['B. moving', walkB], ['C. the copy', walkC], ['S. settling', walkSettling], ['D. own', walkD], ['E. the way back', walkE]]) {
     await world.report.step(name, () => walk(world))
   }
 } catch (error) {

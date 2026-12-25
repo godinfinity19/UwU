@@ -1,7 +1,7 @@
 // A. Today's state: two people sign up by mail, one renames things, and a publication waits with its cover.
 import { randomUUID } from 'node:crypto'
 
-import { openBrowser, renameOrg, renameProfile, sessionOf, signUp, visit } from '../lib/browser.mjs'
+import { openBrowser, renameOrg, renameProfile, sessionOf, signIn, signUp, visit } from '../lib/browser.mjs'
 import { headerOf } from '../lib/keys.mjs'
 import { psql } from '../lib/stacks.mjs'
 import { until } from '../lib/shell.mjs'
@@ -77,6 +77,11 @@ export async function walkA(world) {
   const session = await sessionOf(world.first)
   report.ok(headerOf(session.access_token).alg === 'ES256', 'person 1 holds a ticket signed ES256 by the old service')
   world.one.id = session.user.id
+  // two more browsers of person 2: one renewed in settling, one left alone until the way back
+  for (const name of ['renewer', 'quiet']) {
+    world[name] = await world.browser.newContext()
+    await signIn(context, await world[name].newPage(), world.two)
+  }
   // the page a person keeps open through the move (walk F)
   world.open = await world.first.newPage()
   await visit(context, world.open, '/settings')
