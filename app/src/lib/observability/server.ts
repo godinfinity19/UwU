@@ -30,6 +30,7 @@ export type ServerTroubleSite =
   | 'entitlements.installs'
   | 'ops.hosting'
   | 'ops.agent'
+  | 'vault.door'
   | 'ops.start'
   | 'ops.handover'
   | 'supabase.unanswered'

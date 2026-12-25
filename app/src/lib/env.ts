@@ -322,6 +322,14 @@ export function isAgentDoorOpen(): boolean {
 }
 
 /**
+ * Whether the door a consumer calls a Vault function at is open, `VAULT_CALL_DOOR`: a 404 unless it is `1`, since the
+ * consumers, their grants and their calls live in migration 0055.
+ */
+export function isVaultDoorOpen(): boolean {
+  return process.env.VAULT_CALL_DOOR === '1'
+}
+
+/**
  * The release signer's public key, `OPS_RELEASE_KEY`: Ed25519's 32 bytes in base64url, as `uwu-ops public-key` prints
  * it. A server's first boot carries it to its host, which applies no release signed by another; the signing half never
  * comes near the Worker. Null while it is unset or empty: a host prepared then applies no release until it is prepared
