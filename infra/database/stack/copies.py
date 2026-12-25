@@ -9,6 +9,8 @@
   copies.py check <copy> [--same]      a second database stands up from it, with no network, and is compared with the one
                                        at work; --same: anything different is a failure
   copies.py restore <copy> --replace   puts it in place of the one at work, after a copy of that one
+                                       --without-lost-files: a copy that lacks files is laid back without them, names
+                                       them and ends with 3
   copies.py engine <copy> <container> <empty folder>
                                        the n8n engine's own folder as it was then, laid out there (README.md: putting it back)
 
@@ -46,6 +48,7 @@ KEEP_HERE = 3
 KINDS = ('daily', 'hourly')
 SENT = pathlib.Path(os.environ.get('UWU_SENT', '/var/lib/uwu-copies'))
 NAMED = 20  # of the files a brought copy lacks, how many are named
+NOT_WHOLE = 3  # how a restore that left files out ends: neither well nor as one that failed
 STAMP = re.compile(r'\d{8}T\d{6}Z')
 SEALED = ('database.tar.gz.gpg', 'vault-key.tar.gpg', 'files.json.gpg')
 ROLES = '/docker-entrypoint-initdb.d/init-scripts/99-roles.sql'
@@ -484,9 +487,9 @@ def kept_somewhere(copy, one):
 def set_passwords(database):
     """The database comes back with the passwords of the machine it was copied on, and the services hold this one's.
     What an empty volume runs once says them again, from what the database's container was given."""
-    # neither the database's log nor ours may keep a statement that holds one
-    done = subprocess.run(['docker', 'exec', database, 'psql', '-U', 'supabase_admin', '-h', '/var/run/postgresql', '-d', 'postgres', '-Xq', '-v', 'ON_ERROR_STOP=1',
-                           '-c', 'set log_statement = none', '-c', 'set log_min_error_statement = panic', '-f', ROLES], capture_output=True)
+    # neither the database's log nor ours may keep a statement that holds one; the file turns the first of them off
+    done = subprocess.run(['docker', 'exec', database, 'psql', '-U', 'supabase_admin', '-h', '/var/run/postgresql', '-d', 'postgres', '-Xq', '-v', 'ON_ERROR_STOP=1', '-v', 'later=1',
+                           '-c', 'set log_min_error_statement = panic', '-f', ROLES], capture_output=True)
     if done.returncode:
         sys.exit("the copy is laid in, but the database did not take the passwords of this server: sign-in, the data API and storage are left stopped")
 
@@ -500,10 +503,11 @@ def come_up(containers):
         time.sleep(1)
 
 
-def restore(name):
+def restore(name, without_lost=False):
     copy = here(name)
     files = json.loads(unseal(copy / SEALED[2], 'cat'))
-    if lost := [one for one in files if not kept_somewhere(copy, one)]:
+    lost = [one for one in files if not kept_somewhere(copy, one)]
+    if lost and not without_lost:
         sys.exit(f'{len(lost)} of its files are not here: copies.py bring {name}')
     if not subprocess.run(['docker', 'exec', f'{STACK}-db-1', 'pg_isready', '-q'], stderr=subprocess.DEVNULL).returncode:
         print('first, the one at work:', end=' ')
@@ -515,13 +519,20 @@ def restore(name):
             shutil.rmtree(old) if old.is_dir() and not old.is_symlink() else old.unlink()
         unseal(copy / sealed, 'tar', more, '--numeric-owner', '-C', volume(part))
     for one in files:
-        lay(copy, one)
+        if one not in lost:
+            lay(copy, one)
     run('docker', 'start', f'{STACK}-db-1', stdout=subprocess.DEVNULL)
     answers(f'{STACK}-db-1')
     set_passwords(f'{STACK}-db-1')
     run('docker', 'start', *others, stdout=subprocess.DEVNULL)
     come_up(others)
-    print(f'restored {name} in {time.monotonic() - began:.0f} s; files that came after it are still on the disk, unnamed')
+    took = f'in {time.monotonic() - began:.0f} s; files that came after it are still on the disk, unnamed'
+    if not lost:
+        print(f'restored {name} {took}')
+        return 0
+    print(f'NOT a whole restore: {name} is laid back without {len(lost)} of its {len(files)} files, {took}')
+    print('the database names these, and they are not here:', *(f"  {one['path']}" for one in lost), sep='\n')
+    return NOT_WHOLE
 
 
 def lay(copy, one):
@@ -587,7 +598,8 @@ def main(asked):
         case ['bring', name] if STAMP.fullmatch(name): return bring(name)
         case ['check', name]: return check(name)
         case ['check', name, '--same']: return check(name, same=True)
-        case ['restore', name, '--replace']: restore(name)
+        case ['restore', name, '--replace']: return restore(name)
+        case ['restore', name, '--replace', '--without-lost-files']: return restore(name, without_lost=True)
         case ['engine', name, container, folder] if STAMP.fullmatch(name): lay_engine(name, container, folder)
         case _: sys.exit(__doc__)
 

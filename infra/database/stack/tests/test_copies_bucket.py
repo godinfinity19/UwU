@@ -18,6 +18,7 @@ case "$*" in
   *pg_basebackup*) tar -C "$FAKE/volume/test_pg" -cf - . ;;
   *psql*) echo 'rows public.notes 1 abc' ;;
   "run -d "*) eval "$AS_IT_STANDS_UP" ;;
+  "inspect "*) echo healthy ;;
 esac
 '''
 # a bucket that is a folder: takes, gives and lists what curl is asked for
@@ -145,6 +146,52 @@ class BroughtShort(Copies):
         last = said.strip().splitlines()[-2:]
         self.assertIn('NOT the whole: 1 of its 2 files', last[0])
         self.assertIn(last[1].strip(), ('one', 'two'))
+
+
+class LaidBackWithoutWhatIsLost(Copies):
+    """The server is gone, and the bucket no longer holds one file of the copy."""
+
+    def setUp(self):
+        super().setUp()
+        self.run_copies('hourly')
+        self.name = next((self.at / 'bucket' / 'hourly').iterdir()).name
+        sorted((self.at / 'bucket' / 'hourly' / self.name / 'files').iterdir())[0].unlink()
+        self.files.rename(self.at / 'gone-with-the-server')
+        self.files.mkdir()
+        self.new = {'UWU_COPIES': str(self.at / 'new')}
+        self.run_copies('bring', self.name, **self.new)
+
+    def restore(self, *more):
+        return self.run_copies('restore', self.name, '--replace', *more, **self.new)
+
+    def test_without_the_word_it_is_refused_as_before(self):
+        code, said = self.restore()
+        self.assertEqual(code, 1, said)
+        self.assertIn(f'1 of its files are not here: copies.py bring {self.name}', said)
+        self.assertEqual(list(self.files.iterdir()), [])
+
+    def test_with_the_word_all_that_is_there_is_laid_and_the_rest_named_and_nothing_calls_it_whole(self):
+        code, said = self.restore('--without-lost-files')
+        self.assertEqual(code, 3, said)
+        (laid,) = [one.name for one in self.files.iterdir()]
+        (lacking,) = {'one', 'two'} - {laid}
+        self.assertEqual((self.files / laid).read_text(encoding='utf-8'), f'the file {laid}')
+        self.assertNotIn('restored ', said)
+        last = said.strip().splitlines()[-3:]
+        self.assertIn('NOT a whole restore', last[0])
+        self.assertIn('without 1 of its 2 files', last[0])
+        self.assertEqual(last[2].strip(), lacking)
+        self.assertIn('start test-auth-1 test-rest-1 test-storage-1', (self.at / 'asked').read_text(encoding='utf-8'))
+
+
+class WholeCopyWithTheWord(Copies):
+    def test_it_is_an_ordinary_restore(self):
+        self.run_copies('take')
+        name = self.taken()[0]
+        (self.copies / name).rename(self.copies / '20200101T000000Z')
+        code, said = self.run_copies('restore', '20200101T000000Z', '--replace', '--without-lost-files')
+        self.assertEqual(code, 0, said)
+        self.assertIn('restored 20200101T000000Z', said)
 
 
 class StoppedAtTheSecondDatabase(Copies):
