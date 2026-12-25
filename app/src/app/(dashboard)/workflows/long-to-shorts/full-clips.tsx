@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import type { ClipAccount, ClipsAutomationView } from '@/lib/automation/automations';
-import { defaultClipsSettings, type ClipsSettings } from '@/lib/automation/settings';
+import { defaultClipsSettings } from '@/lib/automation/defaults';
+import type { ClipsSettings } from '@/lib/automation/settings';
 import type { MessageKey } from '@/lib/messages';
 import { YOUTUBE_PRIVACY } from '@/lib/publishing/options/limits';
 import type { PinterestBoard } from '@/lib/publishing/options/types';

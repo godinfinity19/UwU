@@ -5,7 +5,8 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate';
 import type { StartChoices } from '@/lib/templates/content-repost/engine';
 
-import { CLIPS_SETTINGS_VERSION, STORIES_SETTINGS_VERSION, type JobPlan } from './settings';
+import { CLIPS_SETTINGS_VERSION, STORIES_SETTINGS_VERSION } from './defaults';
+import type { JobPlan } from './settings';
 
 /**
  * ── A pasted link through the pipeline (ADR-143) ─────────────────────────────

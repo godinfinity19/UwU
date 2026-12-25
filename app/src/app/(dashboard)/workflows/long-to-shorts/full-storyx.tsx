@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { cn } from '@/lib/cn';
 import type { RecentVideo, StoryAutomationView } from '@/lib/automation/automations';
-import { defaultStoriesSettings, type StoriesSettings } from '@/lib/automation/settings';
+import { defaultStoriesSettings } from '@/lib/automation/defaults';
+import type { StoriesSettings } from '@/lib/automation/settings';
 import type { MessageKey } from '@/lib/messages';
 import { fullDate } from '@/lib/format';
 import { useLocale, useT } from '@/lib/prefs';

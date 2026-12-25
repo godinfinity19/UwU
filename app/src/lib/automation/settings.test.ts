@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { defaultClipsSettings, defaultStoriesSettings, readClipsSettings, readJobPlan, readStoriesSettings, slotsFor, SLOT_LEAD_MS } from './settings';
+import { defaultClipsSettings, defaultStoriesSettings } from './defaults';
+import { readClipsSettings, readJobPlan, readStoriesSettings, slotsFor, SLOT_LEAD_MS } from './settings';
 
 /**
  * Full StoryX's settings at their seam (ADR-139 #1, ADR-141): what an automation of stories keeps, read again by its

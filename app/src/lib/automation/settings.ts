@@ -2,15 +2,18 @@ import { z } from 'zod';
 
 import { SCHEDULE_WINDOW, YOUTUBE_PRIVACY } from '@/lib/publishing/options/limits';
 import type { StartChoices } from '@/lib/templates/content-repost/engine';
-import { CLIPS_COUNT_MAX, CLIPS_COUNT_MIN, DEFAULT_CLIPS_COUNT, isClipsSeconds } from '@/lib/templates/content-repost/options';
-import { CLIPS_QUALITIES, DEFAULT_CLIPS_QUALITY } from '@/lib/templates/content-repost/quality';
+import { CLIPS_COUNT_MAX, CLIPS_COUNT_MIN, isClipsSeconds } from '@/lib/templates/content-repost/options';
+import { CLIPS_QUALITIES } from '@/lib/templates/content-repost/quality';
 import { MAX_REQUEST_DESTINATIONS } from '@/lib/templates/content-repost/request';
-import { DEFAULT_STORY_COUNT, DEFAULT_STORY_STYLE, STORY_COUNT_MAX, STORY_COUNT_MIN, STORY_GAP, STORY_STYLES } from '@/lib/templates/content-repost/stories';
+import { STORY_COUNT_MAX, STORY_COUNT_MIN, STORY_GAP, STORY_STYLES } from '@/lib/templates/content-repost/stories';
+
+import { CLIPS_SETTINGS_VERSION, STORIES_SETTINGS_VERSION } from './defaults';
 
 /**
  * ── What a Full StoryX automation keeps, and when its stories go out (ADR-139 #1, ADR-141) ──
  *
- * Client-safe. An automation of stories keeps the choices a stories run takes (style, count, picture), whether its
+ * For the server: a window takes its starting values from `defaults.ts`. An automation of stories keeps the choices
+ * a stories run takes (style, count, picture), whether its
  * hook lines are written and burned, the accounts its stories go to and each platform's one choice, and how it
  * publishes: a timeline (the first publication's date and time, and the gap between stories, fifteen minutes at the
  * least) or drafts (everything made and nothing set to go out; the customer schedules each). The minute reads it with
@@ -19,8 +22,6 @@ import { DEFAULT_STORY_COUNT, DEFAULT_STORY_STYLE, STORY_COUNT_MAX, STORY_COUNT_
  * One timeline runs across videos: a new video's first story goes a gap after the latest time one was set for
  * (`automations.last_slot_at`), so two videos never land on each other, and never sooner than the server takes a time.
  */
-
-export const STORIES_SETTINGS_VERSION = 1;
 
 /** How far ahead of now the first story is set at the soonest: the server's window and two minutes of margin. */
 export const SLOT_LEAD_MS = SCHEDULE_WINDOW.minAheadMs + 2 * 60_000;
@@ -53,20 +54,6 @@ export const storiesSettingsSchema = z.strictObject({
 export type StoriesSettings = z.infer<typeof storiesSettingsSchema>;
 export type AutomationPublish = z.infer<typeof publishSchema>;
 
-/** A new automation of stories: the story window's own defaults, drafts until a timeline is set, and the hooks on. */
-export function defaultStoriesSettings(): StoriesSettings {
-  return {
-    v: STORIES_SETTINGS_VERSION,
-    style: DEFAULT_STORY_STYLE,
-    count: DEFAULT_STORY_COUNT,
-    quality: DEFAULT_CLIPS_QUALITY,
-    hooks: true,
-    destinations: [],
-    stories: { facebook: { aiLabel: false }, instagram: { aiLabel: false } },
-    publish: { mode: 'drafts' },
-  };
-}
-
 /** Stored settings read again; null for anything this version does not take. */
 export function readStoriesSettings(stored: unknown): StoriesSettings | null {
   const parsed = storiesSettingsSchema.safeParse(stored);
@@ -74,8 +61,6 @@ export function readStoriesSettings(stored: unknown): StoriesSettings | null {
 }
 
 // ── clips (ADR-143) ──────────────────────────────────────────────────────────
-
-export const CLIPS_SETTINGS_VERSION = 1;
 
 /**
  * What an automation of clips keeps, and what a pasted link's job carries: the choices a clips run takes (how many,
@@ -99,21 +84,6 @@ export const clipsSettingsSchema = z.strictObject({
 });
 
 export type ClipsSettings = z.infer<typeof clipsSettingsSchema>;
-
-/** A new automation of clips: the count and the picture "Customise" opens on, the hooks on, public on YouTube, drafts until a timeline is set. */
-export function defaultClipsSettings(): ClipsSettings {
-  return {
-    v: CLIPS_SETTINGS_VERSION,
-    count: DEFAULT_CLIPS_COUNT,
-    quality: DEFAULT_CLIPS_QUALITY,
-    hooks: true,
-    destinations: [],
-    youtubePrivacy: 'public',
-    pinterestBoards: {},
-    locale: 'ar',
-    publish: { mode: 'drafts' },
-  };
-}
 
 export function readClipsSettings(stored: unknown): ClipsSettings | null {
   const parsed = clipsSettingsSchema.safeParse(stored);
