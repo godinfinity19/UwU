@@ -1,14 +1,16 @@
-//! The files the program lays on a managed host at its first boot (`uwu-agent setup`), and what each of them counts on
-//! in the others: no systemd and no polkit runs here, so what is held is that they name the same things.
+//! The files the program lays on a managed host at its first boot (`uwu-agent setup`), and what each of them counts on:
+//! in the others, and in the packages that boot brings. No systemd and no polkit runs here, so what is held is that they
+//! name the same things.
 
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use common::machine::Disk;
+use serde_json::Value;
 use uwu_agent::{lay_host_files, Component};
 
 const AGENT: &str = "etc/systemd/system/uwu-agent.service";
@@ -97,26 +99,39 @@ fn root_s_one_shot_is_handed_what_the_agent_keeps_and_what_the_first_boot_left()
         values(install, "LoadCredential"),
         [
             values(&laid[AGENT], "LoadCredential")[0],
+            // under the one name Docker looks for its sign-ins by, in the folder it is pointed at
+            "config.json:/etc/uwu-agent/registry.json",
             "manifest:/var/lib/uwu-agent/handed/manifest",
             "signature:/var/lib/uwu-agent/handed/signature",
             "artifact:/var/lib/uwu-agent/handed/artifact",
         ]
     );
-    assert_eq!(values(install, "StateDirectory"), ["uwu-stacks"]);
-    assert_eq!(values(install, "StateDirectoryMode"), ["0755"]);
+    // a host brought no sign-in still installs: systemd fails a unit whose credential is not there, unless one is set
+    assert_eq!(values(install, "SetCredential"), ["config.json:{}"]);
+    // the two folders a component is run from, each the one its unit reads
+    for key in ["StateDirectory", "ConfigurationDirectory"] {
+        assert_eq!(values(install, key), ["uwu-stacks"]);
+        assert_eq!(values(install, &format!("{key}Mode")), ["0755"]);
+    }
 }
 
 #[test]
-fn an_installed_component_runs_by_its_images_and_after_every_boot() {
+fn an_installed_component_runs_by_what_root_wrote_and_after_every_boot() {
     let laid = laid();
     let component = &laid[COMPONENT];
-    let stack = "/var/lib/uwu-stacks/%i.env";
-    assert_eq!(values(component, "ConditionPathExists"), [stack]);
-    let started = values(component, "ExecStart");
-    assert!(
-        started.len() == 1 && started[0].contains(&format!("--env-file {stack} ")),
-        "{started:?}"
+    let images = "/var/lib/uwu-stacks/%i.env";
+    assert_eq!(values(component, "ConditionPathExists"), [images]);
+    let compose = "/usr/bin/docker compose --project-name uwu-%i";
+    // detached, so that no word of a customer's passes through the host's own log
+    let up = format!(
+        "{compose} --env-file {images} --file /etc/uwu-stacks/%i.yaml up --detach --quiet-pull --remove-orphans"
     );
+    assert_eq!(values(component, "ExecStart"), [up.as_str()]);
+    // told of a release while it is up, it is brought to its files the same way: Compose touches only what differs
+    assert_eq!(values(component, "ExecReload"), [up]);
+    assert_eq!(values(component, "RemainAfterExit"), ["yes"]);
+    // by its name alone: a component that has left the host has no files to be stopped by
+    assert_eq!(values(component, "ExecStop"), [format!("{compose} stop")]);
     let every: Vec<String> = Component::ALL
         .map(|c| format!("uwu-component@{}.service", c.name()))
         .to_vec();
@@ -124,4 +139,126 @@ fn an_installed_component_runs_by_its_images_and_after_every_boot() {
         values(&laid[AGENT], "Wants"),
         ["network-online.target", &every.join(" ")]
     );
+}
+
+/// The document the product writes for a first boot (`tests/contract/first-boot`).
+fn first_boot() -> Value {
+    let fixture: Value = serde_json::from_str(include_str!("contract/first-boot/prepared.json"))
+        .unwrap_or_else(|e| panic!("a fixture that is not JSON: {e}"));
+    let document = fixture["document"].as_str().unwrap_or_default();
+    serde_json::from_str(document.trim_start_matches("#cloud-config\n")).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// The files that boot leaves, each by its path.
+fn written() -> BTreeMap<String, Value> {
+    first_boot()["write_files"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .map(|file| (file["path"].as_str().unwrap_or_default().to_owned(), file.clone()))
+        .collect()
+}
+
+/// What the units are handed from the host's own settings is what the first boot left there, and Root's alone to read.
+/// The agent is handed one of them, which lets it in, and never the sign-in to the company's registry.
+#[test]
+fn the_first_boot_writes_every_setting_the_units_are_handed() {
+    let mut written = written();
+    written.retain(|path, _| path.starts_with("/etc/uwu-agent/"));
+    let laid = laid();
+    let handed = |unit: &str| -> BTreeSet<String> {
+        values(&laid[unit], "LoadCredential")
+            .into_iter()
+            .filter_map(|credential| Some(credential.split_once(':')?.1.to_owned()))
+            .filter(|path| path.starts_with("/etc/"))
+            .collect()
+    };
+    assert_eq!(handed(INSTALL), written.keys().cloned().collect());
+    assert_eq!(
+        handed(AGENT),
+        BTreeSet::from(["/etc/uwu-agent/enrollment.json".to_owned()])
+    );
+    for (path, file) in written {
+        assert_eq!(
+            (&file["owner"], &file["permissions"]),
+            (&"root:root".into(), &"0600".into()),
+            "{path}"
+        );
+    }
+}
+
+/// Root's install brings only the images Docker lacks, so one that Docker says it has must be whole, whenever the power
+/// was cut. containerd 2.2.1, left to itself, said so while files were still missing from the disk 15 seconds after a pull.
+#[test]
+fn docker_says_it_has_an_image_once_its_files_are_on_the_disk() {
+    let settings = &written()["/etc/containerd/config.toml"]["content"];
+    let synced = "\n[plugins.'io.containerd.service.v1.diff-service']\n  sync_fs = true\n";
+    assert!(
+        settings.as_str().is_some_and(|said| said.ends_with(synced)),
+        "{settings}"
+    );
+}
+
+/// What the first boot asks Ubuntu's archive for.
+fn brought() -> Vec<String> {
+    let written = written();
+    let script = written["/usr/local/sbin/uwu-first-boot"]["content"]
+        .as_str()
+        .unwrap_or_default();
+    let (_, asked) = script
+        .split_once(" install ")
+        .unwrap_or_else(|| panic!("a first boot that installs nothing"));
+    let (packages, _) = asked.split_once(" || ").unwrap_or((asked, ""));
+    packages.split(' ').map(str::to_owned).collect()
+}
+
+/// What the files name that is neither ours nor systemd's, which every host has: programs, Docker's plugins, services
+/// and polkit, which reads the rule.
+fn needed(laid: &BTreeMap<String, String>) -> BTreeSet<String> {
+    let mut needed = BTreeSet::from(["polkit".to_owned()]);
+    for unit in [AGENT, INSTALL, COMPONENT].map(|name| &laid[name]) {
+        for command in unit
+            .lines()
+            .filter(|line| line.starts_with("Exec"))
+            .filter_map(|line| Some(line.split_once('=')?.1))
+        {
+            let mut words = command.trim_start_matches(['-', '+', '!', '@', ':']).split(' ');
+            let program = words.next().unwrap_or_default();
+            if program == "/usr/bin/docker" {
+                needed.insert(format!("docker {}", words.next().unwrap_or_default()));
+            }
+            needed.insert(program.to_owned());
+        }
+        for key in ["Requires", "Requisite", "BindsTo", "Wants"] {
+            needed.extend(values(unit, key).join(" ").split_whitespace().map(str::to_owned));
+        }
+    }
+    needed.retain(|name| {
+        !name.starts_with("uwu-") && !["/usr/local/bin/uwu-agent", "network-online.target"].contains(&name.as_str())
+    });
+    needed
+}
+
+/// A host counts on nothing the provider's image may lack: on the first one that ran, no step of ours had brought Docker.
+#[test]
+fn the_first_boot_brings_whatever_the_files_need_beyond_systemd() {
+    // each in the package of Ubuntu 24.04 that holds it, read from the packages themselves
+    let held_by = BTreeMap::from([
+        ("/usr/bin/docker", "docker.io"),
+        ("docker compose", "docker-compose-v2"),
+        ("docker.service", "docker.io"),
+        ("polkit", "polkitd"),
+    ]);
+    let needed = needed(&laid());
+    assert_eq!(
+        needed.iter().map(String::as_str).collect::<Vec<_>>(),
+        held_by.keys().copied().collect::<Vec<_>>()
+    );
+    let brought = brought();
+    for (need, package) in held_by {
+        assert!(
+            brought.iter().any(|name| name == package),
+            "nobody brings {need}: {brought:?}"
+        );
+    }
 }

@@ -381,14 +381,17 @@ impl ReleasesBench for PgServers {
             assert_eq!(self.host_asks(allocation), HostSeen::LetIn, "{allocation:?}");
         }
         let sequence = i64::try_from(sequence).unwrap_or(i64::MAX);
-        let word = match ended {
-            ReleaseEnded::Healthy => "healthy",
-            ReleaseEnded::RolledBack => "rolled_back",
-            ReleaseEnded::Stuck => "stuck",
+        let (door, word) = match ended {
+            ReleaseEnded::Healthy => ("ops_release_report", "healthy"),
+            ReleaseEnded::RolledBack => ("ops_release_report", "rolled_back"),
+            ReleaseEnded::Stuck => ("ops_release_report", "stuck"),
+            ReleaseEnded::Refused => ("ops_release_refuse", "expired"),
         };
         let verdict = self.admin.text(
-            "select r.verdict from public.ops_agents g, lateral public.ops_release_report(g.public_key, $2, $3) r
-              where g.server_id = $1::text::uuid and g.ended_at is null",
+            &format!(
+                "select r.verdict from public.ops_agents g, lateral public.{door}(g.public_key, $2, $3) r
+                  where g.server_id = $1::text::uuid and g.ended_at is null"
+            ),
             &[&allocation.0, &sequence, &word],
         );
         assert_eq!(verdict, "written", "release {sequence} {word}");

@@ -2,23 +2,31 @@
 //! host's files, so it is Root that writes what a component runs, and Root takes nothing on the agent's word: the
 //! release handed over is checked again here, against the signer's key the server's first boot brought to Root.
 //!
-//! What it holds: whatever becomes of the agent, a host runs only images its signer named for this server. What it
-//! cannot hold: which of that signer's releases is the newest, since the agent's journal is what knows it.
+//! What it holds: whatever becomes of the agent, a host runs only images its signer named for this server, and no
+//! component goes back to a release before the newest it had, but the one that release itself goes back to (`Newest`).
+//! What it cannot hold: whether the signer has issued a newer one since, or taken this one's authority away, which the
+//! product says to the agent alone.
 
-use std::fs::{self, File};
-use std::io::{self, Write};
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::fs::{self, DirBuilder};
+use std::io;
+use std::os::unix::fs::DirBuilderExt;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use crate::crypto::Sha256Hasher;
-use crate::release::{Component, Signature};
-use crate::releases::{sync_dir, ARTIFACT, MANIFEST, SIGNATURE};
+use crate::disk::{partial_of, replace, write_whole, Durable, PRIVATE, READABLE};
+use crate::newest::Newest;
+use crate::random::secret;
+use crate::release::{Component, Manifest, Signature};
+use crate::releases::{ARTIFACT, MANIFEST, SIGNATURE};
+use crate::shape::Run;
 use crate::stack::Stack;
 use crate::start::{read_credential, read_prepared, ENROLLMENT_IS};
 use crate::verify::{open, Hasher};
 
-/// How each component's containers are run, a file of the host's own: no release writes it.
-const SHAPES: &str = "/etc/uwu-stacks";
+/// The folder of the keys this host made for its components, beside their stack files.
+const KEYS: &str = "keys";
 
 /// Why a component is as it was.
 #[derive(Debug)]
@@ -39,36 +47,103 @@ impl From<io::Error> for NotInstalled {
 /// Where Root's one-shot finds what it needs.
 #[derive(Clone, Copy, Debug)]
 pub struct Installer<'a> {
-    /// The service manager's folder of credentials: the server's enrollment, and the release the agent hands over.
+    /// The service manager's folder of credentials: the server's enrollment, the sign-in to the company's registry as
+    /// Docker's own `config.json`, and the release the agent hands over.
     pub credentials: &'a Path,
-    /// Where the stack files are, which only Root writes.
+    /// Where the stack files are, which say what images each component runs. Only Root writes there.
     pub stacks: &'a Path,
+    /// Where the files are that say how each component runs them (`Run`). Only Root writes there too.
+    pub shapes: &'a Path,
     pub docker: &'a Path,
+    pub disk: &'a dyn Durable,
 }
 
 impl Installer<'_> {
-    /// Make the component's stack file what the release says, once its images are on the host: a component whose images
+    /// Make what the component is run by what the release says, once its images are on the host: a component whose images
     /// cannot be brought stays as it was, and still runs. A component the release does not name leaves the host, which
     /// is how the first install of one is taken back.
+    ///
+    /// The release's number is kept before the component is told of its images: a host that goes down between the two
+    /// goes on with that release or back from it, and never forgets that it had it. It is told of them last of all, since
+    /// a component with images is one its host starts.
     pub fn install(&self, component: Component) -> Result<(), NotInstalled> {
-        let file = self.stacks.join(format!("{}.env", component.name()));
-        match self.handed()?.file_of(component) {
-            Some(text) => {
-                let partial = file.with_extension("env.partial");
-                write_whole(&partial, &text)?;
-                self.bring_images(component, &partial)?;
-                fs::rename(&partial, &file)?;
-            }
-            None => match fs::remove_file(&file) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
-                _ => {}
-            },
+        let (manifest, mut runs) = self.handed()?;
+        let newest = self.newest(component)?;
+        if newest.as_ref().is_some_and(|newest| !newest.admits(&manifest)) {
+            return Err(NotInstalled::Refused(
+                "a release no older than the newest installed here, or the one that goes back to",
+            ));
         }
-        Ok(sync_dir(self.stacks)?)
+        let run = runs.remove(&component);
+        if let Some(run) = &run {
+            self.prepare(component, run)?;
+        }
+        // the same one again too: an install stopped as it was written left it for a power cut to take
+        if newest.is_none_or(|newest| !newest.is_after(&manifest)) {
+            let line = Newest::of(&manifest).line();
+            replace(self.disk, &self.file(component, "newest"), line.as_bytes(), PRIVATE)?;
+        }
+        let images = self.file(component, "env");
+        if run.is_some() {
+            let shape = self.shape(component);
+            fs::rename(partial_of(&shape), &shape)?;
+            self.disk.sync_folder(self.shapes)?;
+            fs::rename(partial_of(&images), &images)?;
+        } else {
+            remove(&images)?;
+        }
+        Ok(self.disk.sync_folder(self.stacks)?)
     }
 
-    /// The stack in the release handed over: signed by this host's signer, for this server, and whole.
-    fn handed(&self) -> Result<Stack, NotInstalled> {
+    fn file(&self, component: Component, what: &str) -> PathBuf {
+        self.stacks.join(format!("{}.{what}", component.name()))
+    }
+
+    fn shape(&self, component: Component) -> PathBuf {
+        self.shapes.join(format!("{}.yaml", component.name()))
+    }
+
+    /// Bring the component's images by the files it will run by, each under a name nothing reads yet.
+    fn prepare(&self, component: Component, run: &Run) -> Result<(), NotInstalled> {
+        self.keep_key(component)?;
+        let shape = partial_of(&self.shape(component));
+        write_whole(self.disk, &shape, run.shape.as_bytes(), READABLE)?;
+        let images = partial_of(&self.file(component, "env"));
+        write_whole(self.disk, &images, run.images.as_bytes(), READABLE)?;
+        self.bring_images(component, &shape, &images)
+    }
+
+    /// Have a component's key on the disk: what n8n seals its credentials with, and what the media service is spoken to
+    /// with. It is made once, since another would lose a customer what the first sealed, or shut out whoever was given
+    /// it. The component's own user is none of this host's, so the file is anybody's to read, in a folder that is Root's.
+    fn keep_key(&self, component: Component) -> io::Result<()> {
+        let keys = self.stacks.join(KEYS);
+        match DirBuilder::new().mode(0o700).create(&keys) {
+            Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
+            _ => {}
+        }
+        let key = keys.join(format!("{}.key", component.name()));
+        if key.try_exists()? {
+            // an install stopped as it was made left its name for a power cut to take
+            return self.disk.sync_folder(&keys);
+        }
+        let made: String = secret()?.iter().map(|byte| format!("{byte:02x}")).collect();
+        replace(self.disk, &key, made.as_bytes(), READABLE)
+    }
+
+    /// What the component was last installed from; none on a host it was never on.
+    fn newest(&self, component: Component) -> Result<Option<Newest>, NotInstalled> {
+        match fs::read_to_string(self.file(component, "newest")) {
+            Ok(text) => Newest::read(&text).map(Some).ok_or(NotInstalled::Refused(
+                "the newest release installed here, as Root wrote it down",
+            )),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// The release handed over and what it runs: signed by this host's signer, for this server, and whole.
+    fn handed(&self) -> Result<(Manifest, BTreeMap<Component, Run>), NotInstalled> {
         let refused = NotInstalled::Refused;
         let read = |name, what| read_credential(self.credentials, name).ok_or(refused(what));
         let prepared = read_prepared(self.credentials).ok_or(refused(ENROLLMENT_IS))?;
@@ -86,17 +161,22 @@ impl Installer<'_> {
         if Sha256Hasher.digest(&mut artifact.as_slice())? != manifest.digest {
             return Err(refused("the artifact its manifest names"));
         }
-        Stack::read(&artifact).map_err(|_| refused("a stack document"))
+        let stack = Stack::read(&artifact).map_err(|_| refused("a stack document"))?;
+        Ok((manifest, stack.runs().map_err(refused)?))
     }
 
-    /// Every word asked of Docker is written here but the two paths, which are Root's own.
-    fn bring_images(&self, component: Component, partial: &Path) -> Result<(), NotInstalled> {
-        let name = component.name();
+    /// Every word asked of Docker is written here but the paths, which are Root's own. An image is named by its digest,
+    /// so one that is here already is the right one, and going back to it needs no registry, which may be what failed.
+    fn bring_images(&self, component: Component, shape: &Path, images: &Path) -> Result<(), NotInstalled> {
         let status = Command::new(self.docker)
-            .args(["compose", "--project-name", &format!("uwu-{name}"), "--env-file"])
-            .arg(partial)
-            .args(["--file", &format!("{SHAPES}/{name}.yaml"), "pull", "--quiet"])
+            .args(["compose", "--project-name", &format!("uwu-{}", component.name())])
+            .arg("--env-file")
+            .arg(images)
+            .arg("--file")
+            .arg(shape)
+            .args(["pull", "--policy", "missing", "--quiet"])
             .env_clear()
+            .env("DOCKER_CONFIG", self.credentials)
             .stdin(Stdio::null())
             .status()?;
         if status.success() {
@@ -107,9 +187,10 @@ impl Installer<'_> {
     }
 }
 
-/// Over whatever an install cut short left there.
-fn write_whole(path: &Path, text: &str) -> io::Result<()> {
-    let mut file = File::create(path)?;
-    file.write_all(text.as_bytes())?;
-    file.sync_all()
+/// A file that may not be there.
+fn remove(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
 }

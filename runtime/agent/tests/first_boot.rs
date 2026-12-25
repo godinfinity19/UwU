@@ -20,16 +20,16 @@ fn text<'v>(value: &'v Value, field: &str) -> &'v str {
         .unwrap_or_else(|| panic!("{field} is not text in {value}"))
 }
 
-/// The one file the product's document has the provider write.
+/// The file the product's document has the provider write for the agent: the first, and Root's to read.
 fn written(fixture: &Value) -> String {
     let document = text(fixture, "document");
     let config = document
         .strip_prefix("#cloud-config\n")
         .unwrap_or_else(|| panic!("not a cloud-config: {document}"));
     let config: Value = serde_json::from_str(config).unwrap_or_else(|error| panic!("{error}"));
-    let files = config["write_files"].as_array().map_or(&[][..], Vec::as_slice);
-    assert_eq!(files.len(), 1);
-    text(&files[0], "content").to_owned()
+    let first = &config["write_files"][0];
+    assert_eq!(text(first, "path"), "/etc/uwu-agent/enrollment.json");
+    text(first, "content").to_owned()
 }
 
 #[test]

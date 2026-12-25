@@ -31,6 +31,8 @@ pub enum Work {
     CheckHealth { step: u16 },
     /// The step was tried as often as it may be: write `Unhealthy`.
     GiveUp,
+    /// Its generation is over: write `Withdrawn`.
+    Withdraw,
     /// Write `GoingBack`, run the actions again with this healthy release's artifact, and once the host answers write
     /// `RolledBack`.
     GoBack(Begun),
@@ -63,6 +65,29 @@ pub fn next_step(release: &Verified<'_>, journal: &[Entry], now_ms: u64) -> Next
     decide(release.manifest(), journal, now_ms).unwrap_or(Next::Rest(Verdict::Unexplained))
 }
 
+/// The next thing to do for the release this host left half applied under a generation that is over. It is not gone on
+/// with, however near its end it was: whoever issued it has no say over this server any more.
+pub(crate) fn next_step_back(manifest: &Manifest, journal: &[Entry]) -> Next {
+    decide_back(manifest, journal).unwrap_or(Next::Rest(Verdict::Unexplained))
+}
+
+fn decide_back(manifest: &Manifest, journal: &[Entry]) -> Result<Next, Unexplained> {
+    let standing = Standing::of(journal)?;
+    let last = standing.last.ok_or(Unexplained)?;
+    if manifest.sequence != last.begun.sequence || !is_the_one(manifest, last.begun) {
+        return Err(Unexplained);
+    }
+    match last.progress {
+        Progress::Running { .. } => Ok(Next::Do(Work::Withdraw)),
+        _ => go_on(manifest, &standing, last),
+    }
+}
+
+/// Whether the release begun under this number is this very one.
+fn is_the_one(manifest: &Manifest, begun: &Begun) -> bool {
+    manifest.release == begun.release && manifest.digest == begun.digest
+}
+
 fn decide(manifest: &Manifest, journal: &[Entry], now_ms: u64) -> Result<Next, Unexplained> {
     let standing = Standing::of(journal)?;
     let Some(last) = standing.last else {
@@ -72,9 +97,7 @@ fn decide(manifest: &Manifest, journal: &[Entry], now_ms: u64) -> Result<Next, U
         Ordering::Less => Ok(Next::Rest(Verdict::Superseded(last.begun.release.clone()))),
         Ordering::Greater if last.is_settled() => Ok(begin(manifest, &standing, now_ms)),
         Ordering::Greater => Ok(Next::Rest(Verdict::Busy(last.begun.release.clone()))),
-        Ordering::Equal if manifest.release != last.begun.release || manifest.digest != last.begun.digest => {
-            Err(Unexplained)
-        }
+        Ordering::Equal if !is_the_one(manifest, last.begun) => Err(Unexplained),
         Ordering::Equal => go_on(manifest, &standing, last),
     }
 }

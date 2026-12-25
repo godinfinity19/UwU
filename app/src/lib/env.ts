@@ -340,6 +340,16 @@ export function opsReleaseKey(): string | null {
 }
 
 /**
+ * Who may read the company's private images, `OPS_REGISTRY_READER` (ISSUES `W-221`): a registry, a user of it and a
+ * token that can read and nothing else, one space between them; a Worker secret the owner sets. A server's first boot
+ * carries it to its host, for Root alone. Null while it is unset or empty: a host prepared then brings public images
+ * only, until it is prepared again. `lib/ops/first-boot.ts` reads the text.
+ */
+export function opsRegistryReader(): string | null {
+  return process.env.OPS_REGISTRY_READER?.trim() || null
+}
+
+/**
  * Whether the hosting door sends a reinstall (ADR-209), `OPS_REINSTALL`: it wipes a customer's server for good, so none
  * is sent unless it is `1`. What became of one already sent may be asked either way.
  */

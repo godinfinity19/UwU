@@ -1,7 +1,14 @@
 # Rust Ops issues one release (W-221): what the managed server %i is to run from now on, read from
-# /etc/uwu-ops/stacks/%i (a `uwu-stack 1` document, `runtime/agent/src/stack.rs`), signed, and kept in the journal for its
-# host to take. A person starts it, `systemctl start uwu-release@<the server's id>`, on the company's own host. Installed as
+# /etc/uwu-ops/stacks/%i, signed, and kept in the journal for its host to take. A person starts it,
+# `systemctl start uwu-release@<the server's id>`, on the company's own host. Installed as
 # /etc/systemd/system/uwu-release@.service beside uwu-ops.service, whose settings file and password it shares.
+#
+# The document names every image the server runs, by its digest, in this order (`runtime/agent/src/stack.rs`). A component
+# with no line leaves the server, and only the images its file runs can be named (`runtime/agent/deploy/stacks/`):
+#
+#   uwu-stack 1
+#   engine n8n ghcr.io/n8n-io/n8n@sha256:<64 hex digits>
+#   media media <registry>/<path>@sha256:<64 hex digits>
 #
 # The release key is a key of its own: whoever holds it can run any image on every managed server. It is encrypted by
 # systemd-creds in /etc/credstore.encrypted/release-key and decrypted for this one-shot alone, never for the runner,

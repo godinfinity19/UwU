@@ -37,11 +37,18 @@ enum Line<'a> {
     Held { at: u64, generation: u64 },
     /// The host was brought no release signer's key at its first boot: it stays in and applies nothing.
     NoSigner { at: u64 },
-    /// How a release ended here.
-    Release { at: u64, release: u64, ended: Ended },
-    /// A release offered to this host that is not one it applies, and why: nothing ran for it.
-    ReleaseRefused { at: u64, why: &'static str },
-    /// A release that stopped before it ended, on a step or the disk: it is tried again.
+    /// How a release ended here, one this host does not apply included, and then why.
+    Release {
+        at: u64,
+        release: u64,
+        #[serde(flatten)]
+        ended: Ended,
+    },
+    /// A release left half applied under a generation that is over, and where the host was taken back to:
+    /// `healthy_release`, `nothing` (there was none before it) or `stuck` (going back failed too).
+    ReleaseTakenBack { at: u64, release: u64, to: &'static str },
+    /// A release that stopped before it ended, on a step or the disk, or that was begun and is not one this host goes on
+    /// with now (a `Reason`): it is tried again.
     ReleaseHalted { at: u64, why: &'static str },
     /// The product says not yet.
     Later { at: u64 },
@@ -100,7 +107,7 @@ impl<W: Write> Log<W> {
         self.line(&match settled {
             Settled::Nothing => return Ok(()),
             Settled::Ended(Sequence(release), ended) => Line::Release { at, release, ended },
-            Settled::Refused(why) => Line::ReleaseRefused { at, why },
+            Settled::TakenBack(Sequence(release), to) => Line::ReleaseTakenBack { at, release, to },
             Settled::Halted(why) => Line::ReleaseHalted { at, why },
         })
     }

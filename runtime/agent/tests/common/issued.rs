@@ -39,14 +39,23 @@ pub fn enrollment(signer: Option<&str>) -> String {
     )
 }
 
+/// The one container each component runs. The vault's is made up: nothing runs it yet.
+fn part(component: Component) -> &'static str {
+    match component {
+        Component::Engine => "n8n",
+        Component::Media => "media",
+        Component::VaultRuntime => "vault",
+    }
+}
+
 /// The images of a stack whose every digest is `version` repeated.
 pub fn stack(version: char, components: &[Component]) -> Vec<u8> {
     let digest = version.to_string().repeat(64);
     let mut text = "uwu-stack 1\n".to_owned();
     for component in components {
+        let (name, part) = (component.name(), part(*component));
         text.push_str(&format!(
-            "{} app registry.example.test/uwu/app@sha256:{digest}\n",
-            component.name()
+            "{name} {part} registry.example.test/uwu/{part}@sha256:{digest}\n"
         ));
     }
     text.into_bytes()

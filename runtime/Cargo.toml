@@ -14,3 +14,7 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
+
+# A signature is checked in every test that plays a release, and the curve's arithmetic takes milliseconds unoptimised.
+[profile.dev.package.curve25519-dalek]
+opt-level = 3

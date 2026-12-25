@@ -7,10 +7,11 @@ use std::fs;
 use std::io::{self, Read};
 use std::os::unix::fs::{chown, symlink, MetadataExt, PermissionsExt};
 use std::path::Path;
+use std::rc::Rc;
 
 use common::machine::{Cut, Disk, Machine};
 use common::{digest_of, manifest, release, signed, Fnv, Signed, ARTIFACT, NOW, SIGNER};
-use uwu_agent::{open, verify, Component, Entry, Halt, Home, HomeError, Manifest, Sequence, Verdict};
+use uwu_agent::{open, verify, Component, Entry, Fsync, Halt, Home, HomeError, Manifest, Sequence, Verdict};
 
 const FIRST: &[u8] = b"release 2026.12.01, the one the host runs";
 
@@ -483,20 +484,24 @@ fn finishes_a_release_begun_in_time_however_late_the_host_comes_back() {
 
 // ── the home ────────────────────────────────────────────────────────────────
 
+fn open_home(dir: &Path) -> Result<Home, HomeError> {
+    Home::open(dir, Rc::new(Fsync))
+}
+
 #[test]
 fn opens_only_a_home_that_is_a_directory_of_its_own() {
     let disk = Disk::new();
     let link = disk.home.join("link");
     symlink(&disk.home, &link).unwrap_or_else(|e| panic!("{e}"));
-    assert!(matches!(Home::open(&link), Err(HomeError::NotADirectory)));
+    assert!(matches!(open_home(&link), Err(HomeError::NotADirectory)));
     let file = disk.home.join("file");
     fs::write(&file, b"").unwrap_or_else(|e| panic!("{e}"));
-    assert!(matches!(Home::open(&file), Err(HomeError::NotADirectory)));
-    assert!(matches!(Home::open(&disk.home.join("none")), Err(HomeError::Io(_))));
+    assert!(matches!(open_home(&file), Err(HomeError::NotADirectory)));
+    assert!(matches!(open_home(&disk.home.join("none")), Err(HomeError::Io(_))));
     for mode in [0o750, 0o710, 0o701, 0o704, 0o770] {
         fs::set_permissions(&disk.home, fs::Permissions::from_mode(mode)).unwrap_or_else(|e| panic!("{e}"));
         assert!(
-            matches!(Home::open(&disk.home), Err(HomeError::OpenToOthers)),
+            matches!(open_home(&disk.home), Err(HomeError::OpenToOthers)),
             "{mode:o}"
         );
     }
@@ -530,7 +535,7 @@ fn opens_only_a_home_of_its_own_account() {
     } else {
         Path::new("/")
     };
-    assert!(matches!(Home::open(of_another), Err(HomeError::OtherOwner)));
+    assert!(matches!(open_home(of_another), Err(HomeError::OtherOwner)));
 }
 
 #[test]
@@ -552,7 +557,7 @@ fn refuses_a_journal_line_it_cannot_read_and_drops_one_a_crash_cut_short() {
         "begun 2026.12.20-1 7 abc -",
     ] {
         write(format!("{begun}{line}\n"));
-        let refused = Home::open(&disk.home);
+        let refused = open_home(&disk.home);
         assert!(
             matches!(
                 refused,

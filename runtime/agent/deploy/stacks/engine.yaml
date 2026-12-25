@@ -1,0 +1,67 @@
+# The engine of a managed server: n8n, closed (ADR-080), with its SQLite in a volume of its own as every engine of the
+# product runs today.
+#
+# A part of the agent's program and never of a release, which names the image and nothing else (`src/shape.rs`). Root's
+# one-shot writes it to /etc/uwu-stacks/engine.yaml when it installs the component: a change made there is lost.
+name: uwu-engine
+
+services:
+  n8n:
+    image: ${IMAGE_N8N:?the image its release names}
+    # n8n writes its settings on its first start and does not see them to the disk: a power cut in the half minute after
+    # leaves the file empty or all zeros, and it never starts from either. With none it makes them again from the key
+    # below, and they hold nothing else it needs
+    entrypoint:
+      - tini
+      - '--'
+      - sh
+      - '-c'
+      - 'grep -qs encryptionKey /home/node/.n8n/config || rm -f /home/node/.n8n/config; exec /docker-entrypoint.sh'
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 512
+    mem_limit: 2g
+    # a weight and not a ceiling, here and beside it: Docker does not start a container whose ceiling is over the
+    # processors its server has, and a server has from 4 to 18. Whoever is alone has them all
+    cpu_shares: 1024
+    # told to stop, n8n ends the runs it is in the middle of, for 30 s at most; Docker kills after 10 by itself
+    stop_grace_period: 60s
+    logging:
+      driver: local
+      options: { max-size: 10m, max-file: '3' }
+    # the host's own loopback, where the agent asks whether it is well: nothing outside reaches it
+    ports:
+      - '127.0.0.1:5678:5678'
+    # a customer's file goes through in stretches of 8 MiB, each of them written here while it arrives
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    environment:
+      N8N_ENCRYPTION_KEY_FILE: /run/uwu/engine.key
+      # its own is `::`, which a container without IPv6 does not have
+      N8N_LISTEN_ADDRESS: 0.0.0.0
+      # nobody opens an editor on a managed server; its API and its webhooks answer as before
+      N8N_DISABLE_UI: 'true'
+      # what a customer's engine does is told to nobody
+      N8N_DIAGNOSTICS_ENABLED: 'false'
+      # its own is New York
+      GENERIC_TIMEZONE: Etc/UTC
+    secrets:
+      - source: engine-key
+        target: /run/uwu/engine.key
+    volumes:
+      - n8n-home:/home/node/.n8n
+
+volumes:
+  n8n-home:
+
+# made by Root's one-shot on this host, once: what a customer saved is sealed with it, and opens with no other
+secrets:
+  engine-key:
+    file: /var/lib/uwu-stacks/keys/engine.key
+
+# by this name the media service joins it, and reaches the engine as http://n8n:5678
+networks:
+  default:
+    name: n8n_default

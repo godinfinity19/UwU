@@ -1,7 +1,7 @@
 # One component of a managed server: `uwu-component@engine.service` and its two siblings, read against systemd 255.
-# Installed as /etc/systemd/system/uwu-component@.service. Two files say what it runs: /var/lib/uwu-stacks/%i.env the
-# images, each by its digest, which only `uwu-install@.service` writes; and /etc/uwu-stacks/%i.yaml how they are run,
-# which no release changes. The second is not brought to a host yet (ISSUES W-221), so nothing starts by this until it is.
+# Installed as /etc/systemd/system/uwu-component@.service. Two files say what it runs, and only `uwu-install@.service`
+# writes them: /var/lib/uwu-stacks/%i.env the images, each by its digest, from the release; and /etc/uwu-stacks/%i.yaml
+# how they are run, from the agent's program (`src/shape.rs`), which no release changes.
 
 [Unit]
 Description=UwUMat9 runs %i
@@ -13,13 +13,21 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=exec
-ExecStart=/usr/bin/docker compose --project-name uwu-%i --env-file /var/lib/uwu-stacks/%i.env --file /etc/uwu-stacks/%i.yaml up --quiet-pull --remove-orphans
-Restart=always
+# its containers are Docker's to keep running. Attached to them, Compose would pass on what they say, which may be a
+# customer's words: those stay with the containers, and why Compose could not start one is this unit's own log
+ExecStart=/usr/bin/docker compose --project-name uwu-%i --env-file /var/lib/uwu-stacks/%i.env --file /etc/uwu-stacks/%i.yaml up --detach --quiet-pull --remove-orphans
+# told of a release while it is up, a component is brought to its files the same way: Compose makes anew the containers
+# that differ from them and leaves the others as they run, so a customer's work is stopped by a change alone
+ExecReload=/usr/bin/docker compose --project-name uwu-%i --env-file /var/lib/uwu-stacks/%i.env --file /etc/uwu-stacks/%i.yaml up --detach --quiet-pull --remove-orphans
+RemainAfterExit=yes
+# by its name alone: a component that has left the host has no images' file to be stopped by
+ExecStop=/usr/bin/docker compose --project-name uwu-%i stop
+Restart=on-failure
 RestartSec=10s
-# the engine ends the runs it is in the middle of
+# the engine ends the runs it is in the middle of (`stop_grace_period` in its file), when it is stopped and when it gives
+# way to another image, which is a reload and has the limit of a start
 TimeoutStopSec=90s
-# a component's own lines may hold a customer's words: they stay with its containers
-StandardOutput=null
+TimeoutStartSec=3min
 
 CapabilityBoundingSet=
 NoNewPrivileges=yes

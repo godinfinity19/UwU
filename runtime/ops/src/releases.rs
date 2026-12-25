@@ -1,7 +1,7 @@
 //! The port to what each managed server is to run (migration `0053_ops_releases.sql`, W-221). A host tells an old release
 //! from a new one by its number alone, so a number is given once, before anything is signed, and never again; what was
 //! signed is kept under it once, for the server's present generation. Its host is offered it by the product, and says
-//! there how it ended.
+//! there how it ended, or that it would not apply it (migration `0054_ops_releases_refused.sql`, W-321).
 
 use crate::authority::Stage;
 use crate::journal::JournalFault;
@@ -55,6 +55,8 @@ pub enum ReleaseEnded {
     RolledBack,
     /// It did not take, and the host could not go back either.
     Stuck,
+    /// The host would not apply it, and nothing ran for it.
+    Refused,
 }
 
 /// What each managed server is to run, one number a release.

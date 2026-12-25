@@ -6,12 +6,14 @@ use std::fs;
 use std::io::{self, Read};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use uwu_protocol::RequestKey;
 
+use crate::disk::Durable;
 use crate::file_journal::{FileJournal, JournalError};
 use crate::identity::{self, IdentityError};
-use crate::install::{next_step, Next, Verdict, Work};
+use crate::install::{next_step, next_step_back, Next, Verdict, Work};
 use crate::release::{Action, Manifest, Signature};
 use crate::releases::{NotKept, Releases};
 use crate::standing::{Begun, Entry, Standing};
@@ -82,13 +84,14 @@ impl From<NotKept> for Halt {
 #[derive(Debug)]
 pub struct Home {
     dir: PathBuf,
+    disk: Rc<dyn Durable>,
     journal: FileJournal,
     releases: Releases,
 }
 
 impl Home {
-    /// Open the agent's home, made beforehand by whatever starts the agent. One agent at a time.
-    pub fn open(dir: &Path) -> Result<Self, HomeError> {
+    /// Open the agent's home on `disk`, made beforehand by whatever starts the agent. One agent at a time.
+    pub fn open(dir: &Path, disk: Rc<dyn Durable>) -> Result<Self, HomeError> {
         let found = fs::symlink_metadata(dir)?;
         if !found.is_dir() {
             return Err(HomeError::NotADirectory);
@@ -99,16 +102,21 @@ impl Home {
         if found.mode() & OTHERS != 0 {
             return Err(HomeError::OpenToOthers);
         }
+        let journal = FileJournal::open(&dir.join("journal"), disk.clone()).map_err(HomeError::Journal)?;
+        let releases = Releases::open(dir, disk.clone())?;
+        // at every start, whoever made them: an agent stopped before it came here left names no power cut spares
+        disk.sync_folder(dir)?;
         Ok(Home {
             dir: dir.to_owned(),
-            journal: FileJournal::open(&dir.join("journal")).map_err(HomeError::Journal)?,
-            releases: Releases::open(dir)?,
+            disk,
+            journal,
+            releases,
         })
     }
 
     /// The host's own key: the one kept here, or one made now, on the first boot of a clean host.
     pub fn identity(&self) -> Result<RequestKey, IdentityError> {
-        identity::kept_or_made(&self.dir)
+        identity::kept_or_made(&self.dir, &*self.disk)
     }
 
     pub fn journal(&self) -> &[Entry] {
@@ -143,7 +151,30 @@ impl Home {
                     self.keep(release, artifact, hasher)?;
                     is_kept = true;
                 }
-                Next::Do(work) => self.work(release, work, hasher, host)?,
+                Next::Do(work) => self.work(release.manifest(), work, hasher, host)?,
+            }
+        }
+    }
+
+    /// Take back the release this host left half applied, until it is settled or must wait (`Halt`): to the healthy one
+    /// before it, or, with none, only the journal closes it and what it changed stays until a newer one replaces it.
+    /// `manifest` is the one kept with that release, whose signature the caller checked.
+    pub(crate) fn take_back<H: Hasher, M: Host>(
+        &mut self,
+        manifest: &Manifest,
+        hasher: &H,
+        host: &mut M,
+    ) -> Result<Verdict, Halt> {
+        loop {
+            let work = match next_step_back(manifest, self.journal.entries()) {
+                Next::Rest(verdict) => return Ok(verdict),
+                Next::Do(work) => work,
+            };
+            if let Err(halt) = self.work(manifest, work, hasher, host) {
+                // The last try that fails settles it, and nobody asks for this release again to hear so.
+                if matches!(next_step_back(manifest, self.journal.entries()), Next::Do(_)) {
+                    return Err(halt);
+                }
             }
         }
     }
@@ -158,12 +189,11 @@ impl Home {
 
     fn work<H: Hasher, M: Host>(
         &mut self,
-        release: &Verified<'_>,
+        manifest: &Manifest,
         work: Work,
         hasher: &H,
         host: &mut M,
     ) -> Result<(), Halt> {
-        let manifest = release.manifest();
         let id = || manifest.release.clone();
         match work {
             Work::Begin => self.journal.append(Entry::Begun(Begun {
@@ -188,6 +218,7 @@ impl Home {
                 self.journal.append(found(id()))?;
             }
             Work::GiveUp => self.journal.append(Entry::Unhealthy(id()))?,
+            Work::Withdraw => self.journal.append(Entry::Withdrawn(id()))?,
             Work::GoBack(healthy) => self.go_back(manifest, healthy, hasher, host)?,
         }
         Ok(())

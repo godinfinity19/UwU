@@ -25,6 +25,8 @@ pub enum Entry {
     Healthy(ReleaseId),
     /// The host did not answer after the release, or a step was tried `TRIES` times and never ended.
     Unhealthy(ReleaseId),
+    /// The generation it was issued under ended while it was half applied: it is taken back, whatever its steps came to.
+    Withdrawn(ReleaseId),
     /// The release is about to be taken back.
     GoingBack(ReleaseId),
     /// The release was unhealthy and `to`, the healthy one before it, was put back.
@@ -150,6 +152,9 @@ impl Last<'_> {
                 Ok(Progress::Healthy)
             }
             (Progress::Running { tries, .. }, Entry::Unhealthy(release)) if is_mine(release) && tries > 0 => {
+                Ok(Progress::GoingBack { tries: 0 })
+            }
+            (Progress::Running { .. }, Entry::Withdrawn(release)) if is_mine(release) => {
                 Ok(Progress::GoingBack { tries: 0 })
             }
             (Progress::GoingBack { tries }, Entry::GoingBack(release)) if is_mine(release) && !self.is_stuck() => {

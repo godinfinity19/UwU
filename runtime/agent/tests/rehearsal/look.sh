@@ -1,0 +1,233 @@
+#!/usr/bin/env bash
+# What must hold on the host of a rehearsal, one line for each: run as Root by systemd at every boot (`stand.sh`), so a
+# machine nobody can sign in to says it on its console, and in `journalctl --unit uwu-rehearsal-look`.
+#
+# USAGE  bash look.sh [<part>...]   first_boot: what the first boot left, once it has come to its end; releases: what
+#                                   five releases do, which it issues; still_runs: what an earlier boot installed.
+#                                   With none, the first, then whichever of the others this boot is for
+set -uo pipefail
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+COMPONENTS=(engine media vault-runtime)
+ENGINE=uwu-engine-n8n-1
+missing=0
+
+# shows <what holds> <command…>
+shows() {
+  local what=$1 said
+  shift
+  if said=$("$@" 2>&1); then
+    echo "ok  $what"
+  else
+    echo "FAILED: $what"
+    printf '%s\n' "$said" | sed 's/^/      /'
+    missing=1
+  fi
+}
+
+# waits <seconds> <command…> for it to be so
+waits() {
+  local left=$1
+  shift
+  until "$@"; do
+    [ "$((left -= 1))" -gt 0 ] || return 1
+    sleep 1
+  done
+}
+
+# What the door heard since it last stood up: the agent asks within seconds of its own start.
+was_heard() {
+  local stood
+  stood=$(systemctl show --value --property InvocationID uwu-rehearsal-door.service)
+  journalctl --output cat "_SYSTEMD_INVOCATION_ID=$stood" | grep --quiet --fixed-strings "$1"
+}
+
+# heard <words> <seconds>
+heard() {
+  waits "$2" was_heard "$1" && return
+  journalctl --output cat --lines 20 --unit uwu-agent.service --unit 'uwu-install@*' --unit 'uwu-component@*'
+  return 1
+}
+
+# As the agent's own user. A question nobody is there to answer would wait for ever.
+as_agent() { timeout 30 runuser --user uwu-agent -- "$@"; }
+
+# Taken up by the service manager, whatever comes of it: a unit nothing was handed to yet fails by itself.
+is_granted_its_nine() {
+  local component asked said
+  for component in "${COMPONENTS[@]}"; do
+    for asked in "start uwu-install@$component" "reload-or-restart uwu-component@$component" "restart uwu-component@$component"; do
+      # shellcheck disable=SC2086 # two words
+      said=$(as_agent systemctl --no-ask-password $asked.service 2>&1) && continue
+      case $said in 'Job for '*) ;; *) echo "$asked: $said"; return 1 ;; esac
+    done
+  done
+}
+
+# Whatever else could be asked for in the words of the rule, and what would give the host away.
+is_refused_all_else() {
+  local asked said granted=0
+  while read -r asked; do
+    # shellcheck disable=SC2086 # a command's words
+    said=$(as_agent $asked 2>&1) && said="granted $said"
+    case $said in
+      granted* | *'timed out'*) ;;
+      *denied*) continue ;;
+      # nothing hands this machine its document any more, so cloud-init is off and wrote nothing at this boot
+      *' /run/cloud-init/'*'No such file'*) [ -e /run/cloud-init/disabled ] && continue ;;
+    esac
+    echo "$asked: $said"
+    granted=1
+  done <<'ASKED'
+systemctl --no-ask-password stop uwu-install@engine.service
+systemctl --no-ask-password start uwu-install@other.service
+systemctl --no-ask-password start uwu-component@engine.service
+systemctl --no-ask-password stop uwu-component@engine.service
+systemctl --no-ask-password stop uwu-agent.service
+systemctl --no-ask-password stop docker.service
+systemctl --no-ask-password restart docker.service
+systemctl --no-ask-password kill docker.service
+systemctl --no-ask-password set-property docker.service CPUWeight=10
+systemctl --no-ask-password enable docker.service
+systemctl --no-ask-password daemon-reload
+systemctl --no-ask-password set-environment DOCKER_HOST=tcp://127.0.0.1:1
+systemctl --no-ask-password reboot
+systemd-run --no-ask-password --unit=uwu-install@engine.service id
+systemd-run --no-ask-password --unit=uwu-component@media.service id
+docker ps
+cat /etc/uwu-agent/enrollment.json
+cat /etc/uwu-agent/registry.json
+cat /var/lib/cloud/instance/user-data.txt
+cat /run/cloud-init/combined-cloud-config.json
+touch /etc/systemd/system/uwu-install@engine.service
+touch /var/lib/uwu-stacks/engine.env
+ASKED
+  return "$granted"
+}
+
+# As containerd itself reads its settings, in the one table that counts: it passes over what it does not know.
+is_told_to_sync() { containerd config dump | sed -n '/v1\.diff-service/,/^$/p' | grep --quiet 'sync_fs = true'; }
+
+# As long as the agent gives a component to come up, which a machine slower than a server says in a drop-in.
+patience() {
+  systemctl show --value --property Environment uwu-agent.service | tr ' ' '\n' | sed -n 's/^UWU_PATIENCE_SECONDS=//p'
+}
+
+# A release may take the twenty minutes of its image (`uwu-install@.service`), then all its component has to come up.
+release_ends_within() { echo $((1320 + $(patience))); }
+
+# The agent asks within seconds of its start, but for one the power left in the middle of a release: it ends that first.
+# One that is stuck reads the same here, and is only waited for longer.
+asks_within() {
+  case $(tail --lines 1 /var/lib/uwu-agent/journal 2>/dev/null) in
+    '' | 'healthy '* | 'rolled-back '*) echo 60 ;;
+    *) release_ends_within ;;
+  esac
+}
+
+# Its packages may be slow to come and its power may be cut: it goes on until it says that it is over.
+ends() {
+  waits 3600 test -e /etc/uwu-agent/ready && return
+  journalctl --output cat --lines 40 --unit uwu-first-boot.service
+  return 1
+}
+
+is_no_longer_waited_for() { ! findmnt --noheadings --output OPTIONS / | tr ',' '\n' | grep --line-regexp sync; }
+
+first_boot() {
+  shows 'the first boot comes to its end' ends
+  shows 'the disk is no longer waited for' is_no_longer_waited_for
+  shows 'Docker answers, and Compose is there' docker compose ls
+  shows 'an image is on the disk before Docker says it is there' is_told_to_sync
+  shows 'the agent runs' systemctl is-active uwu-agent.service
+  shows 'the door let it in, and it asked for its newest release' heard '"ask": "newest"' "$(asks_within)"
+  shows 'its user is granted the nine requests of its rule' is_granted_its_nine
+  shows 'its user is refused all else, Docker and what Root was brought included' is_refused_all_else
+}
+
+# The agent asks as it starts, and otherwise within five minutes.
+issues() { python3 "$HERE/release.py" "$@" && systemctl restart uwu-agent.service; }
+
+is_ready() { curl --silent --fail --output /dev/null http://127.0.0.1:5678/healthz/readiness; }
+
+engine_answers() {
+  waits "$(patience)" is_ready && return
+  docker ps --all
+  journalctl --output cat --lines 20 --unit uwu-component@engine.service
+  return 1
+}
+
+# the image of its release, at the loopback alone
+runs_as_released() {
+  local image port
+  image=$(docker inspect --format '{{.Config.Image}}' "$ENGINE") && port=$(docker port "$ENGINE") || return 1
+  echo "$image at $port"
+  [ "${image##*@}" = "$1" ] && [ "$port" = '5678/tcp -> 127.0.0.1:5678' ]
+}
+
+# With a key of its own it would make another once a power cut took its settings, and open nothing it had sealed.
+seals_with_the_key_it_was_given() {
+  docker exec "$ENGINE" cat /home/node/.n8n/config | grep --quiet --fixed-strings --file /var/lib/uwu-stacks/keys/engine.key
+}
+
+# The container, and when it last started: another of either is a customer's engine that was stopped.
+running() { docker inspect --format '{{.Id}} {{.State.StartedAt}}' "$ENGINE"; }
+is_untouched_since() { [ "$(running)" = "$1" ]; }
+was_started_since() { ! is_untouched_since "$1"; }
+
+# As an engine that hangs does: it still takes a connection, and answers nothing.
+stands_still() { docker top "$ENGINE" -eo pid | tail --lines +2 | xargs kill -STOP; }
+
+sent_to_one_that_hangs() { stands_still && issues "$@"; }
+
+bring_images() { shows 'the image its releases run is kept for the registry' sh "$HERE/images.sh" "$HERE/images"; }
+
+releases() {
+  local digest nobodys since
+  digest=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["manifests"][0]["digest"])' "$HERE/images/index.json")
+  nobodys="sha256:$(printf '%064d' 0)"
+  shows 'a release is issued' issues 1 "$digest"
+  shows 'it brings the engine, and the product hears it is well' \
+    heard '"release": 1, "ended": "healthy"' "$(release_ends_within)"
+  shows 'the engine runs as released, at the loopback alone' runs_as_released "$digest"
+  shows 'its database is ready' engine_answers
+  shows 'it seals with the key its host made for it' seals_with_the_key_it_was_given
+  since=$(running)
+  touch "$HERE/registry-down"
+  shows 'a release is issued while the registry is down' issues 2 "$nobodys"
+  shows 'it is taken back without it, and the product hears of it' \
+    heard '"release": 2, "ended": "rolled_back"' "$(release_ends_within)"
+  rm "$HERE/registry-down"
+  shows 'the engine is what it was before it' runs_as_released "$digest"
+  shows 'and was not stopped for it, nor for the way back' is_untouched_since "$since"
+  shows 'a release of the image it runs is issued' issues 3 "$digest"
+  shows 'the product hears it is well' heard '"release": 3, "ended": "healthy"' "$(release_ends_within)"
+  shows 'the engine was not stopped for it' is_untouched_since "$since"
+  shows 'an engine that hangs is sent a release of the same image' sent_to_one_that_hangs 4 "$digest"
+  shows 'which has it started anew, and the product hears it is well' \
+    heard '"release": 4, "ended": "healthy"' "$(release_ends_within)"
+  shows 'it was started for it' was_started_since "$since"
+  shows 'its database is ready again' engine_answers
+  since=$(running)
+  shows 'a release of another signer is issued' issues 5 "$digest" "$(printf '%064d' 0)"
+  shows 'it is refused, and the product hears why' heard '"release": 5, "ended": "refused", "why": "unsigned"' 60
+  shows 'nothing ran for it' is_untouched_since "$since"
+  echo "facts  AppArmor: $(docker inspect --format '{{.AppArmorProfile}}' "$ENGINE"); cgroup $(docker info --format '{{.CgroupVersion}}')"
+  echo "facts  $(docker stats --no-stream --format '{{.Name}}: {{.MemUsage}}, {{.PIDs}} processes' "$ENGINE")"
+}
+
+is_not_done_again() { [ "$(systemctl show --value --property ConditionResult uwu-first-boot.service)" = no ]; }
+
+still_runs() {
+  shows 'nothing of the first boot is done again' is_not_done_again
+  shows 'what was installed runs again' engine_answers
+  shows 'the engine seals with the same key' seals_with_the_key_it_was_given
+}
+
+if [ $# = 0 ]; then
+  # the images are Docker's to bring, so not before the first boot has
+  if [ -e "$HERE/releases/1.json" ]; then set -- first_boot still_runs; else set -- first_boot bring_images releases; fi
+fi
+for part in "$@"; do "$part"; done
+[ "$missing" = 0 ] && echo "all of it holds: $*"
+exit "$missing"

@@ -13,8 +13,8 @@ use door::{closed_origin, door, Reply};
 use serde_json::Value;
 use uwu_agent::{
     open, read_answer, Answer, Ask, Ed25519Verifier, Ended, Endpoint, EnrollmentToken, Envelope, Generation, Hasher,
-    IdentityError, Malformed, Product, ProductDoor, RequestKey, Sequence, ServerId, Sha256Hasher, Signature, Stack,
-    Unheard,
+    IdentityError, Malformed, Product, ProductDoor, Reason, RequestKey, Sequence, ServerId, Sha256Hasher, Signature,
+    Stack, Unheard,
 };
 
 const REQUESTS: &str = include_str!("contract/enrollment/requests.json");
@@ -89,7 +89,8 @@ fn each_ask_is_sent_as_the_door_reads_it_byte_for_byte() {
             (_, _, "report-healthy") => report(Ended::Healthy),
             (_, _, "report-rolled_back") => report(Ended::RolledBack),
             (_, _, "report-stuck") => report(Ended::Stuck),
-            _ => Ask::Standing,
+            (_, _, "standing") => Ask::Standing,
+            (_, _, name) => report(Ended::Refused(reason(name.trim_start_matches("report-refused-")))),
         };
 
         let door = door(vec![Reply::Answer(200, r#"{"v":1,"answer":"later"}"#.to_owned())]);
@@ -105,17 +106,21 @@ fn each_ask_is_sent_as_the_door_reads_it_byte_for_byte() {
         assert_eq!(seen.header("x-uwu-agent-signature"), Some(text(case, "signature")));
         sent.push(text(case, "name").to_owned());
     }
-    assert_eq!(
-        sent,
-        [
-            "enroll",
-            "standing",
-            "newest",
-            "report-healthy",
-            "report-rolled_back",
-            "report-stuck"
-        ]
-    );
+    let asks = [
+        "enroll",
+        "standing",
+        "newest",
+        "report-healthy",
+        "report-rolled_back",
+        "report-stuck",
+    ];
+    let refusals = Reason::ALL.map(|why| format!("report-refused-{}", why.word()));
+    assert_eq!(sent, [&asks.map(str::to_owned)[..], &refusals].concat());
+}
+
+fn reason(word: &str) -> Reason {
+    let named = Reason::ALL.into_iter().find(|why| why.word() == word);
+    named.unwrap_or_else(|| panic!("the agent gives no such reason: {word}"))
 }
 
 /// Only a 200 that is exactly one of the door's answers is heard: a host that took anything else for a refusal would
@@ -169,6 +174,7 @@ fn offered() -> Envelope {
         .unwrap_or_else(|| panic!("no release"));
     let hex = text(&release, "signature");
     Envelope {
+        release: Sequence(7),
         manifest: text(&release, "manifest").as_bytes().to_vec(),
         signature: Signature((0..64).map(|at| byte(hex, at)).collect()),
         artifact: text(&release, "artifact").as_bytes().to_vec(),
@@ -196,7 +202,7 @@ fn a_release_as_the_door_offers_it_is_one_this_host_would_apply() {
 fn a_body_that_is_not_exactly_an_answer_says_nothing() {
     let answers = json(ANSWERS);
     let refused = cases(&answers, "refused");
-    assert_eq!(refused.len(), 24);
+    assert_eq!(refused.len(), 26);
     for case in refused {
         assert_eq!(
             read_answer(text(case, "body").as_bytes()),

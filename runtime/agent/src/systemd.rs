@@ -1,9 +1,9 @@
 //! The machine as systemd runs it: `Host` on a real server.
 //!
-//! The agent has no power there of its own. It asks the service manager to start or restart units that were on the host
-//! before any release, by names that stand in this file, and one rule of the host's lets it ask for those and nothing
-//! else (`deploy/50-uwu-agent.rules`). So a release never puts a word into a command: it chooses which of six fixed
-//! requests are made, and Root's own one-shot reads the rest from the files the agent kept (`Installer`).
+//! The agent has no power there of its own. It asks the service manager for units that were on the host before any
+//! release, by names that stand in this file, and one rule of the host's lets it ask for those and nothing else
+//! (`deploy/50-uwu-agent.rules`). So a release never puts a word into a command: it chooses which of nine fixed requests
+//! are made, and Root's own one-shot reads the rest from the files the agent kept (`Installer`).
 //!
 //! It never holds Docker's socket, which is Root's power under another name, and starts no shell.
 
@@ -22,8 +22,6 @@ use crate::release::{Action, Component};
 
 /// The folder in the agent's home that Root's one-shot is handed its release from (`LoadCredential=` in its unit).
 const HANDED: &str = "handed";
-/// How long a component has to come up after a restart: n8n moves its database forward before it answers.
-const PATIENCE: Duration = Duration::from_secs(180);
 const PACE: Duration = Duration::from_secs(3);
 /// A component on the host's own loopback that takes longer than this does not answer.
 const ANSWER_WITHIN: Duration = Duration::from_secs(2);
@@ -45,14 +43,14 @@ pub struct Systemd {
 }
 
 impl Systemd {
-    /// This host, for an agent at home in `home`.
-    pub fn new(home: PathBuf) -> Self {
+    /// This host, for an agent at home in `home`, waiting `patience` for its components.
+    pub fn new(home: PathBuf, patience: Duration) -> Self {
         Systemd {
             systemctl: PathBuf::from("/usr/bin/systemctl"),
             home,
             stacks: PathBuf::from("/var/lib/uwu-stacks"),
             doors: Component::ALL.map(|component| (component, door(component))).to_vec(),
-            patience: PATIENCE,
+            patience,
             pace: PACE,
         }
     }
@@ -84,18 +82,58 @@ impl Systemd {
         }
     }
 
-    fn answer(&self) -> bool {
+    /// Have the component run what Root's one-shot wrote. One that is up takes only what differs from what it runs
+    /// (`ExecReload=`), so a customer's work is not stopped for a release that changes nothing of it. One that did not
+    /// answer before and does not after was sick and differs in nothing: it is started anew. It has the time to come up
+    /// first, since one that is busy, or was only just started, does not answer either.
+    fn renew(&self, component: Component) -> io::Result<()> {
+        if self.is_installed(component) && self.is_up(component) {
+            let was_well = self.answers(component);
+            self.ask(&["reload-or-restart", unit(component)])?;
+            if was_well || self.comes_to(|| self.is_well(component)) {
+                return Ok(());
+            }
+        }
+        self.ask(&["restart", unit(component)])
+    }
+
+    /// Whether it is so within the components' time to come up.
+    fn comes_to(&self, is_so: impl Fn() -> bool) -> bool {
+        let began = Instant::now();
+        loop {
+            if is_so() {
+                return true;
+            }
+            if began.elapsed() >= self.patience {
+                return false;
+            }
+            thread::sleep(self.pace);
+        }
+    }
+
+    fn are_well(&self) -> bool {
         let mut installed = Component::ALL
             .into_iter()
-            .filter(|component| self.stacks.join(format!("{}.env", component.name())).is_file())
+            .filter(|component| self.is_installed(*component))
             .peekable();
         installed.peek().is_some() && installed.all(|component| self.is_well(component))
     }
 
     fn is_well(&self, component: Component) -> bool {
-        let door = self.doors.iter().find(|(named, _)| *named == component);
+        self.is_up(component) && self.answers(component)
+    }
+
+    fn is_installed(&self, component: Component) -> bool {
+        self.stacks.join(format!("{}.env", component.name())).is_file()
+    }
+
+    fn is_up(&self, component: Component) -> bool {
         self.ask(&["is-active", "--quiet", unit(component)]).is_ok()
-            && door.is_some_and(|(_, address)| answers(*address).unwrap_or(false))
+    }
+
+    fn answers(&self, component: Component) -> bool {
+        let door = self.doors.iter().find(|(named, _)| *named == component);
+        door.is_some_and(|(_, address)| answers(*address, question(component)).unwrap_or(false))
     }
 }
 
@@ -104,28 +142,19 @@ impl Host for Systemd {
         now_ms()
     }
 
-    /// Both verbs wait for the unit's job, so a step ends once it is done or failed.
+    /// Every ask waits for the unit's job, so a step ends once it is done or failed.
     fn run(&mut self, action: Action, artifact: &Path) -> io::Result<()> {
         match action {
             Action::Install(component) => {
                 self.hand(artifact)?;
                 self.ask(&["start", installer(component)])
             }
-            Action::Restart(component) => self.ask(&["restart", unit(component)]),
+            Action::Restart(component) => self.renew(component),
         }
     }
 
     fn is_healthy(&mut self) -> bool {
-        let began = Instant::now();
-        loop {
-            if self.answer() {
-                return true;
-            }
-            if began.elapsed() >= self.patience {
-                return false;
-            }
-            thread::sleep(self.pace);
-        }
+        self.comes_to(|| self.are_well())
     }
 }
 
@@ -157,13 +186,22 @@ fn door(component: Component) -> SocketAddr {
     SocketAddr::from(([127, 0, 0, 1], port))
 }
 
+/// What a component is asked there. The engine listens before its database is where its version needs it, and says on
+/// `/healthz` that it is well all the while.
+fn question(component: Component) -> &'static str {
+    match component {
+        Component::Engine => "/healthz/readiness",
+        Component::Media | Component::VaultRuntime => "/healthz",
+    }
+}
+
 /// Whether what listens there says it is well. A connection alone says nothing: Docker takes it for a container that is
 /// not up.
-fn answers(address: SocketAddr) -> io::Result<bool> {
+fn answers(address: SocketAddr, question: &str) -> io::Result<bool> {
     let mut stream = TcpStream::connect_timeout(&address, ANSWER_WITHIN)?;
     stream.set_read_timeout(Some(ANSWER_WITHIN))?;
     stream.set_write_timeout(Some(ANSWER_WITHIN))?;
-    stream.write_all(b"GET /healthz HTTP/1.0\r\nHost: localhost\r\n\r\n")?;
+    stream.write_all(format!("GET {question} HTTP/1.0\r\nHost: localhost\r\n\r\n").as_bytes())?;
     let mut start = [0; WELL[0].len()];
     stream.read_exact(&mut start)?;
     Ok(WELL.contains(&&start[..]))

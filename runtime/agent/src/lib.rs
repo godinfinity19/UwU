@@ -23,16 +23,17 @@
 //! signer's key came with the token, at the server's first boot, and a host brought none applies nothing.
 //!
 //! The machine itself is a port (`Host`), and `Systemd` is a real server: the agent has a user of its own there and no
-//! power but six requests of the service manager, by the names of units that were on the host before any release. A
+//! power but nine requests of the service manager, by the names of units that were on the host before any release. A
 //! release's artifact is a `Stack`, the images each component runs by their digests; Root's one-shot (`Installer`)
 //! checks it again before a component is told of it. The files a host needs for that are in the program
-//! (`lay_host_files`). How each component's containers are run is not among them yet (ISSUES `W-221`).
+//! (`lay_host_files`), and so is how each component's containers are run (`Run`), which Root writes beside the images.
 //!
 //! The signature and the digest are ports (`Verifier`, `Hasher`); their adapters are Ed25519 and SHA-256 from reviewed
 //! crates (`Ed25519Verifier`, `Sha256Hasher`, ADR-186).
 
 mod ask;
 mod crypto;
+mod disk;
 mod file_journal;
 mod home;
 mod host_files;
@@ -40,11 +41,14 @@ mod identity;
 mod install;
 mod installer;
 mod log;
+mod newest;
 mod prepared;
 mod product;
 mod program;
+mod random;
 mod release;
 mod releases;
+mod shape;
 mod stack;
 mod standing;
 mod start;
@@ -52,8 +56,9 @@ mod systemd;
 mod updates;
 mod verify;
 
-pub use ask::{read_answer, Answer, Ask, Ended, EnrollmentToken, Envelope};
+pub use ask::{read_answer, Answer, Ask, Ended, EnrollmentToken, Envelope, Reason};
 pub use crypto::{Ed25519Verifier, KeyRejected, Sha256Hasher};
+pub use disk::{Durable, Fsync};
 pub use file_journal::JournalError;
 pub use home::{Halt, Home, HomeError, Host};
 pub use host_files::lay_host_files;
@@ -68,6 +73,7 @@ pub use release::{
     Action, Compat, Component, Digest, Generation, Malformed, Manifest, ReleaseId, Sequence, ServerId, Signature,
     Version,
 };
+pub use shape::Run;
 pub use stack::Stack;
 pub use standing::{Begun, Entry};
 pub use start::{Start, Unready};

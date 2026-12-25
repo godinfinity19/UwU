@@ -189,7 +189,7 @@ fn issue_for<S: Authorities + Releases>(
 
 fn code_of(why: NotIssued) -> u8 {
     match why {
-        NotIssued::NotAStack | NotIssued::NotAServer => DATA,
+        NotIssued::NotAStack | NotIssued::NotRunnable | NotIssued::NotAServer => DATA,
         NotIssued::Journal(JournalFault::Unavailable(_)) => UNAVAILABLE,
         NotIssued::Journal(JournalFault::Refused(_)) => CONFIG,
         NotIssued::NotTaken(_) | NotIssued::NotKept(_) | NotIssued::Unsigned => NOT_NOW,

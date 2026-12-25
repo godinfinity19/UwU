@@ -20,6 +20,9 @@ LoadCredential=enrollment:/etc/uwu-agent/enrollment.json
 # the host's own key and the agent's journal
 StateDirectory=uwu-agent
 StateDirectoryMode=0700
+# the seconds a component has to come up after a restart, a whole number from 60 to 3600: a machine that is slower than
+# a server says more in a drop-in of its own
+Environment=UWU_PATIENCE_SECONDS=180
 # a host the product turned away ends well and is not started again before its next boot, which asks once more
 Restart=on-failure
 RestartSec=30s
@@ -28,7 +31,7 @@ RestartSec=30s
 RestartPreventExitStatus=64 78 243
 
 # a user of its own with no power over the host: no file but its home, no group of Docker's, no capability. What it
-# may ask of the service manager is six requests, by the name of this user (`50-uwu-agent.rules`)
+# may ask of the service manager is nine requests, by the name of this user (`50-uwu-agent.rules`)
 User=uwu-agent
 Group=uwu-agent
 CapabilityBoundingSet=

@@ -13,12 +13,17 @@ Type=oneshot
 ExecStart=/usr/local/bin/uwu-agent install %i
 # read by the service manager and handed over in memory, so this program opens nothing in a folder another user writes
 LoadCredential=enrollment:/etc/uwu-agent/enrollment.json
+# the sign-in to the company's registry, by the name Docker reads; a host that was brought none brings public images
+LoadCredential=config.json:/etc/uwu-agent/registry.json
+SetCredential=config.json:{}
 LoadCredential=manifest:/var/lib/uwu-agent/handed/manifest
 LoadCredential=signature:/var/lib/uwu-agent/handed/signature
 LoadCredential=artifact:/var/lib/uwu-agent/handed/artifact
-# the stack files: anybody on the host may read which images it runs, and only Root says it
+# which images each component runs, and how: anybody on the host may read both, and only Root says it
 StateDirectory=uwu-stacks
 StateDirectoryMode=0755
+ConfigurationDirectory=uwu-stacks
+ConfigurationDirectoryMode=0755
 UMask=0022
 # the images are brought here, before anything stops; a registry that never ends fails the step
 TimeoutStartSec=20min

@@ -22,7 +22,7 @@ use std::thread;
 use std::time::Duration;
 
 use uwu_agent::{
-    lay_host_files, now_ms, Component, Installer, Log, NotInstalled, ProductDoor, Program, Start, Systemd, Turn,
+    lay_host_files, now_ms, Component, Fsync, Installer, Log, NotInstalled, ProductDoor, Program, Start, Systemd, Turn,
     Unready,
 };
 
@@ -71,7 +71,11 @@ fn install(component: Component) -> io::Result<ExitCode> {
             .map(PathBuf::from)
             .filter(|folder| folder.is_absolute())
     };
-    let (Some(credentials), Some(stacks)) = (folder("CREDENTIALS_DIRECTORY"), folder("STATE_DIRECTORY")) else {
+    let (Some(credentials), Some(stacks), Some(shapes)) = (
+        folder("CREDENTIALS_DIRECTORY"),
+        folder("STATE_DIRECTORY"),
+        folder("CONFIGURATION_DIRECTORY"),
+    ) else {
         log.refused(
             now_ms(),
             "install",
@@ -82,7 +86,9 @@ fn install(component: Component) -> io::Result<ExitCode> {
     let installer = Installer {
         credentials: &credentials,
         stacks: &stacks,
+        shapes: &shapes,
         docker: Path::new("/usr/bin/docker"),
+        disk: &Fsync,
     };
     match installer.install(component) {
         Ok(()) => return Ok(ExitCode::SUCCESS),
@@ -112,7 +118,7 @@ fn run() -> io::Result<ExitCode> {
     };
     log.started(now_ms(), &start.prepared.server)?;
     let product = ProductDoor::new(&start.prepared.door, start.identity);
-    let host = Systemd::new(start.home_dir);
+    let host = Systemd::new(start.home_dir, start.patience);
     let mut program = Program::new(start.prepared, product, start.home, host, io::stdout());
     loop {
         match program.turn(now_ms)? {

@@ -292,6 +292,18 @@ fn does_nothing_on_a_journal_nothing_here_would_write() {
             "going back from a healthy one",
             and(&finished, std::slice::from_ref(&going)),
         ),
+        (
+            "a healthy one withdrawn",
+            and(&finished, &[Entry::Withdrawn(release(THIS))]),
+        ),
+        (
+            "another withdrawn",
+            and(&begun_this, &[Entry::Withdrawn(release(EARLIER))]),
+        ),
+        (
+            "withdrawn twice",
+            and(&begun_this, &vec![Entry::Withdrawn(release(THIS)); 2]),
+        ),
         ("a fourth way back", and(&unhealthy, &four(going.clone()))),
         (
             "another going back",

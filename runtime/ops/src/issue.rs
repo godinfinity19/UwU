@@ -50,6 +50,8 @@ pub struct Order<'a> {
 pub enum NotIssued {
     /// The document is not one a host would read.
     NotAStack,
+    /// It names an image no component runs, or leaves out one that a component does (`Stack::runs`).
+    NotRunnable,
     /// The allocation is not named by a server's id.
     NotAServer,
     /// The journal takes no release for the server, in its own word, never `Reserved`.
@@ -99,7 +101,8 @@ struct Content<'a> {
 impl<'a> Content<'a> {
     fn read(order: &Order<'a>) -> Result<Content<'a>, NotIssued> {
         let server = ServerId::parse(&order.allocation.0).map_err(|_| NotIssued::NotAServer)?;
-        Stack::read(order.stack).map_err(|_| NotIssued::NotAStack)?;
+        let stack = Stack::read(order.stack).map_err(|_| NotIssued::NotAStack)?;
+        stack.runs().map_err(|_| NotIssued::NotRunnable)?;
         let artifact = std::str::from_utf8(order.stack).map_err(|_| NotIssued::NotAStack)?;
         Ok(Content { server, artifact })
     }

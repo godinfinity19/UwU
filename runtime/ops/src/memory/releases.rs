@@ -1,5 +1,6 @@
-//! The releases of the memory journal, by the rules of migration `0053_ops_releases.sql`. It takes a release's word for
-//! what it says: that a manifest names the row it is kept in is the database's to hold.
+//! The releases of the memory journal, by the rules of migrations `0053_ops_releases.sql` and
+//! `0054_ops_releases_refused.sql`. It takes a release's word for what it says: that a manifest names the row it is kept
+//! in is the database's to hold, and so is why a host refused one.
 
 use crate::journal::JournalFault;
 use crate::releases::{takes_releases, ReleaseEnded, ReleaseKept, ReleaseReserved, Releases, SignedRelease};
@@ -48,8 +49,8 @@ impl MemoryJournal {
         self.releases.get_mut(allocation)?.get_mut(place)
     }
 
-    /// `ops_release_report`, for the host that is in: the first word on a release kept under the server's present
-    /// generation stands. Whether this one does.
+    /// `ops_release_report` and `ops_release_refuse`, for the host that is in: the first word on a release kept under the
+    /// server's present generation stands. Whether this one does.
     pub fn release_ends(&mut self, allocation: &AllocationId, sequence: u64, ended: ReleaseEnded) -> bool {
         let current = self.generation(allocation);
         match self.given(allocation, sequence) {

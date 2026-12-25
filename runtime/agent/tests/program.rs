@@ -8,9 +8,11 @@ use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write};
+use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::Path;
 use std::rc::Rc;
+use std::time::Duration;
 
 use common::machine::{Disk, Machine};
 use serde_json::{json, Value};
@@ -421,6 +423,29 @@ fn refuses_by_its_name_whatever_starting_again_would_not_change() {
     assert_eq!(damaged_journal.refused(), Some("home"));
 }
 
+/// A machine that runs n8n in software took it 4.5 and 7.5 minutes to come up, and a server 9 seconds.
+#[test]
+fn how_long_a_component_has_to_come_up_is_its_unit_s_to_say() {
+    const SETTING: &str = "UWU_PATIENCE_SECONDS";
+    let patience = |service: &Service| service.start().map(|start| start.patience);
+
+    assert_eq!(patience(&Service::new()), Ok(Duration::from_secs(180)));
+    for (said, seconds) in [("60", 60), ("180", 180), ("3600", 3_600)] {
+        let service = Service::new().set(SETTING, said);
+        assert_eq!(patience(&service), Ok(Duration::from_secs(seconds)), "{said}");
+    }
+    let wrong = [
+        "", "59", "3601", "+180", "-180", " 180", "180 ", "180s", "3min", "1e3", "180.0", "0xb4",
+    ];
+    for said in wrong {
+        assert_eq!(Service::new().set(SETTING, said).refused(), Some(SETTING), "{said:?}");
+    }
+    let past_every_number = "9".repeat(40);
+    assert_eq!(Service::new().set(SETTING, past_every_number).refused(), Some(SETTING));
+    let not_text = OsString::from_vec(vec![0xff]);
+    assert_eq!(Service::new().set(SETTING, not_text).refused(), Some(SETTING));
+}
+
 #[test]
 fn says_the_disk_did_not_answer_rather_than_refusing_it() {
     let no_home = Service::new().set("STATE_DIRECTORY", "/nowhere/uwu-agent");
@@ -454,6 +479,7 @@ fn its_service_file_hands_it_what_it_reads() {
     );
     assert_eq!(values("StateDirectory"), ["uwu-agent"]);
     assert_eq!(values("StateDirectoryMode"), ["0700"]);
+    assert_eq!(values("Environment"), ["UWU_PATIENCE_SECONDS=180"]);
     assert_eq!(values("ExecStart"), ["/usr/local/bin/uwu-agent run"]);
     assert_eq!(values("Restart"), ["on-failure"]);
     assert_eq!(values("RestartSec"), [format!("{}s", RESTART_AFTER / 1_000)]);

@@ -36,11 +36,14 @@ export const CONTABO_REGIONS = ['EU', 'US-central', 'US-east', 'US-west', 'SIN',
 export type ContaboRegion = (typeof CONTABO_REGIONS)[number]
 
 /**
- * The system every server runs, ordered or reinstalled: Ubuntu 22.04, the id Contabo's API reference gives as an
- * order's default (read in its generated client, 2026-12-22). Said outright, so a reinstalled server is the server
- * that was ordered, and a default Contabo changes refuses an order instead of changing what the agent runs on.
+ * The system every server runs, ordered or reinstalled, by the name Contabo lists it under: Ubuntu 24.04, whose
+ * systemd, polkit and Docker the agent's files were read against (`runtime/agent/deploy`). Said outright, since an
+ * order that names no image is given Contabo's default, 22.04, whose polkit never reads the agent's rule. The adapter
+ * asks Contabo's list for the id (`systemImage`). The reference never spells a standard image's name; this one is how
+ * public tools print that list (read 2026-12-24), so it is unmeasured on a live account (ISSUES `W-31`), and a wrong
+ * name orders nothing.
  */
-export const SYSTEM_IMAGE = 'afecbb85-e2fc-46f0-9684-b46b1faf00bb'
+export const SYSTEM_IMAGE = 'ubuntu-24.04'
 
 /** Month by month: a customer who leaves never leaves us paying for a year (the owner, 2026-10-24). */
 export const CONTRACT_MONTHS = 1

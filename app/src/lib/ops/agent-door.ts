@@ -45,10 +45,14 @@ const enrolledSchema = z.tuple([
   ]),
 ]);
 const standingSchema = z.array(z.object({ server_id: z.string(), generation })).max(1);
+/** Where a kept manifest says its number, which its row holds to be its own (`ops_releases_says_its_row`, 0053). */
+const NUMBERED = /^(?:.*\n){4}sequence ([1-9]\d{0,14})\n/;
 const newestSchema = z
   .array(
     z.union([
-      z.object({ generation, manifest: z.string(), signature: z.string(), artifact: z.string() }),
+      z
+        .object({ generation, manifest: z.string().regex(NUMBERED), signature: z.string(), artifact: z.string() })
+        .transform((kept) => ({ ...kept, release: Number(NUMBERED.exec(kept.manifest)?.[1]) })),
       z.object({ generation, manifest: z.null(), signature: z.null(), artifact: z.null() }),
     ]),
   )
@@ -131,18 +135,23 @@ async function itsNewest(key: string): Promise<Response> {
   return answered(found.manifest === null ? AGENT_ANSWERS.held(found.generation) : AGENT_ANSWERS.release(found.generation, found));
 }
 
-/** A host that says how a release ended. Said twice, as after an answer the network lost, it is kept once. */
-async function howItEnded({ release, ended }: ReportAsk, key: string): Promise<Response> {
+/** A host that says how a release ended, or why it would not apply it. Said twice, as after an answer the network lost, it is kept once. */
+async function howItEnded(ask: ReportAsk, key: string): Promise<Response> {
   const admin = createSupabaseAdminClient();
-  const { data, error } = await admin
-    .rpc('ops_release_report', { p_key: key, p_sequence: release, p_ended: ended })
-    .setHeader(IDEMPOTENT.header, IDEMPOTENT.value);
+  const release = { p_key: key, p_sequence: ask.release };
+  const kept =
+    ask.ended === 'refused'
+      ? admin.rpc('ops_release_refuse', { ...release, p_refusal: ask.why })
+      : admin.rpc('ops_release_report', { ...release, p_ended: ask.ended });
+  const { data, error } = await kept.setHeader(IDEMPOTENT.header, IDEMPOTENT.value);
   const read = heardSchema.safeParse(error ? null : data);
   if (!read.success) return unread('report', error);
   const [said] = read.data;
   if (said.verdict === 'refused') return notIn('report');
-  const line = `[ops.agent] release ${release} ended ${ended}: ${said.verdict}`;
-  if (said.verdict === 'written' && ended !== 'healthy') reportServerTrouble('ops.agent', line, 'error', { ask: 'report', why: ended });
+  const why = ask.ended === 'refused' ? ask.why : ask.ended;
+  const how = ask.ended === 'refused' ? `refused, ${why}` : why;
+  const line = `[ops.agent] release ${ask.release} ended ${how}: ${said.verdict}`;
+  if (said.verdict === 'written' && why !== 'healthy') reportServerTrouble('ops.agent', line, 'error', { ask: 'report', why });
   else note(line);
   return answered(AGENT_ANSWERS.held(said.generation));
 }
