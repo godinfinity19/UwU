@@ -4,8 +4,8 @@ to read, so its words come from the transcription gateway, a chunk of its sound 
 The sound is cut every CHUNK_SECONDS, each chunk reaching OVERLAP_SECONDS into its neighbours, so a word said across a
 cut is heard whole in one of them. Each chunk is one channel at CHUNK_RATE, as MP3, the form Cloudflare's own example
 sends the recogniser (developers.cloudflare.com/workers-ai/models/whisper-large-v3-turbo, read 2026-12-20). A chunk's
-words come back on its own clock; `stitch` moves them onto the video's, and keeps each word once: from the chunk whose
-own ten minutes it began in. Words are {t0, t1, w}, as `youtube.Facts.words` are, so every stage after reads them as
+words come back on its own clock; `stitch` moves them onto the video's, and keeps each word once. Two chunks hear a word
+near a cut a few hundredths apart, so the border between them is put where neither hears one (`_border`). Words are {t0, t1, w}, as `youtube.Facts.words` are, so every stage after reads them as
 it reads captions. They are the video's own text: they stay on this server and never go into a run's result.
 """
 from __future__ import annotations
@@ -94,15 +94,29 @@ def _words_of(answer: object, chunk: Chunk) -> list[dict]:
     return read
 
 
+def _border(cut_at: float, words: list[dict]) -> float:
+    """Where one chunk's words end and the next's begin, for a cut at `cut_at`: the middle of the widest gap between the
+    words both heard, inside the OVERLAP_SECONDS around the cut, which both chunks hold whole. Words that touch all
+    through it leave no silence, and the border is then between two of them."""
+    low, high = cut_at - OVERLAP_SECONDS / 2, cut_at + OVERLAP_SECONDS / 2
+    reached, widest, border = low, -math.inf, cut_at
+    for word in sorted((w for w in words if w['t1'] > low and w['t0'] < high), key=lambda w: w['t0']):
+        if word['t0'] - reached > widest:
+            widest, border = word['t0'] - reached, (reached + word['t0']) / 2
+        reached = max(reached, word['t1'])
+    return (reached + high) / 2 if high - reached > widest else border
+
+
 def stitch(chunks: list[Chunk], heard: Mapping[int, object]) -> list[dict]:
     """Every chunk's words on the video's clock, each kept once, in order; Failed('no-transcript') when a chunk was not
     heard or its answer is not words."""
-    words = []
+    placed = []
     for chunk in chunks:
         if chunk.n not in heard:
             raise Failed('no-transcript')
-        for word in _words_of(heard[chunk.n], chunk):
-            t0, said = round(chunk.start + word['t0'], 3), word['w'].strip()
-            if said and chunk.keep_from <= t0 < chunk.keep_to:
-                words.append({'t0': t0, 't1': round(chunk.start + word['t1'], 3), 'w': said})
+        placed.append([{'t0': round(chunk.start + word['t0'], 3), 't1': round(chunk.start + word['t1'], 3), 'w': word['w'].strip()}
+                       for word in _words_of(heard[chunk.n], chunk) if word['w'].strip()])
+    borders = [_border(chunk.keep_to, before + after) for chunk, before, after in zip(chunks, placed, placed[1:])]
+    words = [word for low, high, own in zip([0.0, *borders], [*borders, math.inf], placed) for word in own
+             if low <= (word['t0'] + word['t1']) / 2 < high]
     return sorted(words, key=lambda word: word['t0'])

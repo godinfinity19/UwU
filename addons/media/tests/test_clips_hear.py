@@ -64,6 +64,23 @@ class StitchTest(unittest.TestCase):
         self.assertEqual([(w['t0'], w['t1']) for w in words],
                          [(1.0, 1.4), (599.5, 600.6), (600.9, 601.5), (698.0, 698.5), (1199.0, 1199.8), (1488.0, 1488.4)])
 
+    def test_a_word_said_across_a_cut_is_kept_once_though_the_two_hearings_time_it_apart(self) -> None:
+        # both chunks hear the word, a few hundredths apart. Kept by where each says it begins, a border between the
+        # two timings kept it twice or not at all
+        chunks = hear.chunks_of(900.0)
+        for first, second in ((599.98, 600.02), (600.01, 599.98), (599.8, 600.1), (599.79, 599.81), (599.81, 599.79)):
+            with self.subTest(first=first, second=second):
+                heard = {1: said(('before', 598.2, 598.6), ('word', first, first + 0.4)),
+                         2: said(('word', second - 598.0, second - 598.0 + 0.4), ('after', 3.5, 3.9))}
+                self.assertEqual([w['w'] for w in hear.stitch(chunks, heard)], ['before', 'word', 'after'])
+
+    def test_words_that_touch_all_through_a_cut_are_each_kept_once(self) -> None:
+        # no silence to put the border in: it goes between two words, and each is placed by its middle
+        chunks = hear.chunks_of(900.0)
+        said_at = [(f'w{i}', round(598.0 + 0.4 * i, 2), round(598.4 + 0.4 * i, 2)) for i in range(10)]
+        heard = {1: said(*said_at), 2: said(*[(w, round(t0 - 598.0 + 0.03, 2), round(t1 - 598.0 + 0.03, 2)) for w, t0, t1 in said_at])}
+        self.assertEqual([w['w'] for w in hear.stitch(chunks, heard)], [w for w, _, _ in said_at])
+
     def test_a_word_is_said_without_the_spaces_around_it_and_an_empty_one_is_dropped(self) -> None:
         words = hear.stitch(hear.chunks_of(60.0), {1: said((' مرحبا ', 1.0, 1.5), ('  ', 2.0, 2.1))})
         self.assertEqual(words, [{'t0': 1.0, 't1': 1.5, 'w': 'مرحبا'}])
