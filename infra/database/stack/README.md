@@ -32,6 +32,12 @@ containers and volumes); a second stack on one machine also needs `UWU_NETWORKS`
 - The database's socket in `SOCKET_FOLDER`: for Rust Ops on the same machine, as `uwu_ops` with its password.
 - Sign-in alone has a way out (`uwu_data_out`), for the mail service.
 
+## Sign-in with Google
+
+Off by default. In `settings.env`, `GOOGLE_SIGN_IN=true` and `GOOGLE_CLIENT_ID=<the client id of the site's Google
+client, the one in its `YOUTUBE_OAUTH_CLIENT_ID`>`, then `install.sh`: the sign-in service starts again and takes the ID token
+the site hands it, and the site shows the button within a minute. The client secret stays with the site alone.
+
 ## Secrets
 
 `install.sh` makes `secrets.env` (root only) and never prints a value. From outside the stack come `SUPPORT_MAIL_PASSWORD`,

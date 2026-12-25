@@ -14,6 +14,16 @@ class SignInMails(unittest.TestCase):
         self.assertEqual(int(told[1]), 40)
 
 
+class SignInWithGoogle(unittest.TestCase):
+    EXAMPLE = (STACK / 'settings.env.example').read_text(encoding='utf-8')
+
+    def test_it_is_off_until_settings_switch_it_on_and_takes_the_client_id_from_them(self):
+        self.assertIn('      GOTRUE_EXTERNAL_GOOGLE_ENABLED: ${GOOGLE_SIGN_IN:-false}\n', COMPOSE)
+        self.assertIn('      GOTRUE_EXTERNAL_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}\n', COMPOSE)
+        self.assertIn('\nGOOGLE_SIGN_IN=false\n', self.EXAMPLE)
+        self.assertIn('\nGOOGLE_CLIENT_ID=\n', self.EXAMPLE)
+
+
 class NoPasswordInALog(unittest.TestCase):
     ROLES = (STACK / 'start' / '99-roles.sql').read_text(encoding='utf-8')
     INSTALL = (STACK / 'install.sh').read_text(encoding='utf-8')
