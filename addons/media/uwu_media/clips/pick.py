@@ -78,7 +78,7 @@ def pick_highlights(words: Sequence[dict], heatmap: Sequence[tuple[float, float,
         raise ValueError('count is one or more')
     times = sorted((float(word['t0']), float(word['t1'])) for word in words)
     curve = _Curve(heatmap)
-    candidates = _story_candidates(times, duration, _scorer(times, curve))
+    candidates = _story_candidates(times, duration, _scorer(times, curve, lasting=STORY_SECONDS))
     chosen = _choose(candidates, count, _part_of(duration, 1 if curve.starts else count))
     if not chosen:
         raise Failed('no-moments')
@@ -145,11 +145,14 @@ class _Curve:
         return self._area[index] + self._values[index] * inside, self._covered[index] + inside
 
 
-def _scorer(times: Times, curve: _Curve) -> Callable[[int, int], float]:
+def _scorer(times: Times, curve: _Curve, *, lasting: float | None = None) -> Callable[[int, int], float]:
     """How the stretch from word `first` to word `last` scores: its mean replay value, or without the curve
-    its words a second."""
+    its words a second. `lasting` is for a stretch shown for that long whatever its words span, a highlight: its
+    words are counted over it, so a word alone in a long silence does not beat full talk."""
     if curve.starts:
         return lambda first, last: curve.mean(times[first][0], times[last][1])
+    if lasting is not None:
+        return lambda first, last: (last - first + 1) / lasting
     return lambda first, last: (last - first + 1) / (times[last][1] - times[first][0])
 
 

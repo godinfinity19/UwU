@@ -78,6 +78,17 @@ class HighlightsTest(unittest.TestCase):
         third = (620 - 40) / 3
         self.assertEqual({int((story.start - 20.0) / third) for story in stories}, {0, 1, 2})
 
+    def test_a_story_full_of_talk_beats_a_word_alone_in_a_long_silence(self) -> None:
+        # a story lasts thirty seconds whatever it holds. Scored over the time from its first word to its last, one
+        # short word with nothing after it beat thirty seconds of talk, and a word of no length stopped the run
+        for said in (0.35, 0.0):
+            with self.subTest(said=said):
+                words = speech(25, 600) + [{'t0': 620.0, 't1': 620.0 + said, 'w': 'كلمة'}] + speech(660, 1170)
+                stories = pick_highlights(words, [], 1200, count=8)
+                self.assertEqual(len(stories), 8)
+                for story in stories:
+                    self.assertGreater(sum(story.start <= word['t0'] < story.end for word in words), 30, story)
+
     def test_a_short_video_gives_fewer_stories(self) -> None:
         self.assertEqual(len(pick_highlights(speech(0, 150), [], 150, count=9)), 2)
 
