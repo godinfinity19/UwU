@@ -85,6 +85,19 @@ Then import `examples/moments.n8n.json` into n8n, make a Header Auth credential 
 `secrets/inner.key`, and pick it in the flow's call step. The flow is a starting point: replace its second step with your
 captions and its sink with what you do with the moments.
 
+## On our own server, beside customer zero's engine
+
+Three more scripts stand beside the installer, run there as root. The folder they are run from stays where it is: the
+image is built from it (`UWU_VAULT_SOURCE` in the program's `.env`).
+
+- `deploy/engine.sh <its public host>` names the engine's container and every network it stands on. The installer is given
+  the one its media service stands on too (`UWU_ENGINE_NETWORK`), never the tunnel's.
+- `deploy/ask.sh <that container> here` asks the program from inside the engine, as a flow does, for what it does by
+  itself. `company` makes one paid call through the company's door, then asks for the same one again.
+- `deploy/consumer.sh issue <the engine's address> <the folder runtime/>` gives the program its credential with the company
+  and the right to call `media/analyze`. Nobody sees the credential: the database, on the same server, is given its
+  digest alone. `revoke <the consumer's id>` takes it back, and its rows stay.
+
 ## On a server we manage
 
 The same image, started by Rust Agent beside the engine. That wiring is not part of this folder yet.
@@ -113,5 +126,6 @@ Then ask the company to revoke the consumer's token.
 
 ## Tests
 
-`cargo test -p uwu-vault` plays the company with a stand-in door. `tests/rehearsal/run.sh` (root, Docker) installs the
-program beside a throwaway n8n, runs the example flow with the door open and shut, and prints what it measured.
+`cargo test -p uwu-vault` plays the company with a stand-in door. `npm run deploy:test` (in `app/`) holds the installer
+and `consumer.sh`. `tests/rehearsal/run.sh` (root, Docker) installs the program beside a throwaway n8n, runs the example
+flow with the door open and shut, and prints what it measured.
