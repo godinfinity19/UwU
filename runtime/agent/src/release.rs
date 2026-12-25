@@ -160,6 +160,14 @@ pub enum Action {
     Restart(Component),
 }
 
+impl Action {
+    pub(crate) fn component(self) -> Component {
+        match self {
+            Action::Install(component) | Action::Restart(component) => component,
+        }
+    }
+}
+
 /// The artifact's SHA-256, lowercase hex.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Digest(String);
@@ -202,6 +210,11 @@ pub struct Manifest {
 }
 
 impl Manifest {
+    pub(crate) fn installs(&self) -> impl Iterator<Item = Component> + '_ {
+        let installs = |action: &&Action| matches!(action, Action::Install(_));
+        self.actions.iter().filter(installs).map(|action| action.component())
+    }
+
     /// The bytes the signature covers, and the bytes a manifest travels as (`open` reads them back): one field a line,
     /// every field in its own alphabet.
     pub fn canonical_bytes(&self) -> Vec<u8> {

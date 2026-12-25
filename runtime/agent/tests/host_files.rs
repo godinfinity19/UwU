@@ -147,12 +147,30 @@ fn an_installed_component_runs_by_what_root_wrote() {
     let up = format!(
         "{compose} --env-file {images} --file /etc/uwu-stacks/%i.yaml up --detach --quiet-pull --remove-orphans"
     );
+    // what does not run is made anew and never started again: Docker 29 starts a container that once found its port taken
+    // without that port. Nothing that runs is touched, and where this fails the line after it says why
+    let anew = format!("-{compose} rm --force");
+    assert_eq!(values(component, "ExecStartPre"), [anew.as_str()]);
     assert_eq!(values(component, "ExecStart"), [up.as_str()]);
     // told of a release while it is up, it is brought to its files the same way: Compose touches only what differs
-    assert_eq!(values(component, "ExecReload"), [up]);
+    assert_eq!(values(component, "ExecReload"), [anew, up]);
     assert_eq!(values(component, "RemainAfterExit"), ["yes"]);
-    // by its name alone: a component that has left the host has no files to be stopped by
-    assert_eq!(values(component, "ExecStop"), [format!("{compose} stop")]);
+    // of a Docker that is there, or Compose waits for one that waits for it; and by its name alone: a component that has
+    // left the host has no files to be stopped by
+    let is_there = "/usr/bin/systemctl is-active --quiet docker.service".to_owned();
+    assert_eq!(values(component, "ExecStop"), [is_there, format!("{compose} stop")]);
+}
+
+/// What requires a service is given up on for good when that fails to start, and nobody is there to start it again; what
+/// is a part of one is only stopped and started with it. Seen on systemd 255 (`rehearsal/run.sh`).
+#[test]
+fn a_component_waits_for_docker_and_does_not_fall_with_it() {
+    let component = &laid()[COMPONENT];
+    assert!(values(component, "Requires").is_empty());
+    for key in ["Wants", "PartOf", "After"] {
+        assert_eq!(values(component, key), ["docker.service"], "{key}");
+    }
+    assert_eq!(values(component, "Restart"), ["on-failure"]);
 }
 
 /// A server becomes its customer's own, who may take the agent away: his engine goes on after a reboot all the same.
@@ -263,9 +281,12 @@ fn needed(laid: &BTreeMap<String, String>) -> BTreeSet<String> {
             needed.extend(values(unit, key).join(" ").split_whitespace().map(str::to_owned));
         }
     }
-    needed.retain(|name| {
-        !name.starts_with("uwu-") && !["/usr/local/bin/uwu-agent", "network-online.target"].contains(&name.as_str())
-    });
+    let there = [
+        "/usr/local/bin/uwu-agent",
+        "/usr/bin/systemctl",
+        "network-online.target",
+    ];
+    needed.retain(|name| !name.starts_with("uwu-") && !there.contains(&name.as_str()));
     needed
 }
 

@@ -185,6 +185,11 @@ export type WorkflowDefinition = {
 
 export type ListOptions = { readonly limit?: number };
 export type ListRunsOptions = ListOptions & { readonly workflowId?: string };
+/**
+ * `waitsAside` leaves out the runs that only wait, which the engine keeps by itself and goes on with after a restart: of
+ * use to who would stop it for a minute, and never to who would take it away.
+ */
+export type IdleOptions = { readonly waitsAside?: boolean };
 
 export interface AutomationEnginePort {
   readonly engine: EngineId;
@@ -202,7 +207,7 @@ export interface AutomationEnginePort {
    * Whether nothing the engine was asked to run is still under way: queued, waiting or running, in any workflow. A
    * server is handed to its owner on this answer, so an engine that cannot tell says so and never guesses.
    */
-  isIdle(creds: EngineCredentials): Promise<EngineResult<boolean>>;
+  isIdle(creds: EngineCredentials, opts?: IdleOptions): Promise<EngineResult<boolean>>;
   installWorkflow(creds: EngineCredentials, def: WorkflowDefinition): Promise<EngineResult<{ workflowId: string }>>;
   setWorkflowActive(creds: EngineCredentials, workflowId: string, active: boolean): Promise<EngineResult<void>>;
   removeWorkflow(creds: EngineCredentials, workflowId: string): Promise<EngineResult<void>>;

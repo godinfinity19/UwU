@@ -461,6 +461,9 @@ impl uwu_agent::Host for Ticking<'_> {
     fn now_ms(&self) -> u64 {
         self.0.get()
     }
+    fn can_take(&self, component: Component, artifact: &Path) -> io::Result<bool> {
+        self.1.can_take(component, artifact)
+    }
     fn bring(&mut self, component: Component, artifact: &Path) -> io::Result<()> {
         self.1.bring(component, artifact)
     }

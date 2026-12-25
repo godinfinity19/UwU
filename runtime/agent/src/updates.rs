@@ -211,6 +211,7 @@ fn ended(release: Sequence, verdict: &Verdict) -> Result<Settled, Reason> {
         Verdict::Expired => return Err(Reason::Expired),
         Verdict::ValidTooLong => return Err(Reason::ValidTooLong),
         Verdict::NoWayBack(_) => return Err(Reason::NoWayBack),
+        Verdict::Outgrown => return Err(Reason::Incompatible),
         Verdict::Unexplained => return Err(Reason::UnexplainedJournal),
     };
     Ok(Settled::Ended(release, ended))

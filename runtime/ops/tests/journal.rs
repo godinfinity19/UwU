@@ -138,6 +138,26 @@ impl ReleasesBench for MemoryServers {
 
 releases_contract!(memory_servers());
 
+/// The doors answer `unknown` to it (`app/src/test/sql/ops-releases.test.ts`), as to the one after.
+#[test]
+fn hears_nothing_of_a_release_from_before_its_servers_disk_was_emptied() {
+    let mut bench = memory_servers();
+    let server = AuthoritiesBench::adopt(&mut bench);
+    let before = releases::issued(&mut bench, &server, Generation(1));
+    authorities::rebuild_begun(&mut bench, &server);
+    assert!(!bench.journal.release_ends(&server, before, ReleaseEnded::Healthy));
+}
+
+#[test]
+fn puts_off_only_a_release_it_still_offers() {
+    let mut bench = memory_servers();
+    let server = AuthoritiesBench::adopt(&mut bench);
+    let passed = releases::issued(&mut bench, &server, Generation(1));
+    retire::retire(&mut bench.journal, &server);
+    assert!(!bench.journal.release_ends(&server, passed, ReleaseEnded::CustomerBusy));
+    assert!(bench.journal.release_ends(&server, passed, ReleaseEnded::Stuck));
+}
+
 /// A database's code is kept only as SQLSTATE spells it, five digits and capital letters: it is the one piece of the
 /// database's own answer a log line carries.
 #[test]

@@ -13,12 +13,15 @@ import { issueRelease } from './ops-release'
 /**
  * A release and its customer's work through the whole of the product's side (ADR-227, 0054): a host's signed ask at the
  * agent's door, the door's own clock, and the journal's real functions and grants behind it. Only the engine is a
- * stand-in, which says that a run is under way for as long as the test says so.
+ * stand-in, which says that a run is under way, or nothing at all, for as long as the test says so.
  */
 
-const HOUR = 60 * 60_000
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
 const IDLE: EngineResult<boolean> = { ok: true, value: true }
 const BUSY: EngineResult<boolean> = { ok: true, value: false }
+const SILENT: EngineResult<boolean> = { ok: false, error: { kind: 'unreachable', detail: 'timeout' } }
+const LATER = { v: 1, answer: 'later' }
 
 const state = vi.hoisted(() => ({ db: null as unknown as PGlite, says: null as unknown as EngineResult<boolean> }))
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => serverClient(state.db) }))
@@ -33,10 +36,11 @@ vi.mock('@/lib/engines', async (importOriginal) => ({
 const { answerAgentAsk } = await import('@/lib/ops/agent-door')
 
 type Row = Record<string, unknown>
+type Ask = (sql: string, values: readonly unknown[]) => Promise<Row[]>
 
-/** The server's client over a real Postgres: a call by its arguments' names, a read by its equalities, and rows in JSON, as PostgREST gives them. */
+/** The server's client over a real Postgres: a call by its arguments' names, a read by its filters, and rows in JSON, as PostgREST gives them. */
 function serverClient(db: PGlite) {
-  const ask = async (sql: string, values: readonly unknown[]): Promise<Row[]> => {
+  const ask: Ask = async (sql, values) => {
     const asked = () => db.query<{ row: Row }>(`select to_jsonb(r) as row from (${sql}) r`, [...values])
     return (await asServiceRole(db, asked)).rows.map(({ row }) => row)
   }
@@ -53,17 +57,31 @@ function serverClient(db: PGlite) {
   }
 }
 
-function reading(ask: (sql: string, values: readonly unknown[]) => Promise<Row[]>, sql: string) {
-  const equal: [column: string, value: unknown][] = []
-  const rows = () => ask(`${sql} where ${equal.map(([column], i) => `${column} = $${i + 1}`).join(' and ')}`, equal.map(([, value]) => value))
+function reading(ask: Ask, select: string) {
+  const values: unknown[] = []
+  const filters: string[] = []
+  let tail = ''
+  const against = (value: unknown): string => `$${values.push(value)}`
+  const only = (filter: string) => {
+    filters.push(filter)
+    return query
+  }
+  const ending = (part: string) => {
+    tail += part
+    return query
+  }
+  const rows = () => ask(`${select} where ${filters.join(' and ')}${tail}`, values)
   const query = {
-    eq: (column: string, value: unknown) => {
-      equal.push([column, value])
-      return query
-    },
-    order: () => query,
-    limit: async () => ({ data: await rows(), error: null }),
+    eq: (column: string, value: unknown) => only(`${column} = ${against(value)}`),
+    gt: (column: string, value: unknown) => only(`${column} > ${against(value)}`),
+    in: (column: string, value: readonly unknown[]) => only(`${column} = any(${against(value)})`),
+    is: (column: string, value: null) => only(`${column} is ${value}`),
+    not: (column: string, operator: 'is', value: null) => only(`${column} ${operator} not ${value}`),
+    order: (column: string, { ascending = true } = {}) => ending(` order by ${column} ${ascending ? 'asc' : 'desc'}`),
+    limit: (count: number) => ending(` limit ${count}`),
     maybeSingle: async () => ({ data: (await rows())[0] ?? null, error: null }),
+    then: <T>(onAnswer: (answer: { data: Row[]; error: null }) => T, onFailure: (reason: unknown) => T): Promise<T> =>
+      rows().then((data) => onAnswer({ data, error: null }), onFailure),
   }
   return query
 }
@@ -71,6 +89,7 @@ function reading(ask: (sql: string, values: readonly unknown[]) => Promise<Row[]
 let host: { readonly signing: CryptoKey; readonly raw: Uint8Array }
 let server: string
 let orgId: string
+let connectionId: string
 let asked = 0
 
 /** What the door answers the host's ask at a moment of the door's own clock, from an address that has not asked before. */
@@ -89,9 +108,10 @@ async function newestAt(nowMs: number): Promise<{ answer: string; release?: numb
   return (await res.json()) as { answer: string; release?: number; generation?: number }
 }
 
-type Kept = { readonly ended: string | null; readonly kept_at: Date }
+type Kept = { readonly ended: string | null; readonly kept_at: Date; readonly unheard_since: Date | null }
 async function keptOf(sequence: number): Promise<Kept> {
-  const { rows } = await state.db.query<Kept>(`select ended, kept_at from public.ops_releases where server_id = $1 and sequence = $2`, [server, sequence])
+  const kept = `select ended, kept_at, unheard_since from public.ops_releases where server_id = $1 and sequence = $2`
+  const { rows } = await state.db.query<Kept>(kept, [server, sequence])
   const [row] = rows
   if (!row) throw new Error(`no release ${sequence}`)
   return row
@@ -104,14 +124,15 @@ beforeAll(async () => {
   orgId = member.rows[0]?.org_id ?? ''
   const pair = (await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])) as CryptoKeyPair
   host = { signing: pair.privateKey, raw: new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)) }
-  const made = await state.db.query<{ id: string }>(
+  const made = await state.db.query<{ id: string; connection_id: string }>(
     `with engine as (
        insert into public.engine_connections (org_id, engine, base_url, api_key_ciphertext)
        values ($1, 'n8n', 'https://engine.example.com', 'key') returning id)
-     insert into public.managed_servers (org_id, provider, connection_id) select $1, 'contabo', id from engine returning id`,
+     insert into public.managed_servers (org_id, provider, connection_id) select $1, 'contabo', id from engine returning id, connection_id`,
     [orgId],
   )
   server = made.rows[0]?.id ?? ''
+  connectionId = made.rows[0]?.connection_id ?? ''
   await state.db.query(`select public.ops_adopt($1)`, [server])
   await state.db.query(`select e.* from public.ops_agent_open($1, 1, 60) o, lateral public.ops_agent_enroll($1, o.token, $2) e`, [server, toHex(host.raw)])
 }, 60_000)
@@ -153,11 +174,50 @@ describe('a release of a server whose customer’s run never ends', () => {
     expect(await newestAt(Date.now())).toMatchObject({ answer: 'release', release })
   })
 
+  it('waits for a run of the product’s own, which the engine only keeps waiting', async () => {
+    state.says = IDLE
+    const release = await issueRelease(state.db, server)
+    await state.db.query(
+      `insert into public.workflow_runs (org_id, connection_id, engine_run_id, engine_workflow_id, status, request)
+       values ($1, $2, '41', 'uwuContentRepost', 'running', '{"v": 1}')`,
+      [orgId, connectionId],
+    )
+    expect(await newestAt(Date.now())).toEqual(LATER)
+    await state.db.query(`update public.workflow_runs set status = 'succeeded', finished_at = now() where connection_id = $1`, [connectionId])
+    expect(await newestAt(Date.now())).toMatchObject({ answer: 'release', release })
+  })
+
   it('is begun over the work once its operator issued it so, and never before', async () => {
     state.says = BUSY
     await issueRelease(state.db, server)
     expect(await newestAt(Date.now())).toEqual({ v: 1, answer: 'later' })
     const release = await issueRelease(state.db, server, { overWork: true })
     expect(await newestAt(Date.now())).toMatchObject({ answer: 'release', release })
+  })
+})
+
+describe('a release of a server whose engine says nothing', () => {
+  it('is offered at once while no release of ours is known to have run there', async () => {
+    state.says = SILENT
+    const release = await issueRelease(state.db, server)
+    expect(await newestAt(Date.now())).toMatchObject({ answer: 'release', release })
+    expect(await keptOf(release)).toMatchObject({ unheard_since: null })
+  })
+
+  it('waits, once one has run there, until the engine has been silent for half an hour, which an answer ends', async () => {
+    const ran = await issueRelease(state.db, server)
+    await state.db.query(`select public.ops_release_report($1, $2, 'healthy')`, [toHex(host.raw), ran])
+    const release = await issueRelease(state.db, server)
+    const silentSince = async (): Promise<number> => (await keptOf(release)).unheard_since?.getTime() ?? Number.NaN
+
+    state.says = SILENT
+    expect(await newestAt(Date.now())).toEqual(LATER)
+    const since = await silentSince()
+    expect(await newestAt(since + 29 * MINUTE)).toEqual(LATER)
+    state.says = BUSY
+    expect(await newestAt(since + 29 * MINUTE)).toEqual(LATER)
+    state.says = SILENT
+    expect(await newestAt(since + 31 * MINUTE)).toEqual(LATER)
+    expect(await newestAt((await silentSince()) + 30 * MINUTE)).toMatchObject({ answer: 'release', release })
   })
 })

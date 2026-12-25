@@ -7,10 +7,10 @@ mod common;
 use std::collections::BTreeMap;
 use std::fs;
 
-use common::issued::{issue, manifest, stack};
+use common::issued::{issue, manifest};
 use common::machine::Cut;
 use common::release;
-use common::server::{Server, BOTH};
+use common::server::{with_media, Server};
 use uwu_agent::{Ended, Generation, Manifest};
 
 /// What the machine is asked before a release is begun: the images of its two components.
@@ -35,7 +35,7 @@ fn half_way(cut: fn(u32) -> Cut, step: u32) -> Server {
 /// The server is under generation 4 now, and its newest release is this one, which names no way back: the releases of
 /// the generation before are not its own.
 fn moved(server: &Server, sequence: u64) {
-    let artifact = stack('3', &BOTH);
+    let artifact = with_media('3');
     server.office.borrow_mut().generation = 4;
     let first = Manifest {
         generation: Generation(4),
@@ -162,7 +162,7 @@ fn it_is_left_alone_while_the_product_names_an_older_generation() {
 #[test]
 fn it_is_taken_back_only_by_the_manifest_that_began_it() {
     let mut server = half_way(Cut::After, 2);
-    let artifact = stack('6', &BOTH);
+    let artifact = with_media('6');
     let other = issue(&manifest(2, Some(release("2026.12.24-1")), &artifact), &artifact);
     let kept = server.disk.home.join("releases/2");
     fs::write(kept.join("manifest"), &other.manifest).unwrap_or_else(|e| panic!("{e}"));

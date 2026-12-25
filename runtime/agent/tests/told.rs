@@ -7,9 +7,9 @@ mod common;
 use std::collections::BTreeMap;
 use std::io;
 
-use common::issued::{enrollment, stack};
+use common::issued::enrollment;
 use common::machine::Cut;
-use common::server::{Server, BOTH};
+use common::server::{with_media, Server};
 use common::NOW;
 use uwu_agent::{Ended, Turn};
 
@@ -59,7 +59,7 @@ fn an_ending_nobody_heard_is_said_while_the_customer_is_at_work() {
 #[test]
 fn an_unhealthy_ending_nobody_heard_is_said_in_its_own_word() {
     let mut stuck = Server::new();
-    stuck.machine.borrow_mut().sick.push(stack('1', &BOTH).leak());
+    stuck.machine.borrow_mut().sick.push(with_media('1').leak());
     stopped_before_it_told(&mut stuck);
     stuck.run(2);
     assert_eq!(stuck.reports(), [(1, Ended::Stuck)]);
@@ -67,7 +67,7 @@ fn an_unhealthy_ending_nobody_heard_is_said_in_its_own_word() {
     let mut taken_back = Server::new();
     taken_back.issue(1, '1', None);
     taken_back.run(UNTIL_IT_ENDED + 1);
-    taken_back.machine.borrow_mut().sick.push(stack('2', &BOTH).leak());
+    taken_back.machine.borrow_mut().sick.push(with_media('2').leak());
     taken_back.issue(2, '2', Some(1));
     // this start tells of the first once more
     taken_back.run(UNTIL_IT_ENDED + 1);
@@ -114,7 +114,7 @@ fn a_start_with_a_release_half_applied_goes_on_with_it_and_says_nothing_of_the_o
         server.issue(1, '1', None);
         server.run(UNTIL_IT_ENDED + 1);
         if is_sick {
-            server.machine.borrow_mut().sick.push(stack('2', &BOTH).leak());
+            server.machine.borrow_mut().sick.push(with_media('2').leak());
         }
         server.issue(2, '2', Some(1));
         let done = server.asked_of_the_machine() as u32;

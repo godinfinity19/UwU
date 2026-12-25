@@ -274,14 +274,27 @@ describe('one server through its whole life', () => {
     expect(await j.shown(server)).toEqual(at('ready'))
   })
 
-  it('is not moved by an old generation’s late word', async () => {
+  it('is moved by what its host says of a release an older generation gave it, since that release runs there', async () => {
     const { server, key } = await j.running()
     const late = await issueRelease(db, server)
     await retire(db, server)
-    const before = await j.row(server)
-    expect(await j.report(key, late, 'stuck')).toBe('unknown')
-    expect(await j.row(server)).toEqual(before)
     expect(await j.shown(server), 'a new generation with no release yet').toEqual(at('ready'))
+    expect(await j.report(key, late, 'stuck')).toBe('written')
+    expect(await j.shown(server)).toEqual(at('error', 'update_failed'))
+  })
+
+  it('is not moved by the late word of a host whose disk was emptied since', async () => {
+    const { server, key } = await j.running()
+    const late = await issueRelease(db, server)
+    await j.handOver(server)
+    await j.move(server, 'approve_restore', 'restore_approved')
+    await j.move(server, 'reinstall_submitted', 'rebuilding')
+    await j.move(server, 'reinstall_verified', 'verifying')
+    await j.move(server, 'restored', 'ready_paused')
+    await j.move(server, 'resume', 'managed')
+    const before = await j.row(server)
+    expect(await j.report(key, late, 'stuck')).toBe('refused')
+    expect(await j.row(server)).toEqual(before)
   })
 
   it('writes nothing when a step is said twice', async () => {

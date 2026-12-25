@@ -85,11 +85,16 @@ impl MemoryJournal {
     }
 
     /// `ops_release_report` and `ops_release_refuse`, for the host that is in, and `ops_release_put_off`: the first word on
-    /// a release kept under the server's present generation stands. Whether this one does.
+    /// a kept release stands. Whether this one does. A host is heard of any it may have had, since its disk was emptied;
+    /// the product puts off what it offers, which is the present generation's.
     pub fn release_ends(&mut self, allocation: &AllocationId, sequence: u64, ended: ReleaseEnded) -> bool {
-        let current = self.generation(allocation);
+        let since = if ended == ReleaseEnded::CustomerBusy {
+            self.generation(allocation)
+        } else {
+            self.wiped_under(allocation)
+        };
         match self.given(allocation, sequence) {
-            Some(given) if given.signed.is_some() && Some(given.generation) == current => {
+            Some(given) if given.signed.is_some() && Some(given.generation) >= since => {
                 *given.ended.get_or_insert(ended) == ended
             }
             _ => false,

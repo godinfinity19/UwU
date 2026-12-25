@@ -8,8 +8,9 @@ use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
-use uwu_agent::{Action, Component, Halt, Home, Host, Verdict};
+use uwu_agent::{Action, Component, Halt, Home, Host, Systemd, Verdict};
 
 use super::platter::{go_down, unless_it_goes_down, Platter};
 use super::root::Root;
@@ -88,6 +89,18 @@ impl Machine {
 impl Host for Machine {
     fn now_ms(&self) -> u64 {
         self.now_ms
+    }
+
+    /// As a real host tells, from what Root wrote there; one without Root can take anything.
+    fn can_take(&self, component: Component, artifact: &Path) -> io::Result<bool> {
+        let Some(root) = &self.root else {
+            return Ok(true);
+        };
+        let host = Systemd {
+            stacks: root.stacks(),
+            ..Systemd::new(PathBuf::new(), Duration::ZERO)
+        };
+        host.can_take(component, artifact)
     }
 
     fn bring(&mut self, component: Component, artifact: &Path) -> io::Result<()> {

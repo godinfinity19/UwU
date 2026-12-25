@@ -4,7 +4,9 @@
 //!
 //! A release is the whole of what the server is to run, as one stack document, so it installs and restarts every
 //! component there is: one the document does not name leaves the host by that. Its way back is the last release the
-//! server's host said is healthy. The manifest is spelled by the agent's own code, so what is signed is what a host reads.
+//! server's host said is healthy, whatever images the two name: only the host knows what its engine was moved on from,
+//! and leaves that engine where it is (`uwu_agent`, `Ran`). The manifest is spelled by the agent's own code, so what is
+//! signed is what a host reads.
 //!
 //! Whoever holds the release key can run any image on every managed server, so the key is not the one that signs
 //! commands, no managed host and no build ever holds it, and signing is a port (`Signer`): the program that issues

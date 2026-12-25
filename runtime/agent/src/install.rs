@@ -44,7 +44,8 @@ pub enum Verdict {
     Applied,
     /// It was unhealthy and this one was put back: a person looks at why.
     RolledBack(ReleaseId),
-    /// It was unhealthy and could not be taken back. Only a newer release, or a clean host, moves the server on.
+    /// It was unhealthy and not all of it could be taken back: an engine moved on from the release before it runs on in
+    /// this one. Only a newer release, or a clean host, moves the server on.
     Stuck,
     /// Another release is half applied; it is finished or taken back first.
     Busy(ReleaseId),
@@ -56,6 +57,8 @@ pub enum Verdict {
     ValidTooLong,
     /// It goes back to a release that is not the last one healthy on this host, so an unhealthy one could not be undone.
     NoWayBack(ReleaseId),
+    /// A component of it would be run by images its data is past.
+    Outgrown,
     /// The journal holds something nothing here writes: a person looks.
     Unexplained,
 }

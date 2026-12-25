@@ -50,10 +50,16 @@ fn part(component: Component) -> &'static str {
 
 /// The images of a stack whose every digest is `version` repeated.
 pub fn stack(version: char, components: &[Component]) -> Vec<u8> {
-    let digest = version.to_string().repeat(64);
+    let images: Vec<(Component, char)> = components.iter().map(|component| (*component, version)).collect();
+    stack_of(&images)
+}
+
+/// The same of a stack whose components are each of a version of their own.
+pub fn stack_of(images: &[(Component, char)]) -> Vec<u8> {
     let mut text = "uwu-stack 1\n".to_owned();
-    for component in components {
+    for (component, version) in images {
         let (name, part) = (component.name(), part(*component));
+        let digest = version.to_string().repeat(64);
         text.push_str(&format!(
             "{name} {part} registry.example.test/uwu/{part}@sha256:{digest}\n"
         ));

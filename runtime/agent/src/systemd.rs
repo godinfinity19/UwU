@@ -18,7 +18,9 @@ use std::time::{Duration, Instant};
 
 use crate::home::Host;
 use crate::product::now_ms;
+use crate::ran::Ran;
 use crate::release::{Action, Component};
+use crate::stack::Stack;
 
 /// The folder in the agent's home that Root's one-shots are handed their release from (`LoadCredential=` in their units).
 const HANDED: &str = "handed";
@@ -115,12 +117,19 @@ impl Systemd {
     /// (`ExecReload=`), so a customer's work is not stopped for a release that changes nothing of it. One that did not
     /// answer before and does not after was sick and differs in nothing: it is started anew. It has the time to come up
     /// first, since one that is busy, or was only just started, does not answer either.
+    ///
+    /// One that could not take it and answers goes on as it was. One that answers no more fell on the way, as when
+    /// somebody else has its port: it is started, once, and its unit tries that again until it holds (`Restart=`),
+    /// which the service manager never does with a reload.
     fn renew(&self, component: Component) -> io::Result<()> {
         if self.is_installed(component) && self.is_up(component) {
             let was_well = self.answers(component);
-            self.ask(&["reload-or-restart", unit(component)])?;
-            if was_well || self.comes_to(self.patience, || Ok(self.is_well(component)))? {
+            let taken = self.ask(&["reload-or-restart", unit(component)]);
+            if was_well && taken.is_ok() {
                 return Ok(());
+            }
+            if self.comes_to(self.patience, || Ok(self.is_well(component)))? {
+                return taken.map(drop);
             }
         }
         self.ask(&["restart", unit(component)]).map(drop)
@@ -169,6 +178,15 @@ impl Systemd {
 impl Host for Systemd {
     fn now_ms(&self) -> u64 {
         now_ms()
+    }
+
+    /// One the release does not name leaves the host, whatever it has run.
+    fn can_take(&self, component: Component, artifact: &Path) -> io::Result<bool> {
+        let stack = Stack::read(&fs::read(artifact)?).map_err(|_| io::Error::other("no stack document"))?;
+        let Some(images) = stack.file_of(component) else {
+            return Ok(true);
+        };
+        Ok(Ran::of(component, &self.stacks)?.admits(&images))
     }
 
     /// Every ask waits for the unit's job, so this ends once it is done or failed.

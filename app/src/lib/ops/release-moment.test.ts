@@ -2,13 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EngineResult } from '@/lib/engines/port';
 import { IDEMPOTENT } from '@/lib/supabase/fetch';
+import runWorkflow from '@/lib/templates/content-repost/n8n-workflow.json';
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
 
 /**
  * When a release may be begun on a server (ADR-227), at its seam: an in-memory Supabase plays the journal and a stub the
- * engine. What is promised: only work that is known to be under way holds a release; it is held for six hours at most and
- * is then put off, never run over the work; its operator's word alone runs over it; and what cannot be read is no word at
- * all, so nothing is begun on it.
+ * engine. What is promised: work that is known to be under way holds a release, for six hours at most, and it is then put
+ * off, never run over the work; an engine that says nothing holds it for half an hour, unless the journal says that none
+ * can be up; its operator's word alone runs over the work; and what cannot be read is no word at all, so nothing is begun
+ * on it.
  */
 
 const state = vi.hoisted(() => ({
@@ -16,6 +18,8 @@ const state = vi.hoisted(() => ({
   troubles: [] as unknown[][],
   isIdle: null as unknown as ReturnType<typeof vi.fn>,
   refused: new Set<string>(),
+  /** the database's own clock */
+  nowMs: 0,
 }));
 
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
@@ -30,10 +34,12 @@ vi.mock('@/lib/engines', async (importOriginal) => ({
   engineFor: () => ({ isIdle: state.isIdle }),
 }));
 
-const { momentOf, HELD_FOR_MS } = await import('./release-moment');
+const { momentOf, HELD_FOR_MS, SILENT_FOR_MS } = await import('./release-moment');
+const { OWN_RUN_SILENT_MS } = await import('./work');
 
 const NOW = Date.UTC(2026, 11, 25, 12, 0, 0);
-const HOUR = 60 * 60_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 const at = (ms: number): string => new Date(ms).toISOString();
 const SERVER = '6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13';
 const ANOTHER_SERVER = '6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f14';
@@ -45,17 +51,54 @@ const BUSY: EngineResult<boolean> = { ok: true, value: false };
 const SILENT: EngineResult<boolean> = { ok: false, error: { kind: 'unreachable', detail: 'timeout' } };
 const WAITING = { server: SERVER, release: 7 };
 
-/** Release 7 of the server, kept an hour ago unless told, on the engine the server runs. */
+const releaseOf = (sequence: number, overrides: Row = {}): Row => ({
+  server_id: SERVER,
+  org_id: ORG,
+  sequence,
+  generation: 1,
+  kept_at: at(NOW - 9 * HOUR),
+  over_work: false,
+  unheard_since: null,
+  ended: 'healthy',
+  ...overrides,
+});
+
+/** Release 7 of the server, kept an hour ago unless told, on the engine the server runs, after one that ended healthy. */
 function kept(release: Row = {}): void {
   state.db.tables.ops_releases = [
-    { server_id: SERVER, org_id: ORG, sequence: 7, kept_at: at(NOW - HOUR), over_work: false, ended: null, ...release },
-    { server_id: SERVER, org_id: ORG, sequence: 6, kept_at: at(NOW - 9 * HOUR), over_work: true, ended: 'healthy' },
-    { server_id: ANOTHER_SERVER, org_id: ANOTHER_ORG, sequence: 7, kept_at: at(NOW - 9 * HOUR), over_work: true, ended: null },
+    releaseOf(7, { kept_at: at(NOW - HOUR), ended: null, ...release }),
+    releaseOf(6, { over_work: true }),
+    releaseOf(7, { server_id: ANOTHER_SERVER, org_id: ANOTHER_ORG, over_work: true, ended: null }),
   ];
   state.db.tables.managed_servers = [{ id: SERVER, org_id: ORG, connection_id: CONNECTION, status: 'ready' }];
   state.db.tables.engine_connections = [
-    { id: CONNECTION, org_id: ORG, engine: 'n8n', base_url: 'https://engine.example.com', api_key_ciphertext: 'sealed(key)' },
+    {
+      id: CONNECTION,
+      org_id: ORG,
+      engine: 'n8n',
+      base_url: 'https://engine.example.com',
+      api_key_ciphertext: 'sealed(key)',
+      status: 'connected',
+      last_tested_at: at(NOW - 5 * MINUTE),
+    },
   ];
+}
+
+/** What the minute's own check last said of the engine, and how many minutes ago. */
+function checked(status: 'connected' | 'error' | 'untested', minutesAgo: number): void {
+  Object.assign(state.db.tables.engine_connections?.[0] ?? {}, { status, last_tested_at: at(NOW - minutesAgo * MINUTE) });
+}
+
+/** What becomes of release 7 when its host asks for it this many minutes from now. */
+function askedAfter(minutes: number): ReturnType<typeof momentOf> {
+  state.nowMs = NOW + minutes * MINUTE;
+  return momentOf(WAITING, state.nowMs);
+}
+/** The same for each of several moments, one after the other. */
+async function askedAtEach(minutes: readonly number[]): Promise<[minute: number, moment: string | null][]> {
+  const answers: [number, string | null][] = [];
+  for (const minute of minutes) answers.push([minute, await askedAfter(minute)]);
+  return answers;
 }
 
 const start = (overrides: Row = {}): Row => ({
@@ -82,6 +125,13 @@ beforeEach(() => {
     row.ended ??= 'customer_busy';
     return { data: row.ended === 'customer_busy' ? 'written' : 'settled', error: null };
   };
+  // and since when its engine is silent: the first time stands until the engine says a word
+  state.db.functions.ops_release_unheard = ({ p_server, p_sequence, p_unheard }) => {
+    const row = state.db.tables.ops_releases?.find((each) => each.server_id === p_server && each.sequence === p_sequence && !each.ended);
+    if (row) row.unheard_since = p_unheard ? (row.unheard_since ?? at(state.nowMs)) : null;
+    return { data: null, error: null };
+  };
+  state.nowMs = NOW;
   state.troubles = [];
   state.refused.clear();
   state.isIdle = vi.fn(async () => IDLE);
@@ -90,22 +140,20 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('a release of a server nobody works on', () => {
-  it('may be begun now, once its engine says that nothing is under way', async () => {
+  it('may be begun now, once its engine says that nothing is under way but a run it only keeps waiting', async () => {
     kept();
     expect(await momentOf(WAITING, NOW)).toBe('now');
-    expect(state.isIdle).toHaveBeenCalledExactlyOnceWith({ baseUrl: 'https://engine.example.com', apiKey: 'key' });
+    expect(state.isIdle).toHaveBeenCalledExactlyOnceWith({ baseUrl: 'https://engine.example.com', apiKey: 'key' }, { waitsAside: true });
   });
 
   it.each([
-    ['does not answer', () => state.isIdle.mockResolvedValue(SILENT)],
-    ['cannot be asked: its key does not open', () => state.isIdle.mockRejectedValue(new Error('unable to authenticate data'))],
-    ['has an address its key may not go to', () => state.refused.add('https://engine.example.com')],
     ['is not connected any more', () => (state.db.tables.engine_connections = [])],
     ['was never connected', () => (state.db.tables.managed_servers = [{ id: SERVER, org_id: ORG, connection_id: null, status: 'ready' }])],
-  ])('is not held for an engine that %s: the release may be its cure', async (_what, arrange) => {
+  ])('is not held for an engine that %s: there is nobody to ask', async (_what, arrange) => {
     kept();
     arrange();
     expect(await momentOf(WAITING, NOW)).toBe('now');
+    expect(state.isIdle).not.toHaveBeenCalled();
     expect(state.troubles).toEqual([]);
   });
 
@@ -179,8 +227,257 @@ describe('a release that would stop its customer’s work', () => {
   });
 });
 
+describe('a release whose server’s engine does not answer', () => {
+  const answers = (answer: EngineResult<boolean>) => state.isIdle.mockResolvedValue(answer);
+  /** Release 7, and an engine that the minute's own check does not reach either. */
+  const keptUnheard = (release: Row = {}): void => {
+    kept(release);
+    checked('error', 1);
+  };
+
+  it.each([
+    ['does not answer', () => answers(SILENT)],
+    ['cannot be asked: its key does not open', () => state.isIdle.mockRejectedValue(new Error('unable to authenticate data'))],
+    ['has an address its key may not go to', () => state.refused.add('https://engine.example.com')],
+  ])('is held until an engine that %s has been silent for half an hour, and may then be its cure', async (_what, arrange) => {
+    keptUnheard();
+    arrange();
+    expect(await askedAtEach([0, 5, 10, 29])).toEqual([
+      [0, 'later'],
+      [5, 'later'],
+      [10, 'later'],
+      [29, 'later'],
+    ]);
+    expect(await askedAfter(SILENT_FOR_MS / MINUTE)).toBe('now');
+    expect(state.troubles).toEqual([]);
+  });
+
+  it('is held over one answer that was missed, with the run it said was under way a minute before', async () => {
+    keptUnheard();
+    answers(BUSY);
+    expect(await askedAtEach([0, 1, 2, 3])).toEqual([0, 1, 2, 3].map((minute) => [minute, 'later']));
+    answers(SILENT);
+    expect(await askedAfter(4)).toBe('later');
+  });
+
+  it.each([
+    ['a run under way', () => answers(BUSY)],
+    ['a start that was on its way to it', () => (state.db.tables.ops_starts = [start({ expires_at: at(NOW + 21 * MINUTE) })])],
+  ])('waits its half hour from the start again once the engine was heard of: %s', async (_what, heard) => {
+    keptUnheard();
+    answers(SILENT);
+    expect(await askedAfter(0)).toBe('later');
+    heard();
+    expect(await askedAfter(20)).toBe('later');
+    answers(SILENT);
+    expect(await askedAtEach([25, 40, 54])).toEqual([
+      [25, 'later'],
+      [40, 'later'],
+      [54, 'later'],
+    ]);
+    expect(await askedAfter(55)).toBe('now');
+  });
+
+  it('asks nothing of the database for an engine that was never silent', async () => {
+    keptUnheard();
+    answers(BUSY);
+    await askedAtEach([0, 5]);
+    expect(state.db.calls).toEqual([]);
+  });
+
+  it('is never put off for a silence, however long ago it was issued: nobody knows of any work', async () => {
+    keptUnheard({ kept_at: at(NOW - 20 * HOUR) });
+    answers(SILENT);
+    expect(await askedAtEach([0, 29])).toEqual([
+      [0, 'later'],
+      [29, 'later'],
+    ]);
+    expect(await askedAfter(30)).toBe('now');
+    expect(putOffs()).toEqual([]);
+  });
+
+  it('is held as over its work while the minute’s own check hears the engine, which is up and does not say what it does', async () => {
+    kept({ kept_at: at(NOW - 5 * HOUR) });
+    answers({ ok: false, error: { kind: 'forbidden', detail: 'missing scope' } });
+    for (const minute of [0, 15, 30, 45]) {
+      checked('connected', -minute);
+      expect({ minute, moment: await askedAfter(minute) }).toEqual({ minute, moment: 'later' });
+    }
+    expect(state.db.calls).toEqual([]);
+
+    expect(await askedAfter(60)).toBe('ended');
+    expect(endedOf(7)).toBe('customer_busy');
+  });
+
+  it('waits its half hour from when that check no longer hears it either, or has not looked for as long', async () => {
+    for (const lost of [() => checked('error', -10), () => checked('connected', 20)]) {
+      kept();
+      answers(SILENT);
+      checked('connected', 0);
+      expect(await askedAfter(5)).toBe('later');
+      lost();
+      expect(await askedAtEach([10, 39])).toEqual([
+        [10, 'later'],
+        [39, 'later'],
+      ]);
+      expect(await askedAfter(40)).toBe('now');
+    }
+  });
+});
+
+describe('a silence that the journal explains', () => {
+  /** The releases before release 7, and an engine the minute's own check does not reach either. */
+  function after(...before: Row[]): void {
+    kept();
+    state.db.tables.ops_releases = [...(state.db.tables.ops_releases ?? []).filter((row) => row.server_id !== SERVER || row.sequence === 7), ...before];
+    checked('error', 5);
+    state.isIdle.mockResolvedValue(SILENT);
+  }
+  const command = (generation: number, overrides: Row = {}): Row => ({ server_id: SERVER, org_id: ORG, generation, kind: 'reinstall', outcome: 'accepted', ...overrides });
+  const commanded = (...commands: Row[]): void => {
+    state.db.tables.ops_intents = commands;
+  };
+
+  it('holds nothing on a server made anew, whose connection still names the engine that was there', async () => {
+    after(releaseOf(6));
+    Object.assign(state.db.tables.ops_releases?.[0] ?? {}, { generation: 3 });
+    expect(await askedAfter(0)).toBe('later');
+    commanded(command(3));
+    expect(await askedAfter(0)).toBe('now');
+  });
+
+  it('holds nothing before the first release its host began: there is no engine of ours yet', async () => {
+    after();
+    expect(await askedAfter(0)).toBe('now');
+  });
+
+  it('holds nothing after a release that left the host stuck', async () => {
+    after(releaseOf(5), releaseOf(6, { ended: 'stuck' }));
+    expect(await askedAfter(0)).toBe('now');
+  });
+
+  it.each([
+    ['healthy', 'refused', 'later'],
+    ['healthy', 'customer_busy', 'later'],
+    ['rolled_back', 'refused', 'later'],
+    ['stuck', 'refused', 'now'],
+    ['stuck', 'customer_busy', 'now'],
+  ])('is read from the last release that ran there: %s, then one %s that did not', async (ran, didNot, moment) => {
+    after(releaseOf(4), releaseOf(5, { ended: ran }), releaseOf(6, { ended: didNot }));
+    expect(await askedAfter(0)).toBe(moment);
+  });
+
+  it('is read from the last time its disk was emptied, of several', async () => {
+    after(releaseOf(6, { generation: 4 }));
+    commanded(command(3), command(6));
+    expect(await askedAfter(0)).toBe('now');
+  });
+
+  it.each([
+    ['a reinstall nobody took yet', { outcome: 'reserved' }],
+    ['a reinstall its provider refused', { outcome: 'refused' }],
+    ['a reinstall nobody knows the end of', { outcome: 'unknown' }],
+    ['a cancel its provider took', { kind: 'cancel' }],
+  ])('is not one for %s, which emptied nothing anybody knows of', async (_what, overrides) => {
+    after(releaseOf(6));
+    commanded(command(3, overrides));
+    expect(await askedAfter(0)).toBe('later');
+  });
+
+  it('is worth less than an answer: a stuck host whose engine says that a run is under way is left alone', async () => {
+    after(releaseOf(6, { ended: 'stuck' }));
+    state.isIdle.mockResolvedValue(BUSY);
+    expect(await askedAfter(0)).toBe('later');
+  });
+
+  it('is worth less than the answer the minute’s own check had lately: an engine may run on after a release that is stuck', async () => {
+    after(releaseOf(6, { ended: 'stuck' }));
+    checked('connected', 10);
+    expect(await askedAfter(0)).toBe('later');
+    expect(await askedAfter(5)).toBe('later');
+    checked('error', -6);
+    expect(await askedAfter(6)).toBe('now');
+  });
+
+  it('stands when that check has not run for half an hour, and so says nothing', async () => {
+    after(releaseOf(6, { ended: 'stuck' }));
+    checked('connected', 30);
+    expect(await askedAfter(0)).toBe('now');
+  });
+});
+
+describe('a run of the product’s own', () => {
+  const run = (overrides: Row = {}): Row => ({
+    id: 'r-1',
+    org_id: ORG,
+    connection_id: CONNECTION,
+    status: 'running',
+    finished_at: null,
+    request: { format: 'clips' },
+    progress: null,
+    synced_at: at(NOW - 10 * MINUTE),
+    ...overrides,
+  });
+
+  it.each([
+    ['says that nothing runs, since it only waits for the media service', IDLE],
+    ['does not answer', SILENT],
+  ])('holds a release while the engine %s', async (_what, answer) => {
+    kept();
+    state.isIdle.mockResolvedValue(answer);
+    for (const open of [run(), run({ status: 'queued' }), run({ request: null, progress: { seq: 4 } })]) {
+      state.db.tables.workflow_runs = [open];
+      expect(await askedAfter(0)).toBe('later');
+    }
+  });
+
+  it('holds it on a host the last release left stuck, too, and has it put off after six hours', async () => {
+    kept({ kept_at: at(NOW - 5 * HOUR) });
+    Object.assign(state.db.tables.ops_releases?.[1] ?? {}, { ended: 'stuck' });
+    state.db.tables.engine_connections = [{ ...state.db.tables.engine_connections?.[0], status: 'error' }];
+    state.isIdle.mockResolvedValue(SILENT);
+    state.db.tables.workflow_runs = [run()];
+    expect(await askedAfter(0)).toBe('later');
+    expect(await askedAfter(60)).toBe('ended');
+    expect(endedOf(7)).toBe('customer_busy');
+  });
+
+  it.each([
+    ['has ended', run({ status: 'succeeded', finished_at: at(NOW - MINUTE) })],
+    ['is the customer’s own, as a sync last saw it wait', run({ status: 'queued', request: null })],
+    ['is on another engine of the organisation', run({ connection_id: 'c2222222-2222-4222-8222-222222222222' })],
+    ['is another organisation’s', run({ org_id: ANOTHER_ORG })],
+    ['said its last word longer ago than any stage of it takes', run({ synced_at: at(NOW - OWN_RUN_SILENT_MS) })],
+  ])('holds nothing once it %s', async (_what, row) => {
+    kept();
+    state.db.tables.workflow_runs = [row];
+    expect(await askedAfter(0)).toBe('now');
+  });
+
+  it('that nobody ends, as when its engine was lost, holds a release no longer than that, and has none put off', async () => {
+    kept({ kept_at: at(NOW) });
+    state.db.tables.workflow_runs = [run({ synced_at: at(NOW - MINUTE) })];
+    expect(await askedAtEach([0, 358])).toEqual([
+      [0, 'later'],
+      [358, 'later'],
+    ]);
+    expect(await askedAfter(359)).toBe('now');
+    expect(putOffs()).toEqual([]);
+  });
+
+  it('is given as long for a word as the longest stage of its workflow', () => {
+    const HOURS_IN: Record<string, number> = { minutes: 1 / 60, hours: 1 };
+    const limits = runWorkflow.nodes.flatMap(({ parameters }) => {
+      const { limitWaitTime, resumeAmount, resumeUnit } = parameters as { limitWaitTime?: boolean; resumeAmount?: number; resumeUnit?: string };
+      return limitWaitTime ? [(resumeAmount ?? NaN) * (HOURS_IN[resumeUnit ?? ''] ?? NaN) * HOUR] : [];
+    });
+    expect(limits.length).toBeGreaterThan(5);
+    expect(Math.max(...limits)).toBe(OWN_RUN_SILENT_MS);
+  });
+});
+
 describe('a moment that cannot be told', () => {
-  it.each(['ops_releases', 'ops_starts', 'managed_servers', 'engine_connections'])('is no moment to begin in when %s cannot be read', async (table) => {
+  it.each(['ops_releases', 'ops_starts', 'managed_servers', 'workflow_runs', 'engine_connections'])('is no moment to begin in when %s cannot be read', async (table) => {
     kept();
     state.db.failures[table] = { code: '08006', message: 'connection reset' };
     expect(await momentOf(WAITING, NOW)).toBeNull();
@@ -199,6 +496,17 @@ describe('a moment that cannot be told', () => {
       { site: 'ops.agent', level: 'error', tags: { ask: 'newest', why: 'unread' } },
       { site: 'ops.agent', level: 'error', tags: { ask: 'newest', why: 'unread' } },
     ]);
+  });
+
+  it.each(['ops_intents', 'ops_release_unheard'])('is none when an engine is silent and %s does not answer', async (what) => {
+    kept();
+    checked('error', 1);
+    state.isIdle.mockResolvedValue(SILENT);
+    const error = { code: '08006', message: 'connection reset' };
+    state.db.failures[what] = error;
+    state.db.functions.ops_release_unheard = () => ({ data: null, error: what === 'ops_release_unheard' ? error : null });
+    expect(await momentOf(WAITING, NOW)).toBeNull();
+    expect(state.troubles).toEqual([]);
   });
 
   it('is none when the word that puts it off could not be written', async () => {

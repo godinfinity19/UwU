@@ -14,7 +14,7 @@ use std::time::Duration;
 use common::issued::{enrollment, issue, manifest, sign, signer_hex, stack, Issued};
 use common::machine::{Cut, Disk};
 use common::program::Recorded;
-use common::server::{Door, Office, Server, BOTH};
+use common::server::{with_media, Door, Office, Server};
 use common::{release, NOW};
 use uwu_agent::{
     now_ms, Action, Component, Ended, Generation, Manifest, Prepared, Program, Reason, ServerId, Systemd, Version,
@@ -50,7 +50,7 @@ fn an_unhealthy_release_goes_back_to_the_one_before_and_says_so() {
     let mut server = Server::new();
     server.issue(1, '1', None);
     server.run(4);
-    let sick: &'static [u8] = stack('2', &BOTH).leak();
+    let sick: &'static [u8] = with_media('2').leak();
     server.machine.borrow_mut().sick.push(sick);
     server.issue(2, '2', Some(1));
 
@@ -87,7 +87,7 @@ fn a_release_is_said_to_end_when_it_did_and_not_when_it_was_offered() {
 #[test]
 fn a_release_that_cannot_be_taken_back_is_reported_stuck() {
     let mut server = Server::new();
-    server.machine.borrow_mut().sick.push(stack('1', &BOTH).leak());
+    server.machine.borrow_mut().sick.push(with_media('1').leak());
     server.issue(1, '1', None);
 
     server.run(4);
@@ -124,7 +124,7 @@ fn after_a_second_release(is_sick: bool, cuts: &[Cut]) -> Server {
     server.issue(1, '1', None);
     server.run_until_it_stands(4);
     if is_sick {
-        server.machine.borrow_mut().sick.push(stack('2', &BOTH).leak());
+        server.machine.borrow_mut().sick.push(with_media('2').leak());
     }
     server.issue(2, '2', Some(1));
     server.run_until_it_stands(5);
@@ -193,7 +193,7 @@ fn a_step_that_fails_is_tried_again_after_a_wait() {
 /// the number it offered the release by, and the next one is taken.
 #[test]
 fn a_release_that_is_not_this_host_s_runs_nothing_and_the_product_is_told_why() {
-    let artifact = stack('2', &BOTH);
+    let artifact = with_media('2');
     let second = || manifest(2, Some(release("2026.12.24-1")), &artifact);
     let another_server =
         || ServerId::parse("00000000-0000-4000-8000-000000000001").unwrap_or_else(|_| panic!("not a server id"));
@@ -212,7 +212,7 @@ fn a_release_that_is_not_this_host_s_runs_nothing_and_the_product_is_told_why() 
         (
             Reason::OtherArtifact,
             Issued {
-                artifact: stack('6', &BOTH),
+                artifact: with_media('6'),
                 ..issue(&second(), &artifact)
             },
         ),
@@ -322,7 +322,7 @@ fn a_release_that_is_not_this_host_s_runs_nothing_and_the_product_is_told_why() 
 /// by. And a journal nobody can explain keeps every release out until a person looks.
 #[test]
 fn a_release_that_cannot_be_read_or_begun_is_told_by_the_number_it_was_offered_by() {
-    let artifact = stack('2', &BOTH);
+    let artifact = with_media('2');
     let unreadable = sign(b"uwu-release 2\n".to_vec(), &artifact);
     let good = issue(&manifest(2, Some(release("2026.12.24-1")), &artifact), &artifact);
     for (why, journal, issued) in [

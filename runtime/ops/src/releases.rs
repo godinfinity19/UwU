@@ -63,7 +63,7 @@ pub enum ReleaseEnded {
     Healthy,
     /// It did not take, and the host runs the one before it.
     RolledBack,
-    /// It did not take, and the host could not go back either.
+    /// It did not take, and the host could not go back with all of it. What works of it runs on there, the engine too.
     Stuck,
     /// The host would not apply it, and nothing ran for it.
     Refused,
