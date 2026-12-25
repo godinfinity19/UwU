@@ -1,6 +1,5 @@
 /**
- * One admitted request handed to the app on this same machine, and its answer brought back. When either
- * side leaves, the other is let go: the app hears that nobody waits, and the asker that nothing comes.
+ * One admitted request handed to the app on this same machine, and its answer brought back.
  */
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 
@@ -8,15 +7,19 @@ import type { Passage } from '../src/lib/origin/passage'
 
 import { HEADERS_MAX, LOOPBACK } from './limits'
 import { onwardHeaders } from './onward'
-import { replyTo } from './reply'
+import type { Reply } from './reply'
+
+/** One request that came through the site's own front door, and its answer. */
+export interface Admitted {
+  readonly req: IncomingMessage
+  readonly res: ServerResponse
+  readonly passage: Passage
+  readonly reply: Reply
+}
 
 export interface HandOnOptions {
   /** Where the app listens, on this machine's own address alone. */
   readonly appPort: number
-  /** How long a request that has been sent whole waits for its answer before the envelope is begun. */
-  readonly patienceMs: number
-  /** How often the envelope shows a sign of life. */
-  readonly heartbeatMs: number
   readonly tell: (line: string) => void
 }
 
@@ -28,9 +31,12 @@ const STAYS_OPEN = ['connection', 'keep-alive']
 
 const wordOf = (error: Error): string => (error as NodeJS.ErrnoException).code ?? error.name
 
-/** The same asked of the app, on this same machine. */
-function askApp(req: IncomingMessage, passage: Passage, appPort: number): http.ClientRequest {
-  return http.request({
+/** The same asked of the app, whose answer goes to whoever waits for it. */
+function askApp(
+  { req, res, passage, reply }: Admitted,
+  { appPort, tell }: HandOnOptions,
+): http.ClientRequest {
+  const onward = http.request({
     host: LOOPBACK,
     port: appPort,
     method: req.method,
@@ -39,54 +45,50 @@ function askApp(req: IncomingMessage, passage: Passage, appPort: number): http.C
     agent: false,
     maxHeaderSize: HEADERS_MAX,
   })
-}
-
-/** The wait for the app's answer, which ends once: by the answer, by its failing, or by nobody asking any more. */
-function waitForAnswer() {
-  let patience: NodeJS.Timeout | undefined
-  let isWaiting = true
-  return {
-    /** Calls `onOut` when the wait has lasted this long. */
-    lose(patienceMs: number, onOut: () => void): void {
-      if (isWaiting) patience = setTimeout(onOut, patienceMs)
-    },
-    /** Says whether it was still being waited for. */
-    end(): boolean {
-      clearTimeout(patience)
-      const wasWaiting = isWaiting
-      isWaiting = false
-      return wasWaiting
-    },
-  }
-}
-
-export function handOn(
-  req: IncomingMessage,
-  res: ServerResponse,
-  passage: Passage,
-  { appPort, patienceMs, heartbeatMs, tell }: HandOnOptions,
-): void {
-  const onward = askApp(req, passage, appPort)
-  const reply = replyTo(res, { heartbeatMs, onBroken: () => onward.destroy() })
-  const wait = waitForAnswer()
-
-  // counted from the request's end: until then Cloudflare is still sending, and waits for nothing
-  if (passage.unwraps) req.once('end', () => wait.lose(patienceMs, reply.begin))
+  let isAnswered = false
   onward.on('response', (answer) => {
-    wait.end()
+    isAnswered = true
     reply.give(answer)
   })
   onward.on('error', (error) => {
     // an answer given before the whole body was read closes the body's way: the answer is what counts
-    if (!wait.end()) return
+    if (isAnswered || res.destroyed) return
     tell(`the app gave no answer: ${wordOf(error)}`)
     reply.giveUp()
   })
-  res.on('close', () => {
-    wait.end()
+  return onward
+}
+
+/** Hands a request on as it comes. When its asker leaves, the app hears that nobody waits. */
+export function handOn(admitted: Admitted, options: HandOnOptions): void {
+  const { req, res, reply } = admitted
+  const onward = askApp(admitted, options)
+  // counted from the request's end: until then Cloudflare is still sending, and waits for nothing
+  req.once('end', reply.awaited)
+  res.once('close', () => {
     onward.destroy()
     // what the app did not want of the body is let go, so the connection can carry the next request
     req.resume()
   })
   req.pipe(onward)
+}
+
+export interface HandedWhole {
+  /** The body has gone over to the app, or will not. */
+  readonly onSent: (then: () => void) => void
+  /** The app is done with it: it has given its answer to the end, or broke off. */
+  readonly onOver: (then: () => void) => void
+}
+
+/**
+ * Hands on a request whose body was taken in whole. The app is heard out even when the asker leaves: it works on
+ * to its end whether anybody waits or not, and until then it holds the body.
+ */
+export function handOnWhole(admitted: Admitted, body: Buffer, options: HandOnOptions): HandedWhole {
+  const onward = askApp(admitted, options)
+  onward.end(body)
+  return {
+    onSent: (then) => void onward.once('finish', then).once('close', then),
+    onOver: (then) => void onward.once('close', then),
+  }
 }

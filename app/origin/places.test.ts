@@ -13,8 +13,8 @@ let places: ReturnType<typeof openPlaces>
 const told: string[] = []
 
 /** Somebody asks; what becomes of them is told under their name. */
-function come(name: string, shares: readonly Share[] = own(name)): Place {
-  const place = places.ask(shares)
+function come(name: string, shares: readonly Share[] = own(name), weight?: number): Place {
+  const place = places.ask(shares, { waitMs: WAIT_MS, weight })
   void place.comes.then((isTheirs) => told.push(`${name} ${isTheirs ? 'in' : 'away'}`))
   return place
 }
@@ -26,7 +26,7 @@ async function news(): Promise<string[]> {
 
 beforeEach(() => {
   vi.useFakeTimers()
-  places = openPlaces({ waitMs: WAIT_MS })
+  places = openPlaces()
   told.length = 0
 })
 afterEach(() => void vi.useRealTimers())
@@ -110,19 +110,67 @@ describe('places', () => {
     expect(await news()).toEqual([])
   })
 
-  it('are theirs for the time that was said last, and whoever is out of it hears so', async () => {
-    const [first, second] = [come('a'), come('a')]
-    const over: string[] = []
-    first.keepFor(1_000, () => over.push('first'))
-    first.keepFor(2_000, () => over.push('first, later'))
+  it('are theirs for the time that was said last', async () => {
+    const first = come('a')
+    come('a')
+    first.keepFor(1_000)
+    first.keepFor(2_000)
     await vi.advanceTimersByTimeAsync(1_999)
-    expect([await news(), over]).toEqual([['a in'], []])
+    expect(await news()).toEqual(['a in'])
     await vi.advanceTimersByTimeAsync(1)
-    expect([await news(), over]).toEqual([['a in'], ['first, later']])
-    second.keepFor(1_000, () => over.push('second'))
-    second.leave()
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(over).toEqual(['first, later'])
+    expect(await news()).toEqual(['a in'])
+  })
+
+  it('are waited for as long as each asker says', async () => {
+    come('a')
+    const ask = (waitMs: number) => places.ask(own('a'), { waitMs }).comes
+    const gaveUp: string[] = []
+    void ask(5_000).then((isTheirs) => gaveUp.push(`short ${isTheirs}`))
+    void ask(9_000).then((isTheirs) => gaveUp.push(`long ${isTheirs}`))
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(gaveUp).toEqual(['short false'])
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(gaveUp).toEqual(['short false', 'long false'])
+  })
+})
+
+describe('places by weight', () => {
+  /** Ten for all and six for each, whatever that is of. */
+  const heavy = (name: string): Share[] => [
+    { of: 'all', places: 10, line: 9 },
+    { of: name, places: 6, line: 9 },
+  ]
+
+  it('are taken by as much as fits, to the last of it and no further', async () => {
+    const six = come('a', heavy('a'), 6)
+    come('b', heavy('b'), 5)
+    come('c', heavy('c'), 4)
+    expect(await news()).toEqual(['a in', 'c in'])
+    six.leave()
+    expect(await news()).toEqual(['b in'])
+  })
+
+  it('are kept from one who has their whole share, though the rest is free', async () => {
+    come('a', heavy('a'), 4)
+    come('a', heavy('a'), 3)
+    come('b', heavy('b'), 3)
+    expect(await news()).toEqual(['a in', 'b in'])
+  })
+
+  it('go to several light ones when a heavy one leaves', async () => {
+    const all: Share[] = [{ of: 'all', places: 10, line: 9 }]
+    const ten = come('ten', all, 10)
+    for (const name of ['four', 'five', 'one']) come(name, all, { four: 4, five: 5, one: 1 }[name])
+    ten.leave()
+    expect(await news()).toEqual(['ten in', 'four in', 'five in', 'one in'])
+  })
+
+  it('never come for more than there is: it waits its time and holds up nobody', async () => {
+    come('giant', heavy('giant'), 7)
+    come('a', heavy('a'), 6)
+    expect(await news()).toEqual(['a in'])
+    await vi.advanceTimersByTimeAsync(WAIT_MS)
+    expect(await news()).toEqual(['giant away'])
   })
 })
 

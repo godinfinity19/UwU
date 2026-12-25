@@ -3,17 +3,17 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 
 import { ORIGIN_HEADER, PASSAGE_HEADER } from '../src/lib/origin/headers'
 
-import { createFront, type FrontOptions } from './front'
-import { KEY, listen, noteFor } from './stand-in'
+import { createFront } from './front'
+import { KEY, listen, noteFor, PASSAGE } from './stand-in'
+import type { Times } from './times'
 
 export const PATIENCE_MS = 60
 export const HEARTBEAT_MS = 15
 
 type App = (req: IncomingMessage, res: ServerResponse) => void
-type Times = Pick<FrontOptions, 'waitMs' | 'keepMs' | 'bodyMs'>
 
 /** A front before an app of a few lines; `seen` is every request that reached the app. */
-export async function serve(app: App, times: Times = {}) {
+export async function serve(app: App, times: Partial<Times> = {}) {
   const seen: IncomingMessage[] = []
   const told: string[] = []
   const appPort = await listen(http.createServer((req, res) => (seen.push(req), app(req, res))))
@@ -21,9 +21,7 @@ export async function serve(app: App, times: Times = {}) {
     key: await KEY,
     appPort,
     tell: (line) => told.push(line),
-    patienceMs: PATIENCE_MS,
-    heartbeatMs: HEARTBEAT_MS,
-    ...times,
+    times: { patienceMs: PATIENCE_MS, heartbeatMs: HEARTBEAT_MS, ...times },
   })
   const url = `http://127.0.0.1:${await listen(front)}`
   return { url, seen, told }
@@ -32,6 +30,8 @@ export async function serve(app: App, times: Times = {}) {
 /** `unwraps` is said only where an answer is late on purpose: a busy machine makes any answer late. */
 type Asked = RequestInit & {
   readonly unwraps?: boolean
+  /** Where they ask from, as Cloudflare says it. */
+  readonly address?: string
   readonly now?: number
   /** Node's `fetch` asks for it beside a body that is still being written. */
   readonly duplex?: 'half'
@@ -41,9 +41,10 @@ type Asked = RequestInit & {
 export async function ask(
   url: string,
   target: string,
-  { unwraps = false, now, ...init }: Asked = {},
+  { unwraps = false, address = PASSAGE.address, now, ...init }: Asked = {},
 ): Promise<Response> {
-  const note = await noteFor(target, { method: init.method, passage: { unwraps }, now })
+  const passage = { unwraps, address }
+  const note = await noteFor(target, { method: init.method, passage, now })
   return fetch(`${url}${target}`, {
     redirect: 'manual',
     ...init,

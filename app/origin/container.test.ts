@@ -9,11 +9,9 @@ import { parse } from 'yaml'
 
 import { HANDED_NAMES } from '../src/app/(dashboard)/platform/handover/allowlist'
 import { CONTABO_SECRET_NAMES } from '../src/lib/contabo/secrets'
-import { STRETCH_MAX_BYTES } from '../src/lib/templates/content-repost/source-file'
 
-import { sharesOf } from './crowd'
 import { LAST_WORD_MS, STOP_WITHIN_MS } from './limits'
-import { PASSAGE } from './stand-in'
+import { AT_DOOR, COPIES, IN_APP, type Heavy } from './rooms'
 
 const folder = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../infra/api')
 const text = (file: string): string => readFileSync(path.join(folder, file), 'utf8')
@@ -22,6 +20,9 @@ interface Compose {
   readonly services: { readonly 'uwu-app': Record<string, unknown> }
   readonly networks: Record<string, Record<string, unknown>>
 }
+/** What the process is at rest without its heap, in MiB: its program, its threads' stacks, its sockets. */
+const BESIDE_THE_HEAP = 70
+
 const { services, networks } = parse(text('compose.yaml')) as Compose
 const app = services['uwu-app']
 
@@ -36,13 +37,15 @@ describe('the container of the app on our own server', () => {
     expect(Number(grace) * 1_000).toBeGreaterThan(STOP_WITHIN_MS + LAST_WORD_MS)
   })
 
-  it('has room beside the heap for every stretch of a file the front lets in at once', () => {
-    const heap = /--max-old-space-size=(\d+)/.exec(String(app.command))?.[1]
-    const limit = /^(\d+)m$/.exec(String(app.mem_limit))?.[1]
-    const [everyone] = sharesOf('write', {}, PASSAGE)
-    const stretches = (everyone?.places ?? NaN) * (STRETCH_MAX_BYTES / 1024 / 1024)
-    // Next keeps one and copies it for the middleware, its door makes it whole, `fetch` copies that, and TLS as well
-    expect(Number(limit) - Number(heap)).toBeGreaterThanOrEqual(stretches * 6)
+  it('has room for its heap at the fullest and for every body the front lets in, all at once', () => {
+    const heap = Number(/--max-old-space-size=(\d+)/.exec(String(app.command))?.[1])
+    const limit = Number(/^(\d+)m$/.exec(String(app.mem_limit))?.[1])
+    const kinds = Object.keys(COPIES) as Heavy[]
+    const bytes = kinds.reduce(
+      (sum, kind) => sum + AT_DOOR[kind].all.places + IN_APP[kind].all.places * COPIES[kind],
+      0,
+    )
+    expect(heap + BESIDE_THE_HEAP + bytes / 1024 / 1024).toBeLessThanOrEqual(limit)
     expect(app.memswap_limit).toBe(app.mem_limit)
   })
 

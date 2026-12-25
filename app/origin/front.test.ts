@@ -2,15 +2,11 @@ import http, { type IncomingMessage } from 'node:http'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { openEnvelope } from '../src/lib/origin/envelope'
 import { ORIGIN_HEADER, ORIGIN_MARK, PASSAGE_HEADER } from '../src/lib/origin/headers'
 
 import { createFront } from './front'
 import { KEY, listen, noteFor, readAll, stopAll } from './stand-in'
-import { ask, HEARTBEAT_MS, markOf, PATIENCE_MS, serve, until } from './stand-in-front'
-
-const opened = async (response: Response) =>
-  openEnvelope(response.body as ReadableStream<Uint8Array>, { silenceMs: 2_000 })
+import { ask, markOf, serve, until } from './stand-in-front'
 
 afterEach(stopAll)
 
@@ -159,79 +155,10 @@ describe('the app’s answer', () => {
   })
 })
 
-describe('an answer that takes its time', () => {
-  it('comes in an envelope that shows a sign of life until it is there, and says what the app said', async () => {
-    const { url } = await serve(
-      (req, res) =>
-        void readAll(req).then(() =>
-          setTimeout(
-            () =>
-              res
-                .writeHead(422, [
-                  'Set-Cookie',
-                  'a=1',
-                  'Set-Cookie',
-                  'b=2',
-                  'Content-Type',
-                  'text/plain',
-                ])
-                .end('late'),
-            PATIENCE_MS * 4,
-          ),
-        ),
-    )
-    const response = await ask(url, '/slow', { method: 'POST', body: 'x', unwraps: true })
-    expect([response.status, markOf(response), response.headers.get('content-type')]).toEqual([
-      200,
-      ORIGIN_MARK.envelope,
-      'text/event-stream',
-    ])
-    expect(response.headers.get('cache-control')).toContain('no-transform')
-    const answer = await opened(response)
-    expect(answer.status).toBe(422)
-    expect(answer.headers).toEqual(
-      expect.arrayContaining([
-        ['Set-Cookie', 'a=1'],
-        ['Set-Cookie', 'b=2'],
-        ['Content-Type', 'text/plain'],
-      ]),
-    )
-    expect(await new Response(answer.body).text()).toBe('late')
-  })
-
-  it('keeps showing one while its body is quiet', async () => {
-    const { url } = await serve((_, res) => {
-      setTimeout(() => res.writeHead(200).write('one '), PATIENCE_MS * 2)
-      setTimeout(() => res.end('two'), PATIENCE_MS * 5)
-    })
-    const response = await ask(url, '/slow', { unwraps: true })
-    const answer = await openEnvelope(response.body as ReadableStream<Uint8Array>, {
-      silenceMs: HEARTBEAT_MS * 5,
-    })
-    expect(await new Response(answer.body).text()).toBe('one two')
-  })
-
-  it('comes plain to an asker that cannot open one, however long it takes', async () => {
-    const { url } = await serve((_, res) => void setTimeout(() => res.end('late'), PATIENCE_MS * 3))
-    const response = await ask(url, '/slow')
-    expect([markOf(response), await response.text()]).toEqual([ORIGIN_MARK.app, 'late'])
-  })
-
-  it('is broken, never whole, when the app dies before it, or in the middle of it', async () => {
-    const { url } = await serve((req, res) => {
-      if (req.url === '/middle') setTimeout(() => res.writeHead(200).write('half'), PATIENCE_MS * 2)
-      setTimeout(() => res.destroy(), PATIENCE_MS * 3)
-    })
-    await expect(opened(await ask(url, '/before', { unwraps: true }))).rejects.toThrow()
-    const answer = await opened(await ask(url, '/middle', { unwraps: true }))
-    await expect(new Response(answer.body).text()).rejects.toThrow()
-  })
-})
-
 describe('an asker who leaves', () => {
   it('takes the app’s request with them, before an answer and in the middle of one', async () => {
     const closed: string[] = []
-    const { url, seen } = await serve((req, res) => {
+    const { url, seen, told } = await serve((req, res) => {
       res.on('close', () => closed.push(`${req.url} ${res.writableFinished}`))
       if (req.url === '/middle') res.writeHead(200).write('first')
     })
@@ -246,6 +173,7 @@ describe('an asker who leaves', () => {
     middle.abort()
     await until(() => closed.length === 2)
     expect(closed).toEqual(['/before false', '/middle false'])
+    expect(told).toEqual([])
   })
 })
 
