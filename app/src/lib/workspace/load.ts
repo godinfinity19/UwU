@@ -2,8 +2,10 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import type { StatusCache } from '@/lib/status-cache/cache';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { ABSENT_CODES } from '@/lib/supabase/sqlstate';
+import { summaryCodec, type SummaryRead } from '@/lib/workspace/kept';
 import { CONNECTION_COLUMNS, mapAll, mapConnection, mapInstall, mapRun, mapServer } from '@/lib/workspace/map';
 import { EMPTY_WORKSPACE, type WorkspaceData, type WorkspaceTable } from '@/lib/workspace/types';
 import type { Database } from '@/types/db';
@@ -68,13 +70,15 @@ async function read(
   return data ?? [];
 }
 
-export async function loadWorkspace(supabase: SupabaseClient<Database>, orgId: string): Promise<WorkspaceLoad> {
+type Collections = SummaryRead<{ degraded: WorkspaceTable[]; failed: WorkspaceLoad['failed'] }>;
+
+/** The organization's four collections, as the database answers them now. */
+async function readCollections(supabase: SupabaseClient<Database>, orgId: string): Promise<Collections> {
   const degraded: WorkspaceTable[] = [];
   const failed: WorkspaceLoad['failed'] = [];
-  const loadedAt = new Date().toISOString();
   const server = createSupabaseAdminClient();
 
-  const [connectionRows, installRows, runRows, serverRows, members] = await Promise.all([
+  const [connectionRows, installRows, runRows, serverRows] = await Promise.all([
     read(
       'engine_connections',
       () =>
@@ -124,7 +128,6 @@ export async function loadWorkspace(supabase: SupabaseClient<Database>, orgId: s
       degraded,
       failed,
     ),
-    supabase.from('memberships').select('user_id', { count: 'exact', head: true }).eq('org_id', orgId),
   ]);
 
   const connections = mapAll(connectionRows, mapConnection);
@@ -132,25 +135,44 @@ export async function loadWorkspace(supabase: SupabaseClient<Database>, orgId: s
   const runs = mapAll(runRows, mapRun);
   const servers = mapAll(serverRows, mapServer);
 
-  const data: WorkspaceData = {
-    ...EMPTY_WORKSPACE,
-    connections: connections.items,
-    installs: installs.items,
-    runs: runs.items,
-    servers: servers.items,
-    memberCount: members.count ?? EMPTY_WORKSPACE.memberCount,
-  };
-
   const dropped = connections.dropped + installs.dropped + runs.dropped + servers.dropped;
   if (dropped > 0) {
     console.warn('[workspace] rows refused by the mappers:', { connections: connections.dropped, installs: installs.dropped, runs: runs.dropped, servers: servers.dropped });
   }
 
   return {
-    data,
+    data: { connections: connections.items, installs: installs.items, runs: runs.items, servers: servers.items },
     dropped,
     degraded,
     failed,
-    loadedAt,
+    isWhole: degraded.length === 0 && failed.length === 0,
   };
+}
+
+const countMembers = (supabase: SupabaseClient<Database>, orgId: string) =>
+  supabase.from('memberships').select('user_id', { count: 'exact', head: true }).eq('org_id', orgId);
+
+/** A cache of the collections, for the role the page is drawn for. The session, organization and role come first. */
+export type Kept = { readonly role: string; readonly cache: StatusCache };
+
+export async function loadWorkspace(supabase: SupabaseClient<Database>, orgId: string, kept?: Kept): Promise<WorkspaceLoad> {
+  const loadedAt = new Date().toISOString();
+  const read = () => readCollections(supabase, orgId);
+  const collections = kept
+    ? kept.cache.remember({ orgId, role: kept.role }, summaryCodec(orgId, { degraded: [], failed: [] }), async () => {
+        const found = await read();
+        /* asked after the rows: someone put out of the organization meanwhile reads it as empty, which is not it */
+        const holds = found.isWhole && ((await countMembers(supabase, orgId)).count ?? 0) > 0;
+        return { ...found, isWhole: holds };
+      })
+    : read();
+  const [{ data: found, dropped, degraded, failed }, members] = await Promise.all([collections, countMembers(supabase, orgId)]);
+
+  const data: WorkspaceData = {
+    ...EMPTY_WORKSPACE,
+    ...found,
+    memberCount: members.count ?? EMPTY_WORKSPACE.memberCount,
+  };
+
+  return { data, dropped, degraded, failed, loadedAt };
 }
