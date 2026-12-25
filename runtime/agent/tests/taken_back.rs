@@ -71,10 +71,29 @@ fn it_goes_back_to_the_healthy_one_before_then_the_new_one_is_taken() {
 
             assert!(server.run(5));
             assert!(server.runs('3'), "{:?}", cut(step));
-            // how it ended is no news of a release of this generation, which is all the product keeps
-            assert_eq!(server.reports(), [(1, Ended::Healthy), (3, Ended::Healthy)]);
+            assert_eq!(
+                server.reports(),
+                [(1, Ended::Healthy), (2, Ended::RolledBack), (3, Ended::Healthy)]
+            );
         }
     }
+}
+
+/// It is an end like any other, and the product keeps how every release it gave this server ended, whatever generation
+/// is under way: it hears of this one before it is asked for those of the new generation.
+#[test]
+fn the_product_is_told_of_it_at_once() {
+    let mut server = half_way(Cut::After, 2);
+    server.office.borrow_mut().asked.clear();
+
+    server.run(5);
+
+    let asked = ["enroll", "report", "newest", "newest", "report"];
+    assert_eq!(server.office.borrow().asked, asked);
+    assert_eq!(
+        server.reports(),
+        [(1, Ended::Healthy), (2, Ended::RolledBack), (3, Ended::Healthy)]
+    );
 }
 
 #[test]
@@ -92,7 +111,10 @@ fn it_goes_back_though_not_one_step_of_it_was_tried() {
     server.run(5);
 
     assert_eq!(taken_back(&server, 2, "healthy_release"), 1, "{:?}", server.said);
-    assert_eq!(server.reports(), [(1, Ended::Healthy), (3, Ended::Healthy)]);
+    assert_eq!(
+        server.reports(),
+        [(1, Ended::Healthy), (2, Ended::RolledBack), (3, Ended::Healthy)]
+    );
 }
 
 #[test]
@@ -108,7 +130,7 @@ fn with_no_healthy_one_before_it_is_given_up_and_the_new_one_is_taken() {
 
         assert_eq!(taken_back(&server, 1, "nothing"), 1, "{:?}", server.said);
         assert!(server.runs('3'));
-        assert_eq!(server.reports(), [(2, Ended::Healthy)]);
+        assert_eq!(server.reports(), [(1, Ended::Stuck), (2, Ended::Healthy)]);
     }
 }
 
@@ -124,7 +146,10 @@ fn a_reboot_on_the_way_back_changes_nothing() {
             server.run_until_it_stands(6);
 
             assert!(server.runs('3'), "{:?}", cut(step));
-            assert_eq!(server.reports(), [(1, Ended::Healthy), (3, Ended::Healthy)]);
+            assert_eq!(
+                server.reports(),
+                [(1, Ended::Healthy), (2, Ended::RolledBack), (3, Ended::Healthy)]
+            );
             assert_eq!(server.disk.kept(), ["1", "3"]);
         }
     }
@@ -139,7 +164,10 @@ fn a_way_back_that_fails_three_times_does_not_keep_the_new_one_out() {
 
     assert_eq!(taken_back(&server, 2, "stuck"), 1, "{:?}", server.said);
     assert!(server.runs('3'));
-    assert_eq!(server.reports(), [(1, Ended::Healthy), (3, Ended::Healthy)]);
+    assert_eq!(
+        server.reports(),
+        [(1, Ended::Healthy), (2, Ended::Stuck), (3, Ended::Healthy)]
+    );
 }
 
 /// A generation only goes up. One below the release's own is an answer to doubt, and nothing is undone on it.

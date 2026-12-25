@@ -4,10 +4,11 @@
 
 mod common;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
+use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -17,7 +18,8 @@ use common::program::Recorded;
 use common::server::{with_media, Door, Office, Server};
 use common::{release, NOW};
 use uwu_agent::{
-    now_ms, Action, Component, Ended, Generation, Manifest, Prepared, Program, Reason, ServerId, Systemd, Version,
+    now_ms, Action, Component, Durable, Ended, Generation, Home, Manifest, Prepared, Program, Reason, ServerId,
+    Systemd, Version,
 };
 
 /// The images of a server's first release are two asks of its machine, and its engine's install the third.
@@ -315,6 +317,84 @@ fn a_release_that_is_not_this_host_s_runs_nothing_and_the_product_is_told_why() 
         server.run(4);
 
         assert!(server.runs('3'), "{why:?}");
+    }
+}
+
+/// A number the signer used twice: what ended under it is another release, and this one is not told to have ended so.
+#[test]
+fn another_release_under_a_number_that_ended_is_not_told_to_have_ended_as_the_first_did() {
+    let server = Server::new();
+    server.issue(1, '1', None);
+    let mut program = server.program(io::sink());
+    let mut turns = |number: usize| {
+        for _ in 0..number {
+            program.turn(|| NOW).unwrap_or_else(|e| panic!("{e}"));
+        }
+    };
+    turns(4);
+    assert_eq!(server.reports(), [(1, Ended::Healthy)]);
+    server.office.borrow_mut().reports.clear();
+    server.issue(1, '2', None);
+
+    turns(2);
+
+    assert!(server.runs('1'));
+    assert_eq!(server.reports(), [(1, Ended::Refused(Reason::UnexplainedJournal))]);
+}
+
+/// Its disk filled up before a word of the release was written down, so the last ending in the journal is the one's
+/// before it.
+#[test]
+fn a_release_that_could_not_be_noted_down_is_not_told_to_have_ended_as_the_one_before_it_did() {
+    let server = Server::new();
+    server.issue(1, '1', None);
+    let disk = Rc::new(Filling::default());
+    let home = Home::open(&server.disk.home, disk.clone()).unwrap_or_else(|e| panic!("{e:?}"));
+    let mut lines = Vec::new();
+    let mut program = server.program_on(home, server.host(), &mut lines);
+    let mut turns = |number: usize| {
+        for _ in 0..number {
+            program.turn(|| NOW).unwrap_or_else(|e| panic!("{e}"));
+        }
+    };
+    turns(4);
+    server.issue(2, '2', Some(1));
+    turns(1);
+    disk.is_full.set(true);
+
+    turns(2);
+
+    assert_eq!(server.reports(), [(1, Ended::Healthy)]);
+    disk.is_full.set(false);
+    turns(2);
+    assert_eq!(server.reports(), [(1, Ended::Healthy), (2, Ended::Healthy)]);
+    let said = String::from_utf8_lossy(&lines);
+    assert_eq!(said.matches(r#""why":"disk""#).count(), 1, "{said}");
+}
+
+/// A disk that keeps nothing more while it is full.
+#[derive(Debug, Default)]
+struct Filling {
+    is_full: Cell<bool>,
+}
+
+impl Durable for Filling {
+    fn sync_file(&self, _: &fs::File) -> io::Result<()> {
+        self.kept()
+    }
+
+    fn sync_folder(&self, _: &Path) -> io::Result<()> {
+        self.kept()
+    }
+}
+
+impl Filling {
+    fn kept(&self) -> io::Result<()> {
+        if self.is_full.get() {
+            Err(io::ErrorKind::StorageFull.into())
+        } else {
+            Ok(())
+        }
     }
 }
 

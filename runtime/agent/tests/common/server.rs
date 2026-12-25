@@ -2,7 +2,7 @@
 //! Root's half of an install are real, and the machine goes down wherever a test says.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -25,13 +25,13 @@ pub fn with_media(version: char) -> Vec<u8> {
 }
 
 /// The product's side of the door: the newest release of the host's generation while nobody reported it, and the first
-/// report of each release of that generation. It knows no other by its number.
+/// report of each release it offered this host, one of a generation that is over by now included. It knows no other by
+/// its number.
 #[derive(Default)]
 pub struct Office {
     pub generation: u64,
     pub newest: Option<(u64, Issued)>,
-    /// The generation each release was offered under.
-    pub offered: BTreeMap<u64, u64>,
+    pub offered: BTreeSet<u64>,
     pub reports: BTreeMap<u64, Ended>,
     /// Work of the customer's is under way: a release that waits for a host is not offered to it.
     pub is_at_work: bool,
@@ -62,7 +62,7 @@ impl Product for Door {
             ended,
         } = ask
         {
-            if office.offered.get(&sequence) == Some(&office.generation) {
+            if office.offered.contains(&sequence) {
                 office.reports.entry(sequence).or_insert(ended);
             }
         }
@@ -88,7 +88,7 @@ impl Product for Door {
             signature: issued.signature.clone(),
             artifact: issued.artifact.clone(),
         };
-        office.offered.insert(release.0, generation.0);
+        office.offered.insert(release.0);
         Ok(Answer::Release(generation, offered))
     }
 }

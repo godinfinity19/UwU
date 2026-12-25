@@ -39,12 +39,15 @@ enum Line<'a> {
     NoSigner { at: u64 },
     /// The images of a release are on the host: it is asked for once more, and begun when it is offered again.
     ReleaseBrought { at: u64, release: u64 },
-    /// How a release ended here, one this host does not apply included, and then why.
+    /// How a release ended here, one this host does not apply included, and then why; with what the service manager or
+    /// the disk answered to the last way back, where that is what ended it.
     Release {
         at: u64,
         release: u64,
         #[serde(flatten)]
         ended: Ended,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        answer: Option<&'a str>,
     },
     /// A release left half applied under a generation that is over, and where the host was taken back to:
     /// `healthy_release`, `nothing` (there was none before it) or `stuck` (going back failed too).
@@ -114,7 +117,16 @@ impl<W: Write> Log<W> {
         self.line(&match *settled {
             Settled::Nothing => return Ok(()),
             Settled::Brought(Sequence(release)) => Line::ReleaseBrought { at, release },
-            Settled::Ended(Sequence(release), ended) => Line::Release { at, release, ended },
+            Settled::Ended {
+                release: Sequence(release),
+                ended,
+                ref answer,
+            } => Line::Release {
+                at,
+                release,
+                ended,
+                answer: answer.as_deref(),
+            },
             Settled::TakenBack(Sequence(release), to) => Line::ReleaseTakenBack { at, release, to },
             Settled::Halted { why, ref answer } => Line::ReleaseHalted {
                 at,
