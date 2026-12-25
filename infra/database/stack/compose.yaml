@@ -73,6 +73,8 @@ services:
       # a page asks for several things at once: each may bring the same renewal ticket, and the second is no thief
       GOTRUE_SECURITY_REFRESH_TOKEN_REUSE_INTERVAL: 10
       GOTRUE_MAILER_AUTOCONFIRM: 'false'
+      # mails an hour for the whole service: the mailbox takes 50 (https://www.zoho.com/mail/help/adminconsole/rates-and-limits.html), ten are left for letters by hand
+      GOTRUE_RATE_LIMIT_EMAIL_SENT: "40"
       GOTRUE_AUDIT_LOG_DISABLE_POSTGRES: 'true'  # as the old one had it: its log of who signed in from where is no row to keep
       # an hour for the link, and an hour for the browser that asked for it: five minutes unless told, and a link opened
       # later was then spent and signed nobody in
