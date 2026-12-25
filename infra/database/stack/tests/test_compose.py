@@ -14,6 +14,22 @@ class SignInMails(unittest.TestCase):
         self.assertEqual(int(told[1]), 40)
 
 
+class NoPasswordInALog(unittest.TestCase):
+    ROLES = (STACK / 'start' / '99-roles.sql').read_text(encoding='utf-8')
+    INSTALL = (STACK / 'install.sh').read_text(encoding='utf-8')
+
+    def test_the_services_passwords_are_set_with_statement_logging_off(self):
+        self.assertLess(self.ROLES.index('\nset log_statement = none;\n'), self.ROLES.index('ALTER USER'))
+
+    def test_the_images_own_start_writes_the_superusers_with_it_off_and_only_the_first_start_does_that(self):
+        self.assertIn('\\if :{?later}\n\\else\nalter database postgres set log_statement = none;\n\\endif\n', self.ROLES)
+
+    def test_install_turns_it_on_again_before_any_service_starts(self):
+        alone, on_again = self.INSTALL.index('\nup db ||'), self.INSTALL.index('alter database postgres reset log_statement')
+        self.assertLess(alone, on_again)
+        self.assertLess(on_again, self.INSTALL.index('\nup ||'))
+
+
 class DoorsWithoutAKey(unittest.TestCase):
     CADDY = (STACK / 'start' / 'Caddyfile').read_text(encoding='utf-8')
 

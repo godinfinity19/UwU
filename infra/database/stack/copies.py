@@ -487,9 +487,9 @@ def kept_somewhere(copy, one):
 def set_passwords(database):
     """The database comes back with the passwords of the machine it was copied on, and the services hold this one's.
     What an empty volume runs once says them again, from what the database's container was given."""
-    # neither the database's log nor ours may keep a statement that holds one
-    done = subprocess.run(['docker', 'exec', database, 'psql', '-U', 'supabase_admin', '-h', '/var/run/postgresql', '-d', 'postgres', '-Xq', '-v', 'ON_ERROR_STOP=1',
-                           '-c', 'set log_statement = none', '-c', 'set log_min_error_statement = panic', '-f', ROLES], capture_output=True)
+    # neither the database's log nor ours may keep a statement that holds one; the file turns the first of them off
+    done = subprocess.run(['docker', 'exec', database, 'psql', '-U', 'supabase_admin', '-h', '/var/run/postgresql', '-d', 'postgres', '-Xq', '-v', 'ON_ERROR_STOP=1', '-v', 'later=1',
+                           '-c', 'set log_min_error_statement = panic', '-f', ROLES], capture_output=True)
     if done.returncode:
         sys.exit("the copy is laid in, but the database did not take the passwords of this server: sign-in, the data API and storage are left stopped")
 

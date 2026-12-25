@@ -50,7 +50,10 @@ chown "$(docker run --rm --network none --entrypoint id "$(sed -n 's/^ *image: \
 quietly() { local said; said=$("$@" 2>&1) || { printf '%s\n' "$said" | tail -5 >&2; return 1; }; }
 quietly compose config --quiet
 quietly compose pull
-up() { quietly compose up -d --wait --wait-timeout 120 --remove-orphans; }
+up() { quietly compose up -d --wait --wait-timeout 120 --remove-orphans "$@"; }
 # a database that was down until now is still called unhealthy for a few seconds after it starts, and the rest gives up at once
+up db || { echo "once more, in 15 s" >&2; sleep 15; up db; }
+# the first start of an empty volume leaves statement logging off, for the passwords it writes (start/99-roles.sql)
+quietly docker exec "$STACK-db-1" psql -U supabase_admin -h /var/run/postgresql -d postgres -q -c 'alter database postgres reset log_statement'
 up || { echo "once more, in 15 s" >&2; sleep 15; up; }
 docker ps --filter "label=com.docker.compose.project=$STACK" --format '{{.Names}} | {{.Status}}'

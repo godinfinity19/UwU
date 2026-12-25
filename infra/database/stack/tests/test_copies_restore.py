@@ -52,7 +52,8 @@ class RestoredCopy(unittest.TestCase):
         setting = next(line for line in asked if 'psql' in line)
         self.assertIn('-h /var/run/postgresql', setting)
         self.assertIn('-f /docker-entrypoint-initdb.d/init-scripts/99-roles.sql', setting)
-        self.assertLess(setting.index('log_statement = none'), setting.index('99-roles.sql'))
+        # the file turns statement logging off itself; told it is no first start, it leaves the database's own setting be
+        self.assertIn('-v later=1', setting)
         self.assertLess(asked.index('start test-db-1'), asked.index(setting))
         self.assertLess(asked.index(setting), asked.index(f'start {OTHERS}'))
         self.assertIn('restored 20200101T000000Z', said)
