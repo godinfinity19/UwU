@@ -8,3 +8,9 @@ export const HEADERS_MAX = 64 * 1024
 
 /** For a whole request to arrive: a phone on a poor line sending the largest stretch of a video. */
 export const REQUEST_MAX_MS = 15 * 60_000
+
+/** Asked to stop, what runs may go on for this long: a publication above all. */
+export const STOP_WITHIN_MS = 5 * 60_000
+
+/** For what is already on its way out once nothing runs any more: a last line to the error tracker. */
+export const LAST_WORD_MS = 2_000

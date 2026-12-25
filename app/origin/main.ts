@@ -5,11 +5,8 @@
  * A stop lets what runs finish, a publication above all: `infra/api/compose.yaml` gives the container a
  * little longer than this does before it is killed.
  */
+import { LAST_WORD_MS, STOP_WITHIN_MS } from './limits'
 import { startServer, type RunningServer } from './server'
-
-const STOP_WITHIN_MS = 5 * 60_000
-/** For what is already on its way out once nothing runs any more: a last line to the error tracker. */
-const LAST_WORD_MS = 2_000
 
 const tell = (line: string): void => console.warn(`uwu-app: ${line}`)
 

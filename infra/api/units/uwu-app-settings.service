@@ -1,0 +1,12 @@
+# /etc/systemd/system: /run is empty after a restart of the machine, and Docker starts the app's container by itself
+[Unit]
+Description=The settings of the app, opened into memory before its container starts
+Before=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/uwu/app/hand-settings.sh
+
+[Install]
+WantedBy=docker.service
