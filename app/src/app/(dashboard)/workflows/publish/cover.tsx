@@ -224,6 +224,13 @@ export function PictureSlot({ image, onChange, legend }: { image: Blob | null; o
 
   /** the person's latest word: a picture still being read for an earlier one is let go */
   const turn = useRef(0);
+  // a slot that leaves is the person's latest word too: its report would choose "upload" again
+  useEffect(
+    () => () => {
+      turn.current += 1;
+    },
+    [],
+  );
 
   const take = (file: File | undefined): void => {
     if (!file) return;

@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { findAll, mount, render } from '@/test/hook-host';
+import { findAll, leave, mount, render } from '@/test/hook-host';
 
 import { PictureSlot } from './cover';
 
@@ -42,6 +42,19 @@ describe('a picture slot', () => {
     await settle();
 
     expect(onChange.mock.calls).toEqual([[last]]);
+  });
+
+  // its report sets the cover's choice to "upload", which the person has meanwhile left for another
+  it('says nothing of a picture that finishes reading after the slot has left', async () => {
+    const onChange = vi.fn();
+    const { pick } = slot(onChange);
+    pick('late');
+    leave();
+
+    reading.done[0]!(new Blob(['late']));
+    await settle();
+
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it('stays empty when the picture is removed while another is being read', async () => {
