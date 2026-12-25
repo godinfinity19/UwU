@@ -55,8 +55,8 @@ import {
  * filter row, a grid of platforms (each with how it stands and the one thing to
  * do there), and a window to manage a connected one: its accounts, the
  * permissions the sign-in asks for, what publishing does, where the sign-in is
- * kept. Facebook and Instagram are built, through one Meta sign-in; TikTok and
- * YouTube are the roadmap's next two and say "Soon" (`lib/publishing/platforms`).
+ * kept. Which platforms work and which say "Soon" is the registry's word
+ * (`lib/publishing/platforms`); Facebook and Instagram share one Meta sign-in.
  *
  * Every control calls a server action that checks the role again; the page only
  * offers what `can()` allows. No token reaches this component: an account is
