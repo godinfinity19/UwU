@@ -146,10 +146,11 @@ This platform is an **engine-agnostic automation control plane** — "the automa
 - Small, atomic commits. One logical change each. Never commit broken code to `main`.
 
 ## 11) Documentation discipline
-- The canonical docs are 11 files: `CLAUDE.md`, **`ISSUES.md`**, `docs/PRD.md`, `docs/PRODUCT.md`, `docs/DESIGN.md`, `docs/SECURITY.md`, `docs/api.md`, `docs/MASTER_OVERVIEW.md`, `ROADMAP.md`, `DECISIONS.md`, `CHANGELOG.md`. (`docs/agent.md` retired with the content assistant, ADR-061.)
+- The canonical docs are 11 files: `CLAUDE.md`, **`ISSUES.md`**, `docs/PRD.md`, `docs/PRODUCT.md`, `docs/DESIGN.md`, `docs/SECURITY.md`, `docs/api.md`, `docs/MASTER_OVERVIEW.md`, `ROADMAP.md`, `DECISIONS.md`, `CHANGELOG.md`. (`docs/agent.md` retired with the content assistant, ADR-061.) Beside them, one document for each area of the product, in `docs/areas/`.
 - **`ISSUES.md` is the living register** and the only one that answers "what is wrong *today*". `ROADMAP.md` holds direction and a done log; `DECISIONS.md` holds why a shape was chosen; `ISSUES.md` holds open defects, permanent traps, weak-but-working logic, and a log of mistakes actually made. They do not overlap: a trap belongs in ISSUES because it recurs, a decision belongs in DECISIONS because it was settled. Keep them current — if behavior changes, docs change in the same commit. (Architecture/conventions/security/design/OAuth reference now live in the "Harvested notes" section of this file.)
 - **`docs/PRD.md` is the design-free product spec** — what every page must contain and do, the business rules, and the honest gap list. It deliberately says nothing about colour, type or materials; the design contract below owns that. When a page's *behaviour* changes, PRD.md changes.
 - **The three principle files say how to choose, and hold no fact that has another home** (ADR-232; when to read which is §16). A change that breaks a line of theirs is a decision: the owner's word, an ADR, and the line changed in the same commit.
+- **Each area of the product has one document, and `docs/PRODUCT.md`, "The areas", is the map of them (ADR-240).** It gives the area's borders, its rules in a line each with the ADR behind them, and the folders it owns. Where a line and its ADR disagree the ADR wins and the line is mended. A new folder joins an area's table in the commit that makes it: `memory-check` fails on a folder with no area, a path claimed twice and a path that left the tree.
 - Public functions/modules get a short doc comment (purpose, params, returns).
 - **`REMASTER-PLAN/SESSION-LOG.md` is not one of the canonical docs and is not prose.** It is an
   append-only feed for a journal kept outside this repo (§0). Do not tidy it, do not
@@ -199,6 +200,7 @@ A token that enters the context is paid for when it is written, and again, at a 
 ## 16) Taking a request (ADR-232)
 The owner gives the goal and a first sketch of the way, and expects us to complete it. A step taken on the words alone is a mistake for `ISSUES.md` §5.
 - **Complete it before the first change.** Find what was left out, the environment or speciality it needs, and what will fail first; load the matching skills (§15); build the completed version, and say in one line what you added. The checklist: `docs/agents/requests.md`.
+- **Open the area's document before you work in the area** (`docs/areas/`, found from the map in `docs/PRODUCT.md`). A task that crosses a border reads both.
 - **Principles before choices.** They decide where this file and the ADRs are silent, and they replace what you assume a product should do:
   - what a customer can do, sees or is promised: `docs/PRODUCT.md`;
   - anything drawn, moved or worded on a screen: `docs/DESIGN.md`;

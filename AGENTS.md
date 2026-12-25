@@ -13,6 +13,9 @@ stands, what is open, how to run and check everything, and the rules that are ea
 starts from the master prompt `docs/handover/2026-12-20-MASTER-PROMPT.ar.md`; the access the owner gives it is
 `docs/handover/2026-12-20-owner-access-setup.ar.md`.
 
+**The product is divided into areas, and each has one document:** its borders, its rules, where its code lives and
+how a change is proven. Find yours on the map in `docs/PRODUCT.md`, "The areas", and open it before you work there.
+
 **The V6 plan, Rust first, is `NewVisionRust/`** (on `main` since 779dd64): read its `README.md` and
 `MASTER-PLAN.md` in full once. Its R01 to R18, held against the code, with what is kept, changed or put
 off, are in `docs/research/2026-12-20-v6-review.ar.md`; the build order is in `ROADMAP.md`.

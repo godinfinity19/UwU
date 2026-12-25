@@ -31,3 +31,7 @@ test('the gate where git cannot answer never passes the graph in silence (W-227)
   // a clone without `graphify-out/` (CI's, ISSUES ME-3) is told there is no graph; one with it, that git could not say
   assert.match(gateWithoutGit(), /(FAIL|WARN) {2}Graphify — /)
 })
+
+test('the gate where git cannot answer never passes the areas in silence (W-227)', () => {
+  assert.match(gateWithoutGit(), /FAIL {2}خريطة المناطق — git ماقالش/)
+})
