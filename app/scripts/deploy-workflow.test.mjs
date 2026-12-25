@@ -12,6 +12,9 @@ import { runInNewContext } from 'node:vm'
 // not a dependency of ours: OpenNext, which builds the Worker, brings it, and the lockfile holds its version
 import { parse } from 'yaml'
 
+import { SYSTEM_IMAGE } from '../src/lib/contabo/products.ts'
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url))
 const UI_CHECK = fileURLToPath(new URL('./ui-check.mjs', import.meta.url))
 const workflow = parse(readFileSync(new URL('../../.github/workflows/deploy.yml', import.meta.url), 'utf8'))
 const { jobs } = workflow
@@ -172,6 +175,43 @@ test('the Worker is built once, and the one that was checked is the one that shi
     assert.ok(downloads[0].place < at, `${name} takes the build before it uses it`)
     for (const step of stepsOf(name)) assert.doesNotMatch(step.run ?? '', /(?:cf:|next |run |opennextjs-cloudflare )build\b/, `${name} builds nothing`)
   }
+})
+
+test('the build carries the agent’s program, compiled on the system its servers run', () => {
+  const program = whereRuns('npm run agent:build')
+  assert.ok(program.name === build.name && program.at < build.at, 'it is there before the app’s build takes `public/`')
+  assert.equal(program.step.run, 'npm run agent:build', 'a program no server can run fails the step')
+  assert.equal(program.step['working-directory'], 'app')
+  assert.equal(program.step.if, undefined)
+  // a program asks for the C library it was built against, and GitHub moves `ubuntu-latest` to a newer one by itself
+  assert.equal(jobs[build.name]['runs-on'], SYSTEM_IMAGE)
+})
+
+test('no suite of the repository is run by nobody', () => {
+  const { scripts } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
+  // the Rust workspace's own commands run at every push, on the commit that is pushed (`scripts/hooks/pre-push`)
+  const suites = Object.keys(scripts).filter((name) => name.endsWith(':test') && name !== 'runtime:test')
+  for (const suite of suites) whereRuns(`npm run ${suite}\n`)
+
+  const tracked = execFileSync('git', ['ls-files', '--', ':(top)addons', ':(top)infra'], { encoding: 'utf8', cwd: ROOT }).split('\n')
+  const folders = new Set(tracked.flatMap((file) => /^(.+)\/test_[^/]+\.py$/.exec(file)?.[1] ?? []))
+  assert.ok(folders.size > 1)
+  for (const folder of folders) assert.ok(suites.some((suite) => scripts[suite].includes(folder)), folder)
+})
+
+test('every image the repository pins by its digest is watched for a newer one, and so are the crates', () => {
+  const { updates } = parse(readFileSync(new URL('../../.github/dependabot.yml', import.meta.url), 'utf8'))
+  const watched = (kind) => updates.filter((one) => one['package-ecosystem'] === kind).map((one) => one.directory)
+  const tracked = execFileSync('git', ['ls-files'], { encoding: 'utf8', cwd: ROOT }).split('\n')
+  const pinning = (name) => tracked.filter((file) => name.test(file) && readFileSync(join(ROOT, file), 'utf8').includes('@sha256:'))
+  const foldersOf = (files) => files.map((file) => `/${file.slice(0, file.lastIndexOf('/'))}`)
+
+  // a digest never moves by itself: an image nobody watches keeps every hole found in it since
+  const images = foldersOf(pinning(/(?:^|\/)Dockerfile$/))
+  assert.ok(images.length > 1)
+  assert.deepEqual(watched('docker').sort(), images.sort())
+  assert.deepEqual(watched('docker-compose').sort(), foldersOf(pinning(/compose[^/]*\.ya?ml$/)).sort())
+  assert.deepEqual(watched('cargo'), foldersOf(tracked.filter((file) => file.endsWith('Cargo.lock'))))
 })
 
 test('our own server’s release is made of that same build, tried, and handed on beside the Worker', () => {

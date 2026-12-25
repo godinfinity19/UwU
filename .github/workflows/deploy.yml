@@ -175,7 +175,8 @@ jobs:
           trufflehog git "file://$(pwd)" ${RANGE} --only-verified --fail --no-update
 
       # ci.yml's `memory` job: node and Python's standard library only, no
-      # install. WARNs stay advisory (the graph is gitignored, ISSUES ME-3).
+      # install. The stack's suite is root's, as its copies are on the server.
+      # WARNs stay advisory (the graph is gitignored, ISSUES ME-3).
       - name: Memory, the session log and the node-only suites
         run: |
           set -euo pipefail
@@ -183,6 +184,7 @@ jobs:
           npm run batch:test
           npm run egress:test
           npm run media:test
+          sudo env "PATH=${PATH}" npm run stack:test
           npm run memory:strict
 
       # ci.yml's `code` job: the rules are tested before their verdict is
@@ -230,7 +232,9 @@ jobs:
 
   build:
     needs: plan
-    runs-on: ubuntu-latest
+    # The system a managed server runs (`SYSTEM_IMAGE`, app/src/lib/contabo/products.ts), never `ubuntu-latest`: the
+    # agent's program asks for the C library it was compiled against, and that label moves to a newer one by itself.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
       worker: ${{ steps.worker.outputs.artifact-id }}
@@ -279,6 +283,12 @@ jobs:
       # ADR-130: with the token, the build uploads this commit's source maps to
       # the error tracker and deletes them from the bundle; without it (until
       # the owner sets it, OWNER_TASKS د-٥٣) it uploads nothing.
+      # The program a managed server runs (ADR-208), compiled from `runtime/agent` at this commit with the crates its
+      # lock names and the runner's own Rust, and carried by the build in `public/agent/`.
+      - name: The agent's program
+        working-directory: app
+        run: npm run agent:build
+
       - name: Build for Cloudflare Workers
         working-directory: app
         run: npm run cf:build

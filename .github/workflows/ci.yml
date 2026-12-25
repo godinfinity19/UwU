@@ -153,6 +153,11 @@ jobs:
       - name: Media service tests
         run: npm run media:test
 
+      # What copies and watches our own server (infra/database/stack), Python's standard library only as
+      # well. As root, as its copies are made there.
+      - name: The stack's tests
+        run: sudo env "PATH=${PATH}" npm run stack:test
+
       - name: Memory freshness
         run: npm run memory:strict
 

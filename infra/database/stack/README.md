@@ -15,7 +15,7 @@ PostgreSQL, sign-in, the data API, file storage and Redis on a server of our own
 | `units/` | A copy every hour; every night (02:30 UTC) one tried on a second database before it is sent; `uwu-watch` runs `watch.py` every minute. |
 | `watch.py` | Looks at the services, the disk, the site, the age of the copies, and what each engine's own folder holds (a warning past `ENGINE_STORE_MOST_MB`; it removes nothing). One mail for a fault that has lasted five minutes, and no second one about it, but for a copy that stays old: that is said again every day, since copies end by the clock. `watch.py --say` prints the look and tells nobody. |
 | `trouble.py` | That mail, from the company's mailbox to itself. |
-| `tests/` | `watch.py`, `trouble.py` and `copies.py` (its engines, a copy that fails or is stopped, and one laid back) against a made-up server (those of `copies.py` as root, with `gpg`): `python3 -m unittest discover -s infra/database/stack/tests` from the repository's root. |
+| `tests/` | `watch.py`, `trouble.py` and `copies.py` (its engines, a copy that fails or is stopped, and one laid back) against a made-up server (those of `copies.py` as root, with `gpg`): `npm run stack:test`, which every deploy runs too. |
 | `move/copy.sh` | The old database copied, laid in here and compared. Reads the old one, writes nothing there. |
 | `move/switch.sh` | The server's half of the switch, and the way back. |
 
