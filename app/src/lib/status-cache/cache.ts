@@ -11,7 +11,7 @@ import { turns } from './turns'
 import type { Written } from './writes'
 
 /** Raised when what is kept changes shape. */
-const SCHEMA = 's1'
+const SCHEMA = 's2'
 /** Past this many organizations written to, their revisions are forgotten together. */
 const REVISIONS_MAX = 10_000
 

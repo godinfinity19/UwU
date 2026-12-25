@@ -153,11 +153,12 @@ describe('loadWorkspace with a cache', () => {
     expect(readsOf('memberships')).toBeGreaterThanOrEqual(3)
   })
 
-  it('tells the time of this ask, not of the read it kept', async () => {
+  it('tells when the rows it kept were read, not when they were asked for again', async () => {
     vi.useFakeTimers({ now: new Date('2026-10-23T08:00:00.000Z') })
-    await through()
+    expect((await through()).loadedAt).toBe('2026-10-23T08:00:00.000Z')
     vi.setSystemTime(new Date('2026-10-23T08:00:10.000Z'))
-    expect((await through()).loadedAt).toBe('2026-10-23T08:00:10.000Z')
+    expect((await through()).loadedAt).toBe('2026-10-23T08:00:00.000Z')
+    expect(readsOf('workflow_runs')).toBe(1)
     vi.useRealTimers()
   })
 
@@ -181,7 +182,12 @@ describe('loadWorkspace with a cache', () => {
     expect(readsOf('workflow_runs')).toBe(2)
   })
 
-  it.each(['not json', '{}', '{"data":{"connections":[{}],"installs":[],"runs":[],"servers":[]},"dropped":0}'])(
+  it.each([
+    'not json',
+    '{}',
+    '{"data":{"connections":[{}],"installs":[],"runs":[],"servers":[]},"dropped":0}',
+    '{"data":{"connections":[],"installs":[],"runs":[],"servers":[]},"dropped":0}',
+  ])(
     'reads the database again for a kept value of another shape (%s)',
     async (other) => {
       await through()

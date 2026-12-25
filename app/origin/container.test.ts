@@ -3,12 +3,12 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 // not a dependency of ours: OpenNext, which builds the Worker, brings it, and the lockfile holds its version
 import { parse } from 'yaml'
 
-import { HANDED_NAMES } from '../src/app/(dashboard)/platform/handover/allowlist'
-import { CONTABO_SECRET_NAMES } from '../src/lib/contabo/secrets'
+import * as env from '../src/lib/env'
 import { STRETCH_MAX_BYTES } from '../src/lib/templates/content-repost/source-file'
 
 import { sharesOf } from './crowd'
@@ -25,10 +25,72 @@ interface Compose {
 const { services, networks } = parse(text('compose.yaml')) as Compose
 const app = services['uwu-app']
 
+/**
+ * Every setting `lib/env.ts` asks for. Each of its readers is run with nothing set and again with everything set, since a
+ * reader may stop at the first setting it misses, or go on to another only once one is on.
+ */
+function settingsAsked(): string[] {
+  const asked = new Set<string>()
+  const ours = process.env
+  try {
+    for (const value of [undefined, '1']) {
+      process.env = new Proxy({} as NodeJS.ProcessEnv, {
+        get: (_, name) => {
+          asked.add(String(name))
+          return value
+        },
+      })
+      for (const reader of Object.values(env)) {
+        try {
+          ;(reader as () => unknown)()
+        } catch {
+          // a reader refuses a value that is not one, after it has asked for it
+        }
+      }
+    }
+  } finally {
+    process.env = ours
+  }
+  return [...asked]
+}
+
+/** Never this server's: Supabase's door, what the build writes into itself, and what no customer's home turns on. */
+const NOT_SET_HERE = [
+  'NEXT_PUBLIC_SUPABASE_URL',
+  'NEXT_PUBLIC_SUPABASE_ANON_KEY',
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'NEXT_PUBLIC_BUILD_SHA',
+  'AGENT_PROGRAM',
+  'UWU_DESIGN_PREVIEW',
+  'ALLOW_TEST_GRANTS',
+]
+
+/** What reaches the app without being sealed here, each read from the file that gives it. */
+function settingsGivenOtherwise(): string[] {
+  const file = path.join(folder, '../../app/wrangler.production.jsonc')
+  const production = ts.parseConfigFileTextToJson(file, readFileSync(file, 'utf8')).config as {
+    readonly vars: object
+  }
+  const composed = [...text('hand-settings.sh').matchAll(/^put ([A-Z_]+) /gm)]
+  const written = [...text('settings.env.example').matchAll(/^([A-Z_]+)=/gm)]
+  const imaged = [...text('Dockerfile').matchAll(/^ENV (.+)$/gm)].flatMap(([, line]) => [
+    ...String(line).matchAll(/([A-Z_]+)=/g),
+  ])
+  return [
+    ...Object.keys(production.vars),
+    ...[...composed, ...written, ...imaged].map(([, name]) => String(name)),
+  ]
+}
+
 describe('the container of the app on our own server', () => {
-  it('is handed every setting the Worker hands over and the four sealed there from the start, no other', () => {
-    const names = text('settings.names').match(/^[A-Z][A-Z0-9_]*$/gm)
-    expect(names).toEqual([...HANDED_NAMES, ...CONTABO_SECRET_NAMES])
+  it('is handed, sealed, every setting the code reads that nothing else gives it, and no other', () => {
+    const elsewhere = new Set([...NOT_SET_HERE, ...settingsGivenOtherwise()])
+    const sealed = text('settings.names').match(/^[A-Z][A-Z0-9_]*$/gm) ?? []
+    expect([...sealed].sort()).toEqual(
+      settingsAsked()
+        .filter((name) => !elsewhere.has(name))
+        .sort(),
+    )
   })
 
   it('has longer to stop than the front lets what runs go on', () => {

@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { statusCacheSettings } from '@/lib/env'
 
-const made = vi.hoisted(() => ({ stores: [] as unknown[] }))
+const made = vi.hoisted(() => ({ stores: [] as unknown[], tries: 0, refuses: false }))
 vi.mock('./redis-store', () => ({
   redisStore: (options: unknown) => {
+    made.tries += 1
+    if (made.refuses) throw new Error('a store that cannot start')
     made.stores.push(options)
     return { get: async () => ({ state: 'miss' }), put: async () => true, close: () => undefined }
   },
@@ -19,6 +21,8 @@ const set = (url: string | undefined, password: string | undefined = 'a-test-pas
 
 beforeEach(() => {
   made.stores.length = 0
+  made.tries = 0
+  made.refuses = false
 })
 
 afterEach(async () => {
@@ -67,6 +71,35 @@ describe('statusCache', () => {
     first?.report()
     await toldOfWrite('DELETE', new URL(`http://gateway/rest/v1/memberships?org_id=eq.${ORG}`), undefined, async () => null)
     expect(first?.report()).toContain('drops=2')
+  })
+
+  it('is none while its store cannot start, tried again as the breaker lets, and there once it can', async () => {
+    vi.useFakeTimers()
+    set('redis://uwu@redis:6379')
+    const told = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { statusCache } = await import('./index')
+    made.refuses = true
+    for (let ask = 0; ask < 5; ask += 1) expect(await statusCache()).toBeNull()
+    expect(made.tries).toBe(3)
+    expect(told).toHaveBeenCalledWith(expect.stringContaining('did not start'))
+    expect(told.mock.calls.join()).not.toMatch(/a-test-password|redis:6379|a store that/)
+    made.refuses = false
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(await statusCache()).not.toBeNull()
+    expect(made.tries).toBe(4)
+    told.mockRestore()
+  })
+
+  it('counts no failure from before a stop against the next start', async () => {
+    set('redis://uwu@redis:6379')
+    const told = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { statusCache, closeStatusCache } = await import('./index')
+    made.refuses = true
+    for (let ask = 0; ask < 3; ask += 1) await statusCache()
+    made.refuses = false
+    closeStatusCache()
+    expect(await statusCache()).not.toBeNull()
+    told.mockRestore()
   })
 
   it('says what happened every five minutes, and nothing when nothing did', async () => {

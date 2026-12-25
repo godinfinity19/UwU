@@ -11,11 +11,11 @@ PostgreSQL, sign-in, the data API, file storage and Redis on a server of our own
 | `settings.env.example` | Every setting that is not a secret. Copy it to `settings.env`. |
 | `install.sh` | Puts it up, or brings it to what the files say. Makes the secrets once, in `secrets.env`. |
 | `check.sh` | Made-up people through the gateway, a killed database, Redis at its limit. For an empty stack; ends with 1 on any failure. |
-| `copies.py` | Sealed copies, here and in a bucket, and the way back. `copies.py` alone prints its commands. |
+| `copies.py` | Sealed copies, here and in a bucket, and the way back: the database, its files and the n8n engines named in `COPIED_ENGINES`. `copies.py` alone prints its commands. |
 | `units/` | A copy every hour; every night (02:30 UTC) one tried on a second database before it is sent; `uwu-watch` runs `watch.py` every minute. |
-| `watch.py` | Looks at the services, the disk, the site, the age of the copies, and what each engine's own folder holds (a warning past `ENGINE_STORE_MOST_MB`; it removes nothing). One mail for a fault that has lasted five minutes, and no second one about it. `watch.py --say` prints the look and tells nobody. |
+| `watch.py` | Looks at the services, the disk, the site, the age of the copies, and what each engine's own folder holds (a warning past `ENGINE_STORE_MOST_MB`; it removes nothing). One mail for a fault that has lasted five minutes, and no second one about it, but for a copy that stays old: that is said again every day, since copies end by the clock. `watch.py --say` prints the look and tells nobody. |
 | `trouble.py` | That mail, from the company's mailbox to itself. |
-| `tests/` | `watch.py` and `trouble.py` against a made-up server: `python3 -m unittest discover -s infra/database/stack/tests` from the repository's root. |
+| `tests/` | `watch.py`, `trouble.py` and `copies.py` (its engines, a copy that fails or is stopped, and one laid back) against a made-up server (those of `copies.py` as root, with `gpg`): `python3 -m unittest discover -s infra/database/stack/tests` from the repository's root. |
 | `move/copy.sh` | The old database copied, laid in here and compared. Reads the old one, writes nothing there. |
 | `move/switch.sh` | The server's half of the switch, and the way back. |
 
@@ -25,7 +25,8 @@ containers and volumes); a second stack on one machine also needs `UWU_NETWORKS`
 
 ## The doors
 
-- `gateway:8000` on the network `uwu_data`: for the API beside it. Each service's own key, no more.
+- `gateway:8000` on the network `uwu_data`, and on no other: for the API beside it. Each service's own key, no more. The mail
+  templates on `gateway:8002` are on that network alone too.
 - `uwu-data-gateway:8001` on `uwu_door`: for whatever carries a public name. `403 closed` without the header
   `x-uwu-door: <DOOR_KEY>`, and then each service's own key on top.
 - The database's socket in `SOCKET_FOLDER`: for Rust Ops on the same machine, as `uwu_ops` with its password.
@@ -49,6 +50,43 @@ bucket, so the rules that keep and end the copies are the bucket's own, set once
 
 Cloudflare takes up to a day to remove what has expired. `units/uwu-copies.conf` (for `/etc/tmpfiles.d`) ends the ones
 on this machine after four days, should the timers ever stand still.
+
+## A copy that fails
+
+It ends at once with the reason, and takes its key and its unfinished folder with it. One that was killed outright leaves
+them; the next run of any command takes them away. A folder of `data-backups` without `SHA256SUMS` is no copy.
+
+A bucket that refuses leaves three copies here, as a well one does. A stored file that the product removes while a copy is
+made is said and left out of it. `copies.py bring` of a copy whose files are not all in the bucket still brings the database,
+ends as failed and names what is lacking; `restore` does not take such a copy.
+
+## On a new server
+
+`restore` sets the services' database passwords from this server's `secrets.env`, and calls a copy restored only once
+sign-in, the data API and storage are healthy. In order:
+
+1. Bring `BACKUP_KEY`: the copy of it that is kept away from the old server, since the one sealed on a machine opens on no
+   other. Without it no copy opens. Seal it, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `SUPPORT_MAIL_PASSWORD` as
+   under "Secrets", fill in `settings.env`, and run `install.sh`.
+2. `copies.py list`, `copies.py bring <copy>`, `copies.py restore <copy> --replace`.
+3. New here, made by `install.sh`: the JWT secret, the two service keys, the door key and the database and Redis
+   passwords. Accounts, data and files are the copy's; `uwu_ops` keeps the password it had.
+4. Set again what held the old ones: `OWN_DATABASE` (the anon key, the service key, the door key) as the Worker's secret,
+   and `OWN_DATABASE` and `REDIS_PASSWORD` for the API (`infra/api/hand-settings.sh`).
+
+## An engine put back from a copy
+
+An engine's copy holds its database and the key its credentials are sealed with; every copy but the hourly also holds the files of
+its runs. It is laid into an empty folder, looked at, and only then takes the place of the one at work, which is moved aside and
+never deleted:
+
+```bash
+copies.py bring <copy>                        # when it is only in the bucket
+mkdir <data>.new && copies.py engine <copy> <container> <data>.new
+docker stop <container> && mv <data> <data>.aside && mv <data>.new <data> && docker start <container>
+```
+
+`<data>` is the folder the container has at `/home/node/.n8n`. What the engine did after the copy is in `<data>.aside` alone.
 
 ## A trap
 

@@ -54,8 +54,8 @@ own words. Nothing is written, and once the site is open again a reload is enoug
 
 ## Afterwards
 
-1. The next deploy takes away the sealed hand-over (`app/src/app/(dashboard)/platform/handover/`, its words and the row
-   it wrote) and the privacy page's words for the old home.
+1. The row the sealed hand-over wrote is deleted (`org_secrets`, key `handover.sealed_settings`), and the next deploy
+   takes away the privacy page's words for the old home.
 2. `move/copy-role.sh <scram-verifier.py> --drop` prints the line that removes the copying role from the old database.
 3. A day later `OLD_PUBLIC_KEYS` in `stack/settings.env` is emptied: every old sign-in ticket has ended by then.
 4. Within seven days the last copy at Supabase is deleted, as the privacy page says. The owner gives the word for it.

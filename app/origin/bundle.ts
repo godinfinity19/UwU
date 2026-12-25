@@ -13,6 +13,8 @@ export async function bundle(entry: string, outfile: string): Promise<void> {
     bundle: true,
     platform: 'node',
     format: 'cjs',
+    // Next's guard against a server module in a browser's bundle, which plain Node has no use for: its own empty one
+    alias: { 'server-only': 'next/dist/compiled/server-only/empty.js' },
     target: 'node22',
     logLevel: 'warning',
   })

@@ -73,7 +73,7 @@ describe('the status cache', () => {
     await settle()
     expect(await cache.remember(owner, codec, counting('second'))).toBe('first')
     expect(reads()).toBe(1)
-    expect([...store.kept.keys()]).toEqual([expect.stringMatching(new RegExp(`^uwu:s1:${ORG}:owner:`))])
+    expect([...store.kept.keys()]).toEqual([expect.stringMatching(new RegExp(`^uwu:s2:${ORG}:owner:`))])
   })
 
   it('reads again when what was kept is lost', async () => {

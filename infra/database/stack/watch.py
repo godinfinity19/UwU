@@ -6,7 +6,7 @@
 
 One bad look is no news: a service may be starting. A mail goes when a thing has been bad LASTING looks in a row, once for
 each fault and one for all that stop together. It is a new fault only after CALM well looks, so that a thing that comes and
-goes sends one mail and not twenty. A server that is gone sends none: that watch belongs outside it.
+goes sends one mail and not twenty. A copy that stays old alone is said again every day. A server that is gone sends none: that watch belongs outside it.
 """
 import json
 import os
@@ -23,6 +23,9 @@ STATE = pathlib.Path(os.environ.get('UWU_WATCH_STATE', '/var/lib/uwu-watch/state
 LASTING, CALM = 5, 60
 LEAST_FREE = 8 * 1024 ** 3
 NEWEST = {'hourly': 2.5, 'nightly': 27}  # hours: one copy may fail and the next mend it
+# copies end by the clock after four days, so one mail that was missed would leave none anywhere
+SAID_AGAIN = tuple(f'{kind} copy' for kind in NEWEST)
+AGAIN_AFTER = 24 * 3600
 
 
 def said(*command, seconds=20):
@@ -147,12 +150,18 @@ def counted(before, well):
     """One thing's count after one more look: bad looks in a row, well looks in a row, and whether its fault was told."""
     bad, calm, told = before
     bad, calm = (0, calm + 1) if well else (bad + 1, 0)
-    return [bad, calm, told and calm < CALM]
+    return [bad, calm, told if calm < CALM else False]
+
+
+def due(name, told):
+    """`told` is when its mail went, or False."""
+    return not told or name in SAID_AGAIN and time.time() - told >= AGAIN_AFTER
 
 
 def tell(news):
     subject = f'Server: {news[0][0]} is down' + (f', and {len(news) - 1} more' if len(news) > 1 else '')
-    text = ''.join(f'{name}: {what}\n' for name, what in news) + f'\nFor {LASTING} minutes now. This is the one mail about it.\n'
+    again = ', but a copy that stays old is said again every day' if any(name in SAID_AGAIN for name, _ in news) else ''
+    text = ''.join(f'{name}: {what}\n' for name, what in news) + f'\nFor {LASTING} minutes or more now. This is the one mail about it{again}.\n'
     done = subprocess.run([str(HOME / 'trouble.py'), subject], input=text, capture_output=True, text=True)
     print(f'{subject}; {done.stdout.strip() or done.stderr.strip()[-200:]}', flush=True)
     return done.returncode == 0
@@ -171,10 +180,10 @@ def main(asked):
         before = {}
     # what could not be looked at this time keeps its count, or a fault already told would be told again
     after = before | {name: counted(before.get(name, [0, 0, False]), well) for name, well, _ in looks}
-    news = [(name, what) for name, _, what in looks if after[name][0] >= LASTING and not after[name][2]]
+    news = [(name, what) for name, _, what in looks if after[name][0] >= LASTING and due(name, after[name][2])]
     if news and tell(news):
         for name, _ in news:
-            after[name][2] = True
+            after[name][2] = time.time()
     fresh = STATE.with_suffix('.new')
     fresh.write_text(json.dumps(after), encoding='utf-8')
     fresh.replace(STATE)

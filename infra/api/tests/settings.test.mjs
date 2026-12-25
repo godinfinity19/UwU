@@ -1,5 +1,5 @@
-// Run with `npm run deploy:test` (app/). A setting's way on the server: from the folder the site's hand-over was opened
-// into, sealed to the machine, then open in memory for the app's own user.
+// Run with `npm run deploy:test` (app/). A setting's way on the server: from the folder it was written into, sealed to the
+// machine, then open in memory for the app's own user.
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -61,7 +61,7 @@ test('a value that does not come back as it was sealed leaves the folder where i
   assert.ok(existsSync(join(at.handed, 'TOKEN_ENCRYPTION_KEY')))
 })
 
-test('what an earlier hand-over left and this one does not hold is named', (t) => {
+test('what an earlier folder left and this one does not hold is named', (t) => {
   const { at, keep } = world(t)
   keep()
   mkdirSync(at.handed)

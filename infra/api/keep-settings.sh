@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Takes the folder open-settings.sh made, once: seals each value to this machine and removes the folder. Nothing is taken
-# unless every file in it is a setting of the app's. Names are printed, never a value.
+# Takes a folder with one file a setting, named as the setting and holding its value: seals each value to this machine and
+# removes the folder. Nothing is taken unless every file in it is a setting of the app's. Names are printed, never a value.
 #
 #   sudo ./keep-settings.sh <folder>
 set -euo pipefail

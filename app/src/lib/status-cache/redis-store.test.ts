@@ -103,6 +103,17 @@ afterEach(async () => {
 })
 
 describe('redisStore', () => {
+  it('is down, never an error, when a connection cannot even be started, and tries again once its breaker lets', async () => {
+    let now = 0
+    // a port no socket can have: Node throws as it is asked to connect, before anything is sent
+    const cache = store(70_000, { breaker: { failures: 2, openMs: 500 }, now: () => now })
+    for (let ask = 0; ask < 3; ask += 1) expect(await cache.get('uwu:a')).toEqual({ state: 'down' })
+    expect(troubles).toHaveLength(2)
+    now = 500
+    expect(await cache.get('uwu:a')).toEqual({ state: 'down' })
+    expect(troubles).toHaveLength(3)
+  })
+
   it('signs in once, keeps one connection, and reads back what it put, with a life in milliseconds', async () => {
     const redis = await stand(kept())
     const cache = store(redis.port)
