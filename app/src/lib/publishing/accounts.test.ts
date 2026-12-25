@@ -25,7 +25,8 @@ const state = vi.hoisted(() => ({
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }));
 vi.mock('@/lib/crypto/encryption', () => ({
   encryptSecret: (plain: string) => `sealed(${plain})`,
-  decryptSecret: (sealed: string) => sealed.replace(/^sealed\((.*)\)$/, '$1'),
+  // `resealed(x)` is what the key rotation makes of `sealed(x)`: another envelope of the same secret
+  decryptSecret: (sealed: string) => sealed.replace(/^(?:re)?sealed\((.*)\)$/, '$1'),
 }));
 vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...told: unknown[]) => state.troubles.push(told) }));
 vi.mock('./renewal', () => ({ renewalFor: (platform: string) => state.renewals[platform] ?? { kind: 'lasting' } }));
@@ -129,6 +130,45 @@ describe('reachAccount', () => {
     };
     expect(await reachAccount(ORG, CHANNEL, NOW)).toMatchObject({ token: 'act.other' });
     expect(row()).toMatchObject({ status: 'connected' });
+  });
+
+  /** A TikTok sign-in close to its end, and what another writer does while the platform renews it. */
+  const renewingWhile = (change: (stored: Row) => void): void => {
+    state.db.tables.publishing_accounts = [account({ platform: 'tiktok', token_expires_at: inMinutes(1), refresh_expires_at: inMinutes(60 * 24 * 100) })];
+    state.renewals.tiktok = {
+      kind: 'renewable',
+      renew: async () => {
+        change(row() ?? {});
+        return { ok: true, value: { accessToken: 'access-2', accessExpiresAt: inMinutes(120), refreshToken: 'refresh-2', refreshExpiresAt: inMinutes(60 * 24 * 365) } };
+      },
+    };
+  };
+
+  it('keeps a renewal over a sign-in the key rotation sealed again meanwhile', async () => {
+    renewingWhile((stored) => Object.assign(stored, { token_ciphertext: 'resealed(access-1)', refresh_ciphertext: 'resealed(refresh-1)' }));
+    expect(await reachAccount(ORG, CHANNEL, NOW)).toMatchObject({ token: 'access-2' });
+    expect(row()).toMatchObject({ token_ciphertext: 'sealed(access-2)', refresh_ciphertext: 'sealed(refresh-2)' });
+  });
+
+  it('leaves a newer sign-in kept meanwhile as it is', async () => {
+    renewingWhile((stored) => Object.assign(stored, { token_ciphertext: 'sealed(access-9)', refresh_ciphertext: 'sealed(refresh-9)' }));
+    await reachAccount(ORG, CHANNEL, NOW);
+    expect(row()).toMatchObject({ token_ciphertext: 'sealed(access-9)', refresh_ciphertext: 'sealed(refresh-9)' });
+  });
+
+  it('says so in the log when the renewed sign-in could not be kept for a row that keeps changing', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let turns = 0;
+    renewingWhile(() => {
+      state.db.beforeWrite = (query) => {
+        if (query.op === 'update') Object.assign(row() ?? {}, { refresh_ciphertext: ++turns % 2 ? 'resealed(refresh-1)' : 'sealed(refresh-1)' });
+      };
+    });
+    await reachAccount(ORG, CHANNEL, NOW);
+    expect(turns).toBe(3);
+    expect(row()).toMatchObject({ token_ciphertext: 'sealed(access-1)' });
+    expect(warned).toHaveBeenCalledWith(expect.stringContaining('could not be kept'));
+    expect(JSON.stringify(warned.mock.calls)).not.toMatch(/access-|refresh-/);
   });
 
   it('says publishing is not set up when the platform’s app is missing here', async () => {

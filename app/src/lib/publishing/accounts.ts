@@ -408,10 +408,14 @@ async function usableToken(orgId: string, row: ReachRow, nowMs: number): Promise
   return renewed.value.accessToken;
 }
 
+/** How many times a renewal is written over a row that keeps changing, before it is given up. */
+const KEEP_ATTEMPTS = 3;
+
 /**
- * A renewal written only over the refresh token it was made from, so a renewal never overwrites a newer one. A write
- * that fails leaves the token renewed for this call, and the server's log says so: the next renewal then finds the
- * account's refresh token as it was.
+ * A renewal written only over the refresh token it was made from, so a renewal never overwrites a newer one. The key
+ * rotation seals that same token again without changing it, so a write that matched nothing reads the row and goes
+ * over the new envelope. A renewal that could not be written is still good for this call, and the server's log says
+ * it was not kept: the next renewal then finds the account's refresh token as it was.
  */
 async function keepRenewal(orgId: string, row: ReachRow, sealedRefresh: string, renewal: TokenRenewal): Promise<void> {
   const admin = createSupabaseAdminClient();
@@ -420,8 +424,19 @@ async function keepRenewal(orgId: string, row: ReachRow, sealedRefresh: string, 
     token_expires_at: renewal.accessExpiresAt,
     ...(renewal.refreshToken ? { refresh_ciphertext: encryptSecret(renewal.refreshToken), refresh_expires_at: renewal.refreshExpiresAt } : {}),
   };
-  const { error } = await admin.from('publishing_accounts').update(values).eq('org_id', orgId).eq('id', row.id).eq('refresh_ciphertext', sealedRefresh).select('id');
-  if (error) console.warn(`[publishing] a renewed ${row.platform} token could not be kept: ${oneLine(error.message)}`);
+  const notKept = (why: string): void => console.warn(`[publishing] a renewed ${row.platform} token could not be kept: ${why}`);
+  let held = sealedRefresh;
+  for (let attempt = 1; attempt <= KEEP_ATTEMPTS; attempt += 1) {
+    const { data, error } = await admin.from('publishing_accounts').update(values).eq('org_id', orgId).eq('id', row.id).eq('refresh_ciphertext', held).select('id');
+    if (error) return notKept(oneLine(error.message));
+    if ((data ?? []).length > 0) return;
+    const now = await readReachRow(orgId, row.id);
+    if (now && isFailure(now)) return notKept('its row could not be read again');
+    // the account left, or a newer sign-in stands: nothing of this renewal is to be written
+    if (!now?.refresh_ciphertext || decryptSecret(now.refresh_ciphertext) !== decryptSecret(sealedRefresh)) return;
+    held = now.refresh_ciphertext;
+  }
+  notKept('its row kept changing');
 }
 
 /**
