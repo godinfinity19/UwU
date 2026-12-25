@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 
 import { editorFor } from '@/lib/editor/router'
-import { getEncryptionKey, isVaultDoorOpen } from '@/lib/env'
+import { getEncryptionKey } from '@/lib/env'
 import { internalBody, isInternalCall } from '@/lib/live/internal'
 import { reportServerTrouble } from '@/lib/observability/server'
 import { doorStore } from '@/lib/vault-functions/door-store'
@@ -13,8 +13,9 @@ import { supabaseDoors } from '@/lib/vault-functions/supabase-doors'
 
 /**
  * The minute's reconciler of Vault calls (`lib/vault-functions/reconcile.ts`), called by the Worker's own cron in
- * process. The Worker's entry answers this path with a 404 from outside; the token is the second lock. It does nothing
- * while the door is shut: the tables are only sure to be there once it was opened.
+ * process. The Worker's entry answers this path with a 404 from outside; the token is the second lock. It never asks
+ * whether the door is open (`VAULT_CALL_DOOR`): a door that is shut ends new calls, and an answer kept before that is
+ * emptied after its days all the same.
  */
 export const dynamic = 'force-dynamic'
 
@@ -24,7 +25,6 @@ export async function POST(request: Request): Promise<Response> {
   // a 404, not a 401: from outside, this route does not exist
   if (!(await isInternalCall(request, new Uint8Array(getEncryptionKey())))) return new Response('not found', { status: 404 })
   if (!bodySchema.safeParse(await internalBody(request)).success) return NextResponse.json({ error: 'invalid' }, { status: 400 })
-  if (!isVaultDoorOpen()) return NextResponse.json({ shut: true })
 
   const deps = { store: doorStore(supabaseDoors), functions: VAULT_FUNCTIONS, executor: vaultExecutor(editorFor) }
   const done = await reconcileCalls(deps, vaultDue(Date.now()), releasableFunctions())

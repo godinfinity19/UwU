@@ -5,11 +5,12 @@ import { KEPT_ANSWER_MS } from '@/lib/vault-functions/ledger'
 import { fakeClient, fakeDatabase, type FakeDatabase } from '@/test/fake-supabase'
 
 /**
- * The Vault reconciler's route at its boundary: it exists only for the Worker's proof, does nothing while the door is
- * shut, and asks the database for a bounded number of each kind of call, through the partial indexes of 0055.
+ * The Vault reconciler's route at its boundary: it exists only for the Worker's proof, goes on while the door is shut,
+ * and asks the database for a bounded number of each kind of call, through the partial indexes of 0055.
  */
 
 const KEY = new Uint8Array(32).fill(7)
+const NOTHING_DUE = { released: 0, marked: 0, waiting: 0, forgotten: 0, failed: 0 }
 const state = vi.hoisted(() => ({ db: null as unknown as FakeDatabase, told: [] as unknown[][] }))
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }))
 vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }))
@@ -28,7 +29,6 @@ const call = async (body: unknown, proof?: string) =>
 
 beforeEach(() => {
   vi.stubEnv('TOKEN_ENCRYPTION_KEY', Buffer.from(KEY).toString('base64'))
-  vi.stubEnv('VAULT_CALL_DOOR', '1')
   state.db = fakeDatabase()
   state.told = []
   state.db.functions.vault_tell_waiting = () => ({ data: [], error: null })
@@ -49,17 +49,17 @@ describe('POST /api/internal/vault', () => {
     expect((await call({ op: 'all' }, await internalToken(KEY))).status).toBe(400)
   })
 
-  it('asks nothing while the door is shut, since the tables may not be there', async () => {
+  it('goes on while the door is shut: an answer is emptied after its days whether or not anybody may still call', async () => {
     vi.stubEnv('VAULT_CALL_DOOR', '')
     const response = await call({ op: 'plan' }, await internalToken(KEY))
-    expect(await response.json()).toEqual({ shut: true })
-    expect(state.db.queries).toEqual([])
+    expect(await response.json()).toEqual(NOTHING_DUE)
+    expect(state.db.queries.filter((one) => one.table === 'vault_invocations')).toHaveLength(3)
   })
 
   it('asks for a bounded number of overdue calls and of answers past their days', async () => {
     const before = Date.now()
     const response = await call({ op: 'plan' }, await internalToken(KEY))
-    expect(await response.json()).toEqual({ released: 0, marked: 0, waiting: 0, forgotten: 0, failed: 0 })
+    expect(await response.json()).toEqual(NOTHING_DUE)
     const [releasable, running, forgettable] = state.db.queries.filter((one) => one.table === 'vault_invocations')
     expect(releasable?.filters).toEqual([
       ['state', 'in', ['running', 'unresolved']],

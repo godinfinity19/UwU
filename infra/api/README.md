@@ -56,6 +56,13 @@ summary of the organization with the newest run, by turns with no cache, on a mi
 the 95th and the slowest of each in milliseconds. The cache earns its place when a hit is at least 30 % faster than no
 cache at p50 and a miss costs at most 20 % more at p95. It ends every key it wrote and prints no key, address or row.
 
+## A setting on two sides
+
+The Worker keeps settings of its own, and whoever answers reads his own. So a door or a limit of `settings.names` that
+was set here alone (`VAULT_CALL_DOOR`, `OPS_AGENT_DOOR`, `OPS_START_FENCE`, `X_POST_LIMITS`) is off while `API_HOME`
+says `worker`, the Worker's minute included, and on again once it says `ovh`. What has to hold through a way back is
+given to both.
+
 ## The vault key
 
 The Worker signs what it sends with `TOKEN_ENCRYPTION_KEY`, and this server checks it with its own. Changed on one side
