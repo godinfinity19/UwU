@@ -48,6 +48,22 @@ export type PlatformCopy = {
     unreachable: string
     other: string
   }
+  /** the one-time hand-over to our own server; goes with `platform/handover/` */
+  handover: {
+    eyebrow: string
+    title: string
+    body: string
+    hold: string
+    working: string
+    done: string
+    already: string
+    stale: string
+    noVaultKey: string
+    tooLong: string
+    failed: string
+    /** a request that never answered: it may have been done */
+    unanswered: string
+  }
   erasure: ToolCopy & {
     field: string
     empty: string
@@ -134,6 +150,20 @@ const en: PlatformCopy = {
     unauthorized: 'Contabo refused the credentials. The API password is the one set on Contabo’s API page, not the account’s password.',
     unreachable: 'Could not reach Contabo: {detail}',
     other: 'Contabo did not confirm the connection. It said: {detail}',
+  },
+  handover: {
+    eyebrow: 'Move',
+    title: 'Hand the settings to the new server',
+    body: 'Seals a copy of the site’s own keys so that only the new server can open them. Nothing is shown or downloaded, the site keeps working as it is, and this can be done once.',
+    hold: 'Seal and hand over',
+    working: 'Sealing…',
+    done: 'Done. {handed} of {known} settings were sealed for the new server.',
+    already: 'This was already done. It happens once, and nothing was changed.',
+    stale: 'This needs a sign-in from the last ten minutes. Sign out, sign in again, then press within ten minutes.',
+    noVaultKey: 'Nothing was handed over: the key that opens the stored secrets is not set here.',
+    tooLong: 'Nothing was handed over: one setting is too long to be sealed.',
+    failed: 'It could not be saved. Sign in again and press once more: if it was saved after all, the answer will say so.',
+    unanswered: 'No answer came back, so it may have been done. Reload the page and press again: the answer will say so.',
   },
   erasure: {
     eyebrow: 'Accounts',
@@ -275,6 +305,20 @@ const ar: PlatformCopy = {
     unauthorized: 'رفضت Contabo بيانات الدخول. كلمة مرور الواجهة البرمجية هي التي عيّنتها في صفحتها لدى Contabo، لا كلمة مرور الحساب.',
     unreachable: 'تعذّر الوصول إلى Contabo: {detail}',
     other: 'لم تؤكّد Contabo الاتصال. قالت: {detail}',
+  },
+  handover: {
+    eyebrow: 'الانتقال',
+    title: 'تسليم الإعدادات للخادم الجديد',
+    body: 'يختم نسخة من مفاتيح الموقع فلا يفتحها إلا الخادم الجديد. لا يُعرض شيء ولا يُنزَّل، ويظل الموقع يعمل كما هو، ولا يحدث هذا إلا مرة واحدة.',
+    hold: 'اختم وسلّم',
+    working: 'جارٍ الختم…',
+    done: 'تمّ. خُتم للخادم الجديد {handed} من {known} من الإعدادات.',
+    already: 'تمّ هذا من قبل. يحدث مرة واحدة، ولم يتغيّر شيء.',
+    stale: 'يلزم لهذا تسجيل دخول خلال آخر عشر دقائق. سجّل الخروج، ثم سجّل الدخول، واضغط خلال عشر دقائق.',
+    noVaultKey: 'لم يُسلَّم شيء: المفتاح الذي يفتح الأسرار المحفوظة غير مضبوط هنا.',
+    tooLong: 'لم يُسلَّم شيء: أحد الإعدادات أطول من أن يُختم.',
+    failed: 'تعذّر الحفظ. سجّل الدخول من جديد واضغط مرة أخرى: إن كان قد حُفظ فسيقول الردّ ذلك.',
+    unanswered: 'لم يصل ردّ، فربما تمّ. أعِد تحميل الصفحة واضغط مرة أخرى: سيقول الردّ ذلك.',
   },
   erasure: {
     eyebrow: 'الحسابات',

@@ -449,3 +449,10 @@ export function editorModelKey(): string | null {
   const key = process.env[EDITOR_KEY_NAME]?.trim() ?? ''
   return EDITOR_KEY_SHAPE.test(key) ? key : null
 }
+
+/* ── the one-time hand-over to our own server (goes with `platform/handover/`) ── */
+
+/** What the named settings hold, exactly as they were set: nothing is trimmed, parsed or filled in. */
+export function settingValues<Name extends string>(names: readonly Name[]): Partial<Record<Name, string>> {
+  return Object.fromEntries(names.map((name) => [name, process.env[name]])) as Partial<Record<Name, string>>
+}

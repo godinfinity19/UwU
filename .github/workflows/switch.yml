@@ -1,0 +1,65 @@
+name: Switch
+
+# Turns one of the two settings that move the site, without a deploy: which database it uses (`DATABASE_PHASE`) and
+# where its API runs (`API_HOME`). Both are Worker secrets, so a change takes about a minute. It changes PRODUCTION, so
+# it is manual, from `main` only, with a typed word.
+#
+# What may follow what is in `app/scripts/switch-setting.mjs`, which asks production first and then waits until both
+# hosts say the new value. `npm run deploy:test` reads this file (`app/scripts/switch-workflow.test.mjs`).
+on:
+  workflow_dispatch:
+    inputs:
+      setting:
+        description: 'Which setting to turn'
+        required: true
+        type: choice
+        options: [DATABASE_PHASE, API_HOME]
+      value:
+        description: 'DATABASE_PHASE: supabase, moving, own. API_HOME: worker, ovh'
+        required: true
+        type: choice
+        options: [supabase, moving, own, worker, ovh]
+      confirm:
+        description: 'Type "switch" to change production'
+        required: true
+        type: string
+
+# The Deploy's own group: a setting is never turned while a Worker is being published.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  switch:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'switch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment:
+      name: production
+      url: https://uwumat9.com
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      # for wrangler, at the version the lockfile holds
+      - name: Install
+        working-directory: app
+        run: npm ci
+
+      - name: Turn the setting
+        working-directory: app
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SWITCH_SETTING: ${{ inputs.setting }}
+          SWITCH_VALUE: ${{ inputs.value }}
+        run: node scripts/switch-setting.mjs
