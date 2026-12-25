@@ -44,23 +44,20 @@ const RUNTIME = 'runtime'
 /** What `tsc` reads under `app/`: sources, declarations, and the JSON it imports or is configured by. */
 const TYPES_INPUT = /^app\/.+\.(?:[cm]?ts|tsx|jsonc?)$/
 /**
- * What `npm run deploy:test` reads outside `app/`, files and folders: the workflow whose shares and waits it checks,
- * the one that turns production's settings, the scripts that put the app on our own server, and the sign-in mails with
- * the database stack that sends them.
+ * What `npm run deploy:test` judges, so a branch that touched one of these runs it: the workflow whose shares and waits
+ * it checks, the one that turns production's settings and the watch over what the repository pins; the packages with the
+ * commands they are held to; the scripts that put the app on our own server, and the sign-in mails with the database
+ * stack that sends them; the scripts under test, the front of our own server's release with the modules it is bundled
+ * from, and the system a customer's server runs; and wherever one may appear, a Wrangler file, a file that pins an image
+ * or a crate, and a suite of Python's. What it reads needs no list: its copy holds everything HEAD holds.
  */
-const DEPLOY_BESIDE = [
-  '.github/workflows/deploy.yml',
-  '.github/workflows/switch.yml',
-  'infra/api',
-  'infra/database/mail',
-  'infra/database/stack',
+const DEPLOY_INPUT = [
+  /^\.github\/(?:dependabot|workflows\/(?:deploy|switch))\.yml$/,
+  /^(?:app\/)?package(?:-lock)?\.json$/,
+  /^infra\/(?:api|database\/(?:mail|stack))\//,
+  /^app\/(?:scripts\/|origin\/|src\/lib\/(?:origin\/|contabo\/products\.ts$))/,
+  /(?:^|\/)(?:wrangler[^/]*\.(?:jsonc?|toml)|Dockerfile|compose[^/]*\.ya?ml|Cargo\.lock|test_[^/]+\.py)$/,
 ]
-/**
- * What else `npm run deploy:test` reads: the Wrangler files, wherever one may appear, the scripts under test, the front
- * of our own server's release with the modules it is bundled from, and the packages with the commands they are held to.
- */
-const DEPLOY_INPUT =
-  /^app\/(?:scripts\/|origin\/|src\/lib\/origin\/|package(?:-lock)?\.json$)|(?:^|\/)wrangler[^/]*\.(?:jsonc?|toml)$/
 /** The hash of the last tree of `app/` the TypeScript check passed, in git's own folder (`git rev-parse --git-path`). */
 const TYPES_PASSED = 'uwu-types-passed'
 /** The hash of the last tree of `runtime/` that rustfmt, clippy and the tests all passed, beside it. */
@@ -107,9 +104,6 @@ const RUST_STEPS = [
   { check: 'test', refused: `the Rust tests failed on ${RUNTIME}/ as HEAD holds it`, fix: FIX_AND_PUSH },
 ]
 
-/** Whether a path is one of `DEPLOY_BESIDE`, or lies in a folder it names. */
-const isDeployBeside = (path) => DEPLOY_BESIDE.some((read) => path === read || path.startsWith(`${read}/`))
-
 /**
  * The checks a branch needs, from its commits since main as `readBranch` read them; or why it could not be read and
  * the fix, which stops the push (W-226).
@@ -123,7 +117,7 @@ export function checksFor(branch) {
   return {
     rust: paths.some((path) => path.startsWith(`${RUNTIME}/`)),
     types: paths.some((path) => TYPES_INPUT.test(path)),
-    deploy: paths.some((path) => isDeployBeside(path) || DEPLOY_INPUT.test(path)),
+    deploy: paths.some((path) => DEPLOY_INPUT.some((judged) => judged.test(path))),
   }
 }
 
@@ -135,11 +129,11 @@ export function checksFor(branch) {
  * @param {string} root the repository's top directory
  * @param {string} folder a folder of the repository
  * @param {(copy: string) => T} work handed the copied folder
- * @param {string[]} [beside] what else `work` reads, copied to its own place beside the folder where HEAD holds it
+ * @param {{ whole?: boolean }} [holding] `whole`: the copy holds the rest of the repository too, for work that reads it
  * @returns {T}
  */
-export function withCommitted(root, folder, work, beside = []) {
-  const copy = exportCommitted(root, folder, beside)
+export function withCommitted(root, folder, work, { whole = false } = {}) {
+  const copy = exportCommitted(root, ...(whole ? [] : [folder]))
   const modules = join(root, folder, 'node_modules')
   const link = join(copy, folder, 'node_modules')
   let linked = false
@@ -196,7 +190,7 @@ export function judgeDeploy(root, { test = deployTestsIn(root) } = {}) {
   if (!hasModules(root)) return withoutModules('npm run deploy:test')
   let answer
   try {
-    answer = withCommitted(root, APP, test, DEPLOY_BESIDE)
+    answer = withCommitted(root, APP, test, { whole: true })
   } catch (error) {
     return unreadFolder(APP, String(error?.message ?? error))
   }

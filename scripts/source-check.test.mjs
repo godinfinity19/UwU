@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import {
@@ -19,6 +19,9 @@ import {
   withCommitted,
 } from './source-check.mjs'
 import { throwawayRepo } from './throwaway-repo.mjs'
+
+/** This repository's top directory. */
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
 /** A branch as `readBranch` reads it: one entry a commit, with the paths it touched. */
 const branchOf = (...touched) => ({
@@ -74,7 +77,7 @@ test('what the TypeScript check reads besides .ts and .tsx needs it too: a decla
 
 test('a branch that changed runtime/ needs rustfmt, and one that changed both needs both', () => {
   assert.deepEqual(checksFor(branchOf(['runtime/ops/src/plan.rs'])), { rust: true, types: false, deploy: false })
-  assert.deepEqual(checksFor(branchOf(['runtime/Cargo.lock'], ['app/src/a.ts'])), { rust: true, types: true, deploy: false })
+  assert.deepEqual(checksFor(branchOf(['runtime/ops/Cargo.toml'], ['app/src/a.ts'])), { rust: true, types: true, deploy: false })
 })
 
 test('pictures, styles, docs and paths that only begin with the words need no check', () => {
@@ -83,10 +86,16 @@ test('pictures, styles, docs and paths that only begin with the words need no ch
   assert.deepEqual(checksFor(branchOf()), { rust: false, types: false, deploy: false })
 })
 
-test('what npm run deploy:test reads needs it: a Wrangler file wherever it is, a script, the front of our own server, the packages it is held to, the workflows, the server’s scripts, the mails', () => {
+test('what npm run deploy:test reads needs it: a Wrangler file wherever it is, a script, the front of our own server, the packages it is held to, the workflows, the server’s scripts, the mails, what pins an image or a crate, a suite of Python’s', () => {
   for (const path of [
     '.github/workflows/deploy.yml',
     '.github/workflows/switch.yml',
+    '.github/dependabot.yml',
+    'package.json',
+    'runtime/vault/Dockerfile',
+    'runtime/Cargo.lock',
+    'infra/elsewhere/compose.yaml',
+    'addons/media/tests/test_new.py',
     'infra/api/install.sh',
     'infra/database/mail/mails.mjs',
     'infra/database/stack/compose.yaml',
@@ -457,9 +466,9 @@ test('the deploy’s tests read app/ as the commit holds it, so a setting made r
   }
 })
 
-test('the deploy’s tests find what the commit holds beside the app, not the tree’s: both workflows, the server’s scripts, the mails and their stack', () => {
+test('the deploy’s tests find everything the commit holds beside the app, not the tree’s, though no list names it', () => {
   const repo = throwawayRepo('source-check')
-  const beside = ['.github/workflows/deploy.yml', '.github/workflows/switch.yml', 'infra/api/install.sh', 'infra/database/mail/mails.mjs', 'infra/database/stack/compose.yaml']
+  const beside = ['.github/workflows/deploy.yml', 'infra/api/install.sh', 'package.json', 'runtime/vault/Dockerfile', 'notes/of-tomorrow.txt']
   try {
     const committed = Object.fromEntries(beside.map((path) => [path, `${path} as committed\n`]))
     repo.commit('feat(x): an app and its deploy', { 'app/wrangler.jsonc': '{}\n', ...committed })
@@ -477,11 +486,19 @@ test('the deploy’s tests find what the commit holds beside the app, not the tr
   }
 })
 
-test('every test npm run deploy:test names outside app/ goes into its copy', () => {
-  const { scripts } = JSON.parse(readFileSync(new URL('../app/package.json', import.meta.url), 'utf8'))
-  const outside = scripts['deploy:test'].split(' ').filter((word) => word.startsWith('../')).map((word) => word.slice('../'.length))
-  assert.notDeepEqual(outside, [])
-  for (const path of outside) assert.equal(checksFor(branchOf([path])).deploy, true, path)
+test('a change to a test of npm run deploy:test outside app/scripts, or to a module of the app one brings in, runs them', () => {
+  const app = new URL('../app/', import.meta.url)
+  const { scripts } = JSON.parse(readFileSync(new URL('package.json', app), 'utf8'))
+  const named = scripts['deploy:test'].split(' ').filter((word) => word.endsWith('.test.mjs'))
+  const read = named.flatMap((name) => {
+    const test = new URL(name, app)
+    const brought = [...readFileSync(test, 'utf8').matchAll(/from '(\.\.\/[^']+)'/g)].map(([, from]) => new URL(from, test))
+    return [test, ...brought]
+  })
+  // a package's own file changes with `package-lock.json`, which is judged already
+  const paths = read.map((url) => relative(ROOT, fileURLToPath(url))).filter((path) => !path.includes('node_modules/'))
+  assert.ok(paths.some((path) => path.startsWith('infra/')) && paths.some((path) => path.startsWith('app/src/')))
+  for (const path of paths) assert.equal(checksFor(branchOf([path])).deploy, true, path)
 })
 
 test('git inside the deploy’s copy knows the files HEAD holds, and nothing staged or loose in the tree', () => {

@@ -19,7 +19,8 @@ const GIT_OUTPUT_MAX = 64 * 1024 * 1024
 
 /**
  * A folder as a tar of its committed files: `runtime/` was 0.3 MB on 2026-12-21 and `app/`, pictures and loops
- * included, 49 MB. A folder past this fails its gate in its own words rather than reading as an empty one.
+ * included, 49 MB; the whole repository was 72 MB four days later. A folder past this fails its gate in its own words
+ * rather than reading as an empty one.
  */
 const ARCHIVE_MAX = 512 * 1024 * 1024
 
@@ -86,20 +87,18 @@ export function unreadVerdict(title, error) {
 }
 
 /**
- * `path` as HEAD holds it, unpacked in a new directory under the system's temporary one: what the push sends, without
- * the working tree's edits, its untracked files or what git ignores. The caller removes the directory. `git archive`
+ * What HEAD holds, unpacked in a new directory under the system's temporary one: what the push sends, without the
+ * working tree's edits, its untracked files or what git ignores. The caller removes the directory. `git archive`
  * leaves out a file `.gitattributes` marks `export-ignore`, and no file was marked on 2026-12-21: one marked would be
  * missing from every gate's copy. Every file carries the time it was unpacked, not the commit's (`tar -m`): a tool that
  * judges its own cache by file times, as cargo does, must never take a build made later than an older commit for that
  * commit's (`ME-290`).
  *
  * @param {string} root the repository's top directory
- * @param {string} path a folder of the repository
- * @param {string[]} [beside] what else goes into the copy at its own place, where HEAD holds it
- * @returns {string} the new directory, holding `path` inside it
+ * @param {...string} paths the folders the copy is to hold, each at its own place; with none named it holds everything
+ * @returns {string} the new directory
  */
-export function exportCommitted(root, path, beside = []) {
-  const paths = [path, ...beside.filter((other) => isCommitted(root, other))]
+export function exportCommitted(root, ...paths) {
   const archive = spawnSync('git', ['archive', '--format=tar', 'HEAD', ...paths], { cwd: root, maxBuffer: ARCHIVE_MAX })
   if (archive.status !== 0) {
     throw new Error(`git archive HEAD ${paths.join(' ')}: ${String(archive.stderr ?? '').trim() || archive.error}`)
@@ -112,6 +111,3 @@ export function exportCommitted(root, path, beside = []) {
   }
   return copy
 }
-
-/** Whether HEAD holds something at `path`. */
-const isCommitted = (root, path) => spawnSync('git', ['cat-file', '-e', `HEAD:${path}`], { cwd: root }).status === 0
