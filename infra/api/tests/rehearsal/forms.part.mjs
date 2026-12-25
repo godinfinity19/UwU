@@ -11,17 +11,23 @@ import { HOMES, ask } from './scene.mjs'
 const A_MINUTE = 120
 const FORM_BYTES = 4.4 * 1024 * 1024
 const FOR_MS = 30_000
-/** A page beside them takes this much longer than without them, at the most: half of them, and the slowest. */
+/**
+ * A page beside them takes this much longer than without them, at the most: half of them, and the slowest. The dearest of
+ * these forms, taken apart, holds the thread longer than the second, and two come a second.
+ */
 const HALF_MS = 50
-const SLOWEST_MS = 1_000
+const SLOWEST_MS = 300
 
 const filled = (piece) => piece.repeat(Math.floor(FORM_BYTES / piece.length))
 const MULTIPART = 'multipart/form-data; boundary=b'
 const part = (head) => `--b\r\nContent-Disposition: form-data; name="a"${head}\r\n\r\n\r\n`
+// looked for in a body of its own letter, this costs its length times the body's: seconds for one form
+const LONG = `x${'-'.repeat(3_999)}`
 const FORMS = {
   'of empty fields': { type: 'application/x-www-form-urlencoded', body: filled('&a') },
   'of empty parts': { type: MULTIPART, body: `${filled(part(''))}--b--\r\n` },
   'of one part with a head of many lines': { type: MULTIPART, body: `${part(`\r\n${filled('a:\r\n')}b:`)}--b--\r\n` },
+  'with a boundary of any length': { type: `multipart/form-data; boundary=${LONG}`, body: `--${LONG}\r\n\r\n${filled('-')}` },
 }
 
 const middleOf = (times) => times[times.length >> 1]
@@ -41,7 +47,12 @@ for (const [i, [what, { type, body }]] of Object.entries(FORMS).entries()) {
       return statusOf(ask(HOMES.ovh, { path: '/api/engine-model', method: 'POST', headers, body }))
     })
     const beside = (await timesBeside(Promise.all(sent)))['/login']
-    t.diagnostic(`/login beside them: ${saidOf(beside)}; they were answered ${counted(await Promise.all(sent))}`)
+    const answers = await Promise.all(sent)
+    t.diagnostic(`/login beside them: ${saidOf(beside)}; they were answered ${counted(answers)}`)
+    // a form taken apart is refused for its missing pass; a Worker on this machine now and then cuts a large body short
+    const statuses = answers.filter((answer) => typeof answer === 'number')
+    assert.ok(statuses.length > answers.length / 2, 'most of them were answered')
+    assert.deepEqual([...new Set(statuses)], [400], 'refused as no form of ours')
     assert.ok(middleOf(beside) < middleOf(quiet) + HALF_MS, 'half of them')
     assert.ok(beside.at(-1) < quiet.at(-1) + SLOWEST_MS, 'the slowest')
   })
