@@ -3,6 +3,8 @@
  * Turns one of the two settings that move the site: which database it uses (`DATABASE_PHASE`) and where its API runs
  * (`API_HOME`). Both are Worker secrets, so a change takes a minute and no deploy. Run by the Switch workflow
  * (`.github/workflows/switch.yml`) only: it asks production first, puts the value, then waits until both hosts say it.
+ * The API is sent to our server only after that server has proven, to a request the Worker signed, that it can take it;
+ * and if it then does not arrive, the script puts the Worker back itself.
  */
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -22,6 +24,10 @@ const AGREEMENTS_NEEDED = 5
 const PAUSE_MS = 5_000
 const WAIT_MS = 4 * 60 * 1000
 const ASK_TIMEOUT_MS = 10_000
+/** What our server's health has to say before the API is sent to it; `servedBy` first, as the rest is only its word. */
+const PROOF = [['servedBy', 'ovh'], ['databaseAnswers', true], ['edgeAnswers', true]]
+/** Why the Worker's signed question got no answer, as it says it (`lib/origin/gate.ts`). */
+const REASONS = ['missing', 'stale', 'altered', 'away']
 
 /** The value goes to wrangler on standard input, so it is not an argument here. */
 export const putArguments = (setting) => ['--no', '--', 'wrangler', 'secret', 'put', setting, '--config', CONFIG_FILES.production]
@@ -30,8 +36,9 @@ export const putArguments = (setting) => ['--no', '--', 'wrangler', 'secret', 'p
 function healthOf(body) {
   const said = {}
   if (SETTINGS.DATABASE_PHASE.includes(body?.databasePhase)) said.databasePhase = body.databasePhase
-  for (const name of ['databaseAnswers', 'ownDatabaseAnswers']) if (typeof body?.[name] === 'boolean') said[name] = body[name]
+  for (const name of ['databaseAnswers', 'ownDatabaseAnswers', 'edgeAnswers']) if (typeof body?.[name] === 'boolean') said[name] = body[name]
   if (SETTINGS.API_HOME.includes(body?.servedBy)) said.servedBy = body.servedBy
+  if (REASONS.includes(body?.why)) said.why = body.why
   return said
 }
 
@@ -77,8 +84,12 @@ function stepBack(value, previous) {
   return previous === 'own' ? REACHED_FROM.own : previous
 }
 
+const RETRY_WORKER = 'run this workflow again with setting API_HOME, value worker, and the word switch.'
+
 /** The one line that says how to undo. */
 function goBack(setting, value, previous) {
+  // the way back is never refused, so the way to undo it is to ask for it again
+  if (setting === 'API_HOME') return `To finish the way back, ${RETRY_WORKER}`
   const before = previous ?? SETTINGS[setting].find((one) => one !== value)
   const other = setting === 'DATABASE_PHASE' && before !== value ? stepBack(value, before) : before
   if (other === value) return 'It said this before the change, so there is nothing to go back to: look at /api/health on both hosts.'
@@ -97,7 +108,47 @@ async function arrives(setting, value, edges) {
   return false
 }
 
+/** What one round of the signed question left unsaid, naming the host, or null when it left nothing. */
+function lackOf(answers) {
+  for (const [host, said] of Object.entries(answers)) {
+    const [[first, wanted], ...rest] = PROOF
+    if (said[first] !== wanted) {
+      return `Our server is not proven: the ${host} host did not say ${first}: "${wanted}"${said.why ? ` (${said.why})` : ''}.`
+    }
+    const lacks = rest.filter(([name, value]) => said[name] !== value).map(([name, value]) => `${name}: ${value}`)
+    if (lacks.length > 0) return `Our server is not proven: the ${host} host did not say ${lacks.join(' or ')}.`
+  }
+  return null
+}
+
+/** Why the API may not be sent to our server yet: the signed question has to pass several times in a row. */
+async function unproven(edges) {
+  for (let agreements = 0; agreements < AGREEMENTS_NEEDED; agreements++) {
+    if (agreements > 0) await edges.sleep(PAUSE_MS)
+    const lack = lackOf(await edges.prove())
+    if (lack) return lack
+  }
+  return null
+}
+
 const stopped = (...lines) => ({ ok: false, lines })
+
+/** Puts the value and waits for it: null once both hosts say it, else what went wrong. */
+async function failureOf(setting, value, edges) {
+  if (!(await edges.put(setting, value))) {
+    return `Wrangler did not confirm ${setting}=${value}. Look at /api/health on both hosts before trying again.`
+  }
+  if (!(await arrives(setting, value, edges))) return `${setting}=${value} was set, but both hosts did not come to say so in four minutes.`
+  return null
+}
+
+/** After a switch to our server that failed: the Worker is put back, and the run still ends as a failure. */
+async function backToWorker(failure, edges) {
+  if ((await failureOf('API_HOME', 'worker', edges)) === null) {
+    return stopped(failure, 'So the script put API_HOME=worker back, and both hosts say it.')
+  }
+  return stopped(failure, `Putting worker back did not work: look at /api/health on both hosts, then ${RETRY_WORKER}`)
+}
 
 export async function switchSetting({ setting, value, env }, edges) {
   if (!mayPublishProduction(env)) return stopped('This changes PRODUCTION, and only the Switch workflow on GitHub does it, from main.')
@@ -106,35 +157,38 @@ export async function switchSetting({ setting, value, env }, edges) {
   const health = await edges.ask()
   const why = refusal(setting, value, health)
   if (why) return stopped(why, 'Nothing was changed.')
+  const isToOurServer = setting === 'API_HOME' && value === 'ovh'
+  const lack = isToOurServer ? await unproven(edges) : null
+  if (lack) return stopped(lack, 'Nothing was changed.')
   const previous = currentOf(setting, health)
 
-  if (!(await edges.put(setting, value))) {
-    return stopped(`Wrangler did not confirm ${setting}=${value}. Look at /api/health on both hosts before trying again.`, goBack(setting, value, previous))
-  }
-  if (!(await arrives(setting, value, edges))) {
-    return stopped(`${setting}=${value} was set, but both hosts did not come to say so in four minutes.`, goBack(setting, value, previous))
-  }
+  const failure = await failureOf(setting, value, edges)
+  if (failure) return isToOurServer ? backToWorker(failure, edges) : stopped(failure, goBack(setting, value, previous))
   const already = previous === value ? ' (it already was)' : ''
   return { ok: true, lines: [`Both hosts say ${setting}=${value}${already}.`] }
 }
 
 /* ── the edges: wrangler and the two hosts ────────────────────────────────── */
 
-async function healthAt(host) {
+async function healthAt(host, query) {
   try {
     // a redirect is not followed: the other host's answer would pass for this one's
-    const answer = await fetch(`${host}/api/health?switch=${Date.now()}`, { cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(ASK_TIMEOUT_MS) })
+    const answer = await fetch(`${host}/api/health?${query}switch=${Date.now()}`, { cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(ASK_TIMEOUT_MS) })
     return healthOf(await answer.json())
   } catch {
     return {}
   }
 }
 
-const edges = {
-  ask: async () => {
-    const [site, dashboard] = await Promise.all([healthAt(HOSTS.site), healthAt(HOSTS.dashboard)])
-    return { site, dashboard }
-  },
+async function healthOfBoth(query) {
+  const [site, dashboard] = await Promise.all([healthAt(HOSTS.site, query), healthAt(HOSTS.dashboard, query)])
+  return { site, dashboard }
+}
+
+export const edges = {
+  ask: () => healthOfBoth(''),
+  /** The one request the Worker sends to our server whatever `API_HOME` says. */
+  prove: () => healthOfBoth('home=ovh&'),
   put: async (setting, value) => spawnSync('npx', putArguments(setting), { input: value, stdio: ['pipe', 'inherit', 'inherit'] }).status === 0,
   sleep: (milliseconds) => new Promise((done) => setTimeout(done, milliseconds)),
   now: () => Date.now(),
