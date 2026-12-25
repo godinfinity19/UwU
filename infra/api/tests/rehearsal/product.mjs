@@ -6,7 +6,7 @@ import { DASHBOARD, HOMES, ask } from './scene.mjs'
 const MANIFEST = `${process.env.REHEARSAL_APP}/.next/server/server-reference-manifest.json`
 
 /** The file that names the actions holds a key of this build as well, so nothing else of it is ever kept. */
-function idOf(action) {
+export function idOf(action) {
   const { node } = JSON.parse(readFileSync(MANIFEST, 'utf8'))
   const id = Object.keys(node).find((one) => node[one].exportedName === action)
   if (!id) throw new Error(`this build has no action named ${action}`)

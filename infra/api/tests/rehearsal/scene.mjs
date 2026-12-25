@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { request } from 'node:https'
+import { Readable } from 'node:stream'
 import { setTimeout as wait } from 'node:timers/promises'
 
 const addresses = JSON.parse(readFileSync(new URL('addresses.json', import.meta.url), 'utf8'))
@@ -49,13 +50,17 @@ export function smallCopy() {
   return Buffer.concat([box('ftyp', Buffer.alloc(24)), box('moov', Buffer.alloc(100_000)), box('mdat', picture)])
 }
 
-/** One request over TLS, its answer still to be read. Whoever asked leaves when `signal` says so. */
+/**
+ * One request over TLS, its answer still to be read. Its body is bytes, or a stream that is sent as it comes. Whoever
+ * asked leaves when `signal` says so.
+ */
 export function open({ address, name = SITE }, { host = DASHBOARD, path = '/', method = 'GET', headers = {}, body, signal } = {}) {
   const where = { host: address, servername: name, ca: certificate(), agent: false, setHost: false, signal }
   return new Promise((resolve, reject) => {
     const asked = request({ ...where, path, method, headers: { host, ...headers } }, (answer) => resolve({ answer, asked }))
     asked.on('error', reject)
-    asked.end(body)
+    if (body instanceof Readable) body.pipe(asked)
+    else asked.end(body)
   })
 }
 
