@@ -6,7 +6,6 @@ import { PageHeader } from '@/components/shell/PageHeader'
 import { checkHostingProviderAction, rotateEncryptionKeyAction } from './actions'
 import type { ErasurePlanView } from './erasure-plan'
 import { ErasureTool, type ErasureWords } from './erasure-tool'
-import { HandoverTool, type HandoverWords } from './handover/handover-tool'
 import { PlatformTool, type ToolWords } from './platform-tool'
 import { ReviewTool, type ReviewWords } from './review-tool'
 import type { ReviewView } from './review-view'
@@ -47,19 +46,12 @@ export function PlatformView({
       {reviews ? <ReviewTool words={reviewWords(copy.review)} reviews={reviews} /> : null}
       {stops ? <StopTool words={stopWords(copy.stops)} stops={stops} /> : null}
       {vault ? <VaultWaiting words={waitingWords(copy.vault)} calls={vault.waiting} /> : null}
-      <HandoverTool words={handoverWords(copy.handover)} />
       <PlatformTool words={wordsOf(copy.rotate)} action={rotateEncryptionKeyAction} />
       <PlatformTool words={wordsOf(copy.hosting)} action={checkHostingProviderAction} />
       {vault ? <VaultTool words={vaultWords(copy.vault)} functions={vault.functions} initial={vault.start} /> : null}
       <ErasureTool words={erasureWords(copy.erasure)} initial={erasure ? { kind: 'plan', view: erasure } : null} />
     </>
   )
-}
-
-/** The hand-over card's own words; its sentences come with the answers. */
-function handoverWords(tool: PlatformCopy['handover']): HandoverWords {
-  const { eyebrow, title, body, hold, working, unanswered } = tool
-  return { eyebrow, title, body, hold, working, unanswered }
 }
 
 /** The erasure card's own words; its sentences come with the plan and the answers. */

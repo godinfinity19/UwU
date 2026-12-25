@@ -65,7 +65,7 @@ make_certificates() {
   ) 2> /dev/null
 }
 
-# The folder the hand-over would leave, and the same settings as a Worker reads them.
+# A folder of settings as "The first time" (../README.md) has it written, and the same settings as a Worker reads them.
 make_settings() {
   local tracker database
   tracker="SENTRY_DSN=https://rehearsal@$(address outside):5679/1"

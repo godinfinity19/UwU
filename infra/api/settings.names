@@ -1,7 +1,8 @@
 # Every sealed setting this server hands the app, one name a line. The other programs' values lie in the same folder and
-# are none of the app's business. The first group is what the Worker hands over (app/src/app/(dashboard)/platform/handover/
-# allowlist.ts), the second was sealed here from the start (app/src/lib/contabo/secrets.ts); app/origin/container.test.ts
-# holds the two together.
+# are none of the app's business. app/origin/container.test.ts holds this list to what app/src/lib/env.ts reads, less what
+# reaches the app another way: production's plain settings with every release, this server's own in settings.env, and two
+# that are always there, composed by hand-settings.sh from the database stack. The four CONTABO_* were sealed here from the
+# start.
 TOKEN_ENCRYPTION_KEY
 TOKEN_ENCRYPTION_KEY_PREVIOUS
 PLATFORM_ADMIN_USER_IDS
@@ -25,6 +26,7 @@ OPS_COMMAND_KEY
 OPS_START_FENCE
 OPS_AGENT_DOOR
 OPS_RELEASE_KEY
+OPS_REGISTRY_READER
 OPS_REINSTALL
 VAULT_CALL_DOOR
 

@@ -11,7 +11,7 @@ way back takes a minute, and nothing on this server is touched by it. No port of
 | `run.sh` | The container's first process: starts the app, passes a stop on to it, says in one line why it ended. |
 | `health.sh` | Asked every five seconds in the container: does the app answer, is its door open. Ends an app that hangs. |
 | `settings.names` | The sealed settings the app is given. Nothing else in `/etc/uwu-secrets` is. |
-| `open-settings.sh`, `keep-settings.sh` | Take what the site sealed for this server, once, and seal it to this machine. |
+| `keep-settings.sh` | Takes a folder with a file a setting and seals each value to this machine. |
 | `hand-settings.sh`, `units/` | Open the settings into memory for the container: at every swap, and after a restart of the machine. |
 | `settings.env.example`, `names.env.example` | This server's own plain settings; and the names of a second install. |
 | `tests/` | The scripts with stand-ins (`npm run deploy:test` in `app/`), and `rehearse.sh`, all of it on real containers. |
@@ -22,9 +22,9 @@ Run as root on a Linux with Docker (Compose v2), systemd and a clock that is kep
 ## The first time
 
 1. This folder at `/opt/uwu/app`, without `tests/`. Copy `settings.env.example` to `settings.env` and read it through.
-2. The secrets, from the row the site sealed for this server:
-   `sh open-settings.sh <private-key.pem> <row.json> /run/handed`, then `./keep-settings.sh /run/handed`, which removes
-   that folder once each value is sealed and has been read back.
+2. The secrets: a folder in `/run`, readable by root only (`install -d -m 0700 /run/handed`), with one file for each
+   setting of `settings.names` that has a value, named as the setting and holding the value and nothing else. Then
+   `./keep-settings.sh /run/handed`, which removes that folder once each value is sealed and has been read back.
 3. `./install.sh uwu-app-<commit>.tar.gz`, with its `.sha256` beside it: the artifact `uwu-app-release-…` of a Deploy,
    kept there for three days. It names every setting that has no value here, and says the line that turns on the unit
    for a restart of the machine. Run that line.
@@ -50,7 +50,8 @@ alone, every request here is refused and everybody sees "back in a few minutes".
 1. `API_HOME=worker`.
 2. The turn itself, steps 1 to 3 of `app/src/lib/crypto/rotate.ts`: the old value as `TOKEN_ENCRYPTION_KEY_PREVIOUS`, the
    new one as `TOKEN_ENCRYPTION_KEY`, and every stored secret sealed again from `/platform`.
-3. Both values here: handed over as in "The first time", 2, then `./install.sh --again`.
+3. Both values here: a file each in such a folder and `./keep-settings.sh`, as in "The first time", 2, then
+   `./install.sh --again`.
 4. `API_HOME=ovh`.
 5. The previous key away on both sides: the Worker's secret, and here
    `rm /etc/uwu-secrets/TOKEN_ENCRYPTION_KEY_PREVIOUS` and `./install.sh --again`.
