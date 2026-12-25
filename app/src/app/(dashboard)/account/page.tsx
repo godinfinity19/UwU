@@ -5,8 +5,10 @@ import { translate } from '@/lib/i18n'
 import { readLocale } from '@/lib/locale-server'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { AccountForm } from '@/app/(dashboard)/account/account-form'
+import { PasswordLink, SignOutButton } from '@/app/(dashboard)/account/own-keys'
 import { PageHeader } from '@/components/shell/PageHeader'
 import { Callout } from '@/components/ui/Callout'
+import { Card } from '@/components/ui/Card'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Account — UwUMat9' }
@@ -42,6 +44,12 @@ export default async function AccountPage() {
         <Callout tone="warn" icon="alert">
           {translate(locale, 'acct.unread')}
         </Callout>
+        <Card className="mt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <PasswordLink />
+            <SignOutButton />
+          </div>
+        </Card>
       </>
     )
   }
