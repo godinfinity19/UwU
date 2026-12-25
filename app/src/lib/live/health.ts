@@ -58,20 +58,30 @@ export async function planHealthChecks(): Promise<string[][]> {
 }
 
 /**
+ * Write a check's answer over the key that was asked with: false when that key was replaced while the engine was
+ * asked, since the new one's answer is the newer truth.
+ */
+async function record(row: HealthRow, values: Partial<EngineConnectionRow>): Promise<boolean> {
+  const db = createSupabaseAdminClient()
+  const { error, count } = await db
+    .from('engine_connections')
+    .update(values, { count: 'exact' })
+    .eq('org_id', row.org_id)
+    .eq('id', row.id)
+    .eq('api_key_ciphertext', row.api_key_ciphertext)
+  if (error) throw error
+  return Boolean(count)
+}
+
+/**
  * An unchanged answer: record its check only when the last record is a quarter
  * of an hour old. Nothing a page shows changed, so no page is told; an open
  * page re-reads on its own after a quiet quarter of an hour (`LiveUpdates`).
  */
 async function confirmIfDue(row: HealthRow, now: Date): Promise<HealthOutcome> {
   if (!isCheckRecordDue(row.last_tested_at, now.getTime())) return { id: row.id, result: 'unchanged' }
-  const db = createSupabaseAdminClient()
-  const { error } = await db
-    .from('engine_connections')
-    .update({ last_tested_at: now.toISOString() })
-    .eq('org_id', row.org_id)
-    .eq('id', row.id)
-  if (error) throw error
-  return { id: row.id, result: 'confirmed' }
+  const taken = await record(row, { last_tested_at: now.toISOString() })
+  return { id: row.id, result: taken ? 'confirmed' : 'skipped' }
 }
 
 async function checkOne(row: HealthRow, now: Date): Promise<HealthOutcome> {
@@ -85,9 +95,7 @@ async function checkOne(row: HealthRow, now: Date): Promise<HealthOutcome> {
 
   // told when it stops and not each minute it is down: every run on it waits, whosever server it is
   const stopped = !probe.ok && row.status === 'connected' ? probe.error.kind : null
-  const db = createSupabaseAdminClient()
-  const { error } = await db.from('engine_connections').update(next).eq('org_id', row.org_id).eq('id', row.id)
-  if (error) throw error
+  if (!(await record(row, next))) return { id: row.id, result: 'skipped' }
   await publishLive(row.org_id, 'connections')
   if (stopped !== null) {
     reportServerTrouble('engine.stopped', `[live] connection ${row.id} stopped answering: ${stopped}`, 'warning', { engine: row.engine, kind: stopped })

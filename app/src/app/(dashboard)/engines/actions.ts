@@ -175,11 +175,15 @@ export async function testEngineConnection(connectionId: string): Promise<Action
   const probe = await adapter.probe(creds);
 
   const db = createSupabaseAdminClient();
-  await db
+  // only over the key that was tried: one replaced meanwhile has a newer answer of its own
+  const { error, count } = await db
     .from('engine_connections')
-    .update(probeRecord(probe, row.workflow_count))
+    .update(probeRecord(probe, row.workflow_count), { count: 'exact' })
     .eq('org_id', s.orgId)
-    .eq('id', row.id);
+    .eq('id', row.id)
+    .eq('api_key_ciphertext', row.api_key_ciphertext);
+  if (error) return saveFailed(error);
+  if (!count) return fail('engine.err.changed');
   await publishLive(s.orgId, 'connections');
 
   revalidatePath('/engines');

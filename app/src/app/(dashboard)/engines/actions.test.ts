@@ -617,6 +617,27 @@ describe('a stored connection is read by the server alone (ADR-204)', () => {
   })
 })
 
+describe('a test whose key was replaced while it ran', () => {
+  it('keeps nothing of the old key’s answer over the new one, and says so', async () => {
+    const replaced = { api_key_ciphertext: 'sealed(new-key)', status: 'connected', last_error: null }
+    state.adapter.probe.mockImplementation(async () => {
+      state.db.tables.engine_connections = [connection(replaced)]
+      return { ok: false, error: { kind: 'unauthorized' } }
+    })
+
+    expect(await testEngineConnection(CONN)).toEqual({ ok: false, key: 'engine.err.changed' })
+    expect(state.db.tables.engine_connections?.[0]).toMatchObject(replaced)
+  })
+
+  it('says a result that could not be kept was not kept', async () => {
+    serverLog()
+    state.db.failures['engine_connections:update'] = { code: '57014', message: 'timeout' }
+    state.adapter.probe.mockResolvedValue(accepted(3))
+
+    expect(await testEngineConnection(CONN)).toMatchObject({ ok: false, key: 'err.saveFailed' })
+  })
+})
+
 describe('pacing — every engine call counts against the person (CL-77)', () => {
   it('refuses the call past the minute’s limit before the engine is asked', async () => {
     state.adapter.getWorkflow.mockResolvedValue({ ok: true, value: { steps: [], links: [], truncated: false } })
