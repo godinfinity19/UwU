@@ -63,6 +63,8 @@ const NAMES = new Set([
   'Cloudflare', 'Workers', 'Supabase', 'Next.js', 'TypeScript',
   // Cloudflare's model platform, named as Cloudflare names it where the privacy policy says who hears the owner's file (PRD-60)
   'AI',
+  // who holds our database and sends the sign-in mails, named as processors once the data is there (`privacy/data-home.ts`)
+  'OVHcloud', 'Zoho',
   // the error tracker the privacy policy names as a processor (ADR-130); ClickHouse, the log store, is below
   'Sentry',
   // the companies that support us through their startup programs, and what they make (ADR-123, `_site/partners.ts`)
@@ -147,6 +149,9 @@ function copyOf(node: ts.Node, out: string[] = []): string[] {
     for (const element of node.elements) copyOf(element, out)
   } else if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isParenthesizedExpression(node)) {
     copyOf(node.expression, out)
+  } else if (ts.isArrowFunction(node)) {
+    // words that take something in: a page whose sentence depends on where the data lives
+    copyOf(node.body, out)
   }
   return out
 }

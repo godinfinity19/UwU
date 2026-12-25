@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/shell/PageHeader'
 import { checkHostingProviderAction, rotateEncryptionKeyAction } from './actions'
 import type { ErasurePlanView } from './erasure-plan'
 import { ErasureTool, type ErasureWords } from './erasure-tool'
+import { HandoverTool, type HandoverWords } from './handover/handover-tool'
 import { PlatformTool, type ToolWords } from './platform-tool'
 import { ReviewTool, type ReviewWords } from './review-tool'
 import type { ReviewView } from './review-view'
@@ -37,11 +38,18 @@ export function PlatformView({
       <PageHeader title={copy.title} lede={copy.lede} />
       {reviews ? <ReviewTool words={reviewWords(copy.review)} reviews={reviews} /> : null}
       {stops ? <StopTool words={stopWords(copy.stops)} stops={stops} /> : null}
+      <HandoverTool words={handoverWords(copy.handover)} />
       <PlatformTool words={wordsOf(copy.rotate)} action={rotateEncryptionKeyAction} />
       <PlatformTool words={wordsOf(copy.hosting)} action={checkHostingProviderAction} />
       <ErasureTool words={erasureWords(copy.erasure)} initial={erasure ? { kind: 'plan', view: erasure } : null} />
     </>
   )
+}
+
+/** The hand-over card's own words; its sentences come with the answers. */
+function handoverWords(tool: PlatformCopy['handover']): HandoverWords {
+  const { eyebrow, title, body, hold, working, unanswered } = tool
+  return { eyebrow, title, body, hold, working, unanswered }
 }
 
 /** The erasure card's own words; its sentences come with the plan and the answers. */

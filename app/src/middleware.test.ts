@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { middleware } from './middleware'
+import { SESSION_COOKIE_NAME } from '@/lib/supabase/session-cookie'
 
 /**
  * The middleware on the hosts the two environments answer on (ADR-101): what
@@ -33,10 +34,10 @@ afterEach(() => {
 })
 
 describe('a signed-in person’s page while Auth says nothing', () => {
-  /** The cookie `@supabase/ssr` keeps a session in: its JSON in base64url, named after the project. */
+  /** The cookie `@supabase/ssr` keeps a session in: its JSON in base64url, under the name both databases share. */
   const signedIn = (expiresAt: number): string => {
     const session = { access_token: 'header.payload.signature', refresh_token: 'refresh-1', token_type: 'bearer', expires_in: 3600, expires_at: expiresAt, user: { id: 'u-1' } }
-    return `sb-project-auth-token=base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`
+    return `${SESSION_COOKIE_NAME}=base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`
   }
 
   it.each([
@@ -114,5 +115,24 @@ describe('production, two hosts', () => {
       const response = await middleware(request(`${origin}/auth/google/callback?state=s&code=c`))
       expect(response.headers.get('location'), origin).toBeNull()
     }
+  })
+})
+
+describe('while the data moves', () => {
+  it('renews no session on any page it still serves: a renewed token would be written where the last copy no longer looks', async () => {
+    deployedAs(PRODUCTION)
+    vi.stubEnv('DATABASE_PHASE', 'moving')
+    vi.stubEnv('OWN_DATABASE', JSON.stringify({ url: 'https://data.example.com', anonKey: 'a', serviceKey: 's', doorKey: 'd' }))
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://project.supabase.co')
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon-key')
+    const asked = vi.fn(async () => new Response('{}'))
+    vi.stubGlobal('fetch', asked)
+    const stale = { access_token: 'h.p.s', refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: 1, user: { id: 'u' } }
+    const cookie = `${SESSION_COOKIE_NAME}=base64-${Buffer.from(JSON.stringify(stale)).toString('base64url')}`
+    for (const url of ['https://uwumat9.com/', 'https://uwumat9.com/pricing', 'https://dashboard.uwumat9.com/api/health', 'https://dashboard.uwumat9.com/overview']) {
+      const response = await middleware(new NextRequest(url, { headers: { host: new URL(url).host, cookie } }))
+      expect(response.headers.get('set-cookie'), url).toBeNull()
+    }
+    expect(asked).not.toHaveBeenCalled()
   })
 })

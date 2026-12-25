@@ -29,13 +29,14 @@ async function serve(app: App) {
   return { url, seen, told }
 }
 
+/** `unwraps` is said only where an answer is late on purpose: a busy machine makes any answer late. */
 type Asked = RequestInit & { readonly unwraps?: boolean; readonly now?: number }
 
 /** A request as the Worker sends it: signed for its method and target. */
 async function ask(
   url: string,
   target: string,
-  { unwraps = true, now, ...init }: Asked = {},
+  { unwraps = false, now, ...init }: Asked = {},
 ): Promise<Response> {
   const note = await noteFor(target, { method: init.method, passage: { unwraps }, now })
   return fetch(`${url}${target}`, {
@@ -160,7 +161,7 @@ describe('the app’s answer', () => {
         ? res.writeHead(200, { 'content-length': '1234' }).end()
         : res.writeHead(304, { etag: '"1"' }).end(),
     )
-    const head = await ask(url, '/file', { method: 'HEAD', unwraps: false })
+    const head = await ask(url, '/file', { method: 'HEAD' })
     expect([head.status, head.headers.get('content-length'), await head.text()]).toEqual([
       200,
       '1234',
@@ -220,7 +221,7 @@ describe('an answer that takes its time', () => {
           ),
         ),
     )
-    const response = await ask(url, '/slow', { method: 'POST', body: 'x' })
+    const response = await ask(url, '/slow', { method: 'POST', body: 'x', unwraps: true })
     expect([response.status, markOf(response), response.headers.get('content-type')]).toEqual([
       200,
       ORIGIN_MARK.envelope,
@@ -244,7 +245,7 @@ describe('an answer that takes its time', () => {
       setTimeout(() => res.writeHead(200).write('one '), PATIENCE_MS * 2)
       setTimeout(() => res.end('two'), PATIENCE_MS * 5)
     })
-    const response = await ask(url, '/slow')
+    const response = await ask(url, '/slow', { unwraps: true })
     const answer = await openEnvelope(response.body as ReadableStream<Uint8Array>, {
       silenceMs: HEARTBEAT_MS * 5,
     })
@@ -253,7 +254,7 @@ describe('an answer that takes its time', () => {
 
   it('comes plain to an asker that cannot open one, however long it takes', async () => {
     const { url } = await serve((_, res) => void setTimeout(() => res.end('late'), PATIENCE_MS * 3))
-    const response = await ask(url, '/slow', { unwraps: false })
+    const response = await ask(url, '/slow')
     expect([markOf(response), await response.text()]).toEqual([ORIGIN_MARK.app, 'late'])
   })
 
@@ -262,8 +263,8 @@ describe('an answer that takes its time', () => {
       if (req.url === '/middle') setTimeout(() => res.writeHead(200).write('half'), PATIENCE_MS * 2)
       setTimeout(() => res.destroy(), PATIENCE_MS * 3)
     })
-    await expect(opened(await ask(url, '/before'))).rejects.toThrow()
-    const answer = await opened(await ask(url, '/middle'))
+    await expect(opened(await ask(url, '/before', { unwraps: true }))).rejects.toThrow()
+    const answer = await opened(await ask(url, '/middle', { unwraps: true }))
     await expect(new Response(answer.body).text()).rejects.toThrow()
   })
 })

@@ -1,0 +1,7 @@
+# made on the machine the stack runs on, and never leaves it
+/settings.env
+/secrets.env
+/start/users.acl
+/LIVE
+/OPEN
+/COMPARED

@@ -72,3 +72,25 @@ describe('googleSignInState', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 });
+
+describe('googleSignInState on our own database', () => {
+  const OWN = { url: 'https://data.example.com', anonKey: 'own-anon', serviceKey: 'own-service', doorKey: 'own-door' };
+  beforeEach(() => {
+    vi.stubEnv('DATABASE_PHASE', 'own');
+    vi.stubEnv('OWN_DATABASE', JSON.stringify(OWN));
+  });
+
+  it('asks ours, with the door key, following no redirect', async () => {
+    const fetcher = answering({ external: { google: true } });
+    expect(await googleSignInState(at(), fetcher)).toBe('on');
+    expect(fetcher).toHaveBeenCalledWith(`${OWN.url}/auth/v1/settings`, expect.objectContaining({ redirect: 'manual' }));
+    expect(new Headers(fetcher.mock.lastCall?.[1]?.headers).get('x-uwu-door')).toBe(OWN.doorKey);
+  });
+
+  it('does not remember one database’s answer for another', async () => {
+    const now = at();
+    expect(await googleSignInState(now, answering({ external: { google: true } }))).toBe('on');
+    vi.stubEnv('DATABASE_PHASE', 'supabase');
+    expect(await googleSignInState(now + 1_000, answering({ external: { google: false } }))).toBe('off');
+  });
+});

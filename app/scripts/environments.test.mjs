@@ -114,7 +114,7 @@ test('an address of its own is refused: one host serves the environment, so the 
 })
 
 test('a secret written into the file is refused, whatever the value', () => {
-  for (const name of ['SUPABASE_SERVICE_ROLE_KEY', 'TOKEN_ENCRYPTION_KEY', 'TOKEN_ENCRYPTION_KEY_PREVIOUS', 'PLATFORM_ADMIN_USER_IDS', 'CONTABO_CLIENT_SECRET']) {
+  for (const name of ['SUPABASE_SERVICE_ROLE_KEY', 'OWN_DATABASE', 'DATABASE_PHASE', 'API_HOME', 'TOKEN_ENCRYPTION_KEY', 'TOKEN_ENCRYPTION_KEY_PREVIOUS', 'PLATFORM_ADMIN_USER_IDS', 'CONTABO_CLIENT_SECRET']) {
     assert.match(refusal(withVars({ [name]: 'x' })), new RegExp(`${name} is a secret`), name)
   }
 })

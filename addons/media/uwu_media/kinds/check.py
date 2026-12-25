@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Mapping
 
 from .. import ffmpeg
+from ..kept import MIN_FREE_BYTES
 from ..progress import Stage
 from ..runs import Failed, Work
 
@@ -33,7 +34,6 @@ PICTURE = f'testsrc2=size={WIDTH}x{HEIGHT}:rate={RATE},noise=alls=12:allf=t+u'
 SOUND = 'sine=frequency=440:sample_rate=48000'
 
 NEEDED_ENCODERS = ('libx264', 'aac')
-MIN_FREE_BYTES = 5 * 1024**3
 STAGE_TIMEOUT_SECONDS = 600
 EXPECTED = {'tools': 2.0, 'space': 1.0, 'encode': 40.0, 'decode': 8.0, 'save': 1.0}
 """Seconds each stage takes on a server that has not been measured yet."""

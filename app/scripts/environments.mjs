@@ -50,7 +50,7 @@ export const PRODUCTION_DATABASE = 'tzdrfyzlnicpwawgdtxv'
 const OWN_ADDRESSES = ['APP_URL', 'DASHBOARD_URL', 'COOKIE_DOMAIN']
 
 /** Names whose values are secrets: a Worker secret of each Worker, never a line of a committed file. */
-const SECRET_NAME = /^(?:SUPABASE_SERVICE_ROLE_KEY|TOKEN_ENCRYPTION_KEY(?:_PREVIOUS)?|PLATFORM_ADMIN_USER_IDS|CONTABO_\w+)$/
+const SECRET_NAME = /^(?:SUPABASE_SERVICE_ROLE_KEY|OWN_DATABASE|DATABASE_PHASE|API_HOME|TOKEN_ENCRYPTION_KEY(?:_PREVIOUS)?|PLATFORM_ADMIN_USER_IDS|CONTABO_\w+)$/
 
 /** Stores a Worker binds by an identifier: the same identifier in two configurations is the same data. */
 const STORES = [

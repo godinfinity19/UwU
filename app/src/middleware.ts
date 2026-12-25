@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { isProduction, isSupabaseConfigured } from '@/lib/env'
+import { databasePhase, isProduction, isSupabaseConfigured } from '@/lib/env'
 import { contentSecurityPolicy, createNonce, NONCE_HEADER } from '@/lib/net/csp'
 import { continueWith, type ForwardedHeaders } from '@/lib/net/forward'
 import { UNINDEXED, isUnindexed } from '@/lib/seo/crawlers'
@@ -49,7 +49,9 @@ function isInvite(pathname: string): boolean {
 async function refresh(request: NextRequest, forwarded: ForwardedHeaders): Promise<NextResponse> {
   // Degrade gracefully: if Supabase isn't configured yet, let pages render so the
   // owner sees a clear setup message instead of a hard crash.
-  if (!isSupabaseConfigured()) {
+  // While the data moves (`lib/database/pause.ts`) no session is renewed: the
+  // new token would be written where the last copy no longer looks.
+  if (!isSupabaseConfigured() || databasePhase() === 'moving') {
     return continueWith(request, forwarded)
   }
   try {
