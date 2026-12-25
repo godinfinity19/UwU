@@ -107,8 +107,8 @@ def _shown(video: dict) -> tuple[int, int]:
 
 
 def probe(media: Path, *, log: Path | None = None) -> dict:
-    """Duration, the first video stream's size as it is shown and its frame rate, its HDR transfer (None for SDR), where the file's
-    clock starts and where its picture does."""
+    """Duration, the first video stream's size as it is shown and its frame rate, its HDR transfer (None for SDR),
+    where the file's clock starts and where its picture does."""
     out = run(['ffprobe', '-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', str(media)], log=log).stdout
     data = json.loads(out)
     video = next((s for s in data.get('streams', []) if s.get('codec_type') == 'video'), None)

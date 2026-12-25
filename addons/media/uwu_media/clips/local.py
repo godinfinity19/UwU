@@ -3,9 +3,9 @@ from YouTube (`youtube.fetch_section`).
 
 The section is cut without encoding, as yt-dlp cuts one: ffmpeg seeks the picture to the keyframe at or before the
 asked start and the sound to its own frame there, and is told to keep the file's timestamps, counted from the file's
-start, so the section's first timestamp says which second of the video it begins at (`clock.origin`). Every stage after it reads it as it reads a
-fetched section. It holds the first picture and the first sound and nothing else: an export may carry a second sound
-or subtitles, which a clip does not use.
+start, so the section's first timestamp says which second of the video it begins at (`clock.origin`). Every stage after
+it reads it as it reads a fetched section. It holds the first picture and the first sound and nothing else: an export
+may carry a second sound or subtitles, which a clip does not use.
 
 The small copy the presenter is found on is encoded, the picture alone at SMALL_LINES, on the same clock.
 """

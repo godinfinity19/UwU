@@ -4,9 +4,10 @@ to read, so its words come from the transcription gateway, a chunk of its sound 
 The sound is cut every CHUNK_SECONDS, each chunk reaching OVERLAP_SECONDS into its neighbours, so a word said across a
 cut is heard whole in one of them. Each chunk is one channel at CHUNK_RATE, as MP3, the form Cloudflare's own example
 sends the recogniser (developers.cloudflare.com/workers-ai/models/whisper-large-v3-turbo, read 2026-12-20). A chunk's
-words come back on its own clock; `stitch` moves them onto the video's, and keeps each word once. Two chunks hear a word
-near a cut a few hundredths apart, so the border between them is put where neither hears one (`_border`). Words are {t0, t1, w}, as `youtube.Facts.words` are, so every stage after reads them as
-it reads captions. They are the video's own text: they stay on this server and never go into a run's result.
+words come back on its own clock; `stitch` moves them onto the video's, and keeps each word once. Two chunks hear a
+word near a cut a few hundredths apart, so the border between them is put where neither hears one (`_border`). Words
+are {t0, t1, w}, as `youtube.Facts.words` are, so every stage after reads them as it reads captions. They are the
+video's own text: they stay on this server and never go into a run's result.
 """
 from __future__ import annotations
 
