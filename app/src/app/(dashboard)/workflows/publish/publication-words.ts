@@ -37,6 +37,7 @@ export const isMoving = (status: PublicationStatus): boolean => MOVING.includes(
 /** The words a publication's row may keep for its failure (`lib/publishing/meta-flow.ts`, `publisher.ts`). */
 const KEPT_ERRORS = [
   'pub.err.expired',
+  'pub.err.unlinked',
   'pub.err.permission',
   'pub.err.limit',
   'pub.err.unreachable',

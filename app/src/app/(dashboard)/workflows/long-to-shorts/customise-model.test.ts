@@ -40,6 +40,7 @@ const account = (id: string, platform: Account['platform'] = 'facebook', status:
   connectedAt: '2026-12-01T00:00:00Z',
   picture: null,
   link: null,
+  unlinked: false,
 });
 const read = (...accounts: Account[]): AccountsState => ({ state: 'read', accounts });
 const READING: AccountsState = { state: 'reading' };

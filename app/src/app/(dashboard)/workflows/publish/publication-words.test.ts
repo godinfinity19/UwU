@@ -41,6 +41,7 @@ describe('why a publication failed, in our words', () => {
   it('says what its row kept, a server being handed over with it (ADR-199)', () => {
     expect(failureWords('pub.err.limit')).toBe('pub.err.limit');
     expect(failureWords('err.handover')).toBe('err.handover');
+    expect(failureWords('pub.err.unlinked')).toBe('pub.err.unlinked');
     for (const ours of ['pub.err.xDay', 'pub.err.xMonth', 'pub.err.xPaused']) expect(failureWords(ours)).toBe(ours);
   });
 

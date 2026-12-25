@@ -500,6 +500,26 @@ describe('a clip on YouTube', () => {
     expect(Object.keys(state.db.objects)).toEqual([]);
   });
 
+  it.each([
+    ['waits for its time', { status: 'scheduled', external_id: null, scheduled_for: IN_AN_HOUR }, (now: number) => startScheduled(PUBLICATION, now)],
+    ['Instagram still processes', { status: 'processing', external_id: null, container_id: '17900000000000001' }, (now: number) => advancePublication(ORG, held(rows()[0] as Row), now)],
+  ])('ends a clip that %s, unsent and with the reason, when its Instagram account is no longer linked to its Page', async (_state, kept, move) => {
+    const sent = vi.fn();
+    vi.stubGlobal('fetch', sent);
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const account = { ...youtubeAccount, platform: 'instagram' as const, parentId: 'a0000000-0000-4000-8000-000000000019' };
+    state.db.tables.publishing_accounts = [accountRow(account, { status: 'error', last_error: 'pub.err.unlinked', parent_id: account.parentId })];
+    state.db.tables.publications = [publication({ ...kept, options: {} })];
+
+    await move(NOW + 61 * 60_000);
+
+    expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.unlinked' });
+    expect(sent).not.toHaveBeenCalled();
+    expect(state.told).toEqual([]);
+  });
+
   it('lets a held video’s cover go when YouTube refuses its upload at its time', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const withThumbnail = { when: { mode: 'schedule' as const, at: IN_AN_HOUR }, covers: { main: null, versions: [], pinterest: null, youtube: COVER } };

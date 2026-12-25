@@ -30,7 +30,7 @@ vi.mock('@/lib/crypto/encryption', () => ({
 vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...told: unknown[]) => state.troubles.push(told) }));
 vi.mock('./renewal', () => ({ renewalFor: (platform: string) => state.renewals[platform] ?? { kind: 'lasting' } }));
 
-const { keepMetaPage, reachAccount, removeAccount } = await import('./accounts');
+const { keepMetaPage, listAccounts, markExpired, reachAccount, removeAccount } = await import('./accounts');
 
 const account = (overrides: Row = {}): Row => ({
   id: CHANNEL,
@@ -144,24 +144,107 @@ describe('reachAccount', () => {
 });
 
 /**
- * A Page signed in again after its Instagram account was unlinked at Meta: the Instagram row goes, its publications
- * with it, and the cover kept for one of them that had not ended is let go, as when an account is removed.
+ * A Page connected again after its Instagram account was unlinked at Meta, or swapped for another (the owner's word,
+ * 2026-12-25): the account and what was published on it stay, its key is used no more, and it comes back when the
+ * Page does with it. Only the person's own Disconnect removes it.
  */
-describe('keepMetaPage', () => {
-  it('lets go of the cover kept for a Reel of the Instagram account a Page no longer has', async () => {
-    const INSTAGRAM = 'a0000000-0000-4000-8000-000000000013';
-    const REEL = 'b0000000-0000-4000-8000-000000000024';
-    const meta = { token_expires_at: null, refresh_ciphertext: null };
+describe('keepMetaPage, when the Page comes back without the Instagram account it had', () => {
+  const OTHER_ORG = '22222222-2222-4222-8222-222222222222';
+  const INSTAGRAM = 'a0000000-0000-4000-8000-000000000013';
+  const THEIR_INSTAGRAM = 'a0000000-0000-4000-8000-000000000014';
+  const WAITING = 'b0000000-0000-4000-8000-000000000024';
+  const meta = { token_expires_at: null, refresh_ciphertext: null };
+  const page = { id: '1234', name: 'Corner Shop', access_token: 'page-access' };
+  const withInstagram = (id: string) => ({ ...page, instagram_business_account: { id, username: 'cornershop' } });
+  const rowOf = (id: string): Row | undefined => state.db.tables.publishing_accounts?.find((kept) => kept.id === id);
+  const instagramRows = (orgId = ORG): Row[] => (state.db.tables.publishing_accounts ?? []).filter((kept) => kept.platform === 'instagram' && kept.org_id === orgId);
+
+  beforeEach(() => {
     state.db.tables.publishing_accounts = [
       account({ platform: 'facebook', external_id: '1234', ...meta }),
       account({ id: INSTAGRAM, platform: 'instagram', external_id: '5678', parent_id: CHANNEL, ...meta }),
+      account({ id: THEIR_INSTAGRAM, org_id: OTHER_ORG, platform: 'instagram', external_id: '5678', parent_id: CHANNEL, ...meta }),
     ];
-    state.db.tables.publications = [{ id: REEL, org_id: ORG, account_id: INSTAGRAM, status: 'scheduled' }];
-    state.db.objects[`covers/${ORG}/${REEL}.jpg`] = { bytes: new Uint8Array([0xff, 0xd8, 0xff]), contentType: 'image/jpeg' };
+    state.db.tables.publications = [
+      { id: 'b0000000-0000-4000-8000-000000000023', org_id: ORG, account_id: INSTAGRAM, status: 'published' },
+      { id: WAITING, org_id: ORG, account_id: INSTAGRAM, status: 'scheduled' },
+    ];
+    state.db.objects[`covers/${ORG}/${WAITING}.jpg`] = { bytes: new Uint8Array([0xff, 0xd8, 0xff]), contentType: 'image/jpeg' };
+  });
 
-    expect(await keepMetaPage(ORG, 'u-1', { id: '1234', name: 'Corner Shop', access_token: 'page-access' })).toEqual({ page: 'Corner Shop', instagram: null });
-    expect(state.db.tables.publishing_accounts?.map((kept) => kept.platform)).toEqual(['facebook']);
+  it('keeps the account, its publications and the cover that waits, and marks it unlinked', async () => {
+    expect(await keepMetaPage(ORG, 'u-1', page)).toEqual({ page: 'Corner Shop', instagram: null });
+    expect(rowOf(INSTAGRAM)).toMatchObject({ status: 'error', last_error: 'pub.err.unlinked' });
+    expect(state.db.tables.publications).toHaveLength(2);
+    expect(Object.keys(state.db.objects)).toHaveLength(1);
+    expect(await listAccounts(ORG)).toContainEqual(expect.objectContaining({ id: INSTAGRAM, status: 'error', unlinked: true }));
+  });
+
+  it('uses its key no more, and says why', async () => {
+    await keepMetaPage(ORG, 'u-1', page);
+    expect(await reachAccount(ORG, INSTAGRAM, NOW)).toEqual({ ok: false, key: 'pub.err.unlinked' });
+  });
+
+  it('says unlinked of an account whose sign-in had also stopped working', async () => {
+    Object.assign(rowOf(INSTAGRAM) ?? {}, { status: 'error', last_error: 'Session has expired' });
+    await keepMetaPage(ORG, 'u-1', page);
+    expect(await reachAccount(ORG, INSTAGRAM, NOW)).toEqual({ ok: false, key: 'pub.err.unlinked' });
+  });
+
+  it('is not turned into “sign in again” by a call that was already on its way', async () => {
+    await keepMetaPage(ORG, 'u-1', page);
+    await markExpired(ORG, INSTAGRAM, 'Invalid OAuth access token.');
+    expect(rowOf(INSTAGRAM)).toMatchObject({ last_error: 'pub.err.unlinked' });
+  });
+
+  it('keeps the old account as unlinked beside the one the Page is linked to now', async () => {
+    await keepMetaPage(ORG, 'u-1', withInstagram('9999'));
+    expect(instagramRows()).toEqual([
+      expect.objectContaining({ id: INSTAGRAM, external_id: '5678', last_error: 'pub.err.unlinked' }),
+      expect.objectContaining({ external_id: '9999', status: 'connected', last_error: null }),
+    ]);
+  });
+
+  it('brings the same account back, connected and with its records, when it is linked again', async () => {
+    await keepMetaPage(ORG, 'u-1', page);
+    await keepMetaPage(ORG, 'u-1', withInstagram('5678'));
+    expect(instagramRows()).toEqual([expect.objectContaining({ id: INSTAGRAM, status: 'connected', last_error: null })]);
+    expect(await reachAccount(ORG, INSTAGRAM, NOW)).toMatchObject({ token: 'page-access' });
+    expect(state.db.tables.publications?.every((kept) => kept.account_id === INSTAGRAM)).toBe(true);
+  });
+
+  it('never marks the account that is still linked, so it keeps working when writing it again fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.db.beforeWrite = (query) => {
+      // every update after the marking one fails: the linked account is not written again
+      if ((query.values as Row).last_error === 'pub.err.unlinked') state.db.failures['publishing_accounts:update'] = { code: '57014', message: 'timeout' };
+    };
+    expect(await keepMetaPage(ORG, 'u-1', withInstagram('5678'))).toMatchObject({ ok: false });
+    expect(rowOf(INSTAGRAM)).toMatchObject({ status: 'connected' });
+  });
+
+  it('leaves another organisation’s account as it is', async () => {
+    const theirs = { ...rowOf(THEIR_INSTAGRAM) };
+    await keepMetaPage(ORG, 'u-1', page);
+    await keepMetaPage(ORG, 'u-1', withInstagram('9999'));
+    expect(rowOf(THEIR_INSTAGRAM)).toEqual(theirs);
+  });
+
+  it('is removed by the person’s own Disconnect, cover and all', async () => {
+    await keepMetaPage(ORG, 'u-1', page);
+    expect(await removeAccount(ORG, INSTAGRAM)).toMatchObject({ platform: 'instagram' });
+    expect(rowOf(INSTAGRAM)).toBeUndefined();
     expect(Object.keys(state.db.objects)).toEqual([]);
+  });
+
+  it('says so when the account could not be marked', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    // the Page's own row is written first; only what follows it fails
+    state.db.beforeWrite = (query) => {
+      if (query.op === 'update') state.db.failures['publishing_accounts:update'] = { code: '57014', message: 'timeout' };
+    };
+    expect(await keepMetaPage(ORG, 'u-1', page)).toMatchObject({ ok: false });
   });
 });
 

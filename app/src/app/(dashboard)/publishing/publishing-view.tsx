@@ -8,10 +8,11 @@ import type { ActionResult } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
 import type { MessageKey } from '@/lib/messages';
 import { useRole } from '@/lib/org/role-context';
+import { isolate } from '@/lib/text';
 import { can } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
 import { leavingFrom, leavingWords, type Leaving } from '@/lib/publishing/leaving-words';
-import { PLATFORM_ORDER, PLATFORM_REGISTRY, shownAccountName, standingOf, type PlatformStanding, type SocialPlatformId } from '@/lib/publishing/platforms';
+import { accountStanding, PLATFORM_ORDER, PLATFORM_REGISTRY, shownAccountName, standingOf, type PlatformStanding, type SocialPlatformId } from '@/lib/publishing/platforms';
 import type { SignInOutcome, SignInPlatform } from '@/lib/publishing/sign-in';
 import { useSteadyId } from '@/lib/steady-id';
 import { useWork } from '@/lib/use-work';
@@ -72,6 +73,7 @@ export type ShownAccount = {
   readonly handle: string | null;
   readonly parentId: string | null;
   readonly status: PublishingAccountStatus;
+  readonly unlinked: boolean;
   readonly connectedAt: string;
   readonly picture: string | null;
   readonly link: string | null;
@@ -102,9 +104,8 @@ const connectThrough = (app: ConnectApp): Promise<ActionResult<{ url: string }>>
 type Filter = 'all' | 'connected' | 'none';
 
 const OUTCOME_TONE = { connected: 'ok', choose: 'info', none: 'warn', denied: 'info', failed: 'bad' } as const satisfies Record<MetaOutcome, 'ok' | 'info' | 'warn' | 'bad'>;
-const STATUS_TONE = { connected: 'ok', error: 'bad' } as const satisfies Record<PublishingAccountStatus, Tone>;
-const STANDING_TONE = { connected: 'ok', attention: 'bad', none: 'muted' } as const satisfies Record<PlatformStanding, Tone>;
-const STANDING_WORDS = { connected: 'pubstate.connected', attention: 'pubstate.needsSignIn', none: 'pub.state.none' } as const satisfies Record<PlatformStanding, MessageKey>;
+const STANDING_TONE = { connected: 'ok', attention: 'bad', unlinked: 'bad', none: 'muted' } as const satisfies Record<PlatformStanding, Tone>;
+const STANDING_WORDS = { connected: 'pubstate.connected', attention: 'pubstate.needsSignIn', unlinked: 'pubstate.unlinked', none: 'pub.state.none' } as const satisfies Record<PlatformStanding, MessageKey>;
 const TILE_WORDS = {
   facebook: 'pub.tile.facebook',
   instagram: 'pub.tile.instagram',
@@ -468,7 +469,7 @@ function ManageDialog({
   const { connect, pending } = useConnect(app);
   const [open, setOpen] = useState<Section | null>('accounts');
   const mine = accounts.filter((account) => account.platform === platform);
-  const needsSignIn = mine.some((account) => account.status === 'error');
+  const needsReconnect = mine.some((account) => account.status === 'error');
   const name = PLATFORM_REGISTRY[platform].name;
 
   return (
@@ -485,7 +486,7 @@ function ManageDialog({
             {t('action.close')}
           </Button>
           {mayManage && available ? (
-            <Button variant={needsSignIn ? 'solid' : 'outline'} icon="refresh" disabled={pending} onClick={connect}>
+            <Button variant={needsReconnect ? 'solid' : 'outline'} icon="refresh" disabled={pending} onClick={connect}>
               {pending ? t(OPENING_WORDS[app]) : t('pub.meta.reconnect')}
             </Button>
           ) : null}
@@ -615,6 +616,7 @@ function AccountRow({ account, pageName }: { account: ShownAccount; pageName: st
   const [reading, startReading] = useWork();
   const [pending, start] = useWork();
   const shownName = shownAccountName(account);
+  const standing = accountStanding(account);
 
   const ask = () =>
     startReading(async () => {
@@ -638,11 +640,11 @@ function AccountRow({ account, pageName }: { account: ShownAccount; pageName: st
               <p dir="auto" className="break-words text-body font-semibold text-ink-900 align-page">
                 {shownName}
               </p>
-              {account.platform === 'instagram' && pageName ? <p className="text-sm text-ink-600">{t('pub.account.via', { page: pageName })}</p> : null}
+              {account.platform === 'instagram' && pageName && !account.unlinked ? <p className="text-sm text-ink-600">{t('pub.account.via', { page: pageName })}</p> : null}
             </>
           )}
         </div>
-        <StatusPill tone={STATUS_TONE[account.status]}>{t(account.status === 'connected' ? 'pubstate.connected' : 'pubstate.needsSignIn')}</StatusPill>
+        <StatusPill tone={STANDING_TONE[standing]}>{t(STANDING_WORDS[standing])}</StatusPill>
         {mayManage && !asking ? (
           <Button size="sm" variant="ghost" aria-busy={reading} onClick={() => (reading ? undefined : ask())}>
             {reading ? t('action.working') : t('pub.account.remove')}
@@ -650,9 +652,11 @@ function AccountRow({ account, pageName }: { account: ShownAccount; pageName: st
           </Button>
         ) : null}
       </div>
-      {account.status === 'error' ? (
+      {standing !== 'connected' ? (
         <p role="status" className="rounded-in border border-critical-line bg-critical-wash/70 px-3 py-2 text-body text-critical-ink">
-          {t('pub.account.needsSignIn', { company: SIGN_IN_COMPANY[appOf(account.platform)] })}
+          {standing === 'unlinked'
+            ? t('pub.account.unlinked', { page: isolate(pageName ?? t('pub.account.facebook')) })
+            : t('pub.account.needsSignIn', { company: SIGN_IN_COMPANY[appOf(account.platform)] })}
         </p>
       ) : null}
       {asking ? (

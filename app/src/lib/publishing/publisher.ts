@@ -13,7 +13,7 @@ import { ended, heldSettler, settler, tellCoverLost, waitAgain } from './channel
 import { aloneRefusal } from './chosen-by-person';
 import { dropKeptCover, keepCover } from './kept-covers';
 import { scheduleProblem } from './options/compose';
-import { cancelWaiting, claimCheck, claimDue, claimPublication, readPublication, type InFlight, type Scheduled } from './publications';
+import { cancelWaiting, claimCheck, claimDue, claimPublication, readPublication, settlePublication, type InFlight, type Scheduled } from './publications';
 import { openRunDoor } from './run-door';
 
 /**
@@ -111,12 +111,23 @@ export type Asked = 'asked' | 'not-now' | 'unreachable';
  */
 export async function advancePublication(orgId: string, item: InFlight, now: number): Promise<Asked> {
   const account = await reachAccount(orgId, item.account_id, now);
-  if (isFailure(account)) return 'unreachable';
+  if (isFailure(account)) {
+    // unlike a sign-in to renew, nothing here waits for an unlinked account: what it was sending ends, with the reason
+    if (account.key === 'pub.err.unlinked') await endUnlinked(orgId, item, now);
+    return 'unreachable';
+  }
   const channel = channelFor(account.platform, keptAsStory(item.options));
   if (!channel || !channel.readyToAsk(item, now)) return 'not-now';
   if (!(await takeCheck(orgId, item, now))) return 'not-now';
   await channel.advance({ orgId, account, item, now });
   return 'asked';
+}
+
+/** A publication whose account was unlinked while its platform worked on it: ended once, its cover let go. */
+async function endUnlinked(orgId: string, item: InFlight, now: number): Promise<void> {
+  if (item.status !== 'processing' || !(await takeCheck(orgId, item, now))) return;
+  const unsaved = await settlePublication(orgId, item.id, { status: 'failed', error: 'pub.err.unlinked' });
+  if (!unsaved) await dropKeptCover(orgId, item.id);
 }
 
 /**

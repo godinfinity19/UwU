@@ -5,6 +5,7 @@ import { discardPlainDrafts } from '@/lib/automation/clip-drafts';
 import { decryptSecret, encryptSecret } from '@/lib/crypto/encryption';
 import { publishLive } from '@/lib/live/publish';
 import type { MetaPage } from '@/lib/meta/login';
+import type { MessageKey } from '@/lib/messages';
 import { inLanes, LANE_WIDTH } from '@/lib/net/lanes';
 import { reportServerTrouble } from '@/lib/observability/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -39,6 +40,8 @@ export type PublishingAccount = {
   /** the Page an Instagram account publishes through */
   readonly parentId: string | null;
   readonly status: PublishingAccountStatus;
+  /** an Instagram account its Page no longer has linked to it: kept with its records, and nothing goes to it */
+  readonly unlinked: boolean;
   readonly connectedAt: string;
   /** where a page reads the account's picture: its picture route on this origin (a YouTube channel's, 0030); null when it has none */
   readonly picture: string | null;
@@ -46,9 +49,17 @@ export type PublishingAccount = {
   readonly link: string | null;
 };
 
-const VISIBLE = 'id, platform, external_id, name, handle, parent_id, status, connected_at, picture_url';
+const VISIBLE = 'id, platform, external_id, name, handle, parent_id, status, last_error, connected_at, picture_url';
 
-type VisibleRow = Pick<PublishingAccountRow, 'id' | 'platform' | 'external_id' | 'name' | 'handle' | 'parent_id' | 'status' | 'connected_at' | 'picture_url'>;
+type VisibleRow = Pick<PublishingAccountRow, 'id' | 'platform' | 'external_id' | 'name' | 'handle' | 'parent_id' | 'status' | 'last_error' | 'connected_at' | 'picture_url'>;
+
+/**
+ * What an account keeps as its error while it is unlinked from its Page. It is kept rather than removed (the owner's
+ * word, 2026-12-25): linking it again brings it back with its records, and only a person's Disconnect removes it.
+ */
+const UNLINKED = 'pub.err.unlinked' satisfies MessageKey;
+
+const isUnlinked = (row: Pick<PublishingAccountRow, 'status' | 'last_error'>): boolean => row.status === 'error' && row.last_error === UNLINKED;
 
 /** An account's own page on its platform: a YouTube channel's, from its id; null for the others. */
 export function accountLinkOf(platform: PublishingPlatform, externalId: string): string | null {
@@ -63,6 +74,7 @@ function visible(row: VisibleRow): PublishingAccount {
     handle: row.handle,
     parentId: row.parent_id,
     status: row.status,
+    unlinked: isUnlinked(row),
     connectedAt: row.connected_at,
     picture: row.picture_url !== null ? accountPictureRoute(row.id) : null,
     link: accountLinkOf(row.platform, row.external_id),
@@ -117,10 +129,18 @@ async function keepAccount(
 
 export type KeptPage = { readonly page: string; readonly instagram: string | null };
 
+/** This Page's Instagram accounts, all but the one linked to it now, marked unlinked: their key is used no more. */
+async function unlinkInstagram(orgId: string, pageId: string, linkedId: string | null): Promise<Failure | null> {
+  const admin = createSupabaseAdminClient();
+  let update = admin.from('publishing_accounts').update({ status: 'error', last_error: UNLINKED }).eq('org_id', orgId).eq('platform', 'instagram').eq('parent_id', pageId);
+  if (linkedId) update = update.neq('external_id', linkedId);
+  const { error } = await update;
+  return error ? saveFailed(error) : null;
+}
+
 /**
- * A chosen Page and the Instagram account linked to it, each with the Page's token sealed. A Page whose
- * Instagram account was unlinked since the last sign-in loses its Instagram row here, its publications with it
- * (0020's cascade), and the covers kept for those of them that had not ended.
+ * A chosen Page and the Instagram account linked to it, each with the Page's token sealed. An Instagram account the
+ * Page had and no longer has stays, with its publications, as unlinked.
  */
 export async function keepMetaPage(orgId: string, userId: string, page: MetaPage): Promise<KeptPage | Failure> {
   if (!page.access_token) return fail('pub.meta.cannot');
@@ -143,14 +163,9 @@ export async function keepMetaPage(orgId: string, userId: string, page: MetaPage
   if ('ok' in kept) return kept;
 
   const linked = page.instagram_business_account;
-  const admin = createSupabaseAdminClient();
-  if (!linked) {
-    const holders = await coverHolders(orgId, await hangingFrom(orgId, kept.id, 'instagram'));
-    const { error } = await admin.from('publishing_accounts').delete().eq('org_id', orgId).eq('platform', 'instagram').eq('parent_id', kept.id);
-    if (error) return saveFailed(error);
-    await letLeavingCoversGo(orgId, holders, `the Instagram account of account ${kept.id}`);
-    return { page: name, instagram: null };
-  }
+  const unmarked = await unlinkInstagram(orgId, kept.id, linked?.id ?? null);
+  if (unmarked) return unmarked;
+  if (!linked) return { page: name, instagram: null };
   const handle = linked.username ? oneLine(linked.username).slice(0, HANDLE_MAX) : null;
   const instagram = await keepAccount(orgId, {
     platform: 'instagram',
@@ -207,14 +222,10 @@ export async function keepSignedInAccount(orgId: string, userId: string, account
 /** An account removed, with the tokens its platform's grant is revoked with afterwards (each platform's provider picks one). */
 export type Removed = { readonly name: string; readonly platform: PublishingPlatform; readonly tokens: HeldTokens };
 
-/**
- * The accounts that hang from this one, by id: a Page's Instagram account, and only those of one platform when it is
- * named. Null when they could not be read.
- */
-async function hangingFrom(orgId: string, parentId: string, platform?: PublishingPlatform): Promise<readonly string[] | null> {
+/** The accounts that hang from this one, by id: a Page's Instagram accounts. Null when they could not be read. */
+async function hangingFrom(orgId: string, parentId: string): Promise<readonly string[] | null> {
   const admin = createSupabaseAdminClient();
-  const hanging = admin.from('publishing_accounts').select('id').eq('org_id', orgId).eq('parent_id', parentId);
-  const { data, error } = await (platform ? hanging.eq('platform', platform) : hanging);
+  const { data, error } = await admin.from('publishing_accounts').select('id').eq('org_id', orgId).eq('parent_id', parentId);
   if (error) {
     // the log has why; the line that follows it there says whose cover may be left
     readFailed('publishing', 'publishing_accounts', error);
@@ -344,11 +355,11 @@ export type ReachableAccount = {
   readonly parentId: string | null;
 };
 
-const REACH = 'id, platform, external_id, name, handle, parent_id, token_ciphertext, token_expires_at, refresh_ciphertext, refresh_expires_at, status';
+const REACH = 'id, platform, external_id, name, handle, parent_id, token_ciphertext, token_expires_at, refresh_ciphertext, refresh_expires_at, status, last_error';
 
 type ReachRow = Pick<
   PublishingAccountRow,
-  'id' | 'platform' | 'external_id' | 'name' | 'handle' | 'parent_id' | 'token_ciphertext' | 'token_expires_at' | 'refresh_ciphertext' | 'refresh_expires_at' | 'status'
+  'id' | 'platform' | 'external_id' | 'name' | 'handle' | 'parent_id' | 'token_ciphertext' | 'token_expires_at' | 'refresh_ciphertext' | 'refresh_expires_at' | 'status' | 'last_error'
 >;
 
 /** A token is renewed this long before it ends, so it never ends in the middle of an upload's first call. */
@@ -373,7 +384,7 @@ export async function reachAccount(orgId: string, accountId: string, nowMs: numb
   const row = await readReachRow(orgId, accountId);
   if (row === null) return fail('err.notFound');
   if (isFailure(row)) return row;
-  if (row.status !== 'connected') return fail('pub.err.expired');
+  if (row.status !== 'connected') return fail(isUnlinked(row) ? UNLINKED : 'pub.err.expired');
   const token = await usableToken(orgId, row, nowMs);
   if (typeof token !== 'string') return token;
   return { id: row.id, platform: row.platform, externalId: row.external_id, name: row.name, handle: row.handle, token, parentId: row.parent_id };
@@ -445,7 +456,9 @@ export async function markExpired(orgId: string, accountId: string, detail: stri
     .from('publishing_accounts')
     .update({ status: 'error', last_error: oneLine(detail).slice(0, 400) })
     .eq('org_id', orgId)
-    .eq('id', accountId);
+    .eq('id', accountId)
+    // one already unusable keeps its reason: a late refusal must not turn "unlinked" into "sign in again"
+    .eq('status', 'connected');
   if (error) {
     console.warn('[publishing] could not mark an account expired:', error.message);
     return;
