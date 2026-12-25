@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { createStatusCache, type StatusCache } from '@/lib/status-cache/cache'
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase } from '@/test/fake-supabase'
 
 /**
@@ -99,5 +100,114 @@ describe('loadWorkspace', () => {
   it('never carries a ciphertext into the snapshot', async () => {
     const { data } = await load()
     expect(JSON.stringify(data)).not.toContain('v2.k1.')
+  })
+})
+
+describe('loadWorkspace with a cache', () => {
+  const RUN = '33333333-3333-4333-8333-000000000001'
+  const run = (status: string, orgId = ORG) => ({
+    id: RUN,
+    org_id: orgId,
+    connection_id: '22222222-2222-4222-8222-000000000001',
+    install_id: null,
+    engine_run_id: 'e-1',
+    engine_workflow_id: 'w-1',
+    workflow_name: 'Clips',
+    status,
+    started_at: T,
+    finished_at: null,
+    error: null,
+    synced_at: T,
+    progress: { seq: 1, receivedAt: T, floor: 0.2, stages: [{ id: 'fetch', expected: 10, state: 'running', fraction: 0.5 }] },
+    request: null,
+  })
+
+  let kept: Map<string, string>
+  let cache: StatusCache
+  const through = (role = 'owner') =>
+    loadWorkspace(fakeClient(db, 'user') as unknown as Parameters<typeof loadWorkspace>[0], ORG, { role, cache })
+  const readsOf = (table: string) => db.queries.filter((query) => query.table === table).length
+
+  beforeEach(() => {
+    kept = new Map()
+    cache = createStatusCache({
+      store: {
+        get: async (key) => (kept.has(key) ? { state: 'hit', value: kept.get(key) as string } : { state: 'miss' }),
+        put: async (key, value) => Boolean(kept.set(key, value)),
+        close: () => undefined,
+      },
+      lifeMs: 15_000,
+      jitterMs: 0,
+      fallbacksAtOnce: 8,
+    })
+    db.tables.workflow_runs = [run('running')]
+  })
+
+  it('answers the same from what it kept as from the database, with who is in it still read', async () => {
+    const plain = await load()
+    const first = await through()
+    const second = await through()
+    for (const answer of [first, second]) expect({ ...answer, loadedAt: '' }).toEqual({ ...plain, loadedAt: '' })
+    expect(second.data.runs[0]?.progress?.stages).toHaveLength(1)
+    expect(readsOf('workflow_runs')).toBe(2)
+    expect(readsOf('memberships')).toBeGreaterThanOrEqual(3)
+  })
+
+  it('tells the time of this ask, not of the read it kept', async () => {
+    vi.useFakeTimers({ now: new Date('2026-10-23T08:00:00.000Z') })
+    await through()
+    vi.setSystemTime(new Date('2026-10-23T08:00:10.000Z'))
+    expect((await through()).loadedAt).toBe('2026-10-23T08:00:10.000Z')
+    vi.useRealTimers()
+  })
+
+  it('keeps nothing of a read that was not whole', async () => {
+    db.failures.workflow_installs = { code: '57014', message: 'canceling statement due to statement timeout' }
+    expect((await through()).failed).toHaveLength(1)
+    expect(kept.size).toBe(0)
+  })
+
+  it('keeps nothing for someone the organization no longer holds: their read is empty, not the truth', async () => {
+    db.tables.memberships = []
+    await through()
+    expect(kept.size).toBe(0)
+  })
+
+  it('reads the database again for a kept value that is not this organization’s', async () => {
+    await through()
+    const [[key, value]] = [...kept] as [[string, string]]
+    kept.set(key, value.replaceAll(ORG, OTHER_ORG))
+    expect((await through()).data.runs.map((r) => r.orgId)).toEqual([ORG])
+    expect(readsOf('workflow_runs')).toBe(2)
+  })
+
+  it.each(['not json', '{}', '{"data":{"connections":[{}],"installs":[],"runs":[],"servers":[]},"dropped":0}'])(
+    'reads the database again for a kept value of another shape (%s)',
+    async (other) => {
+      await through()
+      for (const key of kept.keys()) kept.set(key, other)
+      expect((await through()).data.runs).toHaveLength(1)
+      expect(readsOf('workflow_runs')).toBe(2)
+    },
+  )
+
+  it('says it is shedding only when the store could not help, and never where there is no cache', async () => {
+    expect((await load()).isShedding).toBe(false)
+    expect((await through()).isShedding).toBe(false)
+    expect((await through()).isShedding).toBe(false)
+    cache = createStatusCache({
+      store: { get: async () => ({ state: 'down' }), put: async () => false, close: () => undefined },
+      lifeMs: 15_000,
+      jitterMs: 0,
+      fallbacksAtOnce: 8,
+    })
+    const shed = await through()
+    expect(shed.isShedding).toBe(true)
+    expect(shed.data.runs).toHaveLength(1)
+  })
+
+  it('holds no sealed key in what it keeps', async () => {
+    await through()
+    expect([...kept.values()].join()).not.toMatch(/ciphertext|sealed|v2\.k1/)
   })
 })
