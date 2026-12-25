@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { namesAt } from './names'
 import { nameServer, type Told } from './stand-in-names'
 
-/** Longer than the second after which Node looks whose patience is over, shorter than the patience itself. */
-const FAR_MS = 1_500
+/** Docker's name server waits four seconds for the machine's first one, and asks the second only then. */
+const SECOND_SERVER_MS = 4_020
 
 const PUBLIC: Told = { addresses: ['93.184.216.34'] }
 const HERE: Readonly<Record<string, Told>> = {
@@ -64,22 +64,29 @@ describe('where a name leads', () => {
     }
   })
 
-  it('is asked for once more when the server could not say, as the system’s own lookup does', async () => {
-    const passing = await serve((_, times) => (times === 1 ? 'it could not say' : PUBLIC))
-    expect(await namesAt(passing)('passing.example')).toHaveLength(1)
-    const failing = await serve(() => 'it could not say')
-    await expect(namesAt(failing)('failing.example')).rejects.toMatchObject({ code: 'ESERVFAIL' })
-    expect([passing.asked.length, failing.asked.length]).toEqual([2, 2])
+  it('is asked for once more when the server could not say or said nothing, and then no more', async () => {
+    for (const [said, code] of [
+      ['it could not say', 'ESERVFAIL'],
+      ['silence', 'ETIMEOUT'],
+    ] as const) {
+      const passing = await serve((_, times) => (times === 1 ? said : PUBLIC))
+      const { servers } = passing
+      expect(await namesAt({ servers, tryMs: 250 })('passing.example'), said).toHaveLength(1)
+      const failing = await serve(() => said)
+      const found = namesAt({ servers: failing.servers, tryMs: 250 })('failing.example')
+      await expect(found, said).rejects.toMatchObject({ code })
+      expect([passing.asked.length, failing.asked.length], said).toEqual([2, 2])
+    }
   })
 
-  it('is waited for as long after many quick names as before any', async () => {
+  it('is waited for while the machine’s first name server is silent, after many quick names as well', async () => {
     const server = await serve((name) =>
-      name === 'far.example' ? { ...PUBLIC, afterMs: FAR_MS } : PUBLIC,
+      name === 'far.example' ? { ...PUBLIC, afterMs: SECOND_SERVER_MS } : PUBLIC,
     )
     const find = namesAt(server)
     for (let i = 0; i < 10; i++) await find(`quick-${i}.example`)
     expect(await find('far.example')).toHaveLength(1)
     // asked once: nobody lost patience with it on the way
     expect(server.asked.filter((name) => name === 'far.example')).toHaveLength(1)
-  })
+  }, 15_000)
 })

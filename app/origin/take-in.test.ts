@@ -4,18 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { STRETCH_MAX_BYTES } from '../src/lib/templates/content-repost/source-file'
 
-import { BODY_MOST, takeIn, type TakenIn } from './take-in'
+import { takeIn, type TakenIn } from './take-in'
 import { TIMES } from './times'
 
 const KIB = 1024
 const PATTERN = Buffer.from(Array.from({ length: 251 }, (_, i) => i))
 
 /** A request whose body the test writes, and what becomes of it once it is taken in with the times that ship. */
-function coming(length?: number) {
-  const headers = length === undefined ? {} : { 'content-length': String(length) }
-  const req = Object.assign(new PassThrough({ highWaterMark: 32 * KIB * KIB }), { headers })
+function coming(length: number) {
+  const req = new PassThrough({ highWaterMark: 32 * KIB * KIB })
   let taken: TakenIn | undefined
-  void takeIn(req, TIMES).then((result) => (taken = result))
+  void takeIn(req, length, TIMES).then((result) => (taken = result))
   /** Sends so much each second until the body is whole or was given up; says after how many seconds that was. */
   const sendEachSecond = async (piece: number, whole: number): Promise<number> => {
     let seconds = 0
@@ -37,17 +36,15 @@ beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
 
 describe('a body taken in whole', () => {
-  it('is every byte that came, in one piece, whether it said how many or not', async () => {
+  it('is every byte that came, in one piece', async () => {
     const pieces = [PATTERN, Buffer.alloc(70_000, 7), PATTERN]
     const whole = Buffer.concat(pieces)
-    for (const length of [whole.length, undefined]) {
-      const { req, becomes } = coming(length)
-      for (const piece of pieces) req.write(piece)
-      req.end()
-      await soon()
-      const taken = becomes()
-      expect(taken?.came && whole.equals(taken.body)).toBe(true)
-    }
+    const { req, becomes } = coming(whole.length)
+    for (const piece of pieces) req.write(piece)
+    req.end()
+    await soon()
+    const taken = becomes()
+    expect(taken?.came && whole.equals(taken.body)).toBe(true)
   })
 
   it('comes from an honest slow line: the largest stretch of a file in a little under three minutes', async () => {
@@ -75,7 +72,7 @@ describe('a body taken in whole', () => {
 
 describe('a body given up', () => {
   it('is one that comes in a trickle: a byte now and then holds nothing longer than a first look', async () => {
-    const { sendEachSecond, becomes } = coming()
+    const { sendEachSecond, becomes } = coming(1_000)
     expect(await sendEachSecond(1, 1_000)).toBe(TIMES.paceMs / 1_000)
     expect(becomes()).toEqual({ came: false, why: 'slow' })
   })
@@ -90,23 +87,13 @@ describe('a body given up', () => {
   })
 
   it('is one below sixteen kilobytes a second, and no other', async () => {
-    const below = coming(BODY_MOST)
-    expect(await below.sendEachSecond(15 * KIB, BODY_MOST)).toBe(TIMES.paceMs / 1_000)
+    const below = coming(STRETCH_MAX_BYTES)
+    expect(await below.sendEachSecond(15 * KIB, STRETCH_MAX_BYTES)).toBe(TIMES.paceMs / 1_000)
     expect(below.becomes()).toEqual({ came: false, why: 'slow' })
     // that one goes on for as long as any may take
-    const above = coming(BODY_MOST)
-    expect(await above.sendEachSecond(17 * KIB, BODY_MOST)).toBe(TIMES.bodyMs / 1_000)
+    const above = coming(STRETCH_MAX_BYTES)
+    expect(await above.sendEachSecond(17 * KIB, STRETCH_MAX_BYTES)).toBe(TIMES.bodyMs / 1_000)
     expect(above.becomes()).toEqual({ came: false, why: 'slow' })
-  })
-
-  it('is one that turns out larger than any door takes', async () => {
-    const { req, becomes } = coming()
-    req.write(Buffer.alloc(BODY_MOST))
-    await soon()
-    expect(becomes()).toBeUndefined()
-    req.write('x')
-    await soon()
-    expect(becomes()).toEqual({ came: false, why: 'large' })
   })
 
   it('is one whose sender left', async () => {

@@ -75,6 +75,9 @@ make_settings() {
   printf '%s\n' "UWU_PROJECT=$PROJECT" UWU_DATA_NETWORK=uwu_data "UWU_DOOR_NETWORK=$PROJECT-door" "UWU_OUT_NETWORK=$OUT_NETWORK" \
     "UWU_SEALED_DIR=$W/sealed" "UWU_OPENED_DIR=$W/opened" "UWU_STACK_SECRETS=$UWU_STACK_SECRETS" UWU_CGROUP_PARENT= > "$W/api/names.env"
   { cat "$HERE/../settings.env.example"; echo "$tracker"; } > "$W/api/settings.env"
+  # Docker's own name server, as in production; a part may tell the app to ask the scene's (rehearsal/names.mjs)
+  echo 'nameserver 127.0.0.11' > "$W/resolv.conf"
+  chmod 0644 "$W/resolv.conf"
   mkdir "$W/handed"
   openssl rand -base64 32 | tr -d '\n' > "$W/handed/TOKEN_ENCRYPTION_KEY"
   cp "$W/handed/TOKEN_ENCRYPTION_KEY" "$W/vault-key"
@@ -122,7 +125,10 @@ up() {
     --opt com.docker.network.bridge.inhibit_ipv4=true "$RESOLVER_NETWORK" > /dev/null
   make_certificates
   make_settings
-  start outside --ip "$(address outside)" -v "$HERE/rehearsal:/rehearsal:ro" -v "$W/certs:/certs:ro" "$NODE" node /rehearsal/outside.mjs
+  node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON -e 'import(process.argv[1]).then(({ bundle }) => bundle(...process.argv.slice(2)))' \
+    "$APP/origin/bundle.ts" "$APP/origin/stand-in-names.ts" "$W/names.cjs"
+  start outside --ip "$(address outside)" -v "$HERE/rehearsal:/rehearsal:ro" -v "$W/certs:/certs:ro" -v "$W/names.cjs:/names.cjs:ro" \
+    "$NODE" node /rehearsal/outside.mjs
   docker network connect --ip "$(address resolver)" "$RESOLVER_NETWORK" uwu-api-outside
   mkdir "$W/watched"
   (cd "$APP" && cp -r "${WATCHED[@]}" "$W/watched")

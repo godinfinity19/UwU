@@ -77,11 +77,20 @@ that refuses everybody. `install.sh` takes no release while the machine says its
 - **Many ask at once:** eight pages are drawn at a time, at most three of them for one session, and beside them four that
   browsers fetch ahead of a press. The rest wait in line for up to twenty seconds. Whoever finds the line full, or waits
   longer, sees "back in a few minutes", or as a program 503 with `Retry-After`, and `docker logs` says so.
-- **Many send large bodies at once:** sixteen come in at a time, eight from one address, four of one session, and each has
-  three minutes to come whole. A stretch of a file keeps its place until its engine has it. The rest wait and are told as
-  above; an upload that is told so goes on by itself.
+- **Many send large bodies at once:** the front takes each in whole, and gives the app only as many as it has room for:
+  seven stretches of files at a time, three of one session, and twenty sounds of long videos, each until its engine has it
+  or it is heard. What came whole waits up to three minutes for that; the rest are told as above, and an upload that is
+  told so goes on by itself. A body that does not say how long it is (411), or is longer than its door in the app takes
+  (413: a sound 4.5 MiB, a stretch 8, any other 2), is refused before any of it comes, and `docker logs` says so.
+- **Somebody sends next to nothing:** what brings less than 16 KiB a second, or is not whole after three minutes, is ended.
+  A page whose connection is slow sends its file in smaller stretches. How many it takes to hold others up all the same is
+  under "What it does not cover".
 - **Never in either line:** what says it is 64 KiB or less (a sign-in, a press, a report of an engine), a clip on its way
   to somebody, and the Worker's own minute.
+- **Somebody types an address inside a network, or a name that leads to one:** nothing is sent there. Only the hosts in
+  `UWU_INSIDE_HOSTS` (`settings.env`) may stand there. Every name, also these, is asked of the name server and never looked
+  up in the container's hosts file, so a line of `extra_hosts` is not found. A name nobody answers for holds its own request
+  for ten seconds and nobody else's.
 - **The database or Redis is away, or comes later than the app:** it stays up, says `databaseAnswers: false` at
   `/api/health`, and finds them once they are there.
 - **The machine starts again:** the unit opens the settings before Docker starts, and nothing waits for the database.
@@ -97,14 +106,31 @@ too:
 
 | What goes on | Held at the most |
 | --- | --- |
-| Nobody, after a start | 140 MiB |
-| Forty people side by side on the fullest pages, for a minute | 235 MiB |
-| Sixteen stretches of files that arrive together, as many as the front lets in | 890 MiB |
+| Nobody, after a start | 145 MiB |
+| Forty people side by side on the fullest pages, for a minute | 267 MiB |
+| Three hundred writes of two megabytes at once | 224 MiB |
+| The sounds of six hours of video, sent at once | 614 MiB |
+| The same beside sixteen stretches of files | 898 MiB |
+| Every room of the front full: eighty sounds, twenty-eight stretches, two hundred writes | 1112 MiB |
 | A clip of 200 MiB to a slow reader | 17 MiB beside the rest |
 
-384 MB of it may be heap, and no more than 121 were ever alive there. A stretch of a file, 8 MiB, stands outside the heap
-up to six times on its way through, so the front's rooms (`app/origin/crowd.ts`) and the container's limit are moved
+384 MB of it may be heap, and no more than 150 were ever in use there. A large body stands outside the heap once at the
+front and six to eight times in the app, so the front's rooms (`app/origin/rooms.ts`) and the container's limit are moved
 together or not at all: `app/origin/container.test.ts` holds one to the other.
+
+## What it does not cover
+
+Whoever means harm can still fill one of the front's rooms, with bodies that say their length and bring the 16 KiB a second
+they must. Each is over after three minutes at the most, and its room goes to whoever waits then. Pages, clips, sign-ins
+and all that is small never wait for them.
+
+| Room | One address holds | Two | It is full with | Who is told to come back meanwhile |
+| --- | --- | --- | --- | --- |
+| Sounds, 140 MiB | 126 | all of it | 31 bodies from two addresses, 4 Mbit/s | An engine whose video is heard: n8n does not ask again |
+| Files, 96 MiB | 32 | 64 | 12 from three, 1.6 Mbit/s | An upload, which goes on by itself |
+| Other large bodies, 32 MiB | 10 | 20 | 16 from four, 2.1 Mbit/s | A press that carries a picture |
+
+What is small, and what a page reads by itself (`/api/…`), has no bound here but the limits of its own door.
 
 ## A second install on the same server
 

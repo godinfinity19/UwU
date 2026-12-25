@@ -1,4 +1,5 @@
-import http, { type IncomingMessage } from 'node:http'
+import { subscribe, unsubscribe } from 'node:diagnostics_channel'
+import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -66,7 +67,7 @@ describe('what the app behind the front is asked', () => {
     expect(seen[0]?.headers).not.toHaveProperty(PASSAGE_HEADER)
   })
 
-  it('takes a body of any size as it comes, one without a length too', async () => {
+  it('is given a body of the Worker’s own as it comes, of any size and without a length too', async () => {
     const { url } = await serve(
       (req, res) =>
         void readAll(req).then((body) =>
@@ -80,7 +81,8 @@ describe('what the app behind the front is asked', () => {
       pull: (c) => (left-- > 0 ? c.enqueue(new Uint8Array(65_536).fill(7)) : c.close()),
     })
     const init: RequestInit & { duplex: 'half' } = { method: 'DELETE', body, duplex: 'half' }
-    expect(await (await ask(url, '/upload', init)).text()).toBe(`chunked ${48 * 65_536} true`)
+    const answer = await ask(url, '/api/internal/upload', init)
+    expect(await answer.text()).toBe(`chunked ${48 * 65_536} true`)
   })
 })
 
@@ -144,6 +146,24 @@ describe('the app’s answer', () => {
     const response = await ask(url, '/file')
     expect(response.status).toBe(200)
     await expect(response.text()).rejects.toThrow()
+  })
+
+  it('brings the log no warning of its own, the error tracker listening for its end too', async () => {
+    const warned: Error[] = []
+    const warn = (warning: Error): void => void warned.push(warning)
+    // the tracker hears of each request of every server in its process in this way
+    const listenToo = (message: unknown): void => {
+      const { response } = message as { readonly response: ServerResponse }
+      response.once('close', () => undefined)
+    }
+    process.on('warning', warn)
+    subscribe('http.server.request.start', listenToo)
+    const { url } = await serve((_, res) => res.end('a page'))
+    const page = await ask(url, '/overview', { headers: { accept: 'text/html' } })
+    expect(await page.text()).toBe('a page')
+    unsubscribe('http.server.request.start', listenToo)
+    process.off('warning', warn)
+    expect(warned).toEqual([])
   })
 
   it('is said to be missing when the app is not up', async () => {

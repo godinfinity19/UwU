@@ -3,6 +3,8 @@
  * (`infra/api/compose.yaml`; `container.test.ts` adds them up), and more than anybody needs: a tab sends its file one
  * stretch at a time, a publish window up to three writes.
  */
+import { STRETCH_MAX_BYTES } from '../src/lib/templates/content-repost/source-file'
+
 import type { Share } from './places'
 
 const MIB = 1024 * 1024
@@ -40,7 +42,17 @@ export const DRAWN: Readonly<Record<Drawn, Rooms>> = {
   },
 }
 
-/** At the front, where a body stands once: while it comes, and while it waits for the app. */
+/** The most of one body. Its door in the app takes no more: the model's gateway, a run's file, a server action. */
+export const LARGEST: Readonly<Record<Heavy, number>> = {
+  sound: 4.5 * MIB,
+  file: STRETCH_MAX_BYTES,
+  write: 2 * MIB,
+}
+
+/**
+ * At the front, where a body stands once: while it comes, and while it waits for the app. No two addresses fill the
+ * room for files or the one for writes; the sounds of one engine come too many at once to say so of theirs.
+ */
 export const AT_DOOR: Readonly<Record<Heavy, Rooms>> = {
   // one engine sends six hours of video at once, thirty-six sounds of ten minutes, and runs may meet
   sound: {
@@ -49,15 +61,15 @@ export const AT_DOOR: Readonly<Record<Heavy, Rooms>> = {
   },
   file: {
     all: { places: 96 * MIB, line: 100 },
-    address: { places: 48 * MIB, line: 40 },
-    session: { places: 32 * MIB, line: 20 },
-    stranger: { places: 10 * MIB, line: 10 },
+    address: { places: 32 * MIB, line: 40 },
+    session: { places: 24 * MIB, line: 20 },
+    stranger: { places: 8 * MIB, line: 10 },
   },
   write: {
     all: { places: 32 * MIB, line: 100 },
-    address: { places: 20 * MIB, line: 40 },
-    session: { places: 12 * MIB, line: 20 },
-    stranger: { places: 10 * MIB, line: 10 },
+    address: { places: 10 * MIB, line: 40 },
+    session: { places: 8 * MIB, line: 20 },
+    stranger: { places: 6 * MIB, line: 10 },
   },
 }
 
@@ -80,8 +92,9 @@ export const IN_APP: Readonly<Record<Heavy, Rooms>> = {
 }
 
 /**
- * What a body takes of the app's memory while it is there, for each of its bytes, as measured. Next keeps one and
- * copies it for the middleware, its door makes it whole, `fetch` copies that and TLS as well; a sound is turned into
- * text on its way to be heard, a third longer.
+ * What a body takes of the app's memory while it is there, for each of its bytes: Next keeps one and copies it for the
+ * middleware, its door makes it whole, `fetch` copies that and TLS as well; a sound is turned into text on its way to
+ * be heard, a third longer. A little more than was measured: with every room here full the container held 1112 MiB of
+ * the 1295 this makes of it (`infra/api/tests/rehearsal/sounds.part.mjs`).
  */
 export const COPIES: Readonly<Record<Heavy, number>> = { sound: 7.5, file: 6, write: 6 }

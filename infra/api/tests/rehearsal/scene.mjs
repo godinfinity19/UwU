@@ -1,10 +1,11 @@
 // Where everything stands in a rehearsal, and how its parts ask and measure. rehearse.sh sets the scene.
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { request } from 'node:https'
 import { Readable } from 'node:stream'
 import { setTimeout as wait } from 'node:timers/promises'
+import { promisify } from 'node:util'
 
 const addresses = JSON.parse(readFileSync(new URL('addresses.json', import.meta.url), 'utf8'))
 export const ENGINE_PORT = 5678
@@ -118,3 +119,22 @@ export function memory(id = container()) {
   const inMiB = (names) => Math.round(names.reduce((sum, name) => sum + Number(found.get(name)), 0) / MIB)
   return Object.fromEntries(Object.entries(COUNTERS).map(([name, versions]) => [name, inMiB(versions[version])]))
 }
+
+/** What the container holds, looked at twice a second until it is asked for the most it saw, in MiB over the start. */
+export function watchMemory() {
+  const id = container()
+  const start = memory(id).held
+  let most = start
+  const looking = setInterval(() => { most = Math.max(most, memory(id).held) }, 500)
+  return () => {
+    clearInterval(looking)
+    return { start, most, more: most - start }
+  }
+}
+
+/** How often Docker had to start the app again by itself. */
+export const restarts = (id = container()) => Number(docker('inspect', id, '--format', '{{.RestartCount}}'))
+
+export const INSTALL = `${process.env.REHEARSAL_DIR}/api/install.sh`
+/** The release that stands, put in the place of itself by a copy of its own: a swap, or settings that changed. */
+export const swap = () => promisify(execFile)(INSTALL, ['--again'])

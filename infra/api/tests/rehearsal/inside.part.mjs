@@ -2,11 +2,11 @@
 // app's container stands beside the database and Redis here as it does in production, so what is refused could have been
 // reached; and what leaves it is told by the machine's kernel (wire.mjs), never by the app.
 import assert from 'node:assert/strict'
-import { before, test } from 'node:test'
+import { after, before, test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 
 import { minuteWrites } from './minute.mjs'
-import { ENGINE_NAME as NAME, pointName } from './names.mjs'
+import { ENGINE_NAME as NAME, askDocker, askTheScene, onData, pointName } from './names.mjs'
 import { makePerson, signIn } from './people.mjs'
 import { press } from './product.mjs'
 import { ENGINE, ENGINE_PORT, HOMES, ask, container, docker } from './scene.mjs'
@@ -17,7 +17,6 @@ const OUTSIDE = new URL(ENGINE).hostname
 const REFUSED = { ok: false, key: 'url.refused.resolvesPrivate' }
 const STORED_REFUSAL = '{"kind":"refused","reason":"resolvesPrivate"}'
 
-const onData = (name) => docker('inspect', `uwu-database-${name}-1`, '--format', '{{.NetworkSettings.Networks.uwu_data.IPAddress}}')
 const gateway = onData('gateway')
 const redis = onData('redis')
 const machine = docker('network', 'inspect', 'uwu_data', '--format', '{{(index .IPAM.Config 0).Gateway}}')
@@ -30,9 +29,8 @@ const INSIDE = [
   ['the app itself, past its front', '127.0.0.1', 3000],
   ['the cloud\'s own data about the machine', '169.254.169.254', 443],
   ['the gateway written as IPv6', `::ffff:${gateway}`, 8000],
+  ['a private IPv6 address', 'fd00::1', 443],
 ]
-/** No container of ours is given IPv6, so nothing connects by it; the way out's own tests hold it (`outbound.test.ts`). */
-const INSIDE_OF_IPV6 = ['a private IPv6 address', 'fd00::1', 443]
 
 /** A call to an engine is always sealed, so it begins with this byte; the app's own calls inside are plain. */
 const TLS_HELLO = 0x16
@@ -52,9 +50,11 @@ async function connect(address, person, cookie) {
 
 let person, cookie
 before(async () => {
+  await askTheScene()
   person = await makePerson()
   cookie = await signIn('ovh', person)
 })
+after(askDocker)
 
 test('the listener hears the app call its database, and hears a call to Redis when there is one', async () => {
   const { lines } = await onTheWire(async () => {
@@ -66,7 +66,7 @@ test('the listener hears the app call its database, and hears a call to Redis wh
 })
 
 test('a name whose answer is an address inside: refused by the check, nothing sent, nothing kept', async (t) => {
-  for (const [what, address, port] of [...INSIDE, INSIDE_OF_IPV6]) {
+  for (const [what, address, port] of INSIDE) {
     await t.test(what, async () => {
       await pointName(NAME, { check: [address] })
       const { said, lines, kept } = await connect(`https://${NAME}:${port}`, person, cookie)

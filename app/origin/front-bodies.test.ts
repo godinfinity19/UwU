@@ -6,6 +6,7 @@ import { openEnvelope } from '../src/lib/origin/envelope'
 import { ORIGIN_MARK } from '../src/lib/origin/headers'
 import { SESSION_COOKIE_NAME } from '../src/lib/supabase/session-cookie'
 
+import { LARGEST } from './rooms'
 import { stopAll } from './stand-in'
 import { ask, markOf, pause, PATIENCE_MS, serve, until } from './stand-in-front'
 import type { Times } from './times'
@@ -24,8 +25,8 @@ const SOUNDS_OF_ONE = 19
 
 const STRETCH = { target: '/api/clips/a/source', body: Buffer.alloc(8 * MIB) }
 const STRETCHES_OF_ONE = 5
-const ACTION = { target: '/login', body: Buffer.alloc(4 * MIB) }
-const ACTIONS_OF_ONE = 3
+const ACTION = { target: '/login', body: Buffer.alloc(2 * MIB) }
+const ACTIONS_OF_ONE = 6
 
 const MY_SESSION = `${SESSION_COOKIE_NAME}=base64-mine`
 
@@ -65,9 +66,24 @@ async function serveHearing(hearsMs: number, times?: Partial<Times>) {
   return { ...front, inside }
 }
 
-/** A body that has begun, does not say its length, and never goes on. */
-const slowBody = (): ReadableStream<Uint8Array> =>
-  new ReadableStream({ start: (controller) => controller.enqueue(new Uint8Array(1_000)) })
+/** So many bytes, and then nothing: whoever sends them never says that this was all. */
+const bodyThatStops = (bytes: number): ReadableStream<Uint8Array> =>
+  new ReadableStream({ start: (controller) => controller.enqueue(new Uint8Array(bytes)) })
+
+type Who = Pick<Sent, 'address' | 'signal'> & { readonly cookie?: string }
+
+/** So many requests that say their body is so long, begin it and never go on: each has a body of its own. */
+const sendSlow = (
+  url: string,
+  many: number,
+  { target, length }: { readonly target: string; readonly length: number },
+  whoIs: (i: number) => Who = () => ({}),
+): Promise<Response>[] =>
+  Array.from({ length: many }, (_, i) => {
+    const { cookie, ...from } = whoIs(i)
+    const headers = { 'content-length': String(length), ...(cookie && { cookie }) }
+    return sendAll(url, 1, { target, body: bodyThatStops(1_000), headers, ...from })
+  }).flat()
 
 const statusesOf = async (asked: Promise<Response>[]): Promise<number[]> =>
   (await Promise.all(asked)).map(({ status }) => status)
@@ -136,7 +152,7 @@ describe('the sounds of a long video', () => {
       silenceMs: 2_000,
     })
     expect(answer.status).toBe(503)
-    const headers = new Headers(answer.headers.map(([name, value]) => [name, value]))
+    const headers = new Headers(answer.headers as [string, string][])
     expect(headers.get('retry-after')).toBe('60')
     expect(await new Response(answer.body).json()).toMatchObject({ error: 'away' })
     expect(told).toEqual(['a sound was turned away: too many were asked for at once'])
@@ -179,9 +195,9 @@ describe('a large write', () => {
   it('leaves its room at the door to the next one as soon as the app has it', async () => {
     const { url, held, told } = await serveHeld({ ...FOR_GOOD, waitMs: 400 })
     const mine = { ...ACTION, headers: { cookie: MY_SESSION } }
-    // a session has room for two in the app and for three more at the door
-    sendAll(url, 5, mine)
-    await until(() => held.length === 2)
+    // a session has room for five in the app and for four more at the door
+    sendAll(url, 9, mine)
+    await until(() => held.length === 5)
     await pause(600)
     expect(told).toEqual([])
     sendAll(url, 1, mine)
@@ -197,55 +213,97 @@ describe('a large write', () => {
     await until(() => held.length === ACTIONS_OF_ONE + 3)
   })
 
-  it('reaches the app as it was sent, whether it said its length or not', async () => {
+  it('reaches the app as it was sent', async () => {
     const { url } = await serve((req, res) => {
       let sum = 0
       req.on('data', (piece: Buffer) => piece.forEach((byte) => (sum += byte)))
-      req.once('end', () => {
-        const { 'content-length': length, 'transfer-encoding': coding } = req.headers
-        res.end(`${sum} ${length} ${coding}`)
-      })
+      req.once('end', () => res.end(`${sum} ${req.headers['content-length']}`))
     })
-    const bytes = Buffer.alloc(100_000, 3)
-    const said = { method: 'POST', body: bytes }
-    expect(await (await ask(url, '/login', said)).text()).toBe('300000 100000 undefined')
-    const pieces = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(bytes)
-        controller.enqueue(bytes)
-        controller.close()
-      },
-    })
-    const unsaid = { method: 'POST', body: pieces, duplex: 'half' } as const
-    expect(await (await ask(url, '/login', unsaid)).text()).toBe('600000 undefined chunked')
+    const sent = { method: 'POST', body: Buffer.alloc(100_000, 3) }
+    expect(await (await ask(url, '/login', sent)).text()).toBe('300000 100000')
   })
+})
 
-  it('is refused when it is more than any door takes, and the app never hears of it', async () => {
-    const { url, seen } = await serveHeld()
-    const [said] = sendAll(url, 1, { target: '/login', body: Buffer.alloc(10 * MIB + 1) })
-    expect([(await said)?.status, seen.length]).toEqual([413, 0])
+describe('a body no door of the app would take', () => {
+  const DOORS = [
+    ['sound', SOUND.target],
+    ['file', STRETCH.target],
+    ['write', ACTION.target],
+  ] as const
+  /** What is left of a body that was refused may not be read as the next request of its connection. */
+  const refusalOf = async ([asked]: Promise<Response>[]): Promise<unknown[]> => {
+    const answer = (await asked)!
+    return [answer.status, markOf(answer), answer.headers.get('connection')]
+  }
+
+  it.each(DOORS)(
+    'is refused by its length alone, and the largest is not: a %s',
+    async (kind, target) => {
+      const { url, held, seen, told, done } = await serveHeld()
+      const [largest] = sendAll(url, 1, { target, body: Buffer.alloc(LARGEST[kind]) })
+      await until(() => held.length === 1)
+      done(held[0])
+      expect((await largest)?.status).toBe(200)
+      const larger = sendSlow(url, 1, { target, length: LARGEST[kind] + 1 })
+      expect([await refusalOf(larger), seen.length]).toEqual([[413, ORIGIN_MARK.app, 'close'], 1])
+      expect(told).toEqual([`a ${kind} was refused: it is too large`])
+    },
+  )
+
+  it.each(DOORS)('is one that does not say how long it is: a %s', async (kind, target) => {
+    const { url, seen, told } = await serveHeld()
+    const unsaid = sendAll(url, 1, { target, body: bodyThatStops(1_000) })
+    expect([await refusalOf(unsaid), seen.length]).toEqual([[411, ORIGIN_MARK.app, 'close'], 0])
+    expect(told).toEqual([`a ${kind} was refused: it does not say how long it is`])
   })
 })
 
 describe('a body that comes slowly', () => {
-  it('has no place in the app, and whoever sends it without a session keeps nobody’s file out', async () => {
-    const { url, held, seen, done } = await serveHeld()
-    for (const address of ['198.51.100.1', '198.51.100.2', '198.51.100.3']) {
-      sendAll(url, 8, { target: STRETCH.target, body: slowBody(), address })
+  const ELSEWHERE = ['198.51.100.1', '198.51.100.2', '198.51.100.3', '198.51.100.4']
+  const SLOW_WRITE = { target: ACTION.target, length: 100_000 }
+  /** The slow ones that were ended: with their end anybody else comes in. */
+  const endedOf = (told: readonly string[]) => told.filter((line) => line.includes('was ended'))
+
+  it.each([
+    ['without a session', ELSEWHERE, () => undefined],
+    // no more than a claim until the app has read it
+    [
+      'by two who say they have sessions',
+      ELSEWHERE.slice(0, 2),
+      (i: number) => `${MY_SESSION}${i}`,
+    ],
+  ])('has no place in the app and keeps nobody’s out, sent %s', async (_, addresses, cookieOf) => {
+    for (const { target, body } of [STRETCH, ACTION]) {
+      const { url, held, seen, told, done } = await serveHeld()
+      sendSlow(url, 16 * addresses.length, { target, length: body.length }, (i) => ({
+        address: addresses[i % addresses.length],
+        cookie: cookieOf(i),
+      }))
+      await pause(100)
+      const [mine] = sendAll(url, 1, { target, body, headers: { cookie: MY_SESSION } })
+      await until(() => held.length === 1)
+      expect(endedOf(told)).toEqual([])
+      done(held[0])
+      expect([(await mine)?.status, seen.length]).toEqual([200, 1])
     }
+  })
+
+  it('leaves an engine its way in, though one address sends all the sounds it may', async () => {
+    const { url, held, told } = await serveHeld()
+    const largest = { target: SOUND.target, length: LARGEST.sound }
+    sendSlow(url, 60, largest, () => ({ address: ELSEWHERE[0] }))
     await pause(100)
-    const [upload] = sendAll(url, 1, { ...STRETCH, headers: { cookie: MY_SESSION } })
+    sendAll(url, 1, SOUND)
     await until(() => held.length === 1)
-    done(held[0])
-    expect([(await upload)?.status, seen.length]).toEqual([200, 1])
+    expect(endedOf(told)).toEqual([])
   })
 
   it('is ended once it stands still, which is told, and its room is given on', async () => {
     const { url, held, told } = await serveHeld({ paceMs: 60 })
-    const slow = sendAll(url, 1, { target: '/login', body: slowBody() })
+    const standing = sendSlow(url, 1, SLOW_WRITE)
     await pause(20)
     sendAll(url, 1, { target: '/login', body: new Uint8Array(100_000) })
-    const [ended] = await Promise.allSettled(slow)
+    const [ended] = await Promise.allSettled(standing)
     expect(ended?.status).toBe('rejected')
     await until(() => held.length === 1)
     expect(told).toEqual(['a write was ended: its body took too long to come'])
@@ -254,10 +312,10 @@ describe('a body that comes slowly', () => {
   it('is said nothing of when its sender leaves', async () => {
     const { url, held, told } = await serveHeld()
     const leaving = new AbortController()
-    sendAll(url, 1, { target: '/login', body: slowBody(), signal: leaving.signal })
+    sendSlow(url, 1, SLOW_WRITE, () => ({ signal: leaving.signal }))
     await pause(50)
     leaving.abort()
-    sendAll(url, 1, { target: '/login', body: slowBody() })
+    sendSlow(url, 1, SLOW_WRITE)
     await pause(50)
     expect([held, told]).toEqual([[], []])
   })

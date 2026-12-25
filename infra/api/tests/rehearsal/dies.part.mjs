@@ -4,13 +4,11 @@ import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
 
-import { HOMES, ask, container, docker, logOf, secondsUntilItAnswers } from './scene.mjs'
+import { HOMES, ask, container, docker, logOf, restarts, secondsUntilItAnswers } from './scene.mjs'
 import { putAppBack, putStandInApp } from './stand-in-app.mjs'
 
 before(putStandInApp)
 after(putAppBack)
-
-const restarts = (id) => Number(docker('inspect', id, '--format', '{{.RestartCount}}'))
 
 for (const [death, path, says] of [
   ['the container has no memory left', '/eats', /^uwu-app: ended with code 137: the system ended it, since the container had reached its memory limit$/m],

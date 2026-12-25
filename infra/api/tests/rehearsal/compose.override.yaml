@@ -1,10 +1,12 @@
 # What a rehearsal changes of ../../compose.yaml, and nothing else: the network with a way out is one that has none, so
-# nothing said in a rehearsal can reach a live address; the resolver the app asks is the scene's own; and the names on
-# both answer with a certificate made for the day.
+# nothing said in a rehearsal can reach a live address; the resolver the app asks is the scene's own, and the names on both
+# answer with a certificate made for the day; and which name server it asks is written in a file of the scene (names.mjs).
 services:
   uwu-app:
     environment: {NODE_EXTRA_CA_CERTS: /certs/ca.pem}
-    volumes: ['${REHEARSAL_CERTS:?set by rehearse.sh}/ca.pem:/certs/ca.pem:ro']
+    volumes:
+      - ${REHEARSAL_CERTS:?set by rehearse.sh}/ca.pem:/certs/ca.pem:ro
+      - ${REHEARSAL_DIR:?set by rehearse.sh}/resolv.conf:/etc/resolv.conf:ro
     networks: [resolver]
 networks:
   out: {external: true, name: '${UWU_OUT_NETWORK:?set by lib.sh}'}

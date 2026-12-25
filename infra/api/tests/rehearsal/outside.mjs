@@ -3,6 +3,8 @@
 //   the engine       a customer's n8n, as far as the product asks it, with clips of 199 MiB and their small copies
 //   the tracker      where the error tracker's envelopes arrive; what came is read back from the engine, at /came
 //   the resolver     what the app asks of a name before it goes there (DNS over HTTPS); told each answer at /names
+//   the name server  what a connection asks where a name leads, in the parts that have the app ask here (names.mjs)
+//   the edge door    the site's own, for the sounds alone (edge.mjs)
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:https'
 import { isIPv4, isIPv6 } from 'node:net'
@@ -10,9 +12,13 @@ import { createHash } from 'node:crypto'
 import { Readable, pipeline } from 'node:stream'
 import { setTimeout as delay } from 'node:timers/promises'
 
+import { edgeDoor } from './edge.mjs'
 import { CLIP_BYTES, ENGINE_PORT, TRACKER_PORT, clipPieces, smallCopy } from './scene.mjs'
+// the way out's own tests ask the same one (`app/origin/stand-in-names.ts`), bundled by rehearse.sh
+import { nameServer } from '/names.cjs'
 
 const RESOLVER_PORT = 443
+const NAMES_PORT = 53
 
 const readAll = async (stream) => {
   const pieces = []
@@ -30,10 +36,15 @@ const came = []
 const given = []
 /** The files brought to a run, by the run's id: how much of each came in, and the sum of it. */
 const brought = new Map()
-/** How long the engine takes over a stretch once it has it, as it was last told at /slow. */
-let slownessMs = 0
-/** Each name's addresses, as the resolver is told to give them. */
+/** How long the engine takes over a stretch once it has it, and the recogniser over a sound, as last told at /slow. */
+const slowness = { stretchMs: 0, soundMs: 0 }
+/** Where each name leads: as the resolver gives it (`check`), and as the name server does (`connection`). */
 const names = new Map()
+const connectionOf = (name) => {
+  const { connection } = names.get(name) ?? { connection: 'nobody has it' }
+  return Array.isArray(connection) ? { addresses: connection } : connection
+}
+const { asked } = await nameServer(connectionOf, { address: '0.0.0.0', port: NAMES_PORT })
 
 const engineDoors = {
   // a key it takes and no workflow in it: enough to be connected
@@ -50,7 +61,7 @@ const engineDoors = {
   '/given': (_req, res) => sayJson(res, given),
   // a run's own file, a stretch after another
   '/webhook/uwu/content-repost/source': async (req, res, body) => {
-    await delay(slownessMs)
+    await delay(slowness.stretchMs)
     const { runId, offset, total } = Object.fromEntries(new URL(req.url, 'https://engine').searchParams)
     const file = Number(offset) === 0 ? { received: 0, sum: createHash('sha256') } : brought.get(runId)
     brought.set(runId, file)
@@ -58,10 +69,8 @@ const engineDoors = {
     file.received += body.length
     sayJson(res, { received: file.received, total: Number(total), complete: file.received === Number(total) })
   },
-  '/slow': (_req, res, body) => {
-    slownessMs = Number(body)
-    sayJson(res, {})
-  },
+  '/slow': (_req, res, body) => sayJson(res, Object.assign(slowness, JSON.parse(body))),
+  '/api/edge': edgeDoor(() => slowness.soundMs),
   '/brought': (req, res) => sayJson(res, brought.get(req.url.split('/')[2]).sum.copy().digest('hex')),
   // an answer that begins late, for the waits of our own (`/late/<seconds>`)
   '/late': async (req, res) => {
@@ -71,9 +80,10 @@ const engineDoors = {
   // an engine whose every door sends its caller on, to where only our own server could go
   '/moved': (_req, res) => res.writeHead(302, { location: 'http://gateway:8000/led-here' }).end(),
   '/names': (_req, res, body) => {
-    for (const [name, addresses] of Object.entries(JSON.parse(body))) names.set(name, addresses)
+    for (const [name, leads] of Object.entries(JSON.parse(body))) names.set(name, leads)
     sayJson(res, {})
   },
+  '/asked': (_req, res) => sayJson(res, asked),
   '/came': (_req, res) => sayJson(res, came),
 }
 
@@ -94,11 +104,11 @@ serve(TRACKER_PORT, (req, res, body) => {
 
 const RECORDS = { A: { type: 1, of: isIPv4 }, AAAA: { type: 28, of: isIPv6 } }
 serve(RESOLVER_PORT, (req, res) => {
-  const asked = new URL(req.url, 'https://resolver').searchParams
-  const record = RECORDS[asked.get('type')]
+  const question = new URL(req.url, 'https://resolver').searchParams
+  const [name, record] = [question.get('name'), RECORDS[question.get('type')]]
   // an engine kept under a name without a port is asked here too
   if (!record) return res.writeHead(404).end()
   const { type, of } = record
-  const addresses = (names.get(asked.get('name')) ?? []).filter(of)
-  sayJson(res, { Status: addresses.length ? 0 : 3, Answer: addresses.map((data) => ({ name: asked.get('name'), type, TTL: 1, data })) })
+  const addresses = (names.get(name)?.check ?? []).filter(of)
+  sayJson(res, { Status: addresses.length ? 0 : 3, Answer: addresses.map((data) => ({ name, type, TTL: 1, data })) })
 })

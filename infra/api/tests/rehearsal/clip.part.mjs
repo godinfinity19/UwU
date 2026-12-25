@@ -5,12 +5,11 @@ import { createHash } from 'node:crypto'
 import { before, test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
 
-import { CLIP_BYTES, ENGINE, HOMES, ask, clipPieces, clipSum, container, memory, open, smallCopy } from './scene.mjs'
+import { STRETCH_BYTES as STRETCH } from './bodies.mjs'
+import { CLIP_BYTES, ENGINE, HOMES, ask, clipPieces, clipSum, open, smallCopy, watchMemory } from './scene.mjs'
 import { makeWorkspace, waitForFile } from './workspace.mjs'
 
 const MIB = 1024 * 1024
-/** A stretch of a brought file (`STRETCH_MAX_BYTES`). */
-const STRETCH = 8 * MIB
 
 const engineSays = async (path) => (await fetch(`${ENGINE}${path}`)).json()
 
@@ -19,18 +18,6 @@ before(async () => {
   own = await makeWorkspace()
 })
 const clip = (name, run = own.run) => ({ path: `/api/clips/${run}/${name}`, headers: { cookie: own.cookie } })
-
-/** What the container holds, looked at twice a second until it is asked for the most it saw, in MiB over the start. */
-function watchMemory() {
-  const id = container()
-  const start = memory(id).held
-  let most = start
-  const looking = setInterval(() => { most = Math.max(most, memory(id).held) }, 500)
-  return () => {
-    clearInterval(looking)
-    return { start, more: most - start }
-  }
-}
 
 test('a clip to somebody who stops for twenty seconds and then reads slowly: whole, and never held', async (t) => {
   const watched = watchMemory()
