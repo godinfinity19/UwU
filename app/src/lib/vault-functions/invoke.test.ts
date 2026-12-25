@@ -70,7 +70,7 @@ describe('invokeFunction', () => {
 
   it.each([
     ['revoked', { revoked: true }, 'revoked'],
-    ['expired by the store’s clock', { expiresAt: 1_000_000 }, 'expired'],
+    ['expiry: a grant ended by the store’s clock', { expiresAt: 1_000_000 }, 'expired'],
     ['of another organisation', { org: 'org-b' }, 'no-right'],
     ['of another consumer', { consumer: 'node-2' }, 'no-right'],
     ['for another version', { version: 2 }, 'no-right'],

@@ -144,6 +144,8 @@ export function decideReserve(view: View, wanted: Wanted): Step<Reservation> {
 export type Finding =
   | { readonly state: 'settled'; readonly output: unknown }
   | { readonly state: 'released'; readonly why: 'failed' | 'bad-output' }
+  /** charged, with no answer to keep: a person's word that it ran */
+  | { readonly state: 'forgotten' }
   | { readonly state: 'unresolved' };
 
 /** A call that ended is final: whatever arrives after changes nothing and reads what stands. */

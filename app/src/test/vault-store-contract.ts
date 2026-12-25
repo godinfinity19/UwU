@@ -100,6 +100,17 @@ export function storeContract(name: string, make: () => Promise<Rig>): void {
       expect(await ask(rig, 'request-1')).toEqual({ ok: true, output: { label: 'late' }, charged: 2, replayed: true })
     })
 
+    it('a person’s word that it ran charges it, with no answer to read', async () => {
+      const rig = on(await make())
+      rig.behave = async () => ({ kind: 'unknown' })
+      await ask(rig, 'request-1')
+      expect(await resolveInvocation(rig.deps, addressOf(rig, 'request-1'), { kind: 'ran' }, 'operator-1')).toEqual({ ok: true })
+      expect(await ask(rig, 'request-1')).toEqual({ ok: false, why: 'forgotten' })
+      await ask(rig, 'request-2')
+      await ask(rig, 'request-3')
+      expect(await ask(rig, 'request-4')).toEqual({ ok: false, why: 'quota' })
+    })
+
     it('a kept answer is emptied after its days and the call stays charged', async () => {
       const rig = on(await make())
       await ask(rig, 'request-1')

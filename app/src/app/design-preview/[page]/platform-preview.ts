@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { VaultShown } from '@/app/(dashboard)/platform/platform-view';
+import { standingView, waitingViews } from '@/app/(dashboard)/platform/vault-view';
 import { planView, type ErasurePlanView } from '@/app/(dashboard)/platform/erasure-plan';
 import { reviewViews, type ReviewView } from '@/app/(dashboard)/platform/review-view';
 import { stopViews, type StopView } from '@/app/(dashboard)/platform/stop-view';
@@ -86,4 +88,32 @@ export function previewReviews(locale: Locale): readonly ReviewView[] {
 /** The stopped servers' card, the same way. */
 export function previewStops(locale: Locale): readonly StopView[] {
   return stopViews(platformCopy(locale), locale, STOPS);
+}
+
+/** Vault with one organization looked up, a new consumer's secret on the screen, and one call that waits. */
+export function previewVault(locale: Locale, empty: boolean): VaultShown {
+  const words = platformCopy(locale).vault;
+  const functions = ['vault://media/analyze'];
+  if (empty) return { waiting: [], functions };
+  const org = '11111111-1111-4111-8111-111111111111';
+  const consumer = 'd1111111-1111-4111-8111-111111111111';
+  const grants = [
+    { id: 'e1111111-1111-4111-8111-111111111111', fn: functions[0]!, budgetUnits: 100, used: 12, expiresAt: Date.parse('2099-10-01'), revoked: false },
+    { id: 'e2222222-2222-4222-8222-222222222222', fn: functions[0]!, budgetUnits: 10, used: 10, expiresAt: Date.parse('2026-01-01'), revoked: false },
+  ];
+  return {
+    functions,
+    waiting: waitingViews(words, locale, [{ org, consumer, requestId: 'request-7f3a', fn: functions[0]!, organization: 'Nora Shop', since: '2026-10-23T06:40:00.000Z' }]),
+    start: {
+      credential: `${consumer}.not-a-real-secret`,
+      standing: standingView(words, locale, {
+        id: org,
+        name: 'Nora Shop',
+        consumers: [
+          { id: consumer, name: 'clip runtime', kind: 'server', revoked: false, grants },
+          { id: 'd2222222-2222-4222-8222-222222222222', name: 'old test', kind: 'standalone', revoked: true, grants: [] },
+        ],
+      }),
+    },
+  };
 }

@@ -6,18 +6,15 @@ import { contaboHosting } from '@/lib/contabo/adapter'
 import { rotateEncryptedColumns, type RotationReport } from '@/lib/crypto/rotate'
 import { contaboSettings } from '@/lib/env'
 import type { HostingError } from '@/lib/hosting/port'
-import type { Locale } from '@/lib/i18n'
-import { readLocale } from '@/lib/locale-server'
 import { reportServerTrouble } from '@/lib/observability/server'
 import { endReview, STARTS_MAX } from '@/lib/ops/review'
 import { tellStop, type StopWord } from '@/lib/ops/stops'
 import { eraseAccount, planErasure, type Erasure } from '@/lib/org/erasure'
-import { isPlatformAdmin } from '@/lib/platform/admins'
-import { platformCopy, say, sayCount, type PlatformCopy } from '@/lib/platform/copy'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { say, sayCount, type PlatformCopy } from '@/lib/platform/copy'
 import { isolate } from '@/lib/text'
 
 import { planView, type ErasurePlanView } from './erasure-plan'
+import { gate } from './gate'
 
 /**
  * What a platform tool answers with: the finished sentence, in the reader's
@@ -33,31 +30,6 @@ export type ErasurePlanAnswer =
   | { readonly kind: 'said'; readonly answer: PlatformAnswer }
   | { readonly kind: 'plan'; readonly view: ErasurePlanView }
 export type ErasurePlanState = ErasurePlanAnswer | null
-
-type Gate = { readonly copy: PlatformCopy; readonly locale: Locale } & (
-  | { readonly refusal: PlatformAnswer }
-  | { readonly refusal?: undefined; readonly admin: string }
-)
-
-/**
- * Who may press these buttons: a platform administrator, never a role. Every
- * signup owns an organization, so "owner" admits anyone with an account
- * (ISSUES `SEC-40`). `isPlatformAdmin` reads the allowlist of user ids the
- * operator sets as a Worker secret; unset admits nobody. The page is a 404 to
- * everyone else, and each action refuses on its own regardless, because hiding
- * a Server Action's button hides nothing.
- */
-async function gate(): Promise<Gate> {
-  const locale = await readLocale()
-  const copy = platformCopy(locale)
-  const supabase = await createSupabaseServerClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return { copy, locale, refusal: { ok: false, text: copy.signIn } }
-  if (!isPlatformAdmin(user.id)) return { copy, locale, refusal: { ok: false, text: copy.notAdmin } }
-  return { copy, locale, admin: user.id }
-}
 
 /** Re-seal every stored secret under the active encryption key. */
 export async function rotateEncryptionKeyAction(_prev: PlatformState, _formData: FormData): Promise<PlatformAnswer> {

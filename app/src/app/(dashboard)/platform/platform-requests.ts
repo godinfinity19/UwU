@@ -11,7 +11,7 @@ export type Unanswered = { readonly kind: 'unanswered' }
  */
 export function orUnanswered<A>(
   send: (state: null, form: FormData) => Promise<A>,
-  step: 'plan' | 'erase' | 'review' | 'stop',
+  step: 'plan' | 'erase' | 'review' | 'stop' | 'vault',
 ): (state: unknown, form: FormData) => Promise<A | Unanswered> {
   return async (_state, form) => {
     try {
