@@ -21,6 +21,8 @@ Answer these for yourself. It takes minutes, and it is thinking, not a form to s
 - [ ] **What it asks to know.** Which speciality is this, and which skill of `CLAUDE.md` §15 carries it? Load it.
 - [ ] **What the wording shows.** A tool named where a result was meant, a step that is no longer how it is done, two
       wishes that pull apart: read for the result and choose the current way.
+- [ ] **Which area it belongs to.** Open that area's document from the map in `docs/PRODUCT.md`. A request that belongs to
+      two is split there, or given to the one whose rule decides it.
 - [ ] **What was settled.** `DECISIONS.md`, `ISSUES.md` and the three principle files. A settled matter is not reopened.
 - [ ] **What will go wrong.** Predict the first failure in production and the first complaint of a customer, and build
       for both.
@@ -51,7 +53,7 @@ This holds for an order to a thread, a helper, a routine, or a plan's step.
 | **Why** | The reason, so that the reader can choose well where the order is silent |
 | **Limits** | What must not change, what needs the owner's word, who writes to the repository, by when |
 | **Proof** | What will be seen, run or measured that shows it is done |
-| **Where to start** | Two or three files or facts that are dear to find, and what was already ruled out |
+| **Where to start** | The area's document, then two or three files or facts that are dear to find, and what was already ruled out |
 
 The way is the reader's own. Write a step only when the order itself matters: a migration before a deploy, a copy before
 a switch, a command that cannot be taken back. A runbook for such a thing stays a runbook.

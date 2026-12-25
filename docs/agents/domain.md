@@ -4,6 +4,7 @@ How the engineering skills should consume this repo's domain documentation when 
 
 ## Before exploring, read these
 
+- **`docs/PRODUCT.md`, "The areas"**: the map. Open the document of the area you are about to explore; it names the area's folders, its borders and the decisions behind its rules.
 - **`GLOSSARY.md`** at the repo root: the project's language.
 - **`docs/adr/`**: ADRs about the domain model written by the engineering skills (`/domain-modeling`, reached through `/grill-with-docs` and `/improve-codebase-architecture`). The directory is created with the first one.
 - **`DECISIONS.md`**: the project's decision log (ADR-001 onward), which the constitution (`CLAUDE.md` §0) keeps. Read the ADRs that touch the area you are about to work in.
