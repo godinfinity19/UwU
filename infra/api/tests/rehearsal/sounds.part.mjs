@@ -131,7 +131,9 @@ test('every room of the front full at once: the container lives, and no sound of
 test('the Worker turns none of six hours away at its gateway either', async () => {
   const [answered, leave] = [[], new AbortController()]
   for (const piece of piecesOf(people[1])) {
-    hear('worker', { ...piece, bytes: 4_096, signal: leave.signal }).then((answer) => answered.push(answer), () => {})
+    // a connection that broke before anybody left is an answer too, and not one to pass over
+    const broke = (error) => leave.signal.aborted || answered.push(error.code ?? error.message)
+    hear('worker', { ...piece, bytes: 4_096, signal: leave.signal }).then((answer) => answered.push(answer), broke)
   }
   // no model answers it on this machine, and it goes on asking one for minutes: whoever has an answer by now was turned away
   await wait(20_000)
