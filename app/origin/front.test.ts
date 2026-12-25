@@ -289,6 +289,30 @@ describe('an asker who leaves', () => {
   })
 })
 
+describe('a front on its way out', () => {
+  it('answers whoever still asks on a connection it has, and says that connection is over', async () => {
+    const appPort = await listen(
+      http.createServer((_, res) => void setTimeout(() => res.end('answered'), 50)),
+    )
+    const front = createFront({ key: await KEY, appPort, tell: () => {} })
+    const port = await listen(front)
+    const agent = new http.Agent({ keepAlive: true, maxSockets: 1 })
+    const headers = { [PASSAGE_HEADER]: await noteFor('/') }
+    const connectionAfterAsking = async (): Promise<string | undefined> => {
+      const answer = await new Promise<IncomingMessage>((resolve) =>
+        http.get({ host: '127.0.0.1', port, agent, headers }, resolve),
+      )
+      expect((await readAll(answer)).toString()).toBe('answered')
+      return answer.headers.connection
+    }
+    const both = [connectionAfterAsking(), connectionAfterAsking()]
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    front.close()
+    expect(await Promise.all(both)).toEqual(['keep-alive', 'close'])
+    agent.destroy()
+  })
+})
+
 describe('a large answer to a slow reader', () => {
   it('waits at the app instead of filling this server’s memory', async () => {
     const total = 64 * 1024 * 1024

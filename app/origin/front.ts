@@ -9,7 +9,8 @@ import { quietWindow } from '../src/lib/observability/quiet'
 import { ORIGIN_HEADER, ORIGIN_MARK, PASSAGE_HEADER } from '../src/lib/origin/headers'
 import { readPassage, type PassageReading } from '../src/lib/origin/passage'
 
-import { handOn, HEADERS_MAX, type HandOnOptions } from './hand-on'
+import { handOn, type HandOnOptions } from './hand-on'
+import { HEADERS_MAX, REQUEST_MAX_MS } from './limits'
 
 /** Well inside the 125 seconds Cloudflare waits for an answer to begin. */
 const PATIENCE_MS = 60_000
@@ -17,8 +18,6 @@ const PATIENCE_MS = 60_000
 const HEARTBEAT_MS = 5_000
 /** Past the 90 seconds the tunnel keeps a quiet connection for, so it is never this side that closes one in use. */
 const KEEP_ALIVE_MS = 120_000
-/** For a whole request to arrive: a phone on a poor line sending the largest stretch of a video. */
-export const REQUEST_MAX_MS = 15 * 60_000
 
 export interface FrontOptions {
   /** Opens passages: `noteKey(secret, 'forward')`. */
@@ -65,10 +64,13 @@ export function createFront(options: FrontOptions): http.Server {
     keepAliveTimeout: KEEP_ALIVE_MS,
     requestTimeout: REQUEST_MAX_MS,
   }
-  return http.createServer(limits, (req, res) => {
+  const server = http.createServer(limits, (req, res) => {
+    // on its way out it answers what still comes on the connections it has, and asks for no more of it
+    if (!server.listening) res.setHeader('connection', 'close')
     admit(req, res).catch((error: unknown) => {
       tell(`a request could not be judged: ${error instanceof Error ? error.name : 'unknown'}`)
       res.destroy()
     })
   })
+  return server
 }

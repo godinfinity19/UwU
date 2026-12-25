@@ -16,7 +16,7 @@ import type { Agent, Dispatcher } from 'undici-types'
 
 import { INSIDE_ADDRESS_CODE, isIP, isPrivateAddress } from '../src/lib/net/private-address'
 
-import { HEADERS_MAX } from './hand-on'
+import { HEADERS_MAX } from './limits'
 
 /** How long an answer may be silent, before its head and between two pieces of its body. */
 export const WAIT_MAX_MS = 16 * 60_000
@@ -42,7 +42,8 @@ const held = globalThis as { [FETCH_DISPATCHER]?: Dispatcher }
 function nodeAgent(): new (options: Agent.Options) => Agent {
   void new Headers()
   const dispatcher = held[FETCH_DISPATCHER]
-  if (!dispatcher) throw new Error('this version of Node keeps the dispatcher of its fetch elsewhere')
+  if (!dispatcher)
+    throw new Error('this version of Node keeps the dispatcher of its fetch elsewhere')
   return dispatcher.constructor as new (options: Agent.Options) => Agent
 }
 
@@ -71,7 +72,8 @@ const judgedLiteral =
   (dispatch) =>
   (request, handler) => {
     const { hostname } = new URL(String(request.origin))
-    if (isIP(hostname) !== 0 && isPrivateAddress(hostname) && !isOurs(hostname)) throw refusal(hostname)
+    if (isIP(hostname) !== 0 && isPrivateAddress(hostname) && !isOurs(hostname))
+      throw refusal(hostname)
     return dispatch(request, handler)
   }
 

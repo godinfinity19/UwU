@@ -6,11 +6,9 @@ import http, { type IncomingMessage, type ServerResponse } from 'node:http'
 
 import type { Passage } from '../src/lib/origin/passage'
 
+import { HEADERS_MAX, LOOPBACK } from './limits'
 import { onwardHeaders } from './onward'
 import { replyTo } from './reply'
-
-/** The most the headers of one message may weigh, both ways: a session's cookies alone can pass Node's 16 KiB. */
-export const HEADERS_MAX = 64 * 1024
 
 export interface HandOnOptions {
   /** Where the app listens, on this machine's own address alone. */
@@ -40,7 +38,7 @@ export function handOn(
   const headers = [...STAYS_OPEN, ...onwardHeaders(req.rawHeaders, passage)]
   const { method, url: path } = req
   const onward = http.request({
-    host: '127.0.0.1',
+    host: LOOPBACK,
     port: appPort,
     method,
     path,

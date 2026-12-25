@@ -44,7 +44,9 @@ describe('an address on the inside of a network', () => {
     const { port, seen } = await inside()
     const hosts = ['127.0.0.1', '[::1]', '[::ffff:127.0.0.1]', '2130706433', 'localhost']
     for (const host of hosts) {
-      expect(await send(`http://${host}:${port}/`, { insideHosts: [] }), host).toBe('ERR_INSIDE_ADDRESS')
+      expect(await send(`http://${host}:${port}/`, { insideHosts: [] }), host).toBe(
+        'ERR_INSIDE_ADDRESS',
+      )
     }
     expect(seen).toEqual([])
   })
@@ -86,7 +88,12 @@ describe('how long an answer is waited for', () => {
     })
     const ask = ({ port }: { port: number }, waitMaxMs: number) =>
       send(`http://127.0.0.1:${port}/`, { insideHosts, waitMaxMs })
-    const answers = [ask(lateHead, 100), ask(lateBody, 100), ask(lateHead, 9_000), ask(lateBody, 9_000)]
+    const answers = [
+      ask(lateHead, 100),
+      ask(lateBody, 100),
+      ask(lateHead, 9_000),
+      ask(lateBody, 9_000),
+    ]
     expect(await Promise.all(answers)).toEqual([
       'UND_ERR_HEADERS_TIMEOUT',
       'UND_ERR_BODY_TIMEOUT',
@@ -100,9 +107,9 @@ describe('how long an answer is waited for', () => {
     const files = readdirSync(lib, { recursive: true, encoding: 'utf8' })
     const sources = files.filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'))
     const waits = sources.flatMap((file) =>
-      [...readFileSync(path.join(lib, file), 'utf8').matchAll(/_TIMEOUT_MS = (\d+) \* 60_000/g)].map(
-        ([, minutes]) => Number(minutes) * 60_000,
-      ),
+      [
+        ...readFileSync(path.join(lib, file), 'utf8').matchAll(/_TIMEOUT_MS = (\d+) \* 60_000/g),
+      ].map(([, minutes]) => Number(minutes) * 60_000),
     )
     expect(Math.max(...waits)).toBeGreaterThanOrEqual(10 * 60_000)
     expect(Math.max(...waits)).toBeLessThan(WAIT_MAX_MS)
@@ -111,7 +118,9 @@ describe('how long an answer is waited for', () => {
 
 describe('the way out', () => {
   it('takes an answer whose headers are longer than Node takes by itself', async () => {
-    const { port } = await inside((_, res) => res.setHeader('x-long', 'a'.repeat(40_000)).end('long'))
+    const { port } = await inside((_, res) =>
+      res.setHeader('x-long', 'a'.repeat(40_000)).end('long'),
+    )
     expect(await send(`http://127.0.0.1:${port}/`, { insideHosts: ['127.0.0.1'] })).toBe('long')
   })
 
