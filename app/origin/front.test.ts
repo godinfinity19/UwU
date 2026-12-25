@@ -1,4 +1,4 @@
-import http, { type IncomingMessage, type ServerResponse } from 'node:http'
+import http, { type IncomingMessage } from 'node:http'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -7,51 +7,11 @@ import { ORIGIN_HEADER, ORIGIN_MARK, PASSAGE_HEADER } from '../src/lib/origin/he
 
 import { createFront } from './front'
 import { KEY, listen, noteFor, readAll, stopAll } from './stand-in'
-
-const PATIENCE_MS = 60
-const HEARTBEAT_MS = 15
-
-type App = (req: IncomingMessage, res: ServerResponse) => void
-
-/** A front before an app of a few lines; `seen` is every request that reached the app. */
-async function serve(app: App) {
-  const seen: IncomingMessage[] = []
-  const told: string[] = []
-  const appPort = await listen(http.createServer((req, res) => (seen.push(req), app(req, res))))
-  const front = createFront({
-    key: await KEY,
-    appPort,
-    tell: (line) => told.push(line),
-    patienceMs: PATIENCE_MS,
-    heartbeatMs: HEARTBEAT_MS,
-  })
-  const url = `http://127.0.0.1:${await listen(front)}`
-  return { url, seen, told }
-}
-
-/** `unwraps` is said only where an answer is late on purpose: a busy machine makes any answer late. */
-type Asked = RequestInit & { readonly unwraps?: boolean; readonly now?: number }
-
-/** A request as the Worker sends it: signed for its method and target. */
-async function ask(
-  url: string,
-  target: string,
-  { unwraps = false, now, ...init }: Asked = {},
-): Promise<Response> {
-  const note = await noteFor(target, { method: init.method, passage: { unwraps }, now })
-  return fetch(`${url}${target}`, {
-    redirect: 'manual',
-    ...init,
-    headers: { ...(init.headers as Record<string, string>), [PASSAGE_HEADER]: note },
-  })
-}
+import { ask, HEARTBEAT_MS, PATIENCE_MS, serve, until } from './stand-in-front'
 
 const markOf = (response: Response): string | null => response.headers.get(ORIGIN_HEADER)
 const opened = async (response: Response) =>
   openEnvelope(response.body as ReadableStream<Uint8Array>, { silenceMs: 2_000 })
-const until = async (isSo: () => boolean): Promise<void> => {
-  while (!isSo()) await new Promise((resolve) => setTimeout(resolve, 5))
-}
 
 afterEach(stopAll)
 
