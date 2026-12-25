@@ -46,6 +46,7 @@ KEEP_HERE = 3
 KINDS = ('daily', 'hourly')
 STAMP = re.compile(r'\d{8}T\d{6}Z')
 SEALED = ('database.tar.gz.gpg', 'vault-key.tar.gpg', 'files.json.gpg')
+ROLES = '/docker-entrypoint-initdb.d/init-scripts/99-roles.sql'
 ENGINES = 'engines.tar.gz.gpg'
 # in memory, where the key lies while a run works; made once this run is the only one, or the next could clear it
 room = pathlib.Path(f'/run/uwu-copies.{os.getpid()}')
@@ -426,6 +427,25 @@ def kept_somewhere(copy, one):
     return at_work.exists() and digest(at_work) == one['digest']
 
 
+def set_passwords(database):
+    """The database comes back with the passwords of the machine it was copied on, and the services hold this one's.
+    What an empty volume runs once says them again, from what the database's container was given."""
+    # neither the database's log nor ours may keep a statement that holds one
+    done = subprocess.run(['docker', 'exec', database, 'psql', '-U', 'supabase_admin', '-h', '/var/run/postgresql', '-d', 'postgres', '-Xq', '-v', 'ON_ERROR_STOP=1',
+                           '-c', 'set log_statement = none', '-c', 'set log_min_error_statement = panic', '-f', ROLES], capture_output=True)
+    if done.returncode:
+        sys.exit("the copy is laid in, but the database did not take the passwords of this server: sign-in, the data API and storage are left stopped")
+
+
+def come_up(containers):
+    """Started is not up: a service that can not sign in starts and fails for ever."""
+    ends = time.monotonic() + int(os.environ.get('UWU_UP_WAIT', '120'))
+    while down := [one for one in containers if said('docker', 'inspect', one, '--format', '{{.State.Health.Status}}') != 'healthy']:
+        if time.monotonic() > ends:
+            sys.exit(f"the copy is laid in, but {', '.join(down)} did not come up: see `docker logs {down[0]}`")
+        time.sleep(1)
+
+
 def restore(name):
     copy = here(name)
     files = json.loads(unseal(copy / SEALED[2], 'cat'))
@@ -444,7 +464,9 @@ def restore(name):
         lay(copy, one)
     run('docker', 'start', f'{STACK}-db-1', stdout=subprocess.DEVNULL)
     answers(f'{STACK}-db-1')
+    set_passwords(f'{STACK}-db-1')
     run('docker', 'start', *others, stdout=subprocess.DEVNULL)
+    come_up(others)
     print(f'restored {name} in {time.monotonic() - began:.0f} s; files that came after it are still on the disk, unnamed')
 
 

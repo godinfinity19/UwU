@@ -15,7 +15,7 @@ PostgreSQL, sign-in, the data API, file storage and Redis on a server of our own
 | `units/` | A copy every hour; every night (02:30 UTC) one tried on a second database before it is sent; `uwu-watch` runs `watch.py` every minute. |
 | `watch.py` | Looks at the services, the disk, the site, the age of the copies, and what each engine's own folder holds (a warning past `ENGINE_STORE_MOST_MB`; it removes nothing). One mail for a fault that has lasted five minutes, and no second one about it. `watch.py --say` prints the look and tells nobody. |
 | `trouble.py` | That mail, from the company's mailbox to itself. |
-| `tests/` | `watch.py`, `trouble.py` and `copies.py` (its engines, and a copy that fails or is stopped) against a made-up server (those of `copies.py` as root, with `gpg`): `python3 -m unittest discover -s infra/database/stack/tests` from the repository's root. |
+| `tests/` | `watch.py`, `trouble.py` and `copies.py` (its engines, a copy that fails or is stopped, and one laid back) against a made-up server (those of `copies.py` as root, with `gpg`): `python3 -m unittest discover -s infra/database/stack/tests` from the repository's root. |
 | `move/copy.sh` | The old database copied, laid in here and compared. Reads the old one, writes nothing there. |
 | `move/switch.sh` | The server's half of the switch, and the way back. |
 
@@ -54,6 +54,20 @@ on this machine after four days, should the timers ever stand still.
 
 It ends at once with the reason, and takes its key and its unfinished folder with it. One that was killed outright leaves
 them; the next run of any command takes them away. A folder of `data-backups` without `SHA256SUMS` is no copy.
+
+## On a new server
+
+`restore` sets the services' database passwords from this server's `secrets.env`, and calls a copy restored only once
+sign-in, the data API and storage are healthy. In order:
+
+1. Bring `BACKUP_KEY`: the copy of it that is kept away from the old server, since the one sealed on a machine opens on no
+   other. Without it no copy opens. Seal it, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `SUPPORT_MAIL_PASSWORD` as
+   under "Secrets", fill in `settings.env`, and run `install.sh`.
+2. `copies.py list`, `copies.py bring <copy>`, `copies.py restore <copy> --replace`.
+3. New here, made by `install.sh`: the JWT secret, the two service keys, the door key and the database and Redis
+   passwords. Accounts, data and files are the copy's; `uwu_ops` keeps the password it had.
+4. Set again what held the old ones: `OWN_DATABASE` (the anon key, the service key, the door key) as the Worker's secret,
+   and `OWN_DATABASE` and `REDIS_PASSWORD` for the API (`infra/api/hand-settings.sh`).
 
 ## An engine put back from a copy
 
