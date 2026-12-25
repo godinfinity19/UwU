@@ -97,6 +97,18 @@ describe('the archive way’s actions', () => {
     expect(host.start).toHaveBeenCalledWith('install-1', VIDEO, { ...CHOICES, evenIfRunning: false });
   });
 
+  it('say a video still waits for Google, and start it only on the person’s own word', async () => {
+    const db = dbOf({ id: 'row-1', org_id: ORG, video_id: VIDEO.videoId, run_id: null });
+    db.tables.automation_jobs = [{ id: 'job-1', org_id: ORG, trigger: 'manual', step: 'start', video_row_id: 'row-1' }];
+    host.db = db;
+
+    expect(await startFromArchive('install-1', VIDEO, CHOICES, false)).toEqual(fail('takeout.err.waits'));
+    expect(host.start).not.toHaveBeenCalled();
+
+    expect(await startFromArchive('install-1', VIDEO, CHOICES, true)).toEqual(ok({ runId: 'run-1' }));
+    expect(host.start).toHaveBeenCalledWith('install-1', VIDEO, { ...CHOICES, evenIfRunning: true });
+  });
+
   it('start nothing while nobody can say whether the video has a run', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     (host.db as FakeDatabase).failures.channel_videos = { code: '57014', message: 'timeout' } as never;
