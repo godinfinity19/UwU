@@ -20,7 +20,8 @@ PostgreSQL, sign-in, the data API, file storage and Redis on a server of our own
 | `move/switch.sh` | The server's half of the switch, and the way back. |
 
 Run as root on a Linux with Docker (Compose v2) and Python 3.11 or later. `UWU_STACK` names another project (the
-containers and volumes); the networks keep their names, so one stack a machine.
+containers and volumes); a second stack on one machine also needs `UWU_NETWORKS` and a
+`compose.override.yaml` that names the networks after it.
 
 ## The doors
 
