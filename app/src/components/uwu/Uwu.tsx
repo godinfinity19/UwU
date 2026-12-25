@@ -53,46 +53,6 @@ function isSaveDataEnabled(): boolean {
   return Boolean(conn?.saveData)
 }
 
-const prefetchedUrls = new Set<string>()
-
-/**
- * Prefetch a mascot state loop on user intent (e.g., checkout button hover/focus
- * or AI chat input focus) inside `requestIdleCallback`.
- */
-export function prefetchUwuState(
-  state: UwuState,
-  size = 256,
-  baseSrc = '/uwu/loops/',
-): void {
-  if (typeof window === 'undefined' || isSaveDataEnabled()) return
-
-  const schedule =
-    typeof window.requestIdleCallback === 'function'
-      ? window.requestIdleCallback.bind(window)
-      : (cb: () => void) => window.setTimeout(cb, 120)
-
-  schedule(() => {
-    const cleanBase = baseSrc.endsWith('/') ? baseSrc : `${baseSrc}/`
-    if (canPlayAlphaWebm()) {
-      const suffix = size <= 256 ? '-256' : ''
-      const href = `${cleanBase}${state}${suffix}.webm`
-      if (prefetchedUrls.has(href)) return
-      prefetchedUrls.add(href)
-      const link = document.createElement('link')
-      link.rel = 'prefetch'
-      link.href = href
-      link.as = 'video'
-      document.head.appendChild(link)
-    } else {
-      const href = `${cleanBase}${state}.webp`
-      if (prefetchedUrls.has(href)) return
-      prefetchedUrls.add(href)
-      const img = new Image()
-      img.src = href
-    }
-  })
-}
-
 /**
  * `<Uwu />` — React wrapper around the `<uwu-status>` Web Component.
  * Reserves exact square dimensions on first SSR paint (CLS = 0) and respects

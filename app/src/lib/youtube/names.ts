@@ -7,5 +7,3 @@
  */
 
 export const YOUTUBE_REQUIRED_NAMES = ['YOUTUBE_OAUTH_CLIENT_ID', 'YOUTUBE_OAUTH_CLIENT_SECRET'] as const
-
-export type YouTubeRequiredName = (typeof YOUTUBE_REQUIRED_NAMES)[number]

@@ -20,8 +20,6 @@ export const connectStateSchema = z.object({
   verifier: z.string().min(43).max(128).optional(),
 });
 
-export type ConnectState = z.infer<typeof connectStateSchema>;
-
 function base64url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }

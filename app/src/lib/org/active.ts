@@ -199,18 +199,6 @@ export async function getPageOrg(supabase: SupabaseClient<Database>): Promise<Ac
   return (await findActiveOrg(supabase)) ?? redirect('/login')
 }
 
-/**
- * The id alone, for the ~15 server call sites that only ever wanted a string.
- *
- * Kept deliberately as a thin wrapper rather than letting those call sites read
- * the cookie themselves: one gate, one place to audit. If this ever stops
- * validating membership, every caller becomes vulnerable at once — which is the
- * property that makes a single seam worth having.
- */
-export async function getActiveOrgId(supabase: SupabaseClient<Database>): Promise<string> {
-  return (await getActiveOrg(supabase)).orgId
-}
-
 /* ── permissions ─────────────────────────────────────────────────────────────
  *
  * The grants live in `lib/org/types.ts` (`can`, `canInviteAs`, `canRemoveMember`)

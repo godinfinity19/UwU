@@ -129,10 +129,6 @@ export function stateOf(id: RegistryItemId): BuildState {
   return isEngineId(id) ? ENGINE_REGISTRY[id].state : SURFACE_REGISTRY[id].state
 }
 
-export function isSoon(id: RegistryItemId): boolean {
-  return stateOf(id) === 'soon'
-}
-
 export function isBuiltEngine(id: EngineId): id is BuiltEngineId {
   return ENGINE_REGISTRY[id].state === 'built'
 }
