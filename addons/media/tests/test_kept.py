@@ -212,13 +212,13 @@ class LookTest(Home):
         self.assertEqual(status, 0)
         self.assertIn('ceiling 250.0 GB, would go now: 0 runs, 0.0 GB', line)
 
-    def test_the_count_of_kept_runs_is_part_of_what_would_go(self) -> None:
+    def test_no_run_would_go_for_how_many_there_are(self) -> None:
         for n in range(1, 4):
             self.folder(str(n), float(n), days_old=0)
         with mock.patch.object(kept, 'MAX_REMEMBERED', 2):
             status, line = self.look()
-        self.assertEqual(status, 3)
-        self.assertIn('would go now: 1 runs', line)
+        self.assertEqual(status, 0)
+        self.assertIn('would go now: 0 runs', line)
 
     def test_the_settings_of_the_container_count_when_none_are_given(self) -> None:
         self.folder('1', 1.0, days_old=10, mb=2048)

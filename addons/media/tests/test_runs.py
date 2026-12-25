@@ -185,15 +185,16 @@ class RunsTest(unittest.TestCase):
         self.assertEqual(restarted.view('41')['runId'], '41')
         self.assertEqual([restarted.view(asked) for asked in (self.KEY, '9')], [None, None])
 
-    def test_a_key_goes_with_the_run_it_began(self) -> None:
+    def test_a_key_stays_as_long_as_its_runs_folder_is_kept(self) -> None:
         keys = [self.KEY.replace('7b0d', f'000{n}') for n in range(3)]
-        with mock.patch.object(runs_module, 'MAX_REMEMBERED', 2):
+        with mock.patch.object(runs_module, 'MAX_REMEMBERED', 2), contextlib.redirect_stdout(io.StringIO()):
             for n, key in enumerate(keys):
                 self.runs.accept(ask(str(n), start=key))
             self.finish(3)
-        self.assertEqual([self.runs.view(key) is not None for key in keys], [False, True, True])
-        self.assertTrue(self.runs.accept(ask('9', start=keys[0]))[1], 'a run nobody remembers may be started again')
-        self.finish(4)
+        self.assertEqual([self.runs.view(key) is not None for key in keys], [True, True, True])
+        with self.assertRaises(Refused) as refused:
+            self.runs.accept(ask('9', start=keys[0]))
+        self.assertEqual(refused.exception.code, 'already-started')
 
     def test_a_key_never_names_a_later_run_that_took_the_id_of_its_own(self) -> None:
         # an engine installed afresh numbers its runs from the start again
@@ -324,20 +325,22 @@ class RunsTest(unittest.TestCase):
     def kept(self) -> list[str]:
         return sorted(path.name for path in (self.home / 'runs').iterdir())
 
-    def test_the_folders_of_ended_runs_are_kept_no_longer_than_their_runs_are_remembered(self) -> None:
-        with mock.patch.object(runs_module, 'MAX_REMEMBERED', 2):
+    def test_no_ended_run_is_removed_for_how_many_there_are_and_the_log_says_so_once(self) -> None:
+        # nothing of an owner's is removed without their own press: past the number, the service warns
+        said = io.StringIO()
+        with mock.patch.object(runs_module, 'MAX_REMEMBERED', 2), contextlib.redirect_stdout(said):
             for n in range(4):
                 self.runs.accept(ask(str(n)))
             self.finish(4)
-        self.assertEqual(self.kept(), ['2', '3'])
-        self.assertEqual([self.runs.view(str(n)) is not None for n in range(4)], [False, False, True, True])
+        self.assertEqual(self.kept(), ['0', '1', '2', '3'])
+        self.assertEqual(said.getvalue().count('ended runs are kept, more than 2'), 1, said.getvalue())
 
-    def test_a_restart_removes_the_oldest_ended_folders_past_the_bound_first_accepted_first(self) -> None:
+    def test_a_restart_removes_no_ended_folder_for_their_number(self) -> None:
         for run_id, accepted_at in (('9', 1.0), ('10', 2.0), ('11', 3.0), ('12', 4.0)):
             self.folder(run_id, accepted_at, 'succeeded', ended=True)
-        with mock.patch.object(runs_module, 'MAX_REMEMBERED', 2):
+        with mock.patch.object(runs_module, 'MAX_REMEMBERED', 2), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(self.service().recover(), 0)
-        self.assertEqual(self.kept(), ['11', '12'])
+        self.assertEqual(self.kept(), ['10', '11', '12', '9'])
 
     def test_a_restart_reads_only_the_folders_of_runs_whose_end_was_never_noted(self) -> None:
         self.folder('1', 1.0, 'succeeded', ended=True)

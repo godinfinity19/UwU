@@ -66,6 +66,26 @@ class ProbeTest(Folder):
         self.assertAlmostEqual(facts['start'], 0.0, delta=0.05)
         self.assertAlmostEqual(facts['picture_start'], 0.0, delta=0.05)
 
+    def test_a_picture_stored_turned_is_as_wide_and_as_tall_as_it_is_shown(self) -> None:
+        # a phone writes its sensor's picture as it is, with a note of how far to turn it, and ffmpeg turns it as it
+        # decodes. Read as stored, an upright video was cropped as a wide one and each clip showed a quarter of it
+        plain = self.section('plain.mp4')
+        for degrees, shown in ((90, (120, 160)), (-90, (120, 160)), (270, (120, 160)), (180, (160, 120))):
+            with self.subTest(degrees=degrees):
+                turned = self.make(f'turned{degrees}.mp4', '-display_rotation', str(degrees), '-i', str(plain), '-c', 'copy')
+                facts = media.probe(turned)
+                self.assertEqual((facts['width'], facts['height']), shown)
+
+    def test_a_picture_of_wide_pixels_is_as_wide_as_it_is_shown(self) -> None:
+        # an older camcorder writes 1440x1080 and says each pixel is a third wider than tall: it is shown 1920 wide
+        for name, pixel, turn, shown in (('wide.mp4', '4/3', 0, (212, 120)), ('tall-pixels.mp4', '3/4', 0, (120, 120)),
+                                         ('turned-wide.mp4', '4/3', 90, (90, 160)), ('unknown.mp4', '0', 0, (160, 120))):
+            with self.subTest(name):
+                made = self.make(f'as-{name}', '-f', 'lavfi', '-i', PICTURE, '-t', '1', '-vf', f'setsar={pixel}', '-c:v', 'mpeg4')
+                turned = self.make(name, *(['-display_rotation', str(turn)] if turn else []), '-i', str(made), '-c', 'copy')
+                facts = media.probe(turned)
+                self.assertEqual((facts['width'], facts['height']), shown)
+
     def test_a_picture_that_starts_seconds_after_the_sound_is_seen_where_it_starts(self) -> None:
         # YouTube's sound can begin up to ten seconds before the picture's keyframe. ffprobe's own start for a
         # stream is no help that far in: it reads five seconds of the file, then repeats the file's start
