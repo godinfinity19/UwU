@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type JSX } from 'react'
 import { RevealBlock } from '@/components/motion/Reveal'
 import { Card } from '@/components/ui/Card'
 import { Field, inputClass } from '@/components/ui/Modal'
+import { keepTyped } from '@/lib/keep-typed'
 import type { VaultCopy } from '@/lib/platform/vault-copy'
 
 import { orUnanswered } from './platform-requests'
@@ -42,6 +43,7 @@ export function VaultTool({ words, functions, initial = {} }: { words: VaultWord
       return { answer: next.answer, standing: next.standing ?? (fresh ? undefined : held.standing), credential: next.credential ?? (fresh ? undefined : held.credential) }
     })
   const { standing } = state
+  const done = state.answer?.ok
 
   return (
     <RevealBlock>
@@ -49,7 +51,7 @@ export function VaultTool({ words, functions, initial = {} }: { words: VaultWord
         <p className="eyebrow">{words.eyebrow}</p>
         <h2 className="mt-2 text-lead font-semibold text-ink-900">{words.title}</h2>
         <p className="mt-2 max-w-[62ch] text-body leading-relaxed text-ink-600">{words.body}</p>
-        <form action={async (form) => take(await show(null, form), true)} className="mt-5 flex flex-wrap items-end gap-3">
+        <form ref={keepTyped} action={async (form) => take(await show(null, form), true)} className="mt-5 flex flex-wrap items-end gap-3">
           <Field label={words.org} className="min-w-0 flex-1 basis-72">
             <input name="org" required dir="ltr" spellCheck={false} autoComplete="off" className={`${inputClass} w-full font-mono`} />
           </Field>
@@ -72,6 +74,7 @@ export function VaultTool({ words, functions, initial = {} }: { words: VaultWord
                   functions={functions}
                   consumer={one}
                   org={standing.org}
+                  done={done}
                   onGrant={async (form) => take(await grant(null, form))}
                   onRevoke={async (kind, id) => {
                     const revoked = await revokeVaultAction({ org: standing.org, kind, id })
@@ -81,7 +84,7 @@ export function VaultTool({ words, functions, initial = {} }: { words: VaultWord
                 />
               ))}
             </ul>
-            <IssueConsumer words={words} org={standing.org} onIssue={async (form) => take(await consumer(null, form))} />
+            <IssueConsumer words={words} org={standing.org} done={done} onIssue={async (form) => take(await consumer(null, form))} />
           </section>
         ) : null}
       </Card>

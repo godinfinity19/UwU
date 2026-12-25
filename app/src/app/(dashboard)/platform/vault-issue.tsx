@@ -5,14 +5,16 @@ import { useState, type JSX } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Field, inputClass } from '@/components/ui/Modal'
 import { SpringSelect } from '@/components/ui/SpringSelect'
+import { keepTyped } from '@/lib/keep-typed'
 
 import { ToolSubmit } from './platform-tool'
 import type { Send, VaultWords } from './vault-tool'
 
-export function IssueConsumer({ words, org, onIssue }: { words: VaultWords; org: string; onIssue: Send }): JSX.Element {
+/** `done`: whether the card's last press went through, which empties the form it came from. */
+export function IssueConsumer({ words, org, done, onIssue }: { words: VaultWords; org: string; done?: boolean; onIssue: Send }): JSX.Element {
   const [kind, setKind] = useState<'server' | 'standalone'>('server')
   return (
-    <form action={onIssue} aria-label={words.issue} className="mt-6 flex flex-wrap items-end gap-3">
+    <form ref={keepTyped} data-done={done} action={onIssue} aria-label={words.issue} className="mt-6 flex flex-wrap items-end gap-3">
       <input type="hidden" name="org" value={org} />
       <Field label={words.consumerName} className="min-w-0 flex-1 basis-48">
         <input name="name" required maxLength={80} dir="auto" autoComplete="off" className={`${inputClass} w-full`} />

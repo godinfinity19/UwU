@@ -5,6 +5,7 @@ import { useState, type JSX } from 'react'
 import { Field, inputClass } from '@/components/ui/Modal'
 import { SpringSelect } from '@/components/ui/SpringSelect'
 import { UndoButton } from '@/components/ui/UndoButton'
+import { keepTyped } from '@/lib/keep-typed'
 
 import { ToolSubmit } from './platform-tool'
 import type { Send, VaultWords } from './vault-tool'
@@ -18,6 +19,7 @@ export function ConsumerRow({
   functions,
   consumer,
   org,
+  done,
   onGrant,
   onRevoke,
 }: {
@@ -25,6 +27,8 @@ export function ConsumerRow({
   functions: readonly string[]
   consumer: ConsumerView
   org: string
+  /** Whether the card's last press went through, which empties the form it came from. */
+  done?: boolean
   onGrant: Send
   onRevoke: Revoke
 }): JSX.Element {
@@ -62,15 +66,15 @@ export function ConsumerRow({
           </li>
         ))}
       </ul>
-      {consumer.revoked ? null : <GiveGrant words={words} functions={functions} consumer={consumer} org={org} onGrant={onGrant} />}
+      {consumer.revoked ? null : <GiveGrant words={words} functions={functions} consumer={consumer} org={org} done={done} onGrant={onGrant} />}
     </li>
   )
 }
 
-function GiveGrant({ words, functions, consumer, org, onGrant }: { words: VaultWords; functions: readonly string[]; consumer: ConsumerView; org: string; onGrant: Send }): JSX.Element {
+function GiveGrant({ words, functions, consumer, org, done, onGrant }: { words: VaultWords; functions: readonly string[]; consumer: ConsumerView; org: string; done?: boolean; onGrant: Send }): JSX.Element {
   const [fn, setFn] = useState(functions[0] ?? '')
   return (
-    <form action={onGrant} aria-label={`${words.give} ${consumer.name}`} className="mt-3 flex flex-wrap items-end gap-3">
+    <form ref={keepTyped} data-done={done} action={onGrant} aria-label={`${words.give} ${consumer.name}`} className="mt-3 flex flex-wrap items-end gap-3">
       <input type="hidden" name="org" value={org} />
       <input type="hidden" name="consumer" value={consumer.id} />
       <div className="min-w-0 basis-48">
