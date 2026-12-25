@@ -357,8 +357,9 @@ describe('the owner’s check after 0035, the hosting door’s receipts (ADR-190
 
   it('names a guard of the receipts that is missing', async () => {
     const cascade = await verdictOf((db) =>
-      db.exec(`alter table public.ops_dispatches drop constraint ops_dispatches_intent_id_fkey;
-        alter table public.ops_dispatches add constraint ops_dispatches_intent_id_fkey foreign key (intent_id) references public.ops_intents (id) on delete cascade`),
+      db.exec(`alter table public.ops_dispatches drop constraint ops_dispatches_intent;
+        alter table public.ops_dispatches add constraint ops_dispatches_intent foreign key (intent_id, org_id)
+          references public.ops_intents (id, org_id) on delete cascade`),
     )
     expect(cascade['a receipt is kept with its intent and its organization']).toBe(false)
     const slow = await verdictOf((db) => db.exec('drop index public.idx_ops_dispatches_org'))

@@ -31,7 +31,7 @@
 # organization's owners and members against each other and against an account's erasure (0038), and the installs of one
 # organization, each decided from the installs it read (0052, W-222).
 #
-#   npm run runtime:test:postgres             # needs Postgres 14 or later (initdb, pg_ctl, psql), openssl, node and
+#   npm run runtime:test:postgres             # needs Postgres 15 or later (initdb, pg_ctl, psql), openssl, node and
 #                                             # cargo; as root, the `postgres` user
 set -euo pipefail
 
