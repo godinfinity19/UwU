@@ -480,10 +480,11 @@ fn issues_a_release_for_the_server_it_is_named_for() {
         (output.status.code(), line.clone())
     };
 
-    let good = handed(
-        "release",
-        &format!("uwu-stack 1\nengine app ghcr.io/uwu/app@sha256:{}\n", "4a".repeat(32)),
+    let stack = format!(
+        "uwu-stack 1\nengine n8n docker.io/n8nio/n8n@sha256:{}\n",
+        "4a".repeat(32)
     );
+    let good = handed("release", &stack);
     for number in [1, 2] {
         let (code, line) = run(&good);
         assert_eq!((code, &line["event"]), (Some(0), &"release_issued".into()), "{line}");
@@ -496,8 +497,13 @@ fn issues_a_release_for_the_server_it_is_named_for() {
         "select count(*)::text from public.ops_releases where server_id = $1::text::uuid and kept_at is not null";
     assert_eq!(admin.text(kept, &[&server.0]), "2");
 
-    let (code, line) = run(&handed("release-bad", "uwu-stack 2\n"));
-    assert_eq!((code, &line["why"]), (Some(65), &"not_a_stack".into()), "{line}");
+    for (stack, why) in [
+        ("uwu-stack 2\n".to_owned(), "not_a_stack"),
+        (stack.replace("engine n8n", "engine app"), "not_runnable"),
+    ] {
+        let (code, line) = run(&handed(why, &stack));
+        assert_eq!((code, &line["why"]), (Some(65), &why.into()), "{line}");
+    }
     admin.batch(&format!(
         "update public.ops_allocations set stage = 'handover_requested', revision = 1 where server_id = '{}'",
         server.0

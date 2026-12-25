@@ -21,7 +21,7 @@ const NOW: At<OnController> = At::from_ms(1_766_300_000_000);
 const SERVER: &str = "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13";
 const STACK: &str = "uwu-stack 1\n\
     engine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\n\
-    media app ghcr.io/uwu/media@sha256:5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b\n";
+    media media ghcr.io/uwu/media@sha256:5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b\n";
 
 /// A journal that remembers each release it was handed, and may lose the answer to the next keep or see its server's
 /// generation move right after a number was given.
@@ -230,6 +230,17 @@ fn takes_no_number_for_an_order_no_host_would_take() {
         assert_eq!(
             books.issue_for(SERVER, first, stack, &mut Unasked),
             wrong_stack,
+            "{stack}"
+        );
+    }
+    // a stack its host reads and runs nothing of: signed, it would cost the host a release and a way back
+    for stack in [
+        STACK.replace("engine n8n", "engine app"),
+        STACK.replace("media media", "vault-runtime vault"),
+    ] {
+        assert_eq!(
+            books.issue_for(SERVER, first, &stack, &mut Unasked),
+            Err(NotIssued::NotRunnable),
             "{stack}"
         );
     }

@@ -29,6 +29,7 @@ impl<W: Write> Log<W> {
 fn word(why: NotIssued) -> &'static str {
     match why {
         NotIssued::NotAStack => "not_a_stack",
+        NotIssued::NotRunnable => "not_runnable",
         NotIssued::NotAServer => "not_a_server",
         NotIssued::Unsigned => "unsigned",
         NotIssued::Journal(_) => "journal",
