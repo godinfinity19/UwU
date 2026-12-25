@@ -76,8 +76,7 @@ mocked font files (`ISSUES.md` §3).
 
 Secrets are Worker secrets (`wrangler secret put …`, which in `app/` sets the development Worker's unless
 it says `--config wrangler.production.jsonc`); local ones live in `app/.dev.vars`, which
-must never be committed. `scripts/deploy.ps1` and `/root/reels/.env` belong to the stopped VPS
-and are kept only as history.
+must never be committed.
 
 ---
 
