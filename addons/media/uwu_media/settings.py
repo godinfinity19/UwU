@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Mapping
 from urllib.parse import urlsplit
 
+from .kept import DAY_SECONDS, MIN_AGE_DAYS, Keeping
+
 MIN_KEY_LENGTH = 32
 DEFAULT_HOME = '/var/lib/uwu-media'
 DEFAULT_PORT = 8080
@@ -39,6 +41,8 @@ class Settings:
     egress_proxy: str | None = None
     """http://host:port of the address bought for this server: a clips run reaches YouTube through it and
     nothing else. None: a clips run fails at its first stage (`no-egress`)."""
+    keeping: Keeping = Keeping()
+    """What ended runs may keep on the disk."""
 
 
 def _secret(env: Mapping[str, str], name: str) -> str | None:
@@ -71,6 +75,25 @@ def _port(env: Mapping[str, str]) -> int:
     if not text.isdigit() or not 1 <= int(text) <= 65535:
         raise SettingsError('UWU_MEDIA_PORT must be a port number')
     return int(text)
+
+
+def _whole(env: Mapping[str, str], name: str, least: int, most: int) -> int | None:
+    """A whole number between `least` and `most`, or None when the variable is not set."""
+    text = env.get(name, '').strip()
+    if not text:
+        return None
+    if not (text.isascii() and text.isdigit() and least <= int(text) <= most):
+        raise SettingsError(f'{name} must be a whole number from {least} to {most}')
+    return int(text)
+
+
+def _keeping(env: Mapping[str, str]) -> Keeping:
+    gigabytes = _whole(env, 'UWU_KEPT_RUNS_MAX_GB', 1, 1_000_000)
+    days = _whole(env, 'UWU_KEPT_RUNS_MIN_DAYS', 0, 3650)
+    return Keeping(
+        max_bytes=None if gigabytes is None else gigabytes * 1024**3,
+        min_seconds=(MIN_AGE_DAYS if days is None else days) * DAY_SECONDS,
+    )
 
 
 def prepare_home(home: Path) -> None:
@@ -113,4 +136,5 @@ def load(env: Mapping[str, str] = os.environ) -> Settings:
         report_url=report_url,
         report_secret=report_secret,
         egress_proxy=egress_proxy,
+        keeping=_keeping(env),
     )

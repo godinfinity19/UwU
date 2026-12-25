@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Callable, Collection, Iterator, Literal, Mapping, Protocol, TypeVar
 
 from .engine import is_waiting_address
+from .kept import DAY_SECONDS, MIN_FREE_BYTES, Disk, Keeping, over_ceiling
 from .progress import NAME, Plan, PlanError, Stage
 from .reporting import LOG, utc
 from .starts import START, Starts, is_start_key
@@ -527,6 +528,8 @@ class Runs:
         clock: Callable[[], float] = time.monotonic,
         *,
         wake: Callable[[Run, dict[str, object]], None] | None = None,
+        keeping: Keeping = Keeping(),
+        disk: Callable[[Path], Disk] = shutil.disk_usage,
     ) -> None:
         """`ended` is handed every run once its end is said; `wake`, a stepped run's stage once it is done, with what
         the stage's wait is woken with."""
@@ -536,6 +539,9 @@ class Runs:
         self._starts = Starts()
         self._waiting: queue.Queue[Run] = queue.Queue()
         self._lock = threading.Lock()
+        self._keeping, self._disk = keeping, disk
+        self._pruning = threading.Lock()  # a run's end and a start on a short disk may both remove
+        self._said_over = False
         self._worker = threading.Thread(target=self._work, name='runs', daemon=True)
 
     def start(self) -> None:
@@ -562,6 +568,8 @@ class Runs:
         if start_key is not None and not is_start_key(start_key):
             raise Refused('bad-request')
         given = {name: value for name, value in given.items() if name != START}
+        if self._short_of_room():
+            self._prune()  # what has aged since the last run ended may go now
         with self._lock:
             known = self._runs.get(run_id)
             if known is not None:
@@ -573,6 +581,8 @@ class Runs:
                 raise Refused('unknown-kind')
             if self._waiting.qsize() >= MAX_WAITING:
                 raise Refused('busy')
+            if self._short_of_room():
+                raise Refused('no-room')
             run = Run(
                 id=run_id,
                 kind=kind_name or '',
@@ -786,20 +796,46 @@ class Runs:
         except OSError:
             print(f'run {run_id}: its end could not be noted on disk; the next start reads its log again', flush=True)
 
+    def _short_of_room(self) -> bool:
+        return self._disk(self._home).free < MIN_FREE_BYTES
+
     def _prune(self) -> None:
-        """Remove the folders of ended runs past the newest MAX_REMEMBERED, the first accepted first: a service runs for months."""
-        ended = [marker.parent for marker in (self._home / 'runs').glob(f'*/{ENDED}')]
-        past = len(ended) - MAX_REMEMBERED
-        if past <= 0:
-            return  # nothing to remove, so nothing is read: this runs at the end of every run
-        for folder in sorted(ended, key=_accepted)[:past]:
-            try:
-                shutil.rmtree(folder)
-            except OSError:
-                print(f'run {folder.name}: its folder could not be removed', flush=True)
-                continue
-            with self._lock:
-                self._starts.forget(folder.name)
+        """Remove the folders of ended runs the service may no longer keep: those past the newest MAX_REMEMBERED,
+        and then the oldest while their bytes are over the ceiling (`kept.py`). The first accepted goes first; a
+        run with no `ENDED` mark waits or works, and is neither counted nor touched."""
+        with self._pruning:
+            ended = sorted((marker.parent for marker in (self._home / 'runs').glob(f'*/{ENDED}')), key=_accepted)
+            past = max(0, len(ended) - MAX_REMEMBERED)
+            for folder in ended[:past]:
+                self._remove(folder)
+            ceiling = self._keeping.ceiling(self._disk(self._home).total)
+            over, left = over_ceiling(ended[past:], ceiling, time.time() - self._keeping.min_seconds, ENDED)
+            for folder in over:
+                self._remove(folder)
+            self._say_over(left, ceiling)
+
+    def _remove(self, folder: Path) -> None:
+        """Remove an ended run's folder, and forget the run and the key it was started under with it."""
+        try:
+            shutil.rmtree(folder)
+        except OSError:
+            print(f'run {folder.name}: its folder could not be removed', flush=True)
+            return
+        with self._lock:
+            run = self._runs.get(folder.name)
+            if run is not None and run.status in FINISHED:
+                del self._runs[folder.name]
+            self._starts.forget(folder.name)
+
+    def _say_over(self, left: int, ceiling: int) -> None:
+        """Say once, until the ceiling has been met again, that it cannot be met without removing a young run or
+        the newest one."""
+        if left > ceiling and not self._said_over:
+            print(f'kept runs hold {left / 1024**3:.1f} GB, over their ceiling of {ceiling / 1024**3:.1f} GB, and no more '
+                  f'may be removed: the newest and those that ended less than {self._keeping.min_seconds / DAY_SECONDS:g} '
+                  'days ago stay. Raise UWU_KEPT_RUNS_MAX_GB, lower UWU_KEPT_RUNS_MIN_DAYS, or give the disk more room.',
+                  flush=True)
+        self._said_over = left > ceiling
 
     def recover(self) -> int:
         """End, as failed, every run a restart cut short, and say so: nothing is left looking alive.
