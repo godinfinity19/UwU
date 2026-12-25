@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { ipv6Groups, isIP, isPrivateAddress } from './private-address'
+import {
+  INSIDE_ADDRESS_CODE,
+  ipv6Groups,
+  isIP,
+  isPrivateAddress,
+  ledInside,
+} from './private-address'
 
 describe('ipv6Groups', () => {
   it('reads every valid spelling to the same eight groups', () => {
@@ -66,5 +72,21 @@ describe('isIP', () => {
     expect([isIP('10.0.0.1'), isIP('[::1]'), isIP('10.0.0.256'), isIP('n8n.example.com')]).toEqual([
       4, 6, 0, 0,
     ])
+  })
+})
+
+describe('ledInside', () => {
+  const failedWith = (code: string) =>
+    new TypeError('fetch failed', { cause: Object.assign(new Error('why'), { code }) })
+
+  it('knows a connection refused for where it led from one that failed for any other reason', () => {
+    expect(ledInside(failedWith(INSIDE_ADDRESS_CODE))).toBe(true)
+    for (const other of [
+      failedWith('ECONNREFUSED'),
+      new TypeError('fetch failed'),
+      INSIDE_ADDRESS_CODE,
+    ]) {
+      expect(ledInside(other)).toBe(false)
+    }
   })
 })

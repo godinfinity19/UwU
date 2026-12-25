@@ -2,7 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { errorDetail, requestEngine } from '@/lib/engines/http';
+import { errorDetail, noAnswer, requestEngine } from '@/lib/engines/http';
 import { MAX_LIST_ITEMS } from '@/lib/engines/limits';
 import type { ModelHandoff } from '@/lib/engine-model/pass';
 import { engineFail, engineOk, tookNothing, type EngineCredentials, type EngineError, type EngineResult } from '@/lib/engines/port';
@@ -10,7 +10,6 @@ import { readCappedText } from '@/lib/net/capped-body';
 import { resilientFetch } from '@/lib/net/resilient-fetch';
 import type { ProgressReport } from '@/lib/progress/model';
 import { progressReportSchema } from '@/lib/progress/schema';
-import { oneLine } from '@/lib/text';
 import type { OwnerRecord } from '@/lib/youtube/ownership';
 
 import { youtubeVideoId } from './link';
@@ -417,7 +416,7 @@ async function knock(url: string, headers: Record<string, string>, body: string)
     return engineOk(await resilientFetch(url, { method: 'POST', headers, body, redirect: 'manual', signal: limit.signal }));
   } catch (error) {
     if (limit.signal.aborted) return engineFail({ kind: 'unreachable', detail: `The engine did not answer within ${CLIP_ANSWER_TIMEOUT_MS / 1000} s.` });
-    return engineFail({ kind: 'unreachable', detail: error instanceof Error ? oneLine(error.message) : 'fetch failed' });
+    return engineFail(noAnswer(error));
   } finally {
     clearTimeout(timer);
   }

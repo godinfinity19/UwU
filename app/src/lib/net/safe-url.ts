@@ -33,14 +33,16 @@ export { urlRefusalKey, type UrlRefusal } from './url-refusal'
  * form of an IPv4-mapped address used to pass as public). Every DNS answer is
  * judged the same way.
  *
- * ## What this does NOT solve
+ * ## A name that changes its answer (DNS rebinding)
  *
- * DNS rebinding. Between the lookup here and the socket the fetch opens, a
- * hostile resolver may answer differently. On the Worker nothing private is
- * within reach, and on our own server the connection itself is judged by the
- * address it is about to open (`app/origin/outbound.ts`). The defence for the
- * credential is elsewhere either way: a stored key is never sent to a
- * destination other than the one it was saved for (`engines/actions.ts`,
+ * Between the lookup here and the socket the fetch opens, a hostile resolver
+ * may answer differently, and this check cannot see it. On our own server that
+ * is settled: the connection itself is judged by the address it is about to
+ * open (`app/origin/outbound.ts`), for every request the app sends. On the
+ * Worker it is not, and there nothing private is within reach.
+ *
+ * The credential has a defence of its own in both: a stored key is never sent
+ * to a destination other than the one it was saved for (`engines/actions.ts`,
  * `engines/access.ts`).
  */
 

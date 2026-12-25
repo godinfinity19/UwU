@@ -6,6 +6,12 @@
 /** The code of a connection refused because it would open such an address (`app/origin/outbound.ts`). */
 export const INSIDE_ADDRESS_CODE = 'ERR_INSIDE_ADDRESS'
 
+/** Whether a request failed because its host led inside once it was connected to: `fetch` keeps the reason in `cause`. */
+export function ledInside(error: unknown): boolean {
+  if (!(error instanceof Error) || !(error.cause instanceof Error)) return false
+  return (error.cause as Error & { code?: unknown }).code === INSIDE_ADDRESS_CODE
+}
+
 /** Which kind of address a text is, or 0 for a name. */
 export function isIP(host: string): 0 | 4 | 6 {
   const clean = host.replace(/^\[|\]$/g, '')

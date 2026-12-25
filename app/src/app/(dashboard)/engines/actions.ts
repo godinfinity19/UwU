@@ -152,6 +152,8 @@ export async function connectEngine(formData: FormData): Promise<ActionResult> {
   const tooSoon = await paced(s);
   if (tooSoon) return tooSoon;
   const probe = await adapter.probe({ baseUrl, apiKey });
+  // the host led inside once it was connected to: refused like the check above, with nothing kept
+  if (!probe.ok && probe.error.kind === 'refused') return engineFailure(probe.error);
   const saved = await saveConnection(s, { engine, label: label || name, baseUrl, apiKey, probe }, existing?.id ?? null);
   if (saved) return saved;
   await publishLive(s.orgId, 'connections');

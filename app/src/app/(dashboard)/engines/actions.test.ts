@@ -129,6 +129,13 @@ describe('connectEngine', () => {
     expect(writes()).toHaveLength(0)
   })
 
+  it('stores nothing for a host that led inside only once it was connected to, and says so in the same words', async () => {
+    state.adapter.probe.mockResolvedValue({ ok: false, error: { kind: 'refused', reason: 'resolvesPrivate' } })
+    expect(await connect()).toEqual({ ok: false, key: 'url.refused.resolvesPrivate' })
+    expect(writes()).toHaveLength(0)
+    expect(state.published).toEqual([])
+  })
+
   it('refuses an address that already has a working connection without sending the key', async () => {
     expect(await connect({ base_url: STORED_HOST })).toEqual({ ok: false, key: 'engine.form.duplicate' })
     expect(state.adapter.probe).not.toHaveBeenCalled()

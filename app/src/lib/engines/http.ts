@@ -2,8 +2,9 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { engineFail, engineOk, type EngineResult } from '@/lib/engines/port';
+import { engineFail, engineOk, type EngineError, type EngineResult } from '@/lib/engines/port';
 import { readCappedText, type CappedText } from '@/lib/net/capped-body';
+import { ledInside } from '@/lib/net/private-address';
 import { resilientFetch } from '@/lib/net/resilient-fetch';
 import { oneLine } from '@/lib/text';
 
@@ -104,6 +105,16 @@ function encodePayload(req: EngineRequest): { text: string | Uint8Array; type: s
 }
 
 /**
+ * Why a request to an engine got no answer at all. A host the address check passed can lead inside a network by the
+ * time it is connected to; our own server refuses that connection (`app/origin/outbound.ts`), nothing was sent, and the
+ * person reads what the check would have said.
+ */
+export function noAnswer(error: unknown): EngineError {
+  if (ledInside(error)) return { kind: 'refused', reason: 'resolvesPrivate' };
+  return { kind: 'unreachable', detail: error instanceof Error ? oneLine(error.message) : 'fetch failed' };
+}
+
+/**
  * Send one request and parse the answer with `schema`.
  * 401 → `unauthorized` (the key is not accepted); 403 → `forbidden` with the
  * engine's own line (the key is, this request is not — a missing scope or a
@@ -137,7 +148,7 @@ export async function requestEngine<T>(
       redirect: 'manual',
     });
   } catch (error) {
-    return engineFail({ kind: 'unreachable', detail: error instanceof Error ? oneLine(error.message) : 'fetch failed' });
+    return engineFail(noAnswer(error));
   }
 
   if (res.status === 401) return engineFail({ kind: 'unauthorized' });
