@@ -40,6 +40,14 @@ SHIMS = {
 # docker as install.sh calls it, answered inside the test's folder
 [ "${1:-}" = --uwu-test-stand-in ] && { echo stand-in; exit 0; }
 printf '%s\n' "$*" >> "$UWU_TEST_DIR/docker.log"
+case " $* " in
+  *" run "*" media python3 -m uwu_media.kept /var/lib/uwu-media "*)
+    # the look install.sh takes: the file the add-on brought, over the test's own media home
+    while [ "$1" != /var/lib/uwu-media ]; do shift; done
+    shift
+    [ -f "$UWU_TEST_DIR/look.breaks" ] && { echo 'no such file'; exit 1; }
+    cd "$UWU_TEST_ADDON" && exec python3 -m uwu_media.kept "$UWU_TEST_DIR/media-home" "$@" ;;
+esac
 case ${1:-} in
   compose|logs) exit 0 ;;
   inspect) echo healthy; exit 0 ;;
@@ -205,6 +213,7 @@ class InstallTest(unittest.TestCase):
         for name in ('uwu_media/__init__.py', 'fonts/OFL.txt', 'Dockerfile', 'compose.yaml', 'requirements.txt'):
             (self.source / name).parent.mkdir(parents=True, exist_ok=True)
             self.write(self.source / name, '')
+        (self.root / 'media-home').mkdir()
         self.workflow = self.write(self.root / 'templates' / 'n8n-workflow.json', json.dumps(workflow('Long to Shorts', *DOORS)))
 
     @staticmethod
@@ -218,7 +227,8 @@ class InstallTest(unittest.TestCase):
         `given`: more of the operator's settings (UWU_MEDIA_STACK, UWU_ENGINE_NETWORK)."""
         env = {name: value for name, value in os.environ.items() if not name.upper().startswith('UWU_')}
         env.update(UWU_TEST_DIR=self.root.as_posix(), UWU_TEST_SHIMS=self.shims.as_posix(),
-                   UWU_TEST_INSTALL=(self.root / 'install.sh').as_posix(), UWU_ENGINE_CONTAINER='uwu-test-engine')
+                   UWU_TEST_INSTALL=(self.root / 'install.sh').as_posix(), UWU_ENGINE_CONTAINER='uwu-test-engine',
+                   UWU_TEST_ADDON=INSTALL.parent.parent.as_posix())
         env.update(given or {})
         if proxy is not None:
             env['UWU_EGRESS_PROXY'] = proxy
@@ -354,6 +364,52 @@ class InstallTest(unittest.TestCase):
         self.install(given={'UWU_KEPT_RUNS_MAX_GB': '20', 'UWU_KEPT_RUNS_MIN_DAYS': '45'})
         self.install()
         self.assertEqual([self.env_file()[name] for name in names], ['20', '45'], 'kept')
+
+    def kept_run(self, run_id: str, accepted_at: float) -> None:
+        folder = self.root / 'media-home' / 'runs' / run_id
+        (folder / 'out').mkdir(parents=True)
+        self.write(folder / 'run.json', json.dumps({'id': run_id, 'acceptedAt': accepted_at}))
+        with open(folder / 'out' / 'clip-1.mp4', 'wb') as clip:
+            clip.truncate(1024**3)
+        (folder / 'ended').touch()
+        os.utime(folder / 'ended', (0, 0))
+
+    def docker_asked(self) -> list[str]:
+        log = self.root / 'docker.log'
+        return log.read_text(encoding='utf-8').splitlines() if log.exists() else []
+
+    def replaced(self) -> bool:
+        return any(' up -d ' in line for line in self.docker_asked())
+
+    def test_an_install_that_would_remove_kept_runs_stops_before_it_replaces_the_service(self) -> None:
+        self.kept_run('1', 1.0)
+        self.kept_run('2', 2.0)
+        said = self.install(stops=True, given={'UWU_KEPT_RUNS_MAX_GB': '1'})
+        self.assertIn('would go now: 1 runs, 1.0 GB', said)
+        self.assertIn('UWU_KEPT_RUNS_AGREED=1', said)
+        self.assertFalse(self.replaced())
+
+    def test_an_operator_who_agreed_installs_and_is_shown_the_line(self) -> None:
+        self.kept_run('1', 1.0)
+        self.kept_run('2', 2.0)
+        said = self.install(given={'UWU_KEPT_RUNS_MAX_GB': '1', 'UWU_KEPT_RUNS_AGREED': '1'})
+        self.assertIn('would go now: 1 runs', said)
+        self.assertTrue(self.replaced())
+        self.assertNotIn('AGREED', (self.home / 'app' / '.env').read_text(encoding='utf-8'), 'agreed once, not for good')
+
+    def test_a_first_install_says_nothing_of_kept_runs_and_looks_before_it_starts(self) -> None:
+        self.assertNotIn('ended runs', self.install())
+        asked = self.docker_asked()
+        built = next(n for n, line in enumerate(asked) if ' build ' in f'{line} ')
+        looked = next(n for n, line in enumerate(asked) if 'uwu_media.kept' in line)
+        started = next(n for n, line in enumerate(asked) if ' up -d ' in line)
+        self.assertTrue(built < looked < started, asked)
+
+    def test_kept_runs_that_cannot_be_looked_at_stop_the_install(self) -> None:
+        (self.root / 'look.breaks').touch()
+        said = self.install(stops=True)
+        self.assertIn('could not be looked at', said)
+        self.assertFalse(self.replaced())
 
     def test_a_second_stack_has_its_own_folder_project_and_keys_and_leaves_the_first_alone(self) -> None:
         self.install()
