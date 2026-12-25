@@ -28,7 +28,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   const { searchParams, origin } = new URL(request.url)
   const base = dashboardUrl() || origin
   const link = mailLinkOf(searchParams)
-  const key = `verify:${callerAddress(request.headers)}`
+  const key = `verify:${callerAddress(request.headers)}` as const
   const traded = link && (await withinLimits(key, VERIFY_POLICY, sharedLimiter(AUTH_LIMITER))) ? await tradeMailLink(link, base) : null
   return sendTo(traded ? callbackOf(base, traded) : `${base}/login?error=${SIGN_IN_ERRORS.callback}`)
 }

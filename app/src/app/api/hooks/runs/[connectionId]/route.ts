@@ -1,6 +1,7 @@
-import { rateLimit } from '@/lib/guardrails/rate-limit'
+import { rateLimit, type RateLimitPolicy } from '@/lib/guardrails/rate-limit'
 import { ingestRunEvent, RUN_EVENT_MAX_BYTES, type RunIngestResult } from '@/lib/live/run-ingest'
 import { RUN_SIGNATURE_HEADER, RUN_TIMESTAMP_HEADER } from '@/lib/live/run-signature'
+import { callerAddress } from '@/lib/net/caller-address'
 import { readCappedText } from '@/lib/net/capped-body'
 import { reportServerTrouble } from '@/lib/observability/server'
 
@@ -12,10 +13,13 @@ import { reportServerTrouble } from '@/lib/observability/server'
 export const dynamic = 'force-dynamic'
 
 /**
- * Far above what one workflow reports, low enough that a flood of forged events
- * costs this isolate a database read only this often. Per isolate, approximate.
+ * Far above what one workflow reports, and what the engines behind one address do
+ * together. A forged event costs a database read and names whatever connection its
+ * sender makes up, so its network is counted first: refused there, a made-up name
+ * brings no tries of its own. Per isolate, approximate.
  */
-const EVENTS_PER_CONNECTION = { limit: 600, windowMs: 60_000 } as const
+const PER_CONNECTION: RateLimitPolicy = { limit: 600, windowMs: 60_000 }
+const PER_NETWORK: RateLimitPolicy = { limit: 3_000, windowMs: 60_000 }
 
 const ANSWER: Readonly<Record<RunIngestResult, number>> = {
   stored: 204,
@@ -26,13 +30,15 @@ const ANSWER: Readonly<Record<RunIngestResult, number>> = {
   invalid: 400,
 }
 
+const mayReport = (headers: Headers, connectionId: string): boolean =>
+  rateLimit(`run-events network:${callerAddress(headers)}`, PER_NETWORK.limit, PER_NETWORK.windowMs).allowed &&
+  rateLimit(`run-events:${connectionId}`, PER_CONNECTION.limit, PER_CONNECTION.windowMs).allowed
+
 const answer = (status: number): Response => new Response(null, { status, headers: { 'Cache-Control': 'no-store' } })
 
 export async function POST(request: Request, { params }: { params: Promise<{ connectionId: string }> }): Promise<Response> {
   const { connectionId } = await params
-  if (!rateLimit(`run-events:${connectionId}`, EVENTS_PER_CONNECTION.limit, EVENTS_PER_CONNECTION.windowMs).allowed) {
-    return answer(429)
-  }
+  if (!mayReport(request.headers, connectionId)) return answer(429)
   const body = await readCappedText(request, RUN_EVENT_MAX_BYTES)
   if (!body.ok) return answer(body.reason === 'tooLarge' ? 413 : 400)
 
