@@ -39,6 +39,8 @@ const doors = {
   // works until whoever asked has gone
   works: (req, res, name) => { const from = Date.now(); res.on('close', () => { left[name] = Date.now() - from }) },
   left: (req, res) => say(res, left),
+  // never lets go of the one thread everything runs on
+  hangs: () => { for (;;); },
 }
 exports.getRequestHandlers = async (options) => ({
   ...(await asBefore(options)),

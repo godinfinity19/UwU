@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { request } from 'node:https'
+import { setTimeout as wait } from 'node:timers/promises'
 
 const addresses = JSON.parse(readFileSync(new URL('addresses.json', import.meta.url), 'utf8'))
 export const ENGINE_PORT = 5678
@@ -72,9 +73,26 @@ export async function ask(where, options) {
 
 export const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 
-/** The container the app runs in now. */
-export const container = (project = process.env.REHEARSAL_PROJECT) =>
-  docker('ps', '--quiet', '--no-trunc', '--filter', 'label=com.docker.compose.service=uwu-app', '--filter', `label=com.docker.compose.project=${project}`).split('\n')[0]
+/** The containers of the app that run now, the newest first. */
+export const containers = (project = process.env.REHEARSAL_PROJECT) =>
+  docker('ps', '--quiet', '--no-trunc', '--filter', 'label=com.docker.compose.service=uwu-app', '--filter', `label=com.docker.compose.project=${project}`).split('\n').filter(Boolean)
+export const container = (project) => containers(project)[0]
+
+/** Everything a container of the app has said. */
+export const logOf = (id) => execFileSync('sh', ['-c', 'docker logs "$0" 2>&1', id], { encoding: 'utf8' }).trim()
+export const lastWordOf = (id) => logOf(id).split('\n').at(-1)
+
+/** Seconds until our server answers for itself again, through the site's own front door. */
+export async function secondsUntilItAnswers(within = 90) {
+  const started = performance.now()
+  for (;;) {
+    const { status, text } = await ask(HOMES.ovh, { path: '/api/health' })
+    const seconds = (performance.now() - started) / 1_000
+    if (status === 200 && JSON.parse(text).servedBy === 'ovh') return Number(seconds.toFixed(1))
+    if (seconds > within) throw new Error(`it had not answered after ${within} s`)
+    await wait(100)
+  }
+}
 
 const MIB = 1024 * 1024
 /** Where the kernel counts a container's memory: version 2 of its groups (Ubuntu 24.04) first, then version 1. */
