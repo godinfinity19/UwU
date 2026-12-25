@@ -31,6 +31,7 @@ import os
 import pathlib
 import re
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -46,7 +47,8 @@ KINDS = ('daily', 'hourly')
 STAMP = re.compile(r'\d{8}T\d{6}Z')
 SEALED = ('database.tar.gz.gpg', 'vault-key.tar.gpg', 'files.json.gpg')
 ENGINES = 'engines.tar.gz.gpg'
-room = pathlib.Path(tempfile.mkdtemp(prefix='uwu-copies.', dir='/run'))
+# in memory, where the key lies while a run works; made once this run is the only one, or the next could clear it
+room = pathlib.Path(f'/run/uwu-copies.{os.getpid()}')
 alone = open('/run/uwu-copies.lock', 'w', encoding='ascii')
 
 
@@ -78,13 +80,21 @@ def gpg(*asked):
 def seal(target, *source):
     """What the commands in source make, one feeding the next, sealed into target. All of them have to end well."""
     line, feed = [], subprocess.DEVNULL
-    for command in (*source, gpg('--symmetric', '--cipher-algo', 'AES256', '--compress-algo', 'none', '-o', target)):
-        line.append(subprocess.Popen([*map(str, command)], stdin=feed, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
-        feed = line[-1].stdout
-    for one in line:
-        trouble = one.stderr.read().decode(errors='replace')
-        if one.wait():
-            sys.exit(f'{one.args[0]} failed: {trouble[-300:]}')
+    try:
+        for command in (*source, gpg('--symmetric', '--cipher-algo', 'AES256', '--compress-algo', 'none', '-o', target)):
+            line.append(subprocess.Popen([*map(str, command)], stdin=feed, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+            if len(line) > 1:
+                feed.close()  # the next one alone reads it: when that one ends, this one is told and does not wait for ever
+            feed = line[-1].stdout
+        # from the end: when the one that writes gives up, those before it fail because of it
+        for one in reversed(line):
+            trouble = one.stderr.read().decode(errors='replace')
+            if one.wait():
+                sys.exit(f'{one.args[0]} failed: {trouble[-300:]}')
+    finally:
+        for one in line:
+            if one.poll() is None:
+                one.kill()
 
 
 def unseal(source, *into):
@@ -201,6 +211,14 @@ def take(with_runs=True):
     """The copy's name, and what could not go into it."""
     began, copy = time.monotonic(), COPIES / time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())
     copy.mkdir(parents=True)
+    try:
+        return fill(copy, with_runs, began)
+    except BaseException:
+        shutil.rmtree(copy, ignore_errors=True)
+        raise
+
+
+def fill(copy, with_runs, began):
     # as the image's own superuser, over the socket inside its container: no password is spoken
     seal(copy / SEALED[0], ['docker', 'exec', f'{STACK}-db-1', 'pg_basebackup', '-U', 'supabase_admin', '-h', '/var/run/postgresql', '-D', '-', '-Ft', '-X', 'fetch', '-c', 'fast'], ['gzip', '-1'])
     seal(copy / SEALED[1], ['tar', '-C', volume('pg-custom'), '-cf', '-', '.'])
@@ -301,6 +319,21 @@ def bring(name):
     for one in files:
         bucket(lie[pool_name(one)], into=copy / pool_name(one))
     print(f'brought {kind}/{name} back with its {len(files)} files')
+
+
+def clear_leftovers():
+    """What a run that was killed could not take away. Under the lock nobody is at work, so all of it is stale."""
+    for folder in pathlib.Path('/run').glob('uwu-copies.*'):
+        if folder.is_dir():
+            shutil.rmtree(folder)
+    if not COPIES.exists():
+        return
+    # the second database a check stands up, and the folder it stands on
+    subprocess.run(['docker', 'rm', '-f', f'{STACK}-return'], capture_output=True)
+    for folder in COPIES.iterdir():
+        unfinished = STAMP.fullmatch(folder.name) and not (folder / 'SHA256SUMS').exists()
+        if unfinished or folder.name.startswith(('uwu-engines.', 'uwu-return.')):
+            shutil.rmtree(folder)
 
 
 def drop_here():
@@ -462,6 +495,8 @@ def main(asked):
     os.umask(0o077)
     # one at a time: a nightly copy that takes long must not meet the hourly one, nor either of them a restore
     fcntl.flock(alone, fcntl.LOCK_EX)
+    clear_leftovers()
+    room.mkdir()
     match asked:
         case ['take']:
             _, troubles = take()
@@ -481,6 +516,13 @@ def main(asked):
         case _: sys.exit(__doc__)
 
 
+def stop(*_):
+    """Ends the run as an error does, so that what it holds is taken away; a second signal does not cut that short."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    sys.exit('stopped')
+
+
+signal.signal(signal.SIGTERM, stop)
 try:
     sys.exit(main(sys.argv[1:]))
 finally:

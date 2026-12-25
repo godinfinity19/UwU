@@ -15,7 +15,7 @@ PostgreSQL, sign-in, the data API, file storage and Redis on a server of our own
 | `units/` | A copy every hour; every night (02:30 UTC) one tried on a second database before it is sent; `uwu-watch` runs `watch.py` every minute. |
 | `watch.py` | Looks at the services, the disk, the site, the age of the copies, and what each engine's own folder holds (a warning past `ENGINE_STORE_MOST_MB`; it removes nothing). One mail for a fault that has lasted five minutes, and no second one about it. `watch.py --say` prints the look and tells nobody. |
 | `trouble.py` | That mail, from the company's mailbox to itself. |
-| `tests/` | `watch.py`, `trouble.py` and the engines in `copies.py` against a made-up server (the last one as root, with `gpg`): `python3 -m unittest discover -s infra/database/stack/tests` from the repository's root. |
+| `tests/` | `watch.py`, `trouble.py` and `copies.py` (its engines, and a copy that fails or is stopped) against a made-up server (those of `copies.py` as root, with `gpg`): `python3 -m unittest discover -s infra/database/stack/tests` from the repository's root. |
 | `move/copy.sh` | The old database copied, laid in here and compared. Reads the old one, writes nothing there. |
 | `move/switch.sh` | The server's half of the switch, and the way back. |
 
@@ -49,6 +49,11 @@ bucket, so the rules that keep and end the copies are the bucket's own, set once
 
 Cloudflare takes up to a day to remove what has expired. `units/uwu-copies.conf` (for `/etc/tmpfiles.d`) ends the ones
 on this machine after four days, should the timers ever stand still.
+
+## A copy that fails
+
+It ends at once with the reason, and takes its key and its unfinished folder with it. One that was killed outright leaves
+them; the next run of any command takes them away. A folder of `data-backups` without `SHA256SUMS` is no copy.
 
 ## An engine put back from a copy
 
