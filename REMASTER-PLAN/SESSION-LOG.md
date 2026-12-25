@@ -24522,3 +24522,48 @@ entries:
     evidence: >-
       ISSUES ME-361 and its trap in section 3.
 ```
+
+## 2026-12-25 · claude/principles · how to choose where the rules are silent
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The product, design and security principles are three files that point to facts and never copy them.
+    why: >-
+      The security file this repository once had described guards that did not exist. A promise that names the file or the
+      test holding it can be checked, and a fact with one home cannot disagree with itself.
+    evidence: >-
+      ADR-232; docs/PRODUCT.md, docs/DESIGN.md, docs/SECURITY.md; CLAUDE.md section 16 says when each is read.
+  - kind: decision
+    what: >-
+      A deletion waits for the owner's own press on a card, and a typed yes never counts, earlier ones included.
+    why: >-
+      It is the owner's order. A card names one thing and says whether it can come back, while a typed yes can cover a
+      list whose items were not in front of the person who typed it.
+    evidence: >-
+      CLAUDE.md section 14; ordered at 04:23 Cairo on 25 December.
+  - kind: decision
+    what: >-
+      The rule against helpers is lifted in the file too, at most four at once.
+    why: >-
+      The owner had lifted it a day before, and only the project's memory knew. A new session would have followed the
+      file and refused what the owner had ordered.
+    evidence: >-
+      ADR-232 point 7, amending ADR-176; CLAUDE.md section 15.
+  - kind: rejected
+    what: >-
+      The principles inside CLAUDE.md itself.
+    why: >-
+      That file is 189 KB and every session pays for all of it. A pointer that says when to read a file costs one line.
+    evidence: >-
+      ADR-232, rejected options.
+  - kind: rejected
+    what: >-
+      Switching the weekly upkeep on together with the files that describe it.
+    why: >-
+      It would write to the repository while another thread holds it, and the move to our own servers is not finished. It
+      waits for its four conditions and for the owner's yes to each routine by name.
+    evidence: >-
+      docs/agents/routines.md.
+```

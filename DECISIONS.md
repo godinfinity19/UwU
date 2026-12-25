@@ -2547,6 +2547,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     handoff. This keeps ADR-047: one writer at a time.
   - **Every task is stamped** in the task log of `ROADMAP.md` (Current focus) when it opens and when it closes, in
     Cairo time, as the owner writes them: the hour `(7:00)` and the date `(يوم 20 شهر 12)`.
+- Amended by ADR-232: helpers are allowed again since the owner's order of 2026-12-24.
 - Supersedes: the subagent allowances in the project instructions (§٤.5 and §١٥). The owner changes the instructions
   text himself; until then this ADR is what holds.
 - Consequences: research that a subagent ran in parallel now runs in the thread, so a long task takes longer in wall
@@ -5708,3 +5709,34 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   a button on the dashboard, before the plans say what a customer may keep.
 - Consequences: a clip of a run older than thirty days, scheduled by hand, can still lose its file when the size asks for
   it (`W-128`).
+
+## ADR-232: the principles live in the repository, and a request is completed before it is carried out
+
+- Date: 2026-12-25. Status: accepted, the owner's order of that day (04:08 Cairo): study four tips by Boris Cherny, who
+  made Claude Code, turn them into firm orders, and keep them where every session meets them. No code changes.
+- Context: the rules said how to write code and what was decided, and nothing said how to choose where both are silent. A
+  session then fell back on what products usually do: a warning where a way round was wanted, a guard nobody needed, or a
+  door left open. The owner also said that they forget points, that some areas are new to them, and that they expect the
+  gaps to be found before the work starts.
+- Decision:
+  1. **Three principle files:** `docs/PRODUCT.md`, `docs/DESIGN.md` and `docs/SECURITY.md`. Each says how to choose and
+     which usual assumptions we overrule, and points to the home of every fact instead of copying it. `CLAUDE.md` §16 says
+     when to read which.
+  2. **`docs/SECURITY.md` is a threat model:** what we protect, from whom, what holds each boundary, what is accepted and
+     when to look again, and how much care a change deserves.
+  3. **A request is completed first** (`docs/agents/requests.md`): what was left out, what it stands on, which skill, what
+     will fail. The owner is asked only about what is theirs to decide.
+  4. **An order states the goal, the limits and the proof.** Steps stay where the order itself matters.
+  5. **Weekly upkeep is written and not switched on** (`docs/agents/routines.md`).
+  6. **A deletion takes the owner's own press** on a card that names what goes and whether it can come back; a typed
+     yes never counts, earlier ones included (their order of 04:23 Cairo the same day; `CLAUDE.md` §14).
+  7. **Helpers are allowed again,** at most four at once, reviewers included (their order of 2026-12-24). Each gets an
+     order in the form of point 4, and one session still writes the memory files (ADR-047).
+- Amends ADR-176 (point 7), and ADR-045, which kept no `SECURITY.md`: the old file described guards that did not
+  exist. This one names, beside each promise, the file or test that holds it, and marks what is only built. How to
+  report a weakness stays in `README.md`, and the new file's first lines send a reader there, because GitHub shows
+  `docs/SECURITY.md` as the repository's security policy.
+- Rejected: the principles inside `CLAUDE.md`, which every session pays for in full; copying the design tokens or the
+  register's rows into them, which is two homes for one fact; a general list of security advice, which says nothing about
+  what we accept.
+- Consequences: the canonical docs are eleven. A change that breaks a principle is a decision and edits its line.
