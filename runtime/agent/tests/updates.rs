@@ -424,7 +424,10 @@ fn the_agent_runs_nothing_but_the_fixed_units_whatever_the_release_says() {
         for _ in 0..4 {
             program.turn(|| NOW).unwrap_or_else(|e| panic!("{e}"));
         }
-        asked.push(systemctl.asked());
+        let mut requests = systemctl.asked();
+        // a look, which changes nothing and which the host's rule says nothing of
+        requests.retain(|line| !line.starts_with("--no-ask-password list-jobs "));
+        asked.push(requests);
     }
 
     let ran = asked.pop().unwrap_or_default();

@@ -12,7 +12,7 @@ use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -23,6 +23,8 @@ use crate::release::{Action, Component};
 /// The folder in the agent's home that Root's one-shots are handed their release from (`LoadCredential=` in their units).
 const HANDED: &str = "handed";
 const PACE: Duration = Duration::from_secs(3);
+/// The service manager ends one of Root's one-shots in less (`TimeoutStartSec=` in their units, and the time to stop).
+const ROOT_WITHIN: Duration = Duration::from_secs(25 * 60);
 /// A component on the host's own loopback that takes longer than this does not answer.
 const ANSWER_WITHIN: Duration = Duration::from_secs(2);
 /// The start of every answer that says a component is well.
@@ -37,8 +39,11 @@ pub struct Systemd {
     /// Where Root keeps the stack file of each installed component.
     pub stacks: PathBuf,
     pub doors: Vec<(Component, SocketAddr)>,
-    /// How long the components have to answer, and how long between two looks.
+    /// How long the components have to answer.
     pub patience: Duration,
+    /// How long Root's one-shots have to end with the release before.
+    pub root_within: Duration,
+    /// How long between two looks.
     pub pace: Duration,
 }
 
@@ -51,14 +56,22 @@ impl Systemd {
             stacks: PathBuf::from("/var/lib/uwu-stacks"),
             doors: Component::ALL.map(|component| (component, door(component))).to_vec(),
             patience,
+            root_within: ROOT_WITHIN,
             pace: PACE,
         }
     }
 
     /// The release whose artifact this is, under the one name Root's one-shots know it by. The link takes its name
     /// whole, so what is handed over is always one release.
+    ///
+    /// Root ends with the one before first: an agent that was stopped leaves a one-shot at work, and asked to start it
+    /// again the service manager runs nothing new and says how that one ended. The step would be done, and what it
+    /// installed would be the release before.
     fn hand(&self, artifact: &Path) -> io::Result<()> {
         let release = artifact.parent().ok_or(io::ErrorKind::InvalidInput)?;
+        if !self.comes_to(self.root_within, || self.is_root_at_rest())? {
+            return Err(io::Error::other("Root still works on the release before"));
+        }
         let partial = self.home.join("handed.partial");
         match fs::remove_file(&partial) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
@@ -68,18 +81,29 @@ impl Systemd {
         fs::rename(&partial, self.home.join(HANDED))
     }
 
-    fn ask(&self, words: &[&str]) -> io::Result<()> {
-        let status = Command::new(&self.systemctl)
+    fn systemctl(&self, words: &[&str]) -> Command {
+        let mut command = Command::new(&self.systemctl);
+        command
             .arg("--no-ask-password")
             .args(words)
             .env_clear()
-            .stdin(Stdio::null())
-            .status()?;
-        if status.success() {
-            Ok(())
-        } else {
-            Err(io::Error::other("the service manager did not do it"))
-        }
+            .stdin(Stdio::null());
+        command
+    }
+
+    fn ask(&self, words: &[&str]) -> io::Result<()> {
+        done(self.systemctl(words).status()?)
+    }
+
+    /// Whether none of Root's one-shots works, or waits to: one that waits for Docker to come up is `inactive` until it
+    /// does, so it is their jobs that are asked for, and none is an empty answer.
+    fn is_root_at_rest(&self) -> io::Result<bool> {
+        let said = self
+            .systemctl(&["list-jobs", "--no-legend", "uwu-fetch@*", "uwu-install@*"])
+            .stderr(Stdio::inherit())
+            .output()?;
+        done(said.status)?;
+        Ok(said.stdout.is_empty())
     }
 
     /// Have the component run what Root's one-shot wrote. One that is up takes only what differs from what it runs
@@ -90,22 +114,22 @@ impl Systemd {
         if self.is_installed(component) && self.is_up(component) {
             let was_well = self.answers(component);
             self.ask(&["reload-or-restart", unit(component)])?;
-            if was_well || self.comes_to(|| self.is_well(component)) {
+            if was_well || self.comes_to(self.patience, || Ok(self.is_well(component)))? {
                 return Ok(());
             }
         }
         self.ask(&["restart", unit(component)])
     }
 
-    /// Whether it is so within the components' time to come up.
-    fn comes_to(&self, is_so: impl Fn() -> bool) -> bool {
+    /// Whether it is so by then, looked for at the host's pace. One look is always taken.
+    fn comes_to(&self, within: Duration, is_so: impl Fn() -> io::Result<bool>) -> io::Result<bool> {
         let began = Instant::now();
         loop {
-            if is_so() {
-                return true;
+            if is_so()? {
+                return Ok(true);
             }
-            if began.elapsed() >= self.patience {
-                return false;
+            if began.elapsed() >= within {
+                return Ok(false);
             }
             thread::sleep(self.pace);
         }
@@ -160,7 +184,15 @@ impl Host for Systemd {
     }
 
     fn is_healthy(&mut self) -> bool {
-        self.comes_to(|| self.are_well())
+        self.comes_to(self.patience, || Ok(self.are_well())).unwrap_or(false)
+    }
+}
+
+fn done(status: ExitStatus) -> io::Result<()> {
+    if status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other("the service manager did not do it"))
     }
 }
 
