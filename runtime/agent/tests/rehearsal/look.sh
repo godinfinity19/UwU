@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# What the first boot left on this host, one line for each thing that must hold: run as Root. The rehearsal's document
-# runs it last, so a machine nobody can sign in to says it on its console and in /var/log/cloud-init-output.log.
+# What must hold on the host of a rehearsal, one line for each: run as Root, by the document at its first boot and by
+# systemd at every one after it (`stand.sh`), so a machine nobody can sign in to says it on its console, in
+# /var/log/cloud-init-output.log and in `journalctl --unit uwu-rehearsal-look`.
 #
-# USAGE  bash look.sh
+# USAGE  bash look.sh <part>...   first_boot: what the first boot left; releases: what two releases do, which it issues;
+#                                 still_runs: what an earlier boot installed
 set -uo pipefail
 
+HERE=$(cd "$(dirname "$0")" && pwd)
 COMPONENTS=(engine media vault-runtime)
+ENGINE=uwu-engine-n8n-1
 missing=0
 
 # shows <what holds> <command…>
@@ -21,15 +25,27 @@ shows() {
   fi
 }
 
-# What the door heard since it last stood up, waited for: the agent asks within seconds of its own start.
-heard() {
-  local stood
-  stood=$(systemctl show --value --property InvocationID uwu-rehearsal-door.service)
-  for _ in $(seq 60); do
-    if journalctl --output cat "_SYSTEMD_INVOCATION_ID=$stood" | grep --quiet --fixed-strings "$1"; then return; fi
+# waits <seconds> <command…> for it to be so
+waits() {
+  local left=$1
+  shift
+  until "$@"; do
+    [ "$((left -= 1))" -gt 0 ] || return 1
     sleep 1
   done
-  journalctl --unit uwu-agent.service --output cat --lines 5
+}
+
+# What the door heard since it last stood up: the agent asks within seconds of its own start.
+was_heard() {
+  local stood
+  stood=$(systemctl show --value --property InvocationID uwu-rehearsal-door.service)
+  journalctl --output cat "_SYSTEMD_INVOCATION_ID=$stood" | grep --quiet --fixed-strings "$1"
+}
+
+# heard <words> <seconds>
+heard() {
+  waits "$2" was_heard "$1" && return
+  journalctl --output cat --lines 20 --unit uwu-agent.service --unit 'uwu-install@*' --unit 'uwu-component@*'
   return 1
 }
 
@@ -75,15 +91,66 @@ systemd-run --no-ask-password --unit=uwu-install@engine.service id
 systemd-run --no-ask-password --unit=uwu-component@media.service id
 docker ps
 cat /etc/uwu-agent/enrollment.json
+cat /etc/uwu-agent/registry.json
+cat /var/lib/cloud/instance/user-data.txt
+cat /run/cloud-init/combined-cloud-config.json
 touch /etc/systemd/system/uwu-install@engine.service
 touch /var/lib/uwu-stacks/engine.env
 ASKED
   return "$granted"
 }
 
-shows 'Docker answers, and Compose is there' docker compose ls
-shows 'the agent runs' systemctl is-active uwu-agent.service
-shows 'the door let it in, and it asked for its newest release' heard '"ask": "newest"'
-shows 'its user is granted the six requests of its rule' is_granted_its_six
-shows 'its user is refused all else, Docker and its own token included' is_refused_all_else
+first_boot() {
+  shows 'Docker answers, and Compose is there' docker compose ls
+  shows 'the agent runs' systemctl is-active uwu-agent.service
+  shows 'the door let it in, and it asked for its newest release' heard '"ask": "newest"' 60
+  shows 'its user is granted the six requests of its rule' is_granted_its_six
+  shows 'its user is refused all else, Docker and what Root was brought included' is_refused_all_else
+}
+
+# The agent asks as it starts, and otherwise within five minutes.
+issues() { python3 "$HERE/release.py" "$@" && systemctl restart uwu-agent.service; }
+
+is_ready() { curl --silent --fail --output /dev/null http://127.0.0.1:5678/healthz/readiness; }
+
+engine_answers() {
+  waits 180 is_ready && return
+  docker ps --all
+  journalctl --output cat --lines 20 --unit uwu-component@engine.service
+  return 1
+}
+
+# the image of its release, at the loopback alone
+runs_as_released() {
+  local image port
+  image=$(docker inspect --format '{{.Config.Image}}' "$ENGINE") && port=$(docker port "$ENGINE") || return 1
+  echo "$image at $port"
+  [ "${image##*@}" = "$1" ] && [ "$port" = '5678/tcp -> 127.0.0.1:5678' ]
+}
+
+releases() {
+  local digest nobodys
+  digest=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["manifests"][0]["digest"])' "$HERE/images/index.json")
+  nobodys="sha256:$(printf '%064d' 0)"
+  # its image is brought within the twenty minutes of `uwu-install@.service`
+  shows 'a release is issued' issues 1 "$digest"
+  shows 'it brings the engine, and the product hears it is well' heard '"release": 1, "ended": "healthy"' 1500
+  shows 'the engine runs as released, at the loopback alone' runs_as_released "$digest"
+  shows 'its database is ready' engine_answers
+  touch "$HERE/registry-down"
+  shows 'a release is issued while the registry is down' issues 2 "$nobodys"
+  shows 'it is taken back without it, and the product hears of it' heard '"release": 2, "ended": "rolled_back"' 600
+  rm "$HERE/registry-down"
+  shows 'the engine is what it was before it' runs_as_released "$digest"
+  shows 'its database is ready again' engine_answers
+  echo "facts  AppArmor: $(docker inspect --format '{{.AppArmorProfile}}' "$ENGINE"); cgroup $(docker info --format '{{.CgroupVersion}}')"
+  echo "facts  $(docker stats --no-stream --format '{{.Name}}: {{.MemUsage}}, {{.PIDs}} processes' "$ENGINE")"
+}
+
+still_runs() {
+  shows 'what was installed runs again' engine_answers
+}
+
+for part in "$@"; do "$part"; done
+[ "$missing" = 0 ] && echo "all of it holds: $*"
 exit "$missing"

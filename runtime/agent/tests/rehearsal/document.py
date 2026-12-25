@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Writes the first-boot document of a rehearsal: the product's own (`tests/contract/first-boot`), with the product
-stood in for on the host itself, since a machine made for this has no route to it. cloud-init runs it whole, in the
-container `run.sh` starts, or on any Ubuntu 24.04 made for this and thrown away after.
+"""Writes the first-boot document of a rehearsal: the product's own (`tests/contract/first-boot`), with the product and
+its registry stood in for on the host itself, since a machine made for this has no route to them, then two releases.
+cloud-init runs it whole, in the container `run.sh` starts, or on any Ubuntu 24.04 made for this and thrown away after,
+which must reach Ubuntu's archive, and ghcr.io for the engine's image (`images.sh`).
 
 USAGE  python3 runtime/agent/tests/rehearsal/document.py <program> > user-data
 """
@@ -14,7 +15,9 @@ import pathlib
 import sys
 
 HERE = pathlib.Path(__file__).parent
+SIGNER = HERE / "../../../ops/tests/contract/hosting/rfc8032-test-1.json"
 ON_HOST = "/opt/uwu-rehearsal"
+OURS = ("door.py", "release.py", "images.sh", "stand.sh", "look.sh")
 
 
 def on_host(name: str, content: bytes) -> dict:
@@ -28,13 +31,20 @@ def document(program: bytes) -> dict:
     product = json.loads(fixture["document"].removeprefix("#cloud-config\n"))
     [command] = product["runcmd"]
     digest = hashlib.sha256(program).hexdigest()
-    ours = [on_host(name, (HERE / name).read_bytes()) for name in ("door.py", "stand.sh", "look.sh")]
+    names = f"{given['door'].removeprefix('https://')} {given['reader']['registry']}"
+    known = given | {"seedHex": json.loads(SIGNER.read_text())["seedHex"]}
+    ours = [
+        *(on_host(name, (HERE / name).read_bytes()) for name in OURS),
+        on_host("given.json", json.dumps(known).encode()),
+        on_host(f"uwu-agent-{digest}", program),
+    ]
     return {
-        "write_files": [*product["write_files"], *ours, on_host(f"uwu-agent-{digest}", program)],
+        "write_files": [*product["write_files"], *ours],
         "runcmd": [
-            f"sh {ON_HOST}/stand.sh {given['door'].removeprefix('https://')}",
+            f"sh {ON_HOST}/stand.sh {names}",
             command.replace(given["program"], digest),
-            f"bash {ON_HOST}/look.sh",
+            f"bash {ON_HOST}/look.sh first_boot",
+            f"sh {ON_HOST}/images.sh {ON_HOST}/images && bash {ON_HOST}/look.sh releases",
         ],
     }
 
