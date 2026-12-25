@@ -23,8 +23,9 @@
  * is remembered by its hash in git's own folder, so a push that changed nothing there (the commit that writes a row's
  * hash) does not wait for it again; one that failed is never remembered.
  *
- * The deploy's tests are `npm run deploy:test`: what the development Worker may not share with production, and what a
- * bundle may not carry. They end in about a second (2026-12-22), so no pass of theirs is remembered.
+ * The deploy's tests are `npm run deploy:test`: what the development Worker may not share with production, what a
+ * bundle may not carry, and how a release for our own server is packed, tried and put in place. They ended in about a
+ * second on 2026-12-22 and in about twelve on 2026-12-25, so no pass of theirs is remembered.
  *
  * USAGE  node scripts/source-check.mjs            the pre-push hook: the checks the branch needs; exit 1 stops the push
  *        node scripts/source-check.mjs --always   every check whatever the branch changed (npm run source:check)
@@ -41,13 +42,24 @@ const APP = 'app'
 const RUNTIME = 'runtime'
 /** What `tsc` reads under `app/`: sources, declarations, and the JSON it imports or is configured by. */
 const TYPES_INPUT = /^app\/.+\.(?:[cm]?ts|tsx|jsonc?)$/
-/** The one file outside `app/` that `npm run deploy:test` reads: the workflow whose shares and waits it checks. */
-const DEPLOY_WORKFLOW = '.github/workflows/deploy.yml'
 /**
- * What else `npm run deploy:test` reads: the Wrangler files, wherever one may appear, the scripts under test, and the
- * packages with the commands they are held to.
+ * What `npm run deploy:test` reads outside `app/`, files and folders: the workflow whose shares and waits it checks,
+ * the one that turns production's settings, the scripts that put the app on our own server, and the sign-in mails with
+ * the database stack that sends them.
  */
-const DEPLOY_INPUT = /^app\/(?:scripts\/|package(?:-lock)?\.json$)|(?:^|\/)wrangler[^/]*\.(?:jsonc?|toml)$/
+const DEPLOY_BESIDE = [
+  '.github/workflows/deploy.yml',
+  '.github/workflows/switch.yml',
+  'infra/api',
+  'infra/database/mail',
+  'infra/database/stack',
+]
+/**
+ * What else `npm run deploy:test` reads: the Wrangler files, wherever one may appear, the scripts under test, the front
+ * of our own server's release with the modules it is bundled from, and the packages with the commands they are held to.
+ */
+const DEPLOY_INPUT =
+  /^app\/(?:scripts\/|origin\/|src\/lib\/origin\/|package(?:-lock)?\.json$)|(?:^|\/)wrangler[^/]*\.(?:jsonc?|toml)$/
 /** The hash of the last tree of `app/` the TypeScript check passed, in git's own folder (`git rev-parse --git-path`). */
 const TYPES_PASSED = 'uwu-types-passed'
 /** The hash of the last tree of `runtime/` that rustfmt, clippy and the tests all passed, beside it. */
@@ -94,6 +106,9 @@ const RUST_STEPS = [
   { check: 'test', refused: `the Rust tests failed on ${RUNTIME}/ as HEAD holds it`, fix: FIX_AND_PUSH },
 ]
 
+/** Whether a path is one of `DEPLOY_BESIDE`, or lies in a folder it names. */
+const isDeployBeside = (path) => DEPLOY_BESIDE.some((read) => path === read || path.startsWith(`${read}/`))
+
 /**
  * The checks a branch needs, from its commits since main as `readBranch` read them; or why it could not be read and
  * the fix, which stops the push (W-226).
@@ -107,7 +122,7 @@ export function checksFor(branch) {
   return {
     rust: paths.some((path) => path.startsWith(`${RUNTIME}/`)),
     types: paths.some((path) => TYPES_INPUT.test(path)),
-    deploy: paths.some((path) => path === DEPLOY_WORKFLOW || DEPLOY_INPUT.test(path)),
+    deploy: paths.some((path) => isDeployBeside(path) || DEPLOY_INPUT.test(path)),
   }
 }
 
@@ -180,7 +195,7 @@ export function judgeDeploy(root, { test = deployTestsIn(root) } = {}) {
   if (!hasModules(root)) return withoutModules('npm run deploy:test')
   let answer
   try {
-    answer = withCommitted(root, APP, test, [DEPLOY_WORKFLOW])
+    answer = withCommitted(root, APP, test, DEPLOY_BESIDE)
   } catch (error) {
     return unreadFolder(APP, String(error?.message ?? error))
   }
