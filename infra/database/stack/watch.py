@@ -108,10 +108,34 @@ def kept_runs():
             yield f'{container}, kept runs', float(found[1]) <= float(found[2]), f'{found[1]} GB, and {found[2]} GB was to be the most'
 
 
+def engine_stores():
+    """What each engine keeps in its own folder: its database, its logs, its files. A warning past the most; nothing is removed."""
+    most = int(setting('ENGINE_STORE_MOST_MB') or 1024)
+    for container in setting('WATCHED_STORES').split():
+        folder = said('docker', 'inspect', container, '--format', '{{range .Mounts}}{{if eq .Destination "/home/node/.n8n"}}{{.Source}}{{end}}{{end}}')
+        if folder:  # an engine that is not there is another look's word
+            held = held_in(folder) / 1024 ** 2
+            yield f'{container}, its store', held <= most, f'{held:.0f} MB, and {most} MB is to be the most'
+
+
+def held_in(folder):
+    """The disk a folder takes. One that cannot be read is a fault of the look, never an empty folder."""
+    def unread(error):
+        raise error
+    held = 0
+    for parent, _, names in os.walk(folder, onerror=unread):
+        for name in names:
+            try:
+                held += os.lstat(os.path.join(parent, name)).st_blocks * 512
+            except FileNotFoundError:
+                pass  # gone since it was listed: it takes no room
+    return held
+
+
 def everything():
     """Every look, and the watch itself: one that breaks is told like any other fault, and the rest go on."""
     broken = []
-    for look in (services, database, ways_in, machine, copies, kept_runs):
+    for look in (services, database, ways_in, machine, copies, kept_runs, engine_stores):
         try:
             yield from look()
         except Exception as trouble:  # whatever it is: a watch that dies tells nobody
