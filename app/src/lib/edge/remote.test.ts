@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { servedBy } from '@/lib/served-by'
+
 /**
  * What only Cloudflare holds, used from our own server: the app's own functions are called as its pages
  * and actions call them, and what they send goes straight into the Worker's half of the door.
@@ -13,7 +15,7 @@ vi.mock('@/lib/observability/server', () => ({
 }))
 vi.mock('@opennextjs/cloudflare', () => ({
   getCloudflareContext: () => {
-    if (process.env.UWU_SERVED_BY === 'ovh') throw new Error('not running on a Worker')
+    if (servedBy() === 'ovh') throw new Error('not running on a Worker')
     return { env: state.worker }
   },
 }))
