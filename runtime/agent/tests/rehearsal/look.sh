@@ -3,8 +3,9 @@
 # machine nobody can sign in to says it on its console, and in `journalctl --unit uwu-rehearsal-look`.
 #
 # USAGE  bash look.sh [<part>...]   first_boot: what the first boot left, once it has come to its end; releases: what
-#                                   six releases do, which it issues; still_runs: what an earlier boot installed.
-#                                   With none, the first, then whichever of the others this boot is for
+#                                   six releases do, which it issues; still_runs: what an earlier boot installed;
+#                                   outlives_the_agent: the same with the agent taken away, where it asks for nothing.
+#                                   With none, what this boot is for
 set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -156,8 +157,9 @@ issues() { python3 "$HERE/release.py" "$@" && systemctl restart uwu-agent.servic
 
 is_ready() { curl --silent --fail --output /dev/null http://127.0.0.1:5678/healthz/readiness; }
 
+# engine_answers [<seconds>], or as long as the agent would give it
 engine_answers() {
-  waits "$(patience)" is_ready && return
+  waits "${1:-$(patience)}" is_ready && return
   docker ps --all
   journalctl --output cat --lines 20 --unit uwu-component@engine.service
   return 1
@@ -270,9 +272,30 @@ still_runs() {
   shows 'the engine seals with the same key' seals_with_the_key_it_was_given
 }
 
+# What is left to start the engine once a server is its customer's, who took the agent away. Nothing is asked of a unit
+# here, or this look would have started what it looks for.
+outlives_the_agent() {
+  shows 'the agent is gone' is_gone
+  shows 'what was installed runs again without it' runs_by_itself
+  shows 'the engine seals with the same key' seals_with_the_key_it_was_given
+}
+
+is_gone() { [ ! -e /usr/local/bin/uwu-agent ] && [ ! -e /etc/systemd/system/uwu-agent.service ]; }
+
+runs_by_itself() {
+  if ! waits 60 systemctl is-active --quiet uwu-component@engine.service; then
+    systemctl status --no-pager uwu-component@engine.service
+    return 1
+  fi
+  # as long as a machine slower than a server may take: the setting that says so went with the agent
+  engine_answers 900
+}
+
 if [ $# = 0 ]; then
   # the images are Docker's to bring, so not before the first boot has
-  if [ -e "$HERE/releases/1.json" ]; then set -- first_boot still_runs; else set -- first_boot bring_images releases; fi
+  if [ ! -e "$HERE/releases/1.json" ]; then set -- first_boot bring_images releases
+  elif is_gone; then set -- outlives_the_agent
+  else set -- first_boot still_runs; fi
 fi
 for part in "$@"; do "$part"; done
 [ "$missing" = 0 ] && echo "all of it holds: $*"

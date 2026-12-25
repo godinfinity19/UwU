@@ -6,8 +6,6 @@
 Description=UwUMat9 agent
 Wants=network-online.target
 After=network-online.target
-# whatever is installed runs again after a reboot, whether or not the agent has anything to do
-Wants=uwu-component@engine.service uwu-component@media.service uwu-component@vault-runtime.service
 # a refusal waits for a person (RestartPreventExitStatus=), anything else is tried again every 30 seconds for as long as
 # it takes
 StartLimitIntervalSec=0

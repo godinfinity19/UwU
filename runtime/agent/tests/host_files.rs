@@ -13,6 +13,7 @@ use common::machine::Disk;
 use serde_json::Value;
 use uwu_agent::{lay_host_files, Component};
 
+const BOOT: &str = "etc/systemd/system/multi-user.target.d/uwu-components.conf";
 const AGENT: &str = "etc/systemd/system/uwu-agent.service";
 const FETCH: &str = "etc/systemd/system/uwu-fetch@.service";
 const INSTALL: &str = "etc/systemd/system/uwu-install@.service";
@@ -60,7 +61,7 @@ fn lays_the_units_the_rule_and_the_user_and_nothing_else() {
     let laid = laid();
     assert_eq!(
         laid.keys().collect::<Vec<_>>(),
-        [RULE, AGENT, COMPONENT, FETCH, INSTALL, USER]
+        [RULE, BOOT, AGENT, COMPONENT, FETCH, INSTALL, USER]
     );
     assert_eq!(laid[AGENT], include_str!("../deploy/uwu-agent.service"));
 }
@@ -136,7 +137,7 @@ fn root_s_fetch_is_handed_and_held_as_its_install_is() {
 }
 
 #[test]
-fn an_installed_component_runs_by_what_root_wrote_and_after_every_boot() {
+fn an_installed_component_runs_by_what_root_wrote() {
     let laid = laid();
     let component = &laid[COMPONENT];
     let images = "/var/lib/uwu-stacks/%i.env";
@@ -152,13 +153,22 @@ fn an_installed_component_runs_by_what_root_wrote_and_after_every_boot() {
     assert_eq!(values(component, "RemainAfterExit"), ["yes"]);
     // by its name alone: a component that has left the host has no files to be stopped by
     assert_eq!(values(component, "ExecStop"), [format!("{compose} stop")]);
+}
+
+/// A server becomes its customer's own, who may take the agent away: his engine goes on after a reboot all the same.
+#[test]
+fn the_boot_starts_every_component_and_the_agent_starts_none() {
+    let laid = laid();
     let every: Vec<String> = Component::ALL
         .map(|c| format!("uwu-component@{}.service", c.name()))
         .to_vec();
-    assert_eq!(
-        values(&laid[AGENT], "Wants"),
-        ["network-online.target", &every.join(" ")]
-    );
+    assert_eq!(values(&laid[BOOT], "Wants"), [every.join(" ")]);
+    assert_eq!(values(&laid[AGENT], "Wants"), ["network-online.target"]);
+    // neither the boot nor a component counts on anything of the agent's
+    for unit in [BOOT, COMPONENT] {
+        let told = laid[unit].lines().filter(|line| !line.starts_with('#'));
+        assert_eq!(told.filter(|line| line.contains("uwu-agent")).count(), 0, "{unit}");
+    }
 }
 
 /// The document the product writes for a first boot (`tests/contract/first-boot`).
@@ -236,7 +246,7 @@ fn brought() -> Vec<String> {
 /// and polkit, which reads the rule.
 fn needed(laid: &BTreeMap<String, String>) -> BTreeSet<String> {
     let mut needed = BTreeSet::from(["polkit".to_owned()]);
-    for unit in [AGENT, FETCH, INSTALL, COMPONENT].map(|name| &laid[name]) {
+    for unit in [BOOT, AGENT, FETCH, INSTALL, COMPONENT].map(|name| &laid[name]) {
         for command in unit
             .lines()
             .filter(|line| line.starts_with("Exec"))
