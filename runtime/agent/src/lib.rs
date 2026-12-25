@@ -23,7 +23,7 @@
 //! signer's key came with the token, at the server's first boot, and a host brought none applies nothing.
 //!
 //! The machine itself is a port (`Host`), and `Systemd` is a real server: the agent has a user of its own there and no
-//! power but six requests of the service manager, by the names of units that were on the host before any release. A
+//! power but nine requests of the service manager, by the names of units that were on the host before any release. A
 //! release's artifact is a `Stack`, the images each component runs by their digests; Root's one-shot (`Installer`)
 //! checks it again before a component is told of it. The files a host needs for that are in the program
 //! (`lay_host_files`), and so is how each component's containers are run (`Run`), which Root writes beside the images.

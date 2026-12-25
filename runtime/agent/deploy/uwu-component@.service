@@ -16,13 +16,18 @@ Type=exec
 # its containers are Docker's to keep running. Attached to them, Compose would pass on what they say, which may be a
 # customer's words: those stay with the containers, and why Compose could not start one is this unit's own log
 ExecStart=/usr/bin/docker compose --project-name uwu-%i --env-file /var/lib/uwu-stacks/%i.env --file /etc/uwu-stacks/%i.yaml up --detach --quiet-pull --remove-orphans
+# told of a release while it is up, a component is brought to its files the same way: Compose makes anew the containers
+# that differ from them and leaves the others as they run, so a customer's work is stopped by a change alone
+ExecReload=/usr/bin/docker compose --project-name uwu-%i --env-file /var/lib/uwu-stacks/%i.env --file /etc/uwu-stacks/%i.yaml up --detach --quiet-pull --remove-orphans
 RemainAfterExit=yes
 # by its name alone: a component that has left the host has no images' file to be stopped by
 ExecStop=/usr/bin/docker compose --project-name uwu-%i stop
 Restart=on-failure
 RestartSec=10s
-# the engine ends the runs it is in the middle of
+# the engine ends the runs it is in the middle of (`stop_grace_period` in its file), when it is stopped and when it gives
+# way to another image, which is a reload and has the limit of a start
 TimeoutStopSec=90s
+TimeoutStartSec=3min
 
 CapabilityBoundingSet=
 NoNewPrivileges=yes

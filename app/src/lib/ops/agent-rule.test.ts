@@ -33,8 +33,9 @@ function asked(verb: string | undefined, unit: string | undefined, id = MANAGE, 
 const COMPONENTS = ['engine', 'media', 'vault-runtime'];
 
 describe('what the agent may ask its host', () => {
-  it.each(COMPONENTS)('to install %s and to restart it', (component) => {
+  it.each(COMPONENTS)('to install %s, to have it take what differs and to restart it', (component) => {
     expect(asked('start', `uwu-install@${component}.service`)).toBe('yes');
+    expect(asked('reload-or-restart', `uwu-component@${component}.service`)).toBe('yes');
     expect(asked('restart', `uwu-component@${component}.service`)).toBe('yes');
   });
 
@@ -42,6 +43,7 @@ describe('what the agent may ask its host', () => {
     ['another verb of its units', 'stop', 'uwu-component@engine.service'],
     ['a component started past its restart', 'start', 'uwu-component@engine.service'],
     ['an installer run by another verb', 'restart', 'uwu-install@engine.service'],
+    ['a unit of the host by the verb of its components', 'reload-or-restart', 'docker.service'],
     ['a component there is not', 'start', 'uwu-install@proxy.service'],
     ['a name that only begins like one of them', 'start', 'uwu-install@engine.service.d'],
     ['a unit of the host', 'restart', 'ssh.service'],

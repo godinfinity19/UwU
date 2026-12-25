@@ -415,7 +415,7 @@ fn a_host_that_was_turned_away_applies_nothing_more_and_ends() {
 }
 
 /// On a real host's service manager, stood in for by a recorded `systemctl`: whatever a release says, what is run is
-/// one of six requests by a fixed name. A manifest that names anything else is not one, though its signer signed it.
+/// one of nine requests by a fixed name. A manifest that names anything else is not one, though its signer signed it.
 #[test]
 fn the_agent_runs_nothing_but_the_fixed_units_whatever_the_release_says() {
     let artifact = stack('1', &Component::ALL);

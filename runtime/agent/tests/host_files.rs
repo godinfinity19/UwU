@@ -126,7 +126,9 @@ fn an_installed_component_runs_by_what_root_wrote_and_after_every_boot() {
     let up = format!(
         "{compose} --env-file {images} --file /etc/uwu-stacks/%i.yaml up --detach --quiet-pull --remove-orphans"
     );
-    assert_eq!(values(component, "ExecStart"), [up]);
+    assert_eq!(values(component, "ExecStart"), [up.as_str()]);
+    // told of a release while it is up, it is brought to its files the same way: Compose touches only what differs
+    assert_eq!(values(component, "ExecReload"), [up]);
     assert_eq!(values(component, "RemainAfterExit"), ["yes"]);
     // by its name alone: a component that has left the host has no files to be stopped by
     assert_eq!(values(component, "ExecStop"), [format!("{compose} stop")]);

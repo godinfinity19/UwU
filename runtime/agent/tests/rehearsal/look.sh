@@ -3,7 +3,7 @@
 # machine nobody can sign in to says it on its console, and in `journalctl --unit uwu-rehearsal-look`.
 #
 # USAGE  bash look.sh [<part>...]   first_boot: what the first boot left, once it has come to its end; releases: what
-#                                   three releases do, which it issues; still_runs: what an earlier boot installed.
+#                                   five releases do, which it issues; still_runs: what an earlier boot installed.
 #                                   With none, the first, then whichever of the others this boot is for
 set -uo pipefail
 
@@ -53,12 +53,12 @@ heard() {
 as_agent() { timeout 30 runuser --user uwu-agent -- "$@"; }
 
 # Taken up by the service manager, whatever comes of it: a unit nothing was handed to yet fails by itself.
-is_granted_its_six() {
+is_granted_its_nine() {
   local component asked said
   for component in "${COMPONENTS[@]}"; do
-    for asked in "start uwu-install@$component.service" "restart uwu-component@$component.service"; do
+    for asked in "start uwu-install@$component" "reload-or-restart uwu-component@$component" "restart uwu-component@$component"; do
       # shellcheck disable=SC2086 # two words
-      said=$(as_agent systemctl --no-ask-password $asked 2>&1) && continue
+      said=$(as_agent systemctl --no-ask-password $asked.service 2>&1) && continue
       case $said in 'Job for '*) ;; *) echo "$asked: $said"; return 1 ;; esac
     done
   done
@@ -141,7 +141,7 @@ first_boot() {
   shows 'an image is on the disk before Docker says it is there' is_told_to_sync
   shows 'the agent runs' systemctl is-active uwu-agent.service
   shows 'the door let it in, and it asked for its newest release' heard '"ask": "newest"' "$(asks_within)"
-  shows 'its user is granted the six requests of its rule' is_granted_its_six
+  shows 'its user is granted the nine requests of its rule' is_granted_its_nine
   shows 'its user is refused all else, Docker and what Root was brought included' is_refused_all_else
 }
 
@@ -170,8 +170,15 @@ seals_with_the_key_it_was_given() {
   docker exec "$ENGINE" cat /home/node/.n8n/config | grep --quiet --fixed-strings --file /var/lib/uwu-stacks/keys/engine.key
 }
 
-started_at() { docker inspect --format '{{.State.StartedAt}}' "$ENGINE"; }
-is_untouched_since() { [ "$(started_at)" = "$1" ]; }
+# The container, and when it last started: another of either is a customer's engine that was stopped.
+running() { docker inspect --format '{{.Id}} {{.State.StartedAt}}' "$ENGINE"; }
+is_untouched_since() { [ "$(running)" = "$1" ]; }
+was_started_since() { ! is_untouched_since "$1"; }
+
+# As an engine that hangs does: it still takes a connection, and answers nothing.
+stands_still() { docker top "$ENGINE" -eo pid | tail --lines +2 | xargs kill -STOP; }
+
+sent_to_one_that_hangs() { stands_still && issues "$@"; }
 
 bring_images() { shows 'the image its releases run is kept for the registry' sh "$HERE/images.sh" "$HERE/images"; }
 
@@ -185,16 +192,25 @@ releases() {
   shows 'the engine runs as released, at the loopback alone' runs_as_released "$digest"
   shows 'its database is ready' engine_answers
   shows 'it seals with the key its host made for it' seals_with_the_key_it_was_given
+  since=$(running)
   touch "$HERE/registry-down"
   shows 'a release is issued while the registry is down' issues 2 "$nobodys"
   shows 'it is taken back without it, and the product hears of it' \
     heard '"release": 2, "ended": "rolled_back"' "$(release_ends_within)"
   rm "$HERE/registry-down"
   shows 'the engine is what it was before it' runs_as_released "$digest"
+  shows 'and was not stopped for it, nor for the way back' is_untouched_since "$since"
+  shows 'a release of the image it runs is issued' issues 3 "$digest"
+  shows 'the product hears it is well' heard '"release": 3, "ended": "healthy"' "$(release_ends_within)"
+  shows 'the engine was not stopped for it' is_untouched_since "$since"
+  shows 'an engine that hangs is sent a release of the same image' sent_to_one_that_hangs 4 "$digest"
+  shows 'which has it started anew, and the product hears it is well' \
+    heard '"release": 4, "ended": "healthy"' "$(release_ends_within)"
+  shows 'it was started for it' was_started_since "$since"
   shows 'its database is ready again' engine_answers
-  since=$(started_at)
-  shows 'a release of another signer is issued' issues 3 "$digest" "$(printf '%064d' 0)"
-  shows 'it is refused, and the product hears why' heard '"release": 3, "ended": "refused", "why": "unsigned"' 60
+  since=$(running)
+  shows 'a release of another signer is issued' issues 5 "$digest" "$(printf '%064d' 0)"
+  shows 'it is refused, and the product hears why' heard '"release": 5, "ended": "refused", "why": "unsigned"' 60
   shows 'nothing ran for it' is_untouched_since "$since"
   echo "facts  AppArmor: $(docker inspect --format '{{.AppArmorProfile}}' "$ENGINE"); cgroup $(docker info --format '{{.CgroupVersion}}')"
   echo "facts  $(docker stats --no-stream --format '{{.Name}}: {{.MemUsage}}, {{.PIDs}} processes' "$ENGINE")"

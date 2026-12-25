@@ -17,6 +17,7 @@ const ENGINE: &str = include_str!("../deploy/stacks/engine.yaml");
 const MEDIA: &str = include_str!("../deploy/stacks/media.yaml");
 const ADD_ON: &str = include_str!("../../../addons/media/compose.yaml");
 const INSTALL: &str = include_str!("../deploy/uwu-install@.service");
+const COMPONENT: &str = include_str!("../deploy/uwu-component@.service");
 
 /// The lines of a file that say something: no comment, no blank one.
 fn lines(text: &str) -> Vec<&str> {
@@ -143,6 +144,33 @@ fn a_container_is_given_nothing_of_its_host_but_its_own_volumes_and_the_loopback
                 .trim_start_matches("- ")
                 .starts_with(|c: char| c.is_ascii_lowercase());
             assert!(is_named, "{name} {volume}");
+        }
+    }
+}
+
+/// How long a file says, as systemd or as Compose writes it.
+fn seconds(said: &str) -> u32 {
+    let digits = said.trim_end_matches(|c: char| c.is_ascii_alphabetic());
+    let number: u32 = digits.parse().unwrap_or_else(|_| panic!("{said} is no time"));
+    match &said[digits.len()..] {
+        "s" => number,
+        "min" => number * 60,
+        unit => panic!("{said}: {unit}"),
+    }
+}
+
+/// Told to stop, or to give way to another image, a container has the whole of its grace: a service manager that waited
+/// less would leave it half stopped.
+#[test]
+fn a_component_s_unit_waits_longer_than_its_containers_may_take_to_end() {
+    for limit in ["TimeoutStopSec=", "TimeoutStartSec="] {
+        let said = COMPONENT.lines().find_map(|line| line.strip_prefix(limit));
+        let waits = seconds(said.unwrap_or_else(|| panic!("no {limit}")));
+        for (name, container) in every_container() {
+            let grace = under(&container, "stop_grace_period").concat();
+            // Docker's own, where the file says nothing
+            let grace = if grace.is_empty() { 10 } else { seconds(&grace) };
+            assert!(waits > grace, "{limit}{waits}: {name} has {grace}");
         }
     }
 }
