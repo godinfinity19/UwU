@@ -15,7 +15,7 @@ import type { Publication } from '@/lib/publishing/publications';
 import type { StartVideo, VideoChoices, WalkAnswer, WalkCursor } from '@/lib/templates/content-repost/find';
 
 import { readChannelOverHttp } from './channel-read';
-import { answered } from './answered';
+import { answered } from '@/lib/answered';
 import { startFromChannel, startFromVideo } from './clips-actions';
 import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer } from './clips-model';
 import { readRunOverHttp } from './clips-read';

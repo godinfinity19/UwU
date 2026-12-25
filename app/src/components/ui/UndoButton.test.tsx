@@ -10,12 +10,15 @@ vi.mock('@/lib/prefs', () => ({ useT: () => (key: string) => key }));
 vi.mock('@/components/motion/reduce', () => ({ useReduce: () => true }));
 
 const onCommit = vi.fn();
+const told = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/observability/client', () => ({ reportTrouble: told }));
 const handle: { current: UndoHandle | null } = { current: null };
 let frames: FrameRequestCallback[] = [];
 
 beforeEach(() => {
   mount();
   onCommit.mockReset().mockResolvedValue(true);
+  told.mockReset();
   frames = [];
   vi.stubGlobal('navigator', { platform: 'Linux' });
   vi.stubGlobal('window', { addEventListener: () => undefined, removeEventListener: () => undefined });
@@ -85,5 +88,39 @@ describe('the button once its work has answered', () => {
     expect(pressable()).toBe(true);
     arm();
     expect(frames).toHaveLength(2);
+  });
+});
+
+describe('a request that never came back', () => {
+  const lost = () => findAll<{ role?: string; children?: ReactNode }>(draw(), (element: ReactElement) => (element.props as { role?: string }).role === 'alert')[0]?.props.children;
+  const waitOut = async (): Promise<void> => {
+    frames[frames.length - 1]?.(performance.now() + 6000);
+    for (let turn = 0; turn < 4; turn += 1) await Promise.resolve();
+  };
+
+  beforeEach(() => {
+    onCommit.mockRejectedValue(new TypeError('Failed to fetch'));
+  });
+
+  it('gives the button back and says no answer came, never that it was done', async () => {
+    arm();
+    await waitOut();
+    expect((capsule(draw())?.props as { 'aria-label'?: string })['aria-label']).toBe('Remove');
+    expect(lost()).toBe('err.unanswered');
+    expect(told).toHaveBeenCalledWith('action.unanswered', expect.any(TypeError), expect.objectContaining({ action: 'undo' }));
+  });
+
+  it('takes its words back when it is pressed again', async () => {
+    arm();
+    await waitOut();
+    arm();
+    expect(lost()).toBeUndefined();
+  });
+
+  it('is told to the tracker when the page had gone with the wait', async () => {
+    arm();
+    leave();
+    for (let turn = 0; turn < 4; turn += 1) await Promise.resolve();
+    expect(told).toHaveBeenCalledTimes(1);
   });
 });

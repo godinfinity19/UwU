@@ -7,13 +7,17 @@ import { findAll, mount, render } from '@/test/hook-host';
 
 import { TeamClient } from './team-client';
 
-const answered = vi.hoisted(() => ({ ok: true }));
+const answered = vi.hoisted(() => ({ ok: true, lost: false }));
+vi.mock('@/lib/observability/client', () => ({ reportTrouble: () => undefined }));
 vi.mock('react', async (original) => ({ ...(await original<object>()), ...(await import('@/test/hook-host')).hooks }));
 vi.mock('@/lib/prefs', () => ({ useT: () => (key: string) => key, useLocale: () => 'en' }));
 vi.mock('@/lib/org/actions', () => ({
   changeRole: async () => ({ ok: answered.ok, key: 'err.unexpected' }),
   inviteMember: async () => ({ ok: answered.ok, key: 'err.unexpected' }),
-  removeMember: async () => ({ ok: answered.ok, key: 'err.unexpected' }),
+  removeMember: async () => {
+    if (answered.lost) throw new TypeError('Failed to fetch');
+    return { ok: answered.ok, key: 'err.unexpected' };
+  },
   revokeInvite: async () => ({ ok: answered.ok, key: 'err.unexpected' }),
 }));
 
@@ -31,6 +35,19 @@ describe('a removal on the team page', () => {
 
     expect(buttons).toHaveLength(2);
     for (const button of buttons) await expect(button.props.onCommit()).resolves.toBe(ok);
+  });
+});
+
+describe('a removal whose request never came back', () => {
+  it('answers its button that it was not done, and says no answer came', async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    mount();
+    answered.lost = true;
+    const [remove] = findAll<{ onCommit: () => Promise<boolean> }>(draw(), is(UndoButton));
+    await expect(remove?.props.onCommit()).resolves.toBe(false);
+    expect(findAll(draw(), (element: ReactElement) => (element.props as { children?: unknown }).children === 'err.unanswered')).toHaveLength(1);
+    answered.lost = false;
+    vi.unstubAllGlobals();
   });
 });
 
