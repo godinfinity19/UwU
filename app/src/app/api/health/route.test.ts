@@ -49,6 +49,7 @@ describe('the health answer', () => {
       status: 'ok',
       service: 'uwumat9-app',
       commit: null,
+      servedBy: 'worker',
       supabaseConfigured: true,
       databasePhase: 'supabase',
       databaseAnswers: true,
@@ -59,6 +60,14 @@ describe('the health answer', () => {
     const read = ofThePhase.find(({ url }) => url.pathname === DATA)!
     expect([read.headers.get('apikey'), read.headers.get('authorization'), read.url.searchParams.get('limit')]).toEqual(['old-service', 'Bearer old-service', '1'])
     for (const { headers } of ofThePhase) expect(headers.has('x-uwu-door')).toBe(false)
+  })
+
+  it('says our own server when it is the one that answers, and never what API_HOME says', async () => {
+    vi.stubEnv('API_HOME', 'ovh')
+    expect(await health()).toMatchObject({ servedBy: 'worker' })
+    vi.stubEnv('API_HOME', '')
+    vi.stubEnv('UWU_SERVED_BY', 'ovh')
+    expect(await health()).toMatchObject({ servedBy: 'ovh' })
   })
 
   it('asks our own before anyone is sent to it, and says of each what is true of it', async () => {
