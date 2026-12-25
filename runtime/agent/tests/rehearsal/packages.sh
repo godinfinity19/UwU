@@ -9,7 +9,7 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 HOST=uwu-agent-trial-packages
-STATES=(nothing ahead again both dependency begun over-itself library spoiled locked)
+STATES=(nothing ahead again both dependency begun over-itself library spoiled locked working)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"; docker image rm "$HOST" >/dev/null 2>&1 || true' EXIT
 
@@ -38,6 +38,8 @@ unpack() { dpkg --unpack "$@" >/dev/null 2>&1 || true; }
 # dpkg's own word for a package at the moment of the cut
 says() { sed -i "/^Package: $1\$/,/^\$/ s/^Status: .*/Status: install $2/" /var/lib/dpkg/status; }
 zeros() { local file; for file in "$@"; do head -c "$(stat -c %s "$file")" /dev/zero > /tmp/zeros; cp /tmp/zeros "$file"; done; }
+hold_the_lock() { perl -e 'use Fcntl; my $all = pack "s s l! l! i", F_WRLCK, 0, 0, 0, 0; for (qw(lock-frontend lock)) {
+  open my $lock, ">", "/var/lib/dpkg/$_"; fcntl $lock, F_SETLK, $all or die; push @held, $lock } sleep 6' & sleep 1; }
 case $1 in
   nothing) ;;
   # a package on the disk before what it needs, in the order apt gives them to dpkg
@@ -55,9 +57,9 @@ case $1 in
   library) apt-get --yes --no-install-recommends install curl=8.5.0-2ubuntu10 libcurl4t64=8.5.0-2ubuntu10 >/dev/null 2>&1
     apt-get download curl >/dev/null 2>&1; unpack curl_*.deb ;;
   spoiled) unpack docker.io_*.deb; zeros containerd_*.deb /var/lib/apt/lists/*Packages* ;;
-  # another's work, which is waited for with nothing of its own taken away
-  locked) perl -e 'use Fcntl; my $all = pack "s s l! l! i", F_WRLCK, 0, 0, 0, 0; for (qw(lock-frontend lock)) {
-      open my $lock, ">", "/var/lib/dpkg/$_"; fcntl $lock, F_SETLK, $all or die; push @held, $lock } sleep 6' & sleep 1 ;;
+  # another's work, about to begin or in the middle of a package, which is waited for with nothing of its own taken away
+  locked) hold_the_lock ;;
+  working) unpack docker.io_*.deb; hold_the_lock ;;
   *) echo "packages.sh: $1 is no state of it" >&2; exit 2 ;;
 esac
 lists() { find /var/lib/apt/lists -name '*Packages*' | wc -l; }
@@ -68,7 +70,7 @@ for try in 1 2 3; do
       echo "ok  $1, at try $try" && exit
     break
   fi
-  [ "$1" != locked ] || { [ "$(lists)" = "$had" ] || break; sleep 4; }
+  case $1 in locked | working) [ "$(lists)" = "$had" ] || break; sleep 4 ;; esac
 done
 tail -n 5 /tmp/said; dpkg --audit; echo "FAILED: $1"; exit 1
 SH

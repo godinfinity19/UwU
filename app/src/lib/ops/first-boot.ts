@@ -148,9 +148,11 @@ function readerIn(text: string): Reader | null {
 /**
  * The packages, nobody asked anything, and a file the host has its own way stays its own.
  *
- * A power cut leaves some of them half done. dpkg ends what it can by itself, and where it cannot, though no other holds
- * its lock, apt does: it brings what a package was unpacked ahead of, and unpacks again the one the cut fell in, which
- * has to be named, since apt takes it for installed. `runtime/agent/tests/rehearsal/packages.sh` makes each of these.
+ * A power cut leaves some of them half done. dpkg ends what it can by itself and answers 1 for a package it cannot, which
+ * apt then does: it brings what a package was unpacked ahead of, and unpacks again the one the cut fell in, which has to
+ * be named, since apt takes it for installed. `runtime/agent/tests/rehearsal/packages.sh` makes each of these. dpkg's
+ * other answers are no work for apt: 2 is a lock that another program holds, as Ubuntu's own upgrade does in a server's
+ * first minutes, and going on would take away what that one is unpacking.
  *
  * A download that a cut spoiled, which apt would find bad at every try and never bring again, goes with the try that failed.
  */
@@ -159,7 +161,7 @@ function bringPackages(): string[] {
   const flagged = "dpkg-query --show --showformat '${db:Status-Eflag} ${binary:Package}\\n'";
   return [
     'export DEBIAN_FRONTEND=noninteractive',
-    'dpkg --force-confold --configure -a || dpkg --audit | grep .',
+    'dpkg --force-confold --configure -a || [ $? -eq 1 ]',
     `again=$(${flagged} | sed -n 's/^reinstreq /--reinstall /p')`,
     `apt-get --quiet update && ( ${install} --fix-broken; ${install} $again ${PACKAGES} ) || { rm -rf /var/lib/apt/lists/*; apt-get clean; exit 1; }`,
   ];

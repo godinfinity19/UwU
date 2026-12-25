@@ -64,13 +64,14 @@ mount --bind "$WORK/etc" /etc
 mkdir -p /etc/containerd /etc/polkit-1 /etc/sysusers.d /etc/uwu-agent
 printf '127.0.0.1 localhost %s\n' "$HOST" > /etc/hosts
 
-# What the script finds: seven programs as they are, and stand-ins that write down what they were asked, and whether the
+# What the script finds: six programs as they are, and stand-ins that write down what they were asked, and whether the
 # host was said to be ready by then. Each fails as often as a case says, or is where the power goes. dpkg and apt take
 # what a cut left half done as Ubuntu's own do, which `rehearsal/packages.sh` asks: a package unpacked `ahead` of what it
-# needs waits until apt mends that, and one to come `again` until apt is told so by its name.
+# needs waits until apt mends that, and one to come `again` until apt is told so by its name. dpkg says 1 for such a
+# package and 2 for a lock that another holds.
 STAND_INS=(mount dpkg apt-get systemctl systemd-sysusers sync)
 mkdir "$WORK/bin"
-for name in curl grep install rm sed sha256sum touch; do ln -s "$(PATH=/usr/bin:/bin command -v "$name")" "$WORK/bin/$name"; done
+for name in curl install rm sed sha256sum touch; do ln -s "$(PATH=/usr/bin:/bin command -v "$name")" "$WORK/bin/$name"; done
 for name in "${STAND_INS[@]}"; do
   cat > "$WORK/bin/$name" <<SH_IN
 #!/bin/sh
@@ -78,12 +79,11 @@ said="$name \$*"
 [ ! -e $READY ] || said="\$said, once ready"
 echo "\$said" >> "$WORK/asked"
 read -r half < "$WORK/half"
-[ "\$*" != --audit ] || { echo "\$half"; exit; }
 read -r left < "$WORK/$name.fails"
 case \$left in
   0) ;;
   cut) echo 0 > "$WORK/$name.fails"; kill -9 "\$PPID" ;;
-  *) echo "\$((left - 1))" > "$WORK/$name.fails"; exit 100 ;;
+  *) echo "\$((left - 1))" > "$WORK/$name.fails"; [ $name != dpkg ] || exit 2; exit 100 ;;
 esac
 case "$name \$half: \$*" in
   dpkg\ a*) exit 1 ;;
@@ -214,6 +214,7 @@ boot 'an archive that is down is asked again, with nothing kept that a cut may h
   is_ready_without_what_was_spoiled 2 apt-get=1
 boot 'its lists are not kept either when another holds its packages' is_ready_without_what_was_spoiled 2 apt-get=2
 boot 'a lock of dpkg that another holds is waited for' is_ready 3 dpkg=2
+boot 'it is, whatever the other is in the middle of' is_ready 3 dpkg=2 half=ahead
 boot 'a package the power was cut in is brought again, by its name' is_ready 1 half=again
 boot 'a package unpacked before what it needs is given that first' is_ready 1 half=ahead
 boot 'a package that is both is ended all the same' is_ready 1 half='ahead again'
