@@ -10,6 +10,7 @@ import { publishLive } from '@/lib/live/publish';
 import { startFenced } from '@/lib/ops/start-fence';
 import { askAboutRun, askToBurn, type BurnLine, type ClipFacts, type Door } from '@/lib/templates/content-repost/engine';
 import { buildHooksRequest, hookSourceOf, placeOf, type HookSource } from '@/lib/templates/content-repost/hooks';
+import { CLIPS_PER_RUN_MAX } from '@/lib/templates/content-repost/limits';
 import { formatOf, readRunRequest } from '@/lib/templates/content-repost/request';
 import { startKey } from '@/lib/templates/content-repost/start-key';
 import type { WorkflowRunRow } from '@/types/db';
@@ -35,8 +36,8 @@ import { keepRun } from './keep-run';
 
 /** A line as a page hands it: a clip's number, the writer's words or none, and the language they are in. */
 const linesGiven = z
-  .array(z.object({ n: z.number().int().min(1).max(9), hook: z.string().max(400).nullable(), language: z.enum(HOOK_LANGUAGES) }))
-  .max(9);
+  .array(z.object({ n: z.number().int().min(1).max(CLIPS_PER_RUN_MAX), hook: z.string().max(400).nullable(), language: z.enum(HOOK_LANGUAGES) }))
+  .max(CLIPS_PER_RUN_MAX);
 
 /** The statuses of a burn that still holds the media service's queue. */
 const IN_QUEUE: readonly string[] = ['queued', 'running'];

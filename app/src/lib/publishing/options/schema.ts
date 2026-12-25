@@ -17,6 +17,8 @@ import {
   youtubeTagsChars,
   youtubeWordsFit,
 } from './compose';
+import { CLIPS_PER_RUN_MAX } from '@/lib/templates/content-repost/limits';
+
 import { COUNTRY_CODES } from './countries';
 import {
   AB_GOALS,
@@ -251,7 +253,7 @@ const whenSchema = z.discriminatedUnion('mode', [
 export const publishRequestSchema = z.object({
   // any id Postgres accepts: the seeded organisation's ids carry no RFC version (BUG-18)
   runId: z.guid(),
-  clip: z.number().int().min(1).max(9),
+  clip: z.number().int().min(1).max(CLIPS_PER_RUN_MAX),
   accountIds: z.array(z.guid()).min(1).max(10),
   when: whenSchema,
   facebook: facebookSchema.nullable(),

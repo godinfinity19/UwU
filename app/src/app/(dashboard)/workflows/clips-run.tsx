@@ -26,7 +26,9 @@ import { StatusPill, type Tone } from '@/components/ui/Pill';
 import { ClipVideo } from './clip-video';
 import type { ClipsRunView, HooksView } from './clips-actions';
 import { HookLines } from './clips-hooks';
-import { curedBySetUp, galleryOf, isClipNumber, plainWords, stageNamed, type Clip, type ClipFiles, type ClipsRead, type DroppedClip } from './clips-model';
+import { isClipNumber } from '@/lib/templates/content-repost/limits';
+
+import { curedBySetUp, galleryOf, plainWords, stageNamed, type Clip, type ClipFiles, type ClipsRead, type DroppedClip } from './clips-model';
 import { ClipWent, DraftNote, draftAccountsOf, useRunPublishing, type RunPublishingState } from './clips-publish';
 import { SetUpControl } from './clips-set-up';
 import { useClipsSource } from './clips-source';

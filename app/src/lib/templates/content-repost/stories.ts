@@ -1,3 +1,5 @@
+import { CLIPS_PER_RUN_MAX } from './limits';
+
 /**
  * ── StoryX: stories made by the Long to Shorts workflow (the owner's order of 2026-11-27) ──
  *
@@ -17,9 +19,9 @@ export const STORY_STYLES = ['highlights', 'passage'] as const;
 export type StoryStyle = (typeof STORY_STYLES)[number];
 export const DEFAULT_STORY_STYLE: StoryStyle = STORY_STYLES[0];
 
-/** How many stories a run makes: the owner's eight unless told, nine at most (a publication's clip number stops there). */
+/** How many stories a run makes: the owner's eight unless told, a run's most at most (`limits.ts`). */
 export const STORY_COUNT_MIN = 1;
-export const STORY_COUNT_MAX = 9;
+export const STORY_COUNT_MAX = CLIPS_PER_RUN_MAX;
 export const DEFAULT_STORY_COUNT = 8;
 export const STORY_COUNTS: readonly number[] = Array.from({ length: STORY_COUNT_MAX - STORY_COUNT_MIN + 1 }, (_, i) => STORY_COUNT_MIN + i);
 

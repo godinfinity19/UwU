@@ -27,7 +27,6 @@ import {
   curedBySetUp,
   galleryOf,
   hear,
-  isClipNumber,
   isLastingReadFailure,
   isSetUp,
   libraryCounts,
@@ -583,11 +582,6 @@ describe('a finished clip’s files', () => {
     const name = clipFiles('r', 7).preview.split('/').pop()?.split('?')[0] ?? '';
     expect(name).toBe('clip-7-preview.mp4');
     expect(new RegExp(`^${/OUT_FILE = re\.compile\(r'([^']+)'\)/.exec(read('runs.py'))?.[1] ?? 'never'}$`).test(name)).toBe(true);
-  });
-
-  it('exist for the numbers the route serves, one to nine', () => {
-    expect([1, 9].every(isClipNumber)).toBe(true);
-    expect([0, 10, 1.5, Number.NaN, -1].some(isClipNumber)).toBe(false);
   });
 });
 

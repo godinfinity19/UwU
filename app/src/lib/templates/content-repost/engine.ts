@@ -12,6 +12,7 @@ import type { ProgressReport } from '@/lib/progress/model';
 import { progressReportSchema } from '@/lib/progress/schema';
 import type { OwnerRecord } from '@/lib/youtube/ownership';
 
+import { CLIP_NUMBER_PATTERN, CLIPS_PER_RUN_MAX } from './limits';
 import { youtubeVideoId } from './link';
 import type { ClipsQuality } from './quality';
 import { mintRunToken } from './run-key';
@@ -66,7 +67,7 @@ const RUN_ID = /^[A-Za-z0-9_-]{1,64}$/;
  * the clip's small copy, the one a page plays (`clip-<n>-preview.mp4`), and its thumbnail, when its workflow
  * made one (`clip-<n>-thumb.jpg`, ADR-167).
  */
-const CLIP_FILE = /^clip-[1-9](?:\.(mp4|jpg)|-preview\.(mp4)|-thumb\.(jpg))$/;
+const CLIP_FILE = new RegExp(`^clip-${CLIP_NUMBER_PATTERN}(?:\\.(mp4|jpg)|-preview\\.(mp4)|-thumb\\.(jpg))$`);
 const CLIP_TYPES = { mp4: 'video/mp4', jpg: 'image/jpeg' } as const;
 export type ClipType = (typeof CLIP_TYPES)[keyof typeof CLIP_TYPES];
 
@@ -153,7 +154,7 @@ const startAnswer = z.object({
 
 const word = z.string().max(WORD_MAX);
 const clipFacts = z.object({
-  n: z.number().int().min(1).max(9),
+  n: z.number().int().min(1).max(CLIPS_PER_RUN_MAX),
   seconds: z.number().min(0).nullable(),
   bytes: z.number().int().min(0),
   checks: z.array(word).max(MAX_LIST_ITEMS),
@@ -162,7 +163,7 @@ const clipFacts = z.object({
   // true when its render drew the hook line its workflow handed it (media 0.12.0)
   hook: z.boolean().nullish(),
 });
-const droppedClip = z.object({ n: z.number().int().min(1).max(9), stage: word.nullable(), why: word.nullable() });
+const droppedClip = z.object({ n: z.number().int().min(1).max(CLIPS_PER_RUN_MAX), stage: word.nullable(), why: word.nullable() });
 
 /**
  * The run as `addons/media/uwu_media/runs.py` `view()` writes it, its `result` empty until the run ends
