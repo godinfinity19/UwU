@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { appendFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
@@ -83,11 +83,13 @@ test('a release that is not sound is taken away and the one that runs is never a
     const at = server(t)
     at.install(pack(at.work, ONE))
     at.set({ releases: { [TWO]: behaviour } })
+    writeFileSync(join(at.home, 'refused.log'), 'one refused before', { mode: 0o644 })
     const { status, said } = at.install(pack(at.work, TWO))
     assert.equal(status, 1, JSON.stringify(behaviour))
     assert.match(said, why)
     assert.match(said, /its last words/)
-    assert.match(read(at.home, 'refused.log'), /its last words/, 'its container is gone, and its log is not')
+    assert.equal(read(at.home, 'refused.log'), 'its last words\n', 'its container is gone, and its log is not')
+    assert.equal(statSync(join(at.home, 'refused.log')).mode & 0o777, 0o600, 'a log is for whoever installs')
     assert.match(said, /runs on, untouched/)
     assert.deepEqual(at.running(), ['c1'])
     assert.deepEqual(at.journal().slice(2), ['up b2b2', 'rm c2'], 'it never stood at the door, and the other was never asked to stop')

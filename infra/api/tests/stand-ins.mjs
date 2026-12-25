@@ -1,5 +1,5 @@
 // The programs the scripts beside this folder call, as small stand-ins on the PATH: a seal that only its own name opens,
-// a Docker (stand-in-docker.cjs), and a systemd that knows which units are on. What the real ones do with these scripts
+// a Docker (stand-in-docker.cjs), and a systemd that knows which units are on and whether the clock is in step. What the real ones do with these scripts
 // is shown by rehearse.sh.
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
@@ -30,6 +30,13 @@ const { readFileSync } = require('node:fs')
 const { enabled = [] } = JSON.parse(readFileSync(process.env.DOCKER_WORLD, 'utf8'))
 process.exit(enabled.includes(process.argv.at(-1)) ? 0 : 1)`
 
+// a machine that knows whether its clock is in step says so; one that does not (a container, this sandbox) ends with 1
+const TIMEDATECTL = `
+const { readFileSync } = require('node:fs')
+const { clock = 'yes' } = JSON.parse(readFileSync(process.env.DOCKER_WORLD, 'utf8'))
+if (process.argv.slice(2).join(' ') !== 'show --property=NTPSynchronized --value' || clock === 'unknown') process.exit(1)
+console.log(clock)`
+
 const CHOWN = `require('node:fs').appendFileSync(process.env.CHOWN_JOURNAL, process.argv.slice(2).join(' ') + '\\n')`
 
 /** A folder of its own with the stand-ins in \`bin\`, gone when the test is over. */
@@ -37,7 +44,7 @@ export function standIns(t) {
   const work = mkdtempSync(join(tmpdir(), 'uwu-infra-'))
   t.after(() => rmSync(work, { recursive: true, force: true }))
   mkdirSync(join(work, 'bin'))
-  for (const [name, body] of Object.entries({ 'systemd-creds': SEAL, docker: DOCKER, systemctl: SYSTEMCTL, chown: CHOWN })) {
+  for (const [name, body] of Object.entries({ 'systemd-creds': SEAL, docker: DOCKER, systemctl: SYSTEMCTL, timedatectl: TIMEDATECTL, chown: CHOWN })) {
     writeFileSync(join(work, 'bin', name), `#!${process.execPath}\n${body}\n`, { mode: 0o755 })
   }
   const env = { PATH: `${join(work, 'bin')}${delimiter}${process.env.PATH}`, CHOWN_JOURNAL: join(work, 'chown') }

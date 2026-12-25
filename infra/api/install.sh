@@ -97,6 +97,7 @@ take_away() {
 
 refuse() {
   local new=$1
+  install -m 0600 /dev/null "$H/refused.log"
   docker logs "$new" > "$H/refused.log" 2>&1 || true
   tail -n 15 "$H/refused.log" >&2
   stop "the release was not taken: $unsound. ${before:+The one before it runs on, untouched.}"
@@ -146,6 +147,24 @@ forget_older() {
   done
 }
 
+# The door lets in only what was signed within the last minute, so a clock that is off shuts everybody out. It does not bar
+# the way back.
+check_clock() {
+  local why="the app's door lets in only what was signed within the last minute, and this machine's clock"
+  case $(timedatectl show --property=NTPSynchronized --value 2> /dev/null || true) in
+    yes) return 0 ;;
+    no) [ "$1" = --back ] || stop "$why is not in step: timedatectl set-ntp true, and once more when it is" ;;
+  esac
+  say "$why may not be in step: see timedatectl" >&2
+}
+
+# what needs one of them says so only when somebody asks for it
+name_unsealed() {
+  local name unsealed=()
+  for name in $(names); do [ -s "$UWU_SEALED_DIR/$name" ] || unsealed+=("$name"); done
+  [ "${#unsealed[@]}" -eq 0 ] || say "without a value here, which is right only for what the Worker has none of either: ${unsealed[*]}" >&2
+}
+
 # /run is empty after a restart of the machine, and Docker starts the app again by itself: without its unit it would
 # find no settings.
 warn_of_restart() {
@@ -155,6 +174,7 @@ warn_of_restart() {
   say "NOT READY FOR A RESTART of this machine: cp '$H/units/uwu-app-settings@.service' /etc/systemd/system/ && systemctl enable '$unit'" >&2
 }
 
+check_clock "$1"
 case $1 in
   --back) release=$(previous); [ -d "$release" ] || stop "there is no release before this one" ;;
   --again) release=$(current); [ -d "$release" ] || stop "there is no release here yet" ;;
@@ -163,4 +183,5 @@ esac
 swap "$release"
 forget_older
 say "the app is $(cat "$release/COMMIT")"
+name_unsealed
 warn_of_restart

@@ -51,6 +51,8 @@ export function server(t) {
       /** The same, typed on a line that may drop: nobody reads what it says when `isRead` is false. */
       installOnALine: (argument, isRead = true) => runOnALine(join(home, 'install.sh'), [argument], { ...env, DOCKER_WORLD: world }, isRead),
       networks: () => state().networks,
+      /** Every sealed setting the app may be handed, by name. */
+      settings: () => read(home, 'settings.names').match(/^[A-Z][A-Z0-9_]*$/gm),
       running: () => containers().filter((one) => one.running).map((one) => one.id),
       releases: () => (existsSync(releases) ? readdirSync(releases).map((name) => name.slice(0, 2)).sort() : []),
       folderOf: (commit) => join(releases, readdirSync(releases).find((name) => name.startsWith(commit))),
