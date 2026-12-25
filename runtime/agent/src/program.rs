@@ -15,7 +15,7 @@ use crate::ask::{Answer, Ask, Ended, Envelope};
 use crate::home::{Home, Host};
 use crate::log::Log;
 use crate::prepared::Prepared;
-use crate::product::{Product, Unheard};
+use crate::product::Product;
 use crate::release::{Generation, Sequence};
 use crate::updates::{Settled, Updates};
 
@@ -85,9 +85,12 @@ impl<P: Product, H: Host, W: Write> Program<P, H, W> {
             }
             Ok(Answer::Later) => {
                 self.log.later(now)?;
-                self.settled_nothing()
+                self.was_offered_nothing()
             }
-            Err(why) => self.unheard(now, why)?,
+            Err(why) => {
+                self.log.unheard(now, why)?;
+                self.was_offered_nothing()
+            }
         };
         Ok(Turn::Again {
             wait_ms: drawn_from_upper_half(longest, now),
@@ -136,9 +139,10 @@ impl<P: Product, H: Host, W: Write> Program<P, H, W> {
         })
     }
 
-    fn unheard(&mut self, now: u64, why: Unheard) -> io::Result<u64> {
-        self.log.unheard(now, why)?;
-        Ok(self.settled_nothing())
+    /// The product holds its release back, or could not be heard.
+    fn was_offered_nothing(&mut self) -> u64 {
+        self.updates.none_was_offered();
+        self.settled_nothing()
     }
 
     fn settled(&mut self) -> u64 {

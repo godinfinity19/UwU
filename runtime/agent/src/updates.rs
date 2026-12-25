@@ -20,8 +20,9 @@ use crate::release::{Generation, Manifest, Sequence, ServerId, Signature, Versio
 use crate::standing::Progress;
 use crate::verify::{open, verify, HostFacts, Refusal, Verified};
 
-/// How long the images of a release may be in coming, from the first try. A registry that is away for a while ends no
-/// release, and an image nobody has does not hold a server for as long as its release is good.
+/// How long the images of a release may be in coming, from the first of a row of tries: hours in which none was asked for
+/// are no fault of a registry's. One that is away for a while ends no release, and an image nobody has does not hold a
+/// server for as long as its release is good.
 const IMAGES_WITHIN_MS: u64 = 60 * 60 * 1000;
 
 /// What became of the release at hand. The words are its log's.
@@ -47,7 +48,7 @@ pub(crate) enum Settled {
 #[derive(Clone, Copy, Debug)]
 struct Images {
     release: Sequence,
-    /// When they were first asked for, by the host's clock.
+    /// When the first try of this row of them was, by the host's clock.
     since_ms: u64,
     are_here: bool,
 }
@@ -82,6 +83,12 @@ impl<H: Host> Updates<H> {
             Progress::GoingBack { .. } | Progress::Running { .. } => return None,
         };
         Some((last.begun.sequence, ended))
+    }
+
+    /// This ask brought no release, so no image is asked for before the next: the row of tries of those that did not
+    /// come ends here.
+    pub fn none_was_offered(&mut self) {
+        self.images = self.images.filter(|images| images.are_here);
     }
 
     /// One release at a time: a newer one waits for the next ask while an older one is finished.
