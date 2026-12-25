@@ -10,7 +10,6 @@ import { keepProgress, type RunProgress, type Stage } from '@/lib/progress/model
 import { progressReportSchema } from '@/lib/progress/schema';
 import { failureOf } from '@/lib/templates/content-repost/plain-words';
 import { isClipsProgress } from '@/lib/templates/content-repost/stages';
-import type { RunRequest } from '@/lib/templates/content-repost/request';
 import { isolate } from '@/lib/text';
 import { ACTIVE_FIXTURE } from '@/lib/workspace/fixtures';
 import type { WorkflowInstall, WorkflowRun } from '@/lib/workspace/types';

@@ -54,7 +54,7 @@ its access rather than one feature.
 | `app/src/lib/templates/content-repost/find.ts`, `app/src/lib/templates/content-repost/ownership.ts`, `app/src/lib/templates/content-repost/sample.ts` | The search, the ownership record, the ready sample |
 | `app/src/lib/uploads`, `app/src/components/uploads` | The upload, held by the dashboard's frame so it outlives a page |
 | `app/src/app/(dashboard)/workflows/find-actions.ts`, `app/src/app/(dashboard)/workflows/takeout-actions.ts`, `app/src/app/(dashboard)/workflows/google-actions.ts` | What the page asks the server |
-| `app/src/app/(dashboard)/workflows/long-to-shorts/takeout`, `app/src/app/(dashboard)/workflows/long-to-shorts/source-field.tsx` | The field and the ways inside it |
+| `app/src/app/(dashboard)/workflows/long-to-shorts/takeout`, `app/src/app/(dashboard)/workflows/long-to-shorts/source-field.tsx`, `app/src/app/(dashboard)/workflows/long-to-shorts/source-field-faces.tsx` | The field and the ways inside it |
 | `app/src/app/api/channel-videos`, `app/src/app/api/google-way`, `app/src/app/api/clips/[run]/source` | Lists, the export's progress, the file's bytes |
 
 On the server the file is taken in by `addons/media/uwu_media/intake.py`, or fetched from Google by

@@ -1,5 +1,5 @@
 import type { ActionResult, Failure } from '@/lib/action-result';
-import type { MessageKey, Translator } from '@/lib/i18n';
+import type { Translator } from '@/lib/i18n';
 import { holdsClip } from '@/lib/publishing/reclaim';
 import { keepProgress, STAGE_STATES, type ProgressReport, type RunProgress, type Stage, type StageState } from '@/lib/progress/model';
 import { stageName } from '@/lib/progress/words';
