@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -47,9 +48,9 @@ def stream(path: Path) -> dict:
 class GraphTest(unittest.TestCase):
     def test_a_two_interval_follow_plan_keeps_both_stretches_cropped_and_scaled(self) -> None:
         text = render.graph('follow', SHAPE, TWO, None, [])
-        # brought down to the clip's 30 frames a second before the crop and the scale, so a 60-frame source is not
-        # cropped, scaled and sharpened twice as often as the clip shows
-        self.assertEqual(text, f"[0:v]select='{KEPT}',setpts=N/FRAME_RATE/TB,fps=30,crop=608:1080:656:0,scale=1080:1920:flags=lanczos,{render.LOOK}[vout]\n")
+        # put on the clip's 30 frames a second first: a frame's number then says its time whatever rate the source
+        # was recorded at, and a 60-frame source is not cropped, scaled and sharpened twice as often as the clip shows
+        self.assertEqual(text, f"[0:v]fps=30,select='{KEPT}',setpts=N/30/TB,crop=608:1080:656:0,scale=1080:1920:flags=lanczos,{render.LOOK}[vout]\n")
 
     def test_the_look_sharpens_with_a_small_kernel_on_the_luma_and_grades_lightly(self) -> None:
         # the first clips were sharpened with `unsharp=5:5:0.45`, which took 26 ms of every frame on customer zero,
@@ -262,6 +263,23 @@ class RealRenderTest(unittest.TestCase):
         self.assertAlmostEqual(facts['sound_seconds'], 2.8, delta=0.06)
         self.assertLess(abs(facts['picture_minus_sound_seconds']), 0.06, facts)
         self.assertAlmostEqual(facts['loudness_lufs'], render.TARGET_LUFS, delta=1.5)
+
+    def test_a_source_of_an_uneven_frame_rate_keeps_its_picture_on_its_sound(self) -> None:
+        # a phone in poor light and a screen recorder write fewer frames for a while. Numbering the kept frames as if
+        # the rate were steady moved the picture against the sound by seconds (2.43 s and 5.33 s on 56 s clips)
+        uneven, out, sound = self.folder / 'uneven.mp4', self.folder / 'uneven-clip.mp4', self.folder / 'uneven-sound.wav'
+        media.run([*media.FFMPEG, '-f', 'lavfi', '-i', 'color=c=0x202020:size=640x360:rate=30:duration=12', '-f', 'lavfi', '-i',
+                   'sine=frequency=440:sample_rate=48000:duration=12', '-vf',
+                   "drawbox=enable='between(t,9,9.4)':color=white:t=fill,select='lt(t,3)+gte(t,3)*not(mod(n,3))'",
+                   '-fps_mode', 'vfr', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', str(uneven)])
+        kept = [Interval(0.0, 11.0)]
+        render.master(uneven, sound, kept)
+        render.render(uneven, out, 'follow', {'follow': [218, 0, 202, 360]}, kept, None, self.folder, sound=sound,
+                      progress=lambda fraction: None, log=self.folder / 'ffmpeg.log')
+        lumas = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', str(out), '-vf', 'scale=1:1:flags=area,format=gray',
+                                '-f', 'rawvideo', '-'], capture_output=True, check=True).stdout
+        first = next(index for index, luma in enumerate(lumas) if luma > 128)
+        self.assertAlmostEqual(first / render.OUT_FPS, 9.0, delta=1.5 / render.OUT_FPS)
 
     def test_the_same_encode_writes_the_clips_small_copy(self) -> None:
         # the page plays this one: a tenth of the clip's weight, a keyframe every second, its index first

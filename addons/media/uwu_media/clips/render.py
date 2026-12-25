@@ -22,7 +22,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 from .. import ffmpeg  # the final encode, which says how far it is
 from ..runs import Failed
-from .edl import Interval, cut_times, select_expression, total_length
+from .edl import OUT_FPS, Interval, cut_times, select_expression, total_length
 from .framing import OUT_H, OUT_W
 from .media import FFMPEG, TIMEOUT_SECONDS, limit, run  # every other call: to its end, with a time limit
 
@@ -99,7 +99,6 @@ def tone_map(transfer: str) -> str:
             'tonemap=tonemap=mobius:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p')
 
 
-OUT_FPS = 30
 # Quality-targeted with a ceiling. `faster` at 19, where the first clips had `medium` at 20: measured on customer
 # zero (2026-11-15, 15 s of the owner's own 4K section, best of three) the whole picture chain took 23.4 s against
 # 39.0 s, and against one lossless reference the picture read the same (SSIM 0.98066 against 0.98059) for 8% more
@@ -333,9 +332,11 @@ def graph(layout: str, framing: Mapping[str, Any], intervals: list[Interval], ca
     each crop is tone-mapped. `hook` is the clip's hook line as a subtitle file (`hook.hook_ass`), drawn after
     the captions in the same pass, so a clip handed its line is encoded once (ADR-166)."""
     burn = ''.join(f',ass={filter_path(drawn)}' for drawn in (captions, hook) if drawn)
-    # The clip is 30 frames a second. A 50 or 60 frame source is brought down to that before the crop, the scale
-    # and the look, not after them by the encoder: half of that work was done on frames nobody sees.
-    kept = f"[0:v]select='{select_expression(intervals)}',setpts=N/FRAME_RATE/TB,fps={OUT_FPS},"
+    # The clip is 30 frames a second, and the source is put on that first. A phone in poor light and a screen recorder
+    # write an uneven rate, so only on an even grid does a kept frame's number say its time: numbered as they came,
+    # the picture left the sound by seconds. It also brings a 50 or 60 frame source down before the crop, the scale
+    # and the look, not after them by the encoder, where half of that work was done on frames nobody sees.
+    kept = f"[0:v]fps={OUT_FPS},select='{select_expression(intervals)}',setpts=N/{OUT_FPS}/TB,"
     whole = _framed(layout, framing, kept, tight, hdr) + burn
     if not small:
         return f'{whole}[vout]\n'

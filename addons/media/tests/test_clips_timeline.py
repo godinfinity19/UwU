@@ -64,6 +64,20 @@ class AutoEditTest(unittest.TestCase):
                 timeline.auto_edit(self.words, first, last)
 
 
+class ClipGridTest(unittest.TestCase):
+    def test_a_clip_is_cut_on_its_own_thirty_frames_a_second_whatever_the_sources_rate(self) -> None:
+        # the render puts the source on 30 frames a second before it keeps any, so a boundary off that grid would give
+        # each stretch a frame more or less than its sound, and the joins would add them up
+        words, silences = speech(60, pauses={index: 2.3 for index in (9, 19, 29, 39, 49)})
+        for rate in (25.0, 24000 / 1001, 29.97, 60.0):
+            with self.subTest(rate=rate):
+                plan = timeline.plan_timeline(facts(80.0) | {'fps': rate}, words, silences, timeline.auto_edit(words, 0, 59))
+                self.assertGreater(len(plan.intervals), 4)
+                for interval in plan.intervals:
+                    for at in (interval.start, interval.end):
+                        self.assertAlmostEqual(at * 30, round(at * 30), places=6)
+
+
 class WordsForTest(unittest.TestCase):
     def setUp(self) -> None:
         self.words, _ = speech(60)  # word i is spoken from 1.0 + 0.4 i for 0.3 s
@@ -107,11 +121,6 @@ class PlanTimelineTest(unittest.TestCase):
         self.assertAlmostEqual(kept, timeline.BREATH, delta=FRAME)
         # four boundaries, each moved onto the frame grid by up to half a frame
         self.assertAlmostEqual(self.plan.tightened_seconds, 2.1 - timeline.BREATH, delta=2 * FRAME)
-
-    def test_every_boundary_lands_on_the_frame_grid(self) -> None:
-        for interval in self.plan.intervals:
-            for boundary in (interval.start, interval.end):
-                self.assertAlmostEqual(boundary * FPS, round(boundary * FPS), places=6)
 
     def test_the_lengths_agree_with_the_kept_stretches(self) -> None:
         length = edl.total_length(self.plan.intervals)
