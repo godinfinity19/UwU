@@ -12,6 +12,7 @@ import { useLocale, useT } from '@/lib/prefs';
 import { drawProgress, progressViewOf, type RunProgress, type StageState } from '@/lib/progress/model';
 import { stoppedWords } from '@/lib/progress/words';
 import { useSteadyId } from '@/lib/steady-id';
+import { isClipNumber } from '@/lib/templates/content-repost/limits';
 import { failureOf } from '@/lib/templates/content-repost/plain-words';
 import type { RunFormat } from '@/lib/templates/content-repost/stories';
 import { useWorkspace } from '@/lib/workspace/provider';
@@ -26,8 +27,6 @@ import { StatusPill, type Tone } from '@/components/ui/Pill';
 import { ClipVideo } from './clip-video';
 import type { ClipsRunView, HooksView } from './clips-actions';
 import { HookLines } from './clips-hooks';
-import { isClipNumber } from '@/lib/templates/content-repost/limits';
-
 import { curedBySetUp, galleryOf, plainWords, stageNamed, type Clip, type ClipFiles, type ClipsRead, type DroppedClip } from './clips-model';
 import { ClipWent, DraftNote, draftAccountsOf, useRunPublishing, type RunPublishingState } from './clips-publish';
 import { SetUpControl } from './clips-set-up';

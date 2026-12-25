@@ -2,6 +2,8 @@ import 'server-only';
 
 import { z } from 'zod';
 
+import { CLIPS_PER_RUN_MAX } from '@/lib/templates/content-repost/limits';
+
 import {
   hasAngleBrackets,
   hashtagsIn,
@@ -17,8 +19,6 @@ import {
   youtubeTagsChars,
   youtubeWordsFit,
 } from './compose';
-import { CLIPS_PER_RUN_MAX } from '@/lib/templates/content-repost/limits';
-
 import { COUNTRY_CODES } from './countries';
 import {
   AB_GOALS,
