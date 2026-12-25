@@ -72,6 +72,25 @@ class SectionTest(unittest.TestCase):
         media.normalise(target, normalised, log=self.log)
         self.assertAlmostEqual(media.span(normalised)[0], 0.0, delta=0.05)
 
+    def test_a_file_whose_clock_does_not_start_at_zero_is_cut_on_the_clock_counted_from_its_start(self) -> None:
+        # the words are heard on the file's time from zero. A camcorder's .mts and a recorded stream's .ts start at
+        # their own number, .mpg too and some with packets that carry no time: kept as they were, captions and cuts
+        # came that much early, or the clip was dropped as no-clock after the whole hearing
+        for name, said in (('camera.mts', ['-f', 'mpegts', '-mpegts_m2ts_mode', '1']), ('later.ts', ['-output_ts_offset', '10', '-f', 'mpegts']),
+                           ('later.mkv', ['-output_ts_offset', '1']), ('film.mpg', ['-c:v', 'mpeg2video', '-c:a', 'mp2', '-f', 'mpeg'])):
+            with self.subTest(name):
+                file = self.folder / name
+                # a tone from the sixteenth to the seventeenth second of the file
+                media.run([*media.FFMPEG, '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=30:duration=40', '-f', 'lavfi', '-i',
+                           "aevalsrc='0.5*sin(2*PI*440*t)*between(t,16,17)':s=48000:d=40", '-c:v', 'libx264', '-preset', 'ultrafast',
+                           '-g', '60', '-c:a', 'aac', *said, str(file)])
+                section, source = self.folder / f'{name}-section.mkv', self.folder / f'{name}-src.mkv'
+                local.cut_section(file, 10.0, 30.0, section, log=self.log)
+                begins = clock.origin(*media.span(section), 10.0, 30.0)
+                media.normalise(section, source, log=self.log)
+                heard_at = next(quiet['end'] for quiet in media.silences(source) if quiet['end'] > 1)
+                self.assertAlmostEqual(begins + heard_at, 16.0, delta=0.1)
+
     def test_a_file_with_no_sound_is_not_cut(self) -> None:
         silent = self.folder / 'silent'
         media.run([*media.FFMPEG, '-f', 'lavfi', '-i', 'testsrc2=size=160x120:rate=25', '-t', '5', '-c:v', 'libx264',
