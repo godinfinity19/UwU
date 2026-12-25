@@ -56,7 +56,8 @@ describe('the answer while our server is out of reach', () => {
     })
     const answer = awayAnswer(request)
     expect(answer.status).toBe(503)
-    expect(answer.headers.get('content-type')).toBe('text/plain; charset=utf-8')
+    // Next's client compares the type whole, and words any other one "an unexpected response"
+    expect(answer.headers.get('content-type')).toBe('text/plain')
     expect(await answer.text()).toMatch(/^Back in a few minutes\. /)
   })
 

@@ -73,7 +73,7 @@ function sayTo(request: Request, locale: Locale): { body: string; type: string; 
   const sentence = `${WORDS[locale].title}. ${WORDS[locale].body}`
   // a server action's caller takes a plain-text answer as the words of the error it throws
   if (request.headers.has('next-action'))
-    return { body: sentence, type: 'text/plain; charset=utf-8', policy: nothing }
+    return { body: sentence, type: 'text/plain', policy: nothing }
   if (!isPageLoad(request)) {
     return {
       body: JSON.stringify({ error: 'away', message: sentence }),
