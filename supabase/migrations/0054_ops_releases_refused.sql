@@ -23,10 +23,12 @@
 -- to, and a server that comes back stands on it), so one of the new two is none of these, and no other body changes.
 --
 -- Expand only: three columns, a check made wider, a check, three functions, and a body replaced. Nothing calls them while
--- `OPS_AGENT_DOOR` is unset and Rust Ops has no release key.
--- Undo, all of it or nothing (it fails while a release is kept as refused or put off, which 0053 has no word for):
+-- `OPS_AGENT_DOOR` is unset and Rust Ops has no release key. It may run again, and a lock that is not free within five
+-- seconds ends it with nothing applied. So it is with the undo, which ends the same way while a release is kept as refused
+-- or put off: 0053 has no word for either.
+-- Undo:
 --   begin;
---   set local lock_timeout = '2s';
+--   set local lock_timeout = '5s';
 --   drop function public.ops_release_refuse(text, bigint, text), public.ops_release_put_off(uuid, bigint),
 --     public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text);
 --   alter table public.ops_releases drop constraint ops_releases_refused_why, drop column refusal, drop column over_work,
@@ -80,9 +82,7 @@
 
 begin;
 
--- Whoever asks for a table after one that waits for it waits behind it. So this waits no longer than Rust Ops does for a
--- lock (`SESSION_LIMITS`, `runtime/ops/src/postgres.rs`), then fails with nothing changed, and is run again.
-set local lock_timeout = '2s';
+set local lock_timeout = '5s';
 
 -- ── why it was not begun ─────────────────────────────────────────────────────────
 

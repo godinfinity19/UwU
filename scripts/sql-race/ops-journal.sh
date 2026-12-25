@@ -554,7 +554,7 @@ expect "Y twenty releases issued at once" \
 # the transaction stood, and the ask with them.
 M="$ROOT/supabase/migrations/0054_ops_releases_refused.sql"
 sed -n '/^-- Undo/,/^-- ==/s/^--   //p' "$M" >"$WORK/undo.sql"
-"${P[@]}" -c "begin; select count(*) from public.ops_releases; select pg_sleep(6); commit;" >/dev/null &
+"${P[@]}" -c "begin; select count(*) from public.ops_releases; select pg_sleep(10); commit;" >/dev/null &
 sleep 0.4
 tried=()
 for f in "$M" "$WORK/undo.sql"; do
@@ -562,7 +562,7 @@ for f in "$M" "$WORK/undo.sql"; do
   tried+=("$!")
 done
 sleep 0.4
-asked=$("${P[@]}" -c "$S set statement_timeout = '4s'; select count(*) from public.ops_release_newest('$(key 26)')" 2>&1 || true)
+asked=$("${P[@]}" -c "$S set statement_timeout = '7s'; select count(*) from public.ops_release_newest('$(key 26)')" 2>&1 || true)
 wait "${tried[@]}" || true
 doors="'ops_release_refuse', 'ops_release_put_off', 'ops_release_keep_over_work'"
 expect "Z 0054 and its undo while a transaction holds their table" \
