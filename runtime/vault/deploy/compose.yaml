@@ -9,7 +9,7 @@
 #   UWU_SECRETS_DIR      a folder only uid 10002 can read, holding `inner.key` and, once given, `token`
 #   UWU_ENGINE_NETWORK   the engine's Docker network (n8n's is `n8n_default`)
 #   UWU_VAULT_COMPANY    the company's address, https://host; empty: only the local function works
-#   UWU_VAULT_PORT       the loopback port (default 8090); UWU_VAULT_IMAGE the image's name
+#   UWU_VAULT_PORT       the loopback port (default 8090); UWU_VAULT_IMAGE the image's name, when one was given
 name: uwu-vault
 
 services:

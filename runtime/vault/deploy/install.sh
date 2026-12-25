@@ -8,9 +8,9 @@
 # and kept, the image is rebuilt from the folder given, and a new token replaces the old without a restart.
 #
 # Overrides, each with its default: UWU_VAULT_HOME (/opt/uwu/vault), UWU_VAULT_PROJECT (uwu-vault),
-# UWU_ENGINE_NETWORK (n8n_default), UWU_VAULT_PORT (8090), UWU_VAULT_IMAGE (uwu-vault:0.1.0).
+# UWU_ENGINE_NETWORK (n8n_default), UWU_VAULT_PORT (8090), UWU_VAULT_IMAGE (compose.yaml's, which names the version).
 # One not given on a later run is the one the last run kept in .env; only UWU_VAULT_HOME, which says where that is,
-# has to be given every time when it is not the default.
+# has to be given every time when it is not the default. An image's name is kept only once somebody gave it.
 set -euo pipefail
 
 SOURCE=$(cd "${1:?the workspace folder, runtime/}" && pwd)
@@ -28,7 +28,7 @@ setting() { # <name> <given> <default>: what was given, else what was kept, else
 PROJECT=$(setting UWU_VAULT_PROJECT "${UWU_VAULT_PROJECT:-}" uwu-vault)
 NETWORK=$(setting UWU_ENGINE_NETWORK "${UWU_ENGINE_NETWORK:-}" n8n_default)
 PORT=$(setting UWU_VAULT_PORT "${UWU_VAULT_PORT:-}" 8090)
-IMAGE=$(setting UWU_VAULT_IMAGE "${UWU_VAULT_IMAGE:-}" uwu-vault:0.1.0)
+IMAGE=$(setting UWU_VAULT_IMAGE "${UWU_VAULT_IMAGE:-}" '')
 
 [ -z "$COMPANY" ] || [[ $COMPANY =~ ^(https://[A-Za-z0-9.-]+(:[0-9]{1,5})?|http://127\.0\.0\.1:[0-9]{1,5})$ ]] \
   || { echo "the company's address is https://host[:port]" >&2; exit 2; }
@@ -58,15 +58,17 @@ place() { # <file>: standard input becomes that file, readable by the program's 
 
 COMPANY=${COMPANY:-$(kept UWU_VAULT_COMPANY)}
 cp "$SOURCE/vault/deploy/compose.yaml" "$HOME_DIR/compose.yaml"
-cat > "$HOME_DIR/.env" <<SETTINGS
+cat > "$HOME_DIR/.env.new" <<SETTINGS
 UWU_VAULT_SOURCE=$SOURCE
 UWU_SECRETS_DIR=$HOME_DIR/secrets
 UWU_ENGINE_NETWORK=$NETWORK
 UWU_VAULT_COMPANY=$COMPANY
 UWU_VAULT_PORT=$PORT
-UWU_VAULT_IMAGE=$IMAGE
 UWU_VAULT_PROJECT=$PROJECT
 SETTINGS
+# a default written here would be read back as a name somebody gave, and new code would be built under the old one
+[ -z "$IMAGE" ] || echo "UWU_VAULT_IMAGE=$IMAGE" >> "$HOME_DIR/.env.new"
+mv -f "$HOME_DIR/.env.new" "$HOME_DIR/.env"
 
 # from its own folder, so that a compose.override.yaml left beside it is read too
 cd "$HOME_DIR"
