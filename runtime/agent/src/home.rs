@@ -27,6 +27,9 @@ const OTHERS: u32 = 0o077;
 pub trait Host {
     fn now_ms(&self) -> u64;
 
+    /// Whether the component may be run by what `artifact` names for it: its data may be past that by now (`Ran`).
+    fn can_take(&self, component: Component, artifact: &Path) -> io::Result<bool>;
+
     /// Have on the machine the images an install of the component from `artifact` would run. It changes nothing of what
     /// runs there, so it may be asked for while work of the customer's is under way, and again until it is done.
     fn bring(&mut self, component: Component, artifact: &Path) -> io::Result<()>;
@@ -146,7 +149,8 @@ impl Home {
     }
 
     /// Have on the host whatever a verified release needs before anything there is changed: its artifact, kept, and the
-    /// images its components would run. What it came to when it is not one to begin; none once it may be.
+    /// images its components would run, once each of them can take its own. What it came to when it is not one to begin;
+    /// none once it may be.
     pub(crate) fn bring<H: Hasher, M: Host>(
         &mut self,
         release: &Verified<'_>,
@@ -159,10 +163,13 @@ impl Home {
         }
         self.keep(release, artifact, hasher)?;
         let kept = self.releases.artifact(release.manifest().sequence);
-        for action in &release.manifest().actions {
-            if let Action::Install(component) = action {
-                host.bring(*component, &kept).map_err(Halt::Images)?;
+        for component in release.manifest().installs() {
+            if !host.can_take(component, &kept).map_err(Halt::Images)? {
+                return Ok(Some(Verdict::Outgrown));
             }
+        }
+        for component in release.manifest().installs() {
+            host.bring(component, &kept).map_err(Halt::Images)?;
         }
         Ok(None)
     }
@@ -262,6 +269,8 @@ impl Home {
         Ok(())
     }
 
+    /// A component whose data is past the healthy release runs on in this one, and is not stopped for it: it may be the
+    /// one that works, or be at work on its data still. The others go back beside it.
     fn go_back<H: Hasher, M: Host>(
         &mut self,
         Manifest { release, actions, .. }: &Manifest,
@@ -280,8 +289,18 @@ impl Home {
             )));
         }
         let artifact = self.releases.artifact(healthy.sequence);
+        let mut stays = None;
         for action in actions {
-            host.run(*action, &artifact).map_err(Halt::Step)?;
+            if host.can_take(action.component(), &artifact).map_err(Halt::Step)? {
+                host.run(*action, &artifact).map_err(Halt::Step)?;
+            } else {
+                stays = Some(action.component().name());
+            }
+        }
+        if let Some(stays) = stays {
+            return Err(Halt::Step(io::Error::other(format!(
+                "{stays} runs on in this release: its data is past the one before it"
+            ))));
         }
         if !host.is_healthy() {
             return Err(Halt::Step(io::Error::other(

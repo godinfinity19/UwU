@@ -12,10 +12,11 @@ use common::issued::{enrollment, issue, manifest, signer_hex, stack};
 use common::machine::Disk;
 use common::platter::{unless_it_goes_down, Reached};
 use common::root::Root;
-use common::server::{Server, BOTH};
+use common::server::{with_media, Server};
 use common::NOW;
 use uwu_agent::{Component, Durable, Ended, Fsync, NotInstalled};
 
+const BOTH: [Component; 2] = [Component::Engine, Component::Media];
 const ENGINE: &str = include_str!("../deploy/stacks/engine.yaml");
 const MEDIA: &str = include_str!("../deploy/stacks/media.yaml");
 
@@ -72,7 +73,7 @@ fn offered_a_second(is_sick: bool) -> Server {
     server.issue(1, '1', None);
     assert!(server.run(4));
     if is_sick {
-        server.machine.borrow_mut().sick.push(stack('2', &BOTH).leak());
+        server.machine.borrow_mut().sick.push(with_media('2').leak());
     }
     server.issue(2, '2', Some(1));
     server
@@ -178,7 +179,11 @@ fn prepared() -> Root {
 
 /// Release `number` of the engine and the media service, which names nothing to go back to.
 fn install(root: &Root, component: Component, number: u8) -> Result<(), NotInstalled> {
-    let artifact = stack(char::from(b'0' + number), &BOTH);
+    install_images(root, component, number, char::from(b'0' + number))
+}
+
+fn install_images(root: &Root, component: Component, number: u8, version: char) -> Result<(), NotInstalled> {
+    let artifact = stack(version, &BOTH);
     root.hand(&issue(&manifest(number.into(), None, &artifact), &artifact));
     root.install(component)
 }
@@ -196,40 +201,75 @@ fn is_installed(root: &Root, (component, number): (Component, u8), stopped: Opti
     stood
 }
 
+/// The syncs of an install of a component that was here before.
+const SYNCS: u32 = 9;
+
+/// A component that runs by release 1 is installed from release 2, and the power goes at each sync of that, with each
+/// of these names on the disk: it has the one or the other whole, `check` holds, and release 2 can be installed still.
+fn wherever_the_power_goes(component: Component, each: &[Reached], check: impl Fn(&Root, bool, &str)) {
+    let runs = |number: u8| vec![format!("{}.env {number}", component.name())];
+    for (which, reached) in each.iter().enumerate() {
+        for stopped in std::iter::once(None).chain((0..SYNCS).map(Some)) {
+            for syncs in 0.. {
+                let root = prepared();
+                install(&root, component, 1).unwrap_or_else(|e| panic!("{e:?}"));
+                root.disk.platter.reached.set(Some(*reached));
+                let is_done = is_installed(&root, (component, 2), stopped, syncs);
+
+                let at = format!("names {which}, stopped {stopped:?}, sync {syncs}");
+                let found = root.files();
+                let has_second = found == runs(2);
+                assert!(has_second || found == runs(1) && !is_done, "{at}: {found:?}");
+                check(&root, has_second, &at);
+                install(&root, component, 2).unwrap_or_else(|e| panic!("{at}: {e:?}"));
+                if is_done {
+                    assert_eq!(syncs, SYNCS, "{at}");
+                    break;
+                }
+            }
+        }
+    }
+}
+
 /// The names in its folder reach the disk in no order Root could count on.
 #[test]
 fn a_component_is_installed_whole_or_not_at_all_and_its_number_is_never_behind_it() {
     let each: [Reached; 6] = [
         NONE,
         ALL,
+        |name| name == "media.env",
+        |name| name == "media.env.partial",
+        |name| name == "media.newest",
+        |name| name == "media.newest.partial",
+    ];
+    wherever_the_power_goes(Component::Media, &each, |root, has_second, at| {
+        if has_second {
+            let first = install(root, Component::Media, 1);
+            assert!(matches!(first, Err(NotInstalled::Refused(_))), "{at}");
+        }
+    });
+}
+
+/// An engine with the newer images may have been started with them, so those of before are over; one without them never
+/// was, and still has its own.
+#[test]
+fn an_engine_that_has_newer_images_has_never_forgotten_the_ones_before() {
+    let each: [Reached; 6] = [
+        NONE,
+        ALL,
         |name| name == "engine.env",
         |name| name == "engine.env.partial",
-        |name| name == "engine.newest",
-        |name| name == "engine.newest.partial",
+        |name| name == "engine.ran",
+        |name| name == "engine.ran.partial",
     ];
-    for (which, reached) in each.into_iter().enumerate() {
-        for stopped in [None, Some(0), Some(1), Some(2), Some(3), Some(4), Some(5)] {
-            for syncs in 0.. {
-                let root = prepared();
-                install(&root, Component::Engine, 1).unwrap_or_else(|e| panic!("{e:?}"));
-                root.disk.platter.reached.set(Some(reached));
-                let is_done = is_installed(&root, (Component::Engine, 2), stopped, syncs);
-
-                let at = format!("names {which}, stopped {stopped:?}, sync {syncs}");
-                let found = root.files();
-                let has_second = found == ["engine.env 2"];
-                assert!(has_second || found == ["engine.env 1"] && !is_done, "{at}: {found:?}");
-                if has_second {
-                    let first = install(&root, Component::Engine, 1);
-                    assert!(matches!(first, Err(NotInstalled::Refused(_))), "{at}");
-                }
-                install(&root, Component::Engine, 2).unwrap_or_else(|e| panic!("{at}: {e:?}"));
-                if is_done {
-                    break;
-                }
-            }
-        }
-    }
+    wherever_the_power_goes(Component::Engine, &each, |root, has_second, at| {
+        let again = install_images(root, Component::Engine, 2, '1');
+        let is_refused = matches!(again, Err(NotInstalled::Refused(_)));
+        assert!(
+            is_refused == has_second && (has_second || again.is_ok()),
+            "{at}: {again:?}"
+        );
+    });
 }
 
 /// The key a component starts with, once it can be started: it is told of its images last, and by then it has the rest of
@@ -253,6 +293,9 @@ fn is_a(name: &OsStr, kind: &str) -> bool {
     Path::new(name).extension().is_some_and(|ending| ending == kind)
 }
 
+/// The syncs of the first install of a component, whose key is made with it.
+const FIRST_SYNCS: u32 = 10;
+
 /// On a host the component was never on, where nothing of an older release makes up for what the power took.
 #[test]
 fn a_component_can_be_started_only_once_it_has_all_it_runs_by_and_its_key_is_then_for_good() {
@@ -266,7 +309,7 @@ fn a_component_can_be_started_only_once_it_has_all_it_runs_by_and_its_key_is_the
     ];
     for component in BOTH {
         for (which, reached) in each.into_iter().enumerate() {
-            for stopped in std::iter::once(None).chain((0..=7).map(Some)) {
+            for stopped in std::iter::once(None).chain((0..FIRST_SYNCS).map(Some)) {
                 for syncs in 0.. {
                     let at = format!("{component:?}, names {which}, stopped {stopped:?}, sync {syncs}");
                     if is_started_right(component, reached, stopped, syncs, &at) {
@@ -289,5 +332,8 @@ fn is_started_right(component: Component, reached: Reached, stopped: Option<u32>
     install(&root, component, 1).unwrap_or_else(|e| panic!("{at}: {e:?}"));
     let now = key_it_starts_with(&root, component, at);
     assert!(key.is_none() || key == now, "{at}: another key");
+    if is_done && stopped.is_none() {
+        assert_eq!(syncs, FIRST_SYNCS, "{at}");
+    }
     is_done
 }

@@ -9,9 +9,10 @@
 //! `Home::apply` takes it from there: the artifact is digested as it is written to the agent's own disk, the allowlisted
 //! actions run on named components, never a command, a path or an address (`Action`), and the release is applied once
 //! the host answers. An unhealthy one, or one whose step was tried three times without ending, goes back to the healthy
-//! release before it. Each step is decided from the journal on the host's disk (`next_step`), so a reboot at any moment
-//! resumes where it stopped, a release that takes the host down is counted by the boots it cost, and one older than a
-//! release already begun is never begun (`Sequence`).
+//! release before it, all but an engine that was moved on from it (`Ran`): that one runs on in what it has. Each step is
+//! decided from the journal on the host's disk (`next_step`), so a reboot at any moment resumes where it stopped, a
+//! release that takes the host down is counted by the boots it cost, and one older than a release already begun is never
+//! begun (`Sequence`).
 //!
 //! Which server and generation the host is under it hears from the product (ADR-206): it is let in once, by the token
 //! its server was prepared with (`Prepared`), and known afterwards by a key it made itself (`Home::identity`), which
@@ -47,6 +48,7 @@ mod newest;
 mod prepared;
 mod product;
 mod program;
+mod ran;
 mod random;
 mod release;
 mod releases;

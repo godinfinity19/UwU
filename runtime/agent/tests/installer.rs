@@ -51,11 +51,18 @@ fn it_writes_what_the_component_it_was_started_for_runs_by_and_nothing_of_anothe
 
     root.install(Component::Engine).unwrap_or_else(|e| panic!("{e:?}"));
 
-    assert_eq!(names_in(&root.stacks()), ["engine.env", "engine.newest", "keys"]);
+    assert_eq!(
+        names_in(&root.stacks()),
+        ["engine.env", "engine.newest", "engine.ran", "keys"]
+    );
     assert_eq!(
         read(&root.stacks().join("engine.env")),
         format!("IMAGE_N8N=registry.example.test/uwu/n8n@sha256:{}\n", "1".repeat(64))
     );
+    // the agent asks both, by its own user, before it has an image brought
+    for asked in ["engine.env", "engine.ran"] {
+        assert_eq!(mode_of(&root.stacks().join(asked)), 0o644, "{asked}");
+    }
     assert_eq!(names_in(&root.shapes()), ["engine.yaml"]);
     assert_eq!(read(&root.shapes().join("engine.yaml")), ENGINE);
 
@@ -118,7 +125,7 @@ fn a_fetch_leaves_the_host_as_it_was_whether_the_images_came_or_not() {
     let root = Root::handed(&prepared(), &first());
     root.install(Component::Engine).unwrap_or_else(|e| panic!("{e:?}"));
     let as_it_was = || {
-        ["engine.env", "engine.newest", "keys/engine.key"]
+        ["engine.env", "engine.newest", "engine.ran", "keys/engine.key"]
             .map(|name| read(&root.stacks().join(name)))
             .to_vec()
     };
@@ -137,7 +144,10 @@ fn a_fetch_leaves_the_host_as_it_was_whether_the_images_came_or_not() {
                 "{component:?}: {ended:?}"
             );
         }
-        assert_eq!(names_in(&root.stacks()), ["engine.env", "engine.newest", "keys"]);
+        assert_eq!(
+            names_in(&root.stacks()),
+            ["engine.env", "engine.newest", "engine.ran", "keys"]
+        );
         assert_eq!(names_in(&root.shapes()), ["engine.yaml"]);
         assert_eq!(as_it_was(), before);
     }

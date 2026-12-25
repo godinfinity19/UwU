@@ -13,12 +13,16 @@ use uwu_agent::{
     Sequence, Turn, Unheard,
 };
 
-use super::issued::{enrollment, issue, manifest, signer_hex, stack, Issued};
+use super::issued::{enrollment, issue, manifest, signer_hex, stack_of, Issued};
 use super::machine::{Disk, Machine};
 use super::root::Root;
 use super::{release, NOW};
 
-pub const BOTH: [Component; 2] = [Component::Engine, Component::Media];
+/// The stack of a release whose media service is of `version`, beside the one engine all of them have: a release that
+/// moves an engine on has no way back for it (`moved_on.rs`), and what is told and written of one is told here.
+pub fn with_media(version: char) -> Vec<u8> {
+    stack_of(&[(Component::Engine, 'e'), (Component::Media, version)])
+}
 
 /// The product's side of the door: the newest release of the host's generation while nobody reported it, and the first
 /// report of each release of that generation. It knows no other by its number.
@@ -98,6 +102,10 @@ impl Host for Shared {
         self.0.borrow().now_ms()
     }
 
+    fn can_take(&self, component: Component, artifact: &Path) -> io::Result<bool> {
+        self.0.borrow().can_take(component, artifact)
+    }
+
     fn bring(&mut self, component: Component, artifact: &Path) -> io::Result<()> {
         self.0.borrow_mut().bring(component, artifact)
     }
@@ -142,9 +150,9 @@ impl Server {
         }
     }
 
-    /// Release number `sequence`, issued with images of `version`, going back to the release `back`.
+    /// Release number `sequence`, issued `with_media` of `version`, going back to the release `back`.
     pub fn issue(&self, sequence: u64, version: char, back: Option<u64>) {
-        let artifact = stack(version, &BOTH);
+        let artifact = with_media(version);
         let back = back.map(|sequence| release(&format!("2026.12.24-{sequence}")));
         self.offer(&manifest(sequence, back, &artifact), &artifact);
     }
@@ -202,8 +210,9 @@ impl Server {
 
     pub fn runs(&self, version: char) -> bool {
         let machine = self.machine.borrow();
-        BOTH.iter()
-            .all(|c| machine.runs(*c) == Some(&stack(version, &BOTH)[..]))
+        [Component::Engine, Component::Media]
+            .iter()
+            .all(|c| machine.runs(*c) == Some(&with_media(version)[..]))
     }
 
     /// The agent's journal, as it stands on the disk.

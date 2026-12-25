@@ -70,6 +70,10 @@ impl Host for Machine {
         NOW.ms()
     }
 
+    fn can_take(&self, _: Component, _: &Path) -> io::Result<bool> {
+        Ok(true)
+    }
+
     fn bring(&mut self, _: Component, _: &Path) -> io::Result<()> {
         Ok(())
     }

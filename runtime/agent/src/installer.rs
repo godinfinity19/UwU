@@ -4,8 +4,9 @@
 //! takes nothing on the agent's word: the release handed over is checked again here at each, against the signer's key
 //! the server's first boot brought to Root.
 //!
-//! What it holds: whatever becomes of the agent, a host runs only images its signer named for this server, and no
-//! component goes back to a release before the newest it had, but the one that release itself goes back to (`Newest`).
+//! What it holds: whatever becomes of the agent, a host runs only images its signer named for this server, no component
+//! goes back to a release before the newest it had, but the one that release itself goes back to (`Newest`), and an
+//! engine is never run again by images it was moved on from (`Ran`).
 //! What it cannot hold: whether the signer has issued a newer one since, or taken this one's authority away, which the
 //! product says to the agent alone.
 
@@ -19,6 +20,7 @@ use std::process::{Command, Stdio};
 use crate::crypto::Sha256Hasher;
 use crate::disk::{partial_of, replace, write_whole, Durable, PRIVATE, READABLE};
 use crate::newest::Newest;
+use crate::ran::Ran;
 use crate::random::secret;
 use crate::release::{Component, Manifest, Signature};
 use crate::releases::{ARTIFACT, MANIFEST, SIGNATURE};
@@ -106,11 +108,14 @@ impl Installer<'_> {
         self.shapes.join(format!("{}.yaml", component.name()))
     }
 
-    /// Have on the host what the component will run by: its images, or nothing at all is written, then its key and its
-    /// two files, each under a name nothing reads yet.
+    /// Have on the host what the component will run by: its images, or nothing at all is written, then its key, the word
+    /// that it has run by them, and its two files, each under a name nothing reads yet. The word comes before it can be
+    /// true, and a component that never came to run by them still has the images it runs.
     fn prepare(&self, component: Component, run: &Run) -> Result<(), NotInstalled> {
         self.bring_images(component, run)?;
         self.keep_key(component)?;
+        let ran = Ran::of(component, self.stacks)?.with(&run.images);
+        replace(self.disk, &self.file(component, "ran"), ran.as_bytes(), READABLE)?;
         let shape = partial_of(&self.shape(component));
         write_whole(self.disk, &shape, run.shape.as_bytes(), READABLE)?;
         let images = partial_of(&self.file(component, "env"));
@@ -156,7 +161,13 @@ impl Installer<'_> {
                 "a release no older than the newest installed here, or the one that goes back to",
             ));
         }
-        Ok((manifest, newest, runs.remove(&component)))
+        let run = runs.remove(&component);
+        if let Some(run) = &run {
+            if !Ran::of(component, self.stacks)?.admits(&run.images) {
+                return Err(NotInstalled::Refused("images its data was not moved on from"));
+            }
+        }
+        Ok((manifest, newest, run))
     }
 
     /// The release handed over and what it runs: signed by this host's signer, for this server, and whole.

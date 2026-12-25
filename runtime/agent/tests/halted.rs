@@ -12,10 +12,10 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
-use common::issued::{manifest, stack};
+use common::issued::manifest;
 use common::machine::Disk;
 use common::program::Recorded;
-use common::server::{Server, BOTH};
+use common::server::{with_media, Server};
 use common::NOW;
 use serde_json::{json, Value};
 use uwu_agent::{now_ms, Action, Component, Durable, Ended, Home, Host, Manifest, Systemd};
@@ -66,7 +66,7 @@ fn a_unit_that_fails_is_named_with_how_it_did() {
         ("uwu-install@media.service", "step"),
     ] {
         let server = Server::new();
-        let artifact = stack('1', &BOTH);
+        let artifact = with_media('1');
         // this host has no clock but the real one
         let lasting = Manifest {
             expires_at_ms: now_ms() + 3_600_000,

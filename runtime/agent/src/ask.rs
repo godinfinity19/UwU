@@ -57,7 +57,7 @@ pub enum Ended {
     Healthy,
     /// It was unhealthy, and the healthy one before it was put back.
     RolledBack,
-    /// It was unhealthy, and nothing could be put back.
+    /// It was unhealthy, and not all of the one before it could be put back. What works of it runs on, the engine too.
     Stuck,
     /// It is not one this host applies: nothing ran for it.
     Refused(Reason),
@@ -72,7 +72,7 @@ pub enum Reason {
     Malformed,
     OtherServer,
     OtherGeneration,
-    /// It is not for an agent of this version.
+    /// It is not for an agent of this version, or for an engine whose data is past the images it names.
     Incompatible,
     /// What came with it is not the artifact it names.
     OtherArtifact,

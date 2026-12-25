@@ -18,7 +18,9 @@ use std::time::{Duration, Instant};
 
 use crate::home::Host;
 use crate::product::now_ms;
+use crate::ran::Ran;
 use crate::release::{Action, Component};
+use crate::stack::Stack;
 
 /// The folder in the agent's home that Root's one-shots are handed their release from (`LoadCredential=` in their units).
 const HANDED: &str = "handed";
@@ -169,6 +171,15 @@ impl Systemd {
 impl Host for Systemd {
     fn now_ms(&self) -> u64 {
         now_ms()
+    }
+
+    /// One the release does not name leaves the host, whatever it has run.
+    fn can_take(&self, component: Component, artifact: &Path) -> io::Result<bool> {
+        let stack = Stack::read(&fs::read(artifact)?).map_err(|_| io::Error::other("no stack document"))?;
+        let Some(images) = stack.file_of(component) else {
+            return Ok(true);
+        };
+        Ok(Ran::of(component, &self.stacks)?.admits(&images))
     }
 
     /// Every ask waits for the unit's job, so this ends once it is done or failed.

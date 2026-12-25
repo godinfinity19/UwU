@@ -6,8 +6,8 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use common::issued::{manifest, stack};
-use common::server::{Server, BOTH};
+use common::issued::manifest;
+use common::server::{with_media, Server};
 use common::NOW;
 use uwu_agent::{Ended, Manifest, Reason, Turn};
 
@@ -16,7 +16,7 @@ const FETCHES: [&str; 2] = ["fetch engine", "fetch media"];
 
 /// Release `sequence` of a server that had none, as long to be begun in as Rust Ops gives one.
 fn issue_for_a_day(server: &Server, sequence: u64, version: char) {
-    let artifact = stack(version, &BOTH);
+    let artifact = with_media(version);
     let lasting = Manifest {
         expires_at_ms: server.machine.borrow().now_ms + 23 * HOUR_MS,
         ..manifest(sequence, None, &artifact)
