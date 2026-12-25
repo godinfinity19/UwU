@@ -40,6 +40,19 @@ export async function noteKey(secret: Uint8Array, purpose: NotePurpose): Promise
   )
 }
 
+const kept = new Map<string, CryptoKey>()
+
+/**
+ * That key, derived once for as long as this isolate or process lives. The key is kept and never its
+ * promise: a Worker may not wait in one request for what another request began.
+ */
+export async function keptNoteKey(secret: Uint8Array, purpose: NotePurpose): Promise<CryptoKey> {
+  const name = `${purpose}:${toBase64Url(secret)}`
+  const key = kept.get(name) ?? (await noteKey(secret, purpose))
+  kept.set(name, key)
+  return key
+}
+
 /** What the seal covers. JSON keeps the parts apart: no two lists of texts are written alike. */
 const sealed = (at: string, claims: string, bound: readonly string[]): Uint8Array =>
   new TextEncoder().encode(JSON.stringify([VERSION, at, claims, ...bound]))
