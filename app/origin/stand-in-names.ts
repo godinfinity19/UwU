@@ -1,11 +1,11 @@
-/** For the tests of names: a name server of a few lines, which says what it is told of each name. */
+/** For the tests of names, and for the rehearsal's scene: a name server of a few lines, which says what it is told of each. */
 import dgram from 'node:dgram'
 
 import { ipv6Groups } from '../src/lib/net/private-address'
 
 export type Told =
   | 'silence'
-  | 'nobody has it'
+  | keyof typeof FAILURES
   | {
       readonly addresses?: readonly string[]
       /** The name they are given under, when it is only another name for that. */
@@ -15,7 +15,10 @@ export type Told =
 
 const TYPE = { A: 1, CNAME: 5, AAAA: 28 }
 const HEAD = 12
-const NOBODY_HAS_IT = 3
+/** What a server says instead of an address, by its number on the wire. */
+const FAILURES = { 'it could not say': 2, 'nobody has it': 3 } as const
+const isFailure = (told: Told): told is keyof typeof FAILURES =>
+  typeof told === 'string' && told in FAILURES
 
 const isIPv6 = (address: string): boolean => address.includes(':')
 const bytesOf = (address: string): number[] =>
@@ -44,20 +47,23 @@ function readQuestion(message: Buffer): { name: string; type: number; end: numbe
 
 function answerTo(message: Buffer, told: Exclude<Told, 'silence'>): Buffer {
   const { name, type, end } = readQuestion(message)
-  const isKnown = told !== 'nobody has it'
-  const { addresses = [], alias } = isKnown ? told : {}
+  const failure = isFailure(told) ? FAILURES[told] : 0
+  const { addresses = [], alias } = isFailure(told) ? {} : told
   const asked = addresses.filter((address) => type === (isIPv6(address) ? TYPE.AAAA : TYPE.A))
   const records = [
     ...(alias ? [record(wireName(name), TYPE.CNAME, wireName(alias))] : []),
     ...asked.map((address) => record(wireName(alias ?? name), type, bytesOf(address))),
   ]
-  const head = [...message.subarray(0, 2), 0x81, 0x80 | (isKnown ? 0 : NOBODY_HAS_IT)]
+  const head = [...message.subarray(0, 2), 0x81, 0x80 | failure]
   const counts = [0, 1, 0, records.length, 0, 0, 0, 0]
   return Buffer.from([...head, ...counts, ...message.subarray(HEAD, end), ...records.flat()])
 }
 
 /** One that answers by `tell`, each time anew, and what it was asked: `servers` is for `namesAt`. */
-export async function nameServer(tell: (name: string, times: number) => Told) {
+export async function nameServer(
+  tell: (name: string, times: number) => Told,
+  { address: here = '127.0.0.1', port: at = 0 } = {},
+) {
   const socket = dgram.createSocket('udp4')
   const asked: string[] = []
   socket.on('message', (message, { port, address }) => {
@@ -65,9 +71,9 @@ export async function nameServer(tell: (name: string, times: number) => Told) {
     asked.push(name)
     const told = tell(name, asked.filter((other) => other === name).length)
     if (told === 'silence') return
-    const wait = told === 'nobody has it' ? 0 : (told.afterMs ?? 0)
+    const wait = isFailure(told) ? 0 : (told.afterMs ?? 0)
     setTimeout(() => socket.send(answerTo(message, told), port, address, () => undefined), wait)
   })
-  await new Promise<void>((resolve) => socket.bind(0, '127.0.0.1', resolve))
-  return { servers: [`127.0.0.1:${socket.address().port}`], asked, stop: () => socket.close() }
+  await new Promise<void>((resolve) => socket.bind(at, here, resolve))
+  return { servers: [`${here}:${socket.address().port}`], asked, stop: () => socket.close() }
 }

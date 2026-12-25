@@ -17,7 +17,8 @@ export interface NamesOptions {
   readonly tryMs?: number
 }
 
-const hasNone = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === 'ENODATA'
+const failedWith = (error: unknown, code: string): boolean =>
+  (error as NodeJS.ErrnoException).code === code
 
 /** Every machine's own name for itself, which nobody is asked for (RFC 6761). */
 const isThisMachine = (host: string): boolean => host === 'localhost' || host.endsWith('.localhost')
@@ -29,14 +30,20 @@ export function namesAt({ servers, tryMs = 2_000 }: NamesOptions = {}): Addresse
     // names it gives up one that takes a second and a half, as the name of a customer's far server may.
     const resolver = new Resolver({ timeout: tryMs, tries: 2 })
     if (servers) resolver.setServers(servers)
+    const ask = (family: 4 | 6): Promise<string[]> =>
+      family === 4 ? resolver.resolve4(host) : resolver.resolve6(host)
     const found = async (family: 4 | 6): Promise<LookupAddress[]> => {
-      const addresses = await (family === 4 ? resolver.resolve4(host) : resolver.resolve6(host))
+      // a server that could not say is asked once more, as by the system's own lookup; Node's resolver takes it as said
+      const addresses = await ask(family).catch((error: unknown) => {
+        if (failedWith(error, 'ESERVFAIL')) return ask(family)
+        throw error
+      })
       return addresses.map((address) => ({ address, family }))
     }
     // IPv6 only for a name that has nothing else. The container has no way out by it, and Node gives every address but
     // the last a quarter of a second: with one it cannot reach at the end, a far host would never be connected to.
     return found(4).catch((error: unknown) => {
-      if (hasNone(error)) return found(6)
+      if (failedWith(error, 'ENODATA')) return found(6)
       throw error
     })
   }
