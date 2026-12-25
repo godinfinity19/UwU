@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { contaboHosting } from '@/lib/contabo/adapter';
 import { contaboSettings, isReinstallOn, opsCommandKey } from '@/lib/env';
 import { UPLOAD_LIMITER } from '@/lib/guardrails/edge-limiter';
-import type { HostingError, HostingProvider } from '@/lib/hosting/port';
+import type { HostingError, HostingProvider, ProviderServer } from '@/lib/hosting/port';
 import { reportServerTrouble } from '@/lib/observability/server';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { IDEMPOTENT } from '@/lib/supabase/fetch';
@@ -51,7 +51,7 @@ type Outcome =
   | { readonly answer: 'unknown'; readonly why: Unknown; readonly detail?: string };
 type Held<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly why: Refusal };
 /** A managed server's record, as the door reads it in its organisation. */
-type ServerRecord = { readonly provider: string; readonly region: string | null; readonly plan: string | null };
+type ServerRecord = { readonly provider: string; readonly region: string | null; readonly plan: string | null; readonly hostname: string | null };
 
 const accepted = (reference: string): Outcome => ({ answer: 'accepted', reference });
 const refused = (why: Refusal, detail?: string): Outcome => ({ answer: 'refused', why, detail });
@@ -107,7 +107,9 @@ async function answerLookup(allocation: string): Promise<Response> {
     console.warn(`[ops.hosting] ${allocation}:lookup names no allocation`);
     return failed(400, 'allocation');
   }
-  const provider = await providerOf(org.value, allocation);
+  const record = await recordOf(org.value, allocation);
+  if (!record.ok) return askFailed('lookup', allocation, 503, record.why);
+  const provider = providerFor(record.value);
   if (!provider.ok) return askFailed('lookup', allocation, 503, provider.why);
   const found = await provider.value.findServer(nameOf(allocation));
   if (!found.ok) return askFailed('lookup', allocation, 502, refusalOf(found.error), detailOf(found.error));
@@ -115,6 +117,7 @@ async function answerLookup(allocation: string): Promise<Response> {
   if (held.kind === 'one') {
     const { providerId, status, endsOn } = held.server;
     note(`[ops.hosting] ${allocation}:lookup server ${providerId} ${status}${endsOn ? ` ends ${endsOn}` : ''}`);
+    await keepAddress(org.value, allocation, record.value, held.server);
     return answered(LOOKUP_ANSWERS.server(providerId, status, endsOn));
   }
   note(`[ops.hosting] ${allocation}:lookup ${held.kind}`);
@@ -254,7 +257,7 @@ async function carry(command: OrderCommand, org: string): Promise<Outcome> {
   if (!provider.ok) return refused(provider.why);
   switch (command.command) {
     case 'create':
-      return create(provider.value, record.value, command);
+      return create(provider.value, org, record.value, command);
     case 'cancel':
       return cancel(provider.value, org, command.allocation);
     case 'reinstall':
@@ -266,17 +269,22 @@ async function carry(command: OrderCommand, org: string): Promise<Outcome> {
  * A create looks first: a server already named for the allocation is the order, with the host it was prepared for, and
  * two are a person's to settle. Only a server about to be ordered has its host prepared, and nothing is ordered without.
  */
-async function create(provider: HostingProvider, record: ServerRecord, { allocation, generation }: OrderCommand): Promise<Outcome> {
+async function create(provider: HostingProvider, org: string, record: ServerRecord, { allocation, generation }: OrderCommand): Promise<Outcome> {
   if (!record.plan || !record.region) return refused('incomplete');
   const name = nameOf(allocation);
   const found = await provider.findServer(name);
   if (!found.ok) return refused(refusalOf(found.error), detailOf(found.error));
-  if (found.value.kind === 'one') return accepted(found.value.server.providerId);
+  if (found.value.kind === 'one') {
+    await keepAddress(org, allocation, record, found.value.server);
+    return accepted(found.value.server.providerId);
+  }
   if (found.value.kind === 'several') return unknown('several');
   const host = await prepareHost(allocation, generation);
   if (!host.ok) return refused(host.why, host.detail);
   const made = await provider.createServer({ productId: record.plan, region: record.region, name, ...host.data });
-  return made.ok ? accepted(made.value.providerId) : wrote(made.error);
+  if (!made.ok) return wrote(made.error);
+  await keepAddress(org, allocation, record, made.value);
+  return accepted(made.value.providerId);
 }
 
 /** A cancel ends the server the journal's accepted create named, in the receipt's organisation. */
@@ -339,9 +347,23 @@ function tell(command: OrderCommand, outcome: Outcome): void {
 /** The record of `allocation` in `org`: its provider, product and region. */
 async function recordOf(org: string, allocation: string): Promise<Held<ServerRecord>> {
   const admin = createSupabaseAdminClient();
-  const { data, error } = await admin.from('managed_servers').select('provider, region, plan').eq('org_id', org).eq('id', allocation).maybeSingle();
+  const { data, error } = await admin.from('managed_servers').select('provider, region, plan, hostname').eq('org_id', org).eq('id', allocation).maybeSingle();
   if (error) return unread('managed_servers', error);
   return data ? { ok: true, value: data } : { ok: false, why: 'no-server' };
+}
+
+/**
+ * Keeps the provider's address of a server on its record, which is where the customer's Servers page reads it: the
+ * journal holds none, and the rest of the row is drawn from the journal (`0057`). Written only when it is an address and
+ * differs; a provider that says none yet leaves what is there. A write that fails is logged and fails nothing, since
+ * the command's answer stands either way and the next lookup writes it.
+ */
+async function keepAddress(org: string, allocation: string, record: ServerRecord, server: ProviderServer): Promise<void> {
+  const address = z.ipv4().safeParse(server.ipv4);
+  if (!address.success || address.data === record.hostname) return;
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.from('managed_servers').update({ hostname: address.data }).eq('org_id', org).eq('id', allocation);
+  if (error) console.warn(`[ops.hosting] ${allocation}: the server's address was not kept:`, error.code ?? '', error.message);
 }
 
 /** The adapter of the provider `allocation` stands at, by its record in `org`. */

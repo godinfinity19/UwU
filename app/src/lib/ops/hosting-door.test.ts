@@ -394,6 +394,66 @@ describe('the host of a new server', () => {
   });
 });
 
+describe('the server’s address', () => {
+  const found = (ipv4: string | null) =>
+    state.provider.findServer.mockReturnValue(ok({ kind: 'one', server: { providerId: '9002', status: 'running', ipv4, endsOn: null } }));
+  const hostname = (): unknown => state.db.tables.managed_servers!.find((row) => row.id === ALLOCATION)?.hostname;
+  const writes = () => queriesBy(state.db, 'admin').filter((query) => query.table === 'managed_servers' && query.op === 'update');
+
+  it('is kept on its record once a lookup finds the server with one, in its own organisation alone', async () => {
+    found('203.0.113.9');
+    await answered(request(lookup));
+    expect(hostname()).toBe('203.0.113.9');
+    expect(state.db.tables.managed_servers!.find((row) => row.id === ANOTHER_SERVER)?.hostname).toBeUndefined();
+    expect(writes().map((query) => query.filters)).toEqual([[['org_id', 'eq', ORG], ['id', 'eq', ALLOCATION]]]);
+  });
+
+  it('is kept when an order finds its server made, and when it makes one that has it already', async () => {
+    found('203.0.113.9');
+    await answered(request(create));
+    expect(hostname()).toBe('203.0.113.9');
+    state.provider.findServer.mockReturnValue(ok<ServerByName>({ kind: 'none' }));
+    state.provider.createServer.mockReturnValue(ok({ providerId: '9003', status: 'provisioning', ipv4: '198.51.100.7', endsOn: null }));
+    await answered(request(create));
+    expect(hostname()).toBe('198.51.100.7');
+  });
+
+  it('is written once, follows the provider when it changes, and stays while the provider says none', async () => {
+    found('203.0.113.9');
+    await answered(request(lookup));
+    await answered(request(lookup));
+    expect(writes()).toHaveLength(1);
+    found(null);
+    await answered(request(lookup));
+    expect(hostname()).toBe('203.0.113.9');
+    found('198.51.100.7');
+    await answered(request(lookup));
+    expect(hostname()).toBe('198.51.100.7');
+    expect(writes()).toHaveLength(2);
+  });
+
+  it('is only ever an address: whatever else the provider puts there is not written', async () => {
+    for (const said of ['not an address', '203.0.113.9 <b>', 'https://203.0.113.9/']) {
+      found(said);
+      await answered(request(lookup));
+    }
+    expect(writes()).toEqual([]);
+  });
+
+  it('never fails the lookup or the order when it cannot be written', async () => {
+    found('203.0.113.9');
+    state.db.failures['managed_servers:update'] = { code: '57014', message: 'canceling statement due to statement timeout' };
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      expect(await answered(request(lookup))).toMatchObject({ status: 200 });
+      expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'accepted', reference: '9002' } });
+      expect(warned).toHaveBeenCalledTimes(2);
+    } finally {
+      warned.mockRestore();
+    }
+  });
+});
+
 describe('a cancel', () => {
   it('ends the server the journal’s accepted order names, and says so with its reference', async () => {
     state.db.tables.ops_intents!.unshift({ id: 39, org_id: ORG, server_id: ALLOCATION, generation: 1, kind: 'create', attempt: 1, outcome: 'refused', provider_ref: null });
