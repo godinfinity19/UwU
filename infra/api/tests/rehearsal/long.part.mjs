@@ -3,6 +3,9 @@
 // waits, breaks and works on as it is told; the front, the tunnel and the Worker are the real scene's.
 //
 // The tests run beside each other, since all they do is wait: about five and a half minutes.
+//
+// Whoever leaves here leaves the tunnel, where the Worker stood: `wrangler dev` keeps a request of its own open for one
+// that was left, and goes on waiting.
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -14,7 +17,7 @@ import { putAppBack, putStandInApp } from './stand-in-app.mjs'
 const askThrough = (path, options) => ask(HOMES.ovh, { path, ...options })
 const between = (ms, from, to) => assert.ok(ms >= from * 1_000 && ms < to * 1_000, `${ms} ms is not between ${from} and ${to} s`)
 
-describe('an answer that takes its time', { concurrency: true }, () => {
+describe('an answer that takes its time', { concurrency: 12 }, () => {
   before(putStandInApp)
   after(putAppBack)
 
@@ -38,10 +41,11 @@ describe('an answer that takes its time', { concurrency: true }, () => {
     between(words.at(-1).at - words[0].at, 3, 6)
   })
 
+  /** A request as the Worker sends it on, from somebody in its place. */
+  const asTheWorker = async (path, claims) => ({ host: TUNNEL.name, path, headers: { 'x-uwu-passage': await passageFor({ host: DASHBOARD, path }, claims) } })
+
   it('from somebody who cannot open an envelope it is given up on the way, after 125 seconds', async () => {
-    const path = '/late/150'
-    const passage = await passageFor({ host: DASHBOARD, path })
-    const { status, ms } = await ask(TUNNEL, { host: TUNNEL.name, path, headers: { 'x-uwu-passage': passage } })
+    const { status, ms } = await ask(TUNNEL, await asTheWorker('/late/150', { unwraps: false }))
     assert.equal(status, 504)
     between(ms, 125, 127)
   })
@@ -69,10 +73,11 @@ describe('an answer that takes its time', { concurrency: true }, () => {
 
     it(`the app hears that nobody waits any more, ${when}`, async () => {
       const stays = seconds + 5
-      await assert.rejects(open(HOMES.ovh, { path: `/works/${when}`, signal: AbortSignal.timeout(stays * 1_000) }), { name: 'AbortError' })
-      await wait(3_000)
+      const asked = open(TUNNEL, { ...(await asTheWorker(`/works/${when}`, { unwraps: true })), signal: AbortSignal.timeout(stays * 1_000) })
+      // by then the late one has its envelope open, and the early one nothing
+      await Promise.allSettled([asked, wait((stays + 2) * 1_000)])
       const left = JSON.parse((await askThrough('/left')).text)
-      between(left[when] ?? 0, stays - 1, stays + 3)
+      between(left[when] ?? 0, stays - 1, stays + 1)
     })
   }
 })
