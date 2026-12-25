@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react';
 
 import { saveAccount } from '@/app/(dashboard)/account/actions';
-import { PasswordLink, SignOutButton } from '@/app/(dashboard)/account/own-keys';
+import { PasswordLink, SignOutButton } from '@/app/(dashboard)/account/sign-in-controls';
 import type { ActionResult } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
 import { keepTyped } from '@/lib/keep-typed';

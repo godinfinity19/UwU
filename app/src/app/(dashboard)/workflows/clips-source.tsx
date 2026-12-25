@@ -3,6 +3,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 
 import type { ActionResult } from '@/lib/action-result';
+import { answered } from '@/lib/answered';
 import type { ClipsAutomationView, StoryAutomationView } from '@/lib/automation/automations';
 import type { ChannelAsk, ChannelPage } from '@/lib/automation/channel-page';
 import type { GoogleView } from '@/lib/google-way/view';
@@ -15,7 +16,6 @@ import type { Publication } from '@/lib/publishing/publications';
 import type { StartVideo, VideoChoices, WalkAnswer, WalkCursor } from '@/lib/templates/content-repost/find';
 
 import { readChannelOverHttp } from './channel-read';
-import { answered } from '@/lib/answered';
 import { startFromChannel, startFromVideo } from './clips-actions';
 import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer } from './clips-model';
 import { readRunOverHttp } from './clips-read';

@@ -142,15 +142,19 @@ export async function loadRoster(
     }[]
   )
     // the door's own rule (`checkInvitation`): a link it would refuse is not offered
-    .filter((i) => !invitationProblem({ accepted_at: null, revoked_at: null, expires_at: i.expires_at }, now) && senderMayStill(roleOf.get(i.invited_by), i.role ?? 'member'))
+    .filter(
+      (i) =>
+        !invitationProblem({ accepted_at: null, revoked_at: null, expires_at: i.expires_at }, now) &&
+        senderMayStill(roleOf.get(i.invited_by), i.role ?? 'member'),
+    )
     .map((i) => ({
-    id: i.id,
-    email: i.email,
-    role: asRole(i.role),
-    token: canInviteAs(viewerRole, asRole(i.role)) ? i.token : null,
-    expiresAt: i.expires_at,
-    createdAt: i.created_at,
-  }))
+      id: i.id,
+      email: i.email,
+      role: asRole(i.role),
+      token: canInviteAs(viewerRole, asRole(i.role)) ? i.token : null,
+      expiresAt: i.expires_at,
+      createdAt: i.created_at,
+    }))
 
   return {
     members,

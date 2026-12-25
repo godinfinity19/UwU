@@ -11,11 +11,11 @@ import { zoneCookieOptions } from '@/lib/env'
 import { ORG_COOKIE, getActiveOrg, listMemberships, type ActiveOrg } from '@/lib/org/active'
 import {
   checkInvitation,
+  endDeadInvitationTo,
   endInvitationsFrom,
   invitationProblem,
   newInvitationToken,
   type InvitationRecord,
-  endDeadInvitationTo,
 } from '@/lib/org/invitations'
 import { asRole, can, canInviteAs, canRemoveMember, type Capability, type MemberRole } from '@/lib/org/types'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'

@@ -46,6 +46,7 @@ export type WorkspaceLoad = {
   failed: { table: WorkspaceTable; message: string }[];
   /** the installs are unknown, not none: nothing may be offered as if they were none */
   installsUnread: boolean;
+  /** the same of the runs: no page may say that nothing has run */
   runsUnread: boolean;
   /** when the collections were read from the database, which a kept summary carries with it */
   loadedAt: string;

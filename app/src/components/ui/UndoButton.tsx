@@ -99,6 +99,7 @@ export function UndoButton({
   phaseRef.current = phase;
   const commitRef = useRef(onCommit);
   commitRef.current = onCommit;
+
   useEffect(() => setMac(APPLE.test(navigator.platform)), []);
 
   // the capsule's width follows its words, so it grows into "Removed | Undo 5" instead of jumping
@@ -250,49 +251,49 @@ export function UndoButton({
                   <>
                     <Icon name={icon} size={13} />
                     {label}
-                </>
-              ) : null}
-              {phase === 'pending' ? (
-                <>
-                  <span className="text-ink-600">{doneLabel}</span>
-                  <span aria-hidden className="h-3.5 w-px bg-ink-200" />
-                  <Icon name="history" size={13} className="text-ink-800" />
-                  <span className="text-ink-900">{t('undo.undo')}</span>
-                  <Countdown value={seconds} reduce={reduce} />
-                  <kbd className="hidden rounded-sm border border-ink-200 px-1 font-sans text-xs text-ink-600 sm:inline">{key}</kbd>
-                </>
-              ) : null}
-              {phase === 'done' ? (
-                <>
-                  <Icon name="check" size={13} />
-                  {doneLabel}
-                </>
-              ) : null}
-            </motion.span>
-          </AnimatePresence>
+                  </>
+                ) : null}
+                {phase === 'pending' ? (
+                  <>
+                    <span className="text-ink-600">{doneLabel}</span>
+                    <span aria-hidden className="h-3.5 w-px bg-ink-200" />
+                    <Icon name="history" size={13} className="text-ink-800" />
+                    <span className="text-ink-900">{t('undo.undo')}</span>
+                    <Countdown value={seconds} reduce={reduce} />
+                    <kbd className="hidden rounded-sm border border-ink-200 px-1 font-sans text-xs text-ink-600 sm:inline">{key}</kbd>
+                  </>
+                ) : null}
+                {phase === 'done' ? (
+                  <>
+                    <Icon name="check" size={13} />
+                    {doneLabel}
+                  </>
+                ) : null}
+              </motion.span>
+            </AnimatePresence>
+          </span>
+        </motion.button>
+        <svg aria-hidden className="pointer-events-none absolute inset-0 size-full overflow-visible">
+          <motion.path
+            ref={pathRef}
+            fill="none"
+            strokeLinecap="round"
+            strokeWidth={STROKE}
+            className="stroke-ink-900"
+            initial={false}
+            animate={{ opacity: phase === 'pending' ? 1 : 0 }}
+            transition={{ duration: phase === 'pending' ? 0.15 : 0.2 }}
+          />
+        </svg>
+        <span aria-live="polite" className="sr-only">
+          {phase === 'pending' ? t('undo.hint', { done: doneLabel, key: mac ? 'Command Z' : 'Control Z' }) : phase === 'done' ? doneLabel : ''}
         </span>
-      </motion.button>
-      <svg aria-hidden className="pointer-events-none absolute inset-0 size-full overflow-visible">
-        <motion.path
-          ref={pathRef}
-          fill="none"
-          strokeLinecap="round"
-          strokeWidth={STROKE}
-          className="stroke-ink-900"
-          initial={false}
-          animate={{ opacity: phase === 'pending' ? 1 : 0 }}
-          transition={{ duration: phase === 'pending' ? 0.15 : 0.2 }}
-        />
-      </svg>
-      <span aria-live="polite" className="sr-only">
-        {phase === 'pending' ? t('undo.hint', { done: doneLabel, key: mac ? 'Command Z' : 'Control Z' }) : phase === 'done' ? doneLabel : ''}
       </span>
-    </span>
-    {lost ? (
-      <p role="alert" className="w-full basis-full text-xs leading-relaxed text-critical-ink">
-        {t('err.unanswered')}
-      </p>
-    ) : null}
+      {lost ? (
+        <p role="alert" className="w-full basis-full text-xs leading-relaxed text-critical-ink">
+          {t('err.unanswered')}
+        </p>
+      ) : null}
     </>
   );
 }
