@@ -1,18 +1,42 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
-> ## Update, 2026-12-25 (03:15 Cairo) — the infrastructure becomes the plan's; read this first
+> ## Update, 2026-12-25 (11:00 Cairo) — the infrastructure becomes the plan's; read this first
 >
-> - **The owner's order (24 December, 22:05 and 22:59 UTC):** nothing is filmed or sent to Google until the database, the
->   API, Redis, Rust Agent and Vault Runtime run as `NewVisionRust/MASTER-PLAN.md` has them. Never say the plan is
+> - **Goal (the owner's order, 24 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
+>   anything is filmed or sent to Google. Target 1 AM on 26 December, outer edge noon that day. Never say the plan is
 >   applied for what is only built, and never ask them to explain it again.
-> - **The database (ADR-229), on `claude/own-database`:** the services run on our server at OVH, closed, with an equal
->   copy of production in them, and production is still Supabase's. The move is a setting: `DATABASE_PHASE` goes
->   `supabase` → `moving` → `settling` → `own` through the Switch workflow, and the server's half is
->   `infra/database/stack/move/`. Before anything is paused, `/api/health` has to say `ownDatabaseAnswers: true`.
-> - **The way back** is open until `switch.sh open`; after it, only with the owner's word (`back --lose`).
-> - **What needs the owner's hand is one list:** `docs/OWNER_TASKS.md` د-٧٥. **What leaves after the move:** `W-329`.
-> - **Who does what:** one thread writes to the repository; the servers are installed by the thread on the owner's PC.
-> - **Migrations:** `0054` is taken by the agent's fourth word and `0055` by Vault; the next is `0056`.
+> - **How to choose, and how to take a request:** `CLAUDE.md` §14 and §16 and the three principle files (ADR-232).
+> - **Live:** both hosts on `29ade220` (PR 151). The database, sign-in and files are on our own PostgreSQL at OVH since
+>   03:58 Cairo on 25 December (`DATABASE_PHASE=own`, ADR-229); its copies leave encrypted every hour and every night, and
+>   one was restored whole. Media 0.19.0 on both engines. Rust Ops watches and knows no server.
+> - **Rehearsed on our own server, serving nobody:** the API, through the real tunnel (every door answered as it should, a
+>   swap in 8 s); and a whole managed server under Rust Agent (ordered, enrolled 68 s after its machine started, released
+>   to, restarted, handed to its customer, taken back).
+> - **Not live:** the API still answers from Cloudflare. Redis stands on the server and nothing uses it. Rust Agent and
+>   Vault Runtime are on no real server.
+>
+> | Branch | Holds | State |
+> |---|---|---|
+> | `claude/our-servers` | the move's rehearsal, the sealed hand-over, the vault's door (`0055`), Vault Runtime, the database stack as it runs (version 13) | reviewed; the rest joins here |
+> | `claude/api-origin` | the API on our server: `infra/api`, `app/origin`, `app/src/lib/origin` (the signed passage) | rehearsed; the bound on pages drawn at once is being proven |
+> | `claude/api-switch-checks` | the live switch proves itself first, and goes back by itself when it does not arrive | reviewed |
+> | `claude/status-cache` | the dashboard's summary through Redis, off by default | reviewed; two lines to mend before its flag |
+> | `claude/agent-ready` | Rust Agent on Ubuntu 24.04, signed releases, private images (`0054`) | walked whole; three mends before a real server: an unchanged release leaves n8n alone, a changed one waits for running work, one `stuck` release does not block the next |
+> | `claude/server-status` | a managed server's row says where it stands (`0057`) | in work |
+>
+> - **Joining them:** the four finished lines, in the table's order, onto `claude/our-servers`; then the tenant-safe links
+>   (`0056`, written and rehearsed, applied nowhere), the Deploy that builds the agent's program, and the question the
+>   release asks its own door (`ask-door`).
+> - **Next, in order:** the API's release and its install on OVH, the owner's sealed press on `/platform`, the live switch
+>   of the API (tell the coordinator before and after), a second and shorter trial of Rust Agent with the mends, the first
+>   real server, Vault Runtime's install, one full check, the 29-country trial and its removal, the filming.
+> - **Waits for the owner's own hand:** the sealed press; migrations `0046`, `0054`, `0055`, `0056`; the doors' settings;
+>   and every deletion, by their press on a card. The list: `docs/OWNER_TASKS.md` د-٧٥ and د-٧٦.
+> - **Going back** to the old database loses what was written since the move: `switch.sh back --lose` is their word alone.
+> - **Who does what:** one thread writes to the repository; the servers are installed by the thread on the owner's PC,
+>   through the coordinator. Branches that are not on GitHub yet: `/mnt/project-files/launch/branches/`.
+> - **Migrations:** `0054` is the agent's, `0055` the vault's, `0056` the links', `0057` the server's status; the next is
+>   `0058`. An hourly scheduled task resumes the work after a usage limit; it is deleted when the plan is finished.
 
 > ## Update, 2026-12-24 (22:42 Cairo) — New Vision Rust is on production; read this first
 >

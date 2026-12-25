@@ -39,9 +39,9 @@ interface without touching the core.
 ## Current focus
 **NOW (2026-12-20): 🔴 YouTube becomes an official source before Google's compliance deadline (about 2026-12-28; ADR-173, `PRD-58`). The plan is `docs/plans/2026-12-20-youtube-official-source.md`, and it is handed to a new agent through `docs/handover/2026-12-20-MASTER-PROMPT.ar.md`.**
 - **2026-12-25, the owner's order: the infrastructure becomes the plan's (`NewVisionRust/MASTER-PLAN.md`) before
-  anything is filmed or sent, whole, within one working day.** Our own PostgreSQL first (ADR-229: built and copied, not
-  switched), then the API on our server with Redis, Rust Agent on a trial machine and on its first real server, and Vault
-  Runtime; the GPU server is out, it is a purchase. The live switches of the database and of the API have the owner's
+  anything is filmed or sent, whole, within one working day.** Our own PostgreSQL first (ADR-229: live since 03:58
+  Cairo), then the API on our server with Redis, Rust Agent on a trial machine and on its first real server, and
+  Vault Runtime; the GPU server is out, it is a purchase. The live switches of the database and of the API have the owner's
   yes, each only after its rehearsal is green, and the database only while an outside copy restores whole. What needs
   their hand is one list, `OWNER_TASKS` د-٧٥.
 - **2026-12-24, 20:39 Cairo, the owner's order: New Vision Rust is on production before the letter to Google (ADR-228), live and tried by 26 December. Live since 22:42 Cairo: `e2ca267d`.** Both engines run media 0.18.0, Rust Ops is installed and stopped, and the review sample ran whole: three clips in 6 min 22 s. Left: one run in the owner's own workspace, which needs their sign-in. The order and the way back are `OWNER_TASKS` د-٧٣; what the launch leaves behind and takes away after is `W-324`.
@@ -147,7 +147,8 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | New Vision Rust on production before the letter to Google (ADR-228; PRs 145 to 147, `0032` to `0053` without `0046`) | (20:39) (يوم 24 شهر 12) | live (22:42) (يوم 24 شهر 12), `e2ca267d`; both engines on media 0.18.0 and the review sample run whole the same evening; open until a run in the owner's own workspace |
 | The contact link that crossed the two hosts (`BUG-99`) | (23:02) (يوم 24 شهر 12) | (23:30) (يوم 24 شهر 12): `CL-307`; live (00:35) (يوم 25 شهر 12) |
 | A run fails when the speech model's answer for a piece of its sound has one broken word (`BUG-100`) | (23:52) (يوم 24 شهر 12) | (00:18) (يوم 25 شهر 12): `CL-308`; live (00:35) (يوم 25 شهر 12), `2768c40c`. The first fix, at 00:06, took it for a full model; Sentry said otherwise before the merge |
-| The infrastructure of New Vision Rust as the plan has it: our own PostgreSQL, the API on our server with Redis, Rust Agent under Rust Ops, Vault Runtime (ADR-229 to ADR-231 so far) | (00:05) (يوم 25 شهر 12) | open: the database is built and copied, not switched |
+| The infrastructure of New Vision Rust as the plan has it: our own PostgreSQL, the API on our server with Redis, Rust Agent under Rust Ops, Vault Runtime (ADR-229 to ADR-231 so far) | (00:05) (يوم 25 شهر 12) | open: the database is live on our server since (3:58) (يوم 25 شهر 12); the API and Rust Agent are rehearsed there, not live |
+| The principles, the threat model and the rule for taking a request, from the owner's four pictures (ADR-232) | (4:08) (يوم 25 شهر 12) | (10:56) (يوم 25 شهر 12), as files; the weekly upkeep stays off |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
 
