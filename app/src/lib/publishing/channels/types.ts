@@ -142,7 +142,7 @@ type Common = {
   /** where a publication the platform holds stands, asked of the platform and written on its row */
   readonly advance: (step: AdvanceStep) => Promise<void>;
   /**
-   * Whether what a container holds is already up: true, false, or our word for why the platform could not be asked.
+   * Whether what a container holds is already up: true, false, or our word for why that is not known.
    * Asked before a clip whose last step may have been sent goes again; only a platform that publishes in a second
    * step has one.
    */

@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { MessageKey } from '@/lib/messages';
 import type { MetaAuth } from '@/lib/meta/graph';
-import { instagramContainerStatus, instagramPermalink, publishInstagramContainer, startInstagramReel, type InstagramStart } from '@/lib/meta/reels';
+import { instagramContainerStatus, instagramPermalink, publishInstagramContainer, startInstagramReel, type ContainerCode, type InstagramStart } from '@/lib/meta/reels';
 
 import { imageTypeOf } from '../images';
 import { dropKeptCover, keptCoverAddress } from '../kept-covers';
@@ -131,12 +131,15 @@ async function advanceContainer(step: AdvanceStep): Promise<void> {
   }
 }
 
-/** Whether a container's post is already on the account, as Meta says it now. */
+/** Which of Meta's words settle whether a container's post is up; under `IN_PROGRESS`, or none at all, it may go up yet. */
+const IS_UP: Partial<Record<ContainerCode, boolean>> = { PUBLISHED: true, FINISHED: false, ERROR: false, EXPIRED: false };
+
+/** Whether a container's post is already on the account, as Meta says it now; a word that settles nothing sends nothing. */
 async function containerIsUp({ orgId, account, containerId }: ContainerStep): Promise<boolean | MessageKey> {
   const auth = metaAuthFor(account);
   if (!auth) return 'pub.err.notSetUp';
   const status = await instagramContainerStatus(containerId, auth);
-  if (status.ok) return status.value.code === 'PUBLISHED';
+  if (status.ok) return IS_UP[status.value.code] ?? 'pub.err.notAsked';
   await unread(orgId, account, status.error, `Instagram container ${containerId} could not be read from Meta before its clip was sent again`);
   return 'pub.err.notAsked';
 }
