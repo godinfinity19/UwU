@@ -1,15 +1,16 @@
 // The most that comes to the app at one moment, and what the container holds of it. First what honest use brings: the
 // thirty-six sounds of six hours of video, which its workflow sends all at once and never again, beside sixteen stretches
-// of files whose engine takes its time; none may be lost. Then every room of the front (`app/origin/rooms.ts`) at its
-// fullest. Whoever signs in meanwhile waits for nobody. The local Worker has no ear, so the app is told to ask the scene's
-// (edge.mjs), and put back afterwards. It takes about seven minutes.
+// of files whose engine takes its time. None may be lost, though a page may have to bring one again: a person has room for
+// three of them at the door. Then every room of the front (`app/origin/rooms.ts`) at its fullest. Whoever signs in
+// meanwhile waits for nobody. The local Worker has no ear, so the app is told to ask the scene's (edge.mjs), and put back
+// afterwards. It takes about seven minutes.
 import assert from 'node:assert/strict'
 import { createCipheriv, createHash, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { after, before, test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
 
-import { bring, counted, seconds, slowDown, statusOf, STRETCH_BYTES, timesBeside } from './bodies.mjs'
+import { bring, bringInTheEnd, counted, seconds, slowDown, statusOf, STRETCH_BYTES, timesBeside } from './bodies.mjs'
 import { sumOf } from './edge.mjs'
 import { ENGINE, HOMES, ask, memory, restarts, swap, watchMemory } from './scene.mjs'
 import { makeWorkspace, waitForFile } from './workspace.mjs'
@@ -66,7 +67,7 @@ async function hear(home, { address, pass, n, bytes = SOUND_BYTES, signal }) {
   return said.words ? `${status} ${said.n === n && said.words[0].w === sumOf(sound)}` : `${status} ${said.refused ?? said.error}`
 }
 
-const stretchesOf = (people) => people.flatMap((person) => Array.from({ length: TABS }, () => bring(person)))
+const stretchesOf = (people, send) => people.flatMap((person) => Array.from({ length: TABS }, () => send(person)))
 
 /** A large write nobody asked for, one of many from a few addresses and sessions; a few come each second. */
 async function write(i) {
@@ -113,16 +114,17 @@ after(async () => {
 
 test('six hours of sound beside sixteen stretches of files: all are heard and taken in', async (t) => {
   const [runner, ...others] = people
-  const sent = { sounds: piecesOf(runner).map((piece) => hear('ovh', piece)), stretches: stretchesOf(others.slice(0, 4)) }
+  const sent = { sounds: piecesOf(runner).map((piece) => hear('ovh', piece)), stretches: stretchesOf(others.slice(0, 4), bringInTheEnd) }
   const { sounds, stretches } = await allOf(t, sent)
   assert.deepEqual(sounds, Array(PIECES).fill('200 true'))
-  assert.deepEqual(stretches, Array(4 * TABS).fill(200))
+  assert.equal(stretches.length, 4 * TABS)
+  assert.ok(stretches.every((said) => said.startsWith('200 ')), 'every stretch was taken in')
 })
 
 test('every room of the front full at once: the container lives, and no sound of eighty is lost', async (t) => {
   const pieces = [27, 27, 26].flatMap((count, i) => piecesOf(people[i], count))
   const writes = Array.from({ length: 200 }, (_, i) => write(i))
-  const { sounds } = await allOf(t, { sounds: pieces.map((piece) => hear('ovh', piece)), stretches: stretchesOf(people), writes })
+  const { sounds } = await allOf(t, { sounds: pieces.map((piece) => hear('ovh', piece)), stretches: stretchesOf(people, bring), writes })
   assert.deepEqual(sounds, Array(80).fill('200 true'))
 })
 

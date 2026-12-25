@@ -14,11 +14,30 @@ export const slowDown = ({ stretchMs = 0, soundMs = 0 } = {}) =>
 /** What was answered, or how the connection broke: the Worker on this machine now and then cuts a large body short. */
 export const statusOf = (asked) => asked.then(({ status }) => status, ({ code }) => code)
 
-/** One stretch of a run's file of so many, and what it was answered. */
-export function bring({ run, cookie, address = '198.51.100.9', of = 1 }) {
+/** Sends one stretch of a run's file of so many. */
+function sendStretch({ run, cookie, address = '198.51.100.9', of = 1 }) {
   const path = `/api/clips/${run}/source?offset=0&total=${of * STRETCH_BYTES}`
   const headers = { cookie, 'cf-connecting-ip': address, 'content-type': 'application/octet-stream', 'content-length': STRETCH_BYTES }
-  return statusOf(ask(HOMES.ovh, { path, method: 'POST', headers, body: Buffer.concat([...clipPieces(STRETCH_BYTES)]) }))
+  return ask(HOMES.ovh, { path, method: 'POST', headers, body: Buffer.concat([...clipPieces(STRETCH_BYTES)]) })
+}
+
+/** One stretch, and what it was answered. */
+export const bring = (stretch) => statusOf(sendStretch(stretch))
+
+/** As often as a page sends one stretch before it gives its file up (`MOST_TRIES`). */
+const MOST_TRIES = 8
+
+/**
+ * One stretch as a page sends it (`uploadSource`): what may pass by itself it tries again, and no sooner than it was told
+ * to. The last answer, and which try it came at.
+ */
+export async function bringInTheEnd(stretch) {
+  for (let tries = 1; ; tries += 1) {
+    const { status, headers } = await sendStretch(stretch).catch(() => ({ status: 0, headers: {} }))
+    const mayPass = status === 0 || status === 429 || (status >= 500 && status !== 507)
+    if (!mayPass || tries === MOST_TRIES) return `${status} at try ${tries}`
+    await wait(Math.max(2 ** (tries - 1), headers['retry-after'] ?? 0) * 1_000)
+  }
 }
 
 /** How often each answer came, for a line of the report. */

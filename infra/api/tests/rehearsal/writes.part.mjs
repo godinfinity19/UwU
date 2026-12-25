@@ -122,12 +122,21 @@ function dripFrom(headers) {
   return Promise.all(sent)
 }
 
-test('a large body that does not say how long it is, is refused before any of it is taken in', async () => {
+/** A body in parts that is soon over: the Worker of this machine hands an answer on no sooner than that. */
+async function* inParts() {
+  for (let i = 0; i < 4; i += 1) {
+    yield 'x'
+    await wait(500)
+  }
+}
+
+test('a large body that does not say how long it is, is refused', async () => {
   const answers = ['/api/engine-model', `/api/clips/${own.run}/source?offset=0`, '/login'].map((path) =>
-    send({ path, address: '198.51.100.3', body: dripping() }),
+    send({ path, address: '198.51.100.3', body: inParts() }),
   )
   assert.deepEqual(await Promise.all(answers), [411, 411, 411])
-  assert.match(logOf(container()), /a write was refused: it does not say how long it is/)
+  const log = logOf(container())
+  for (const kind of ['sound', 'file', 'write']) assert.match(log, new RegExp(`a ${kind} was refused: it does not say how long it is`))
 })
 
 for (const [who, headers] of Object.entries({
