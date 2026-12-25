@@ -2,10 +2,11 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { fromOffset, release, sized, type ClipBytes } from '@/lib/publishing/clip-bytes';
+import { fromOffset, release, type ClipBytes } from '@/lib/publishing/clip-bytes';
 import { VIMEO_PRIVACY, type VimeoComments, type VimeoLicense, type VimeoPrivacy } from '@/lib/publishing/options/limits';
 import { platformFail, platformOk, type PlatformError, type PlatformResult } from '@/lib/publishing/platform-error';
 import { platformAnswer } from '@/lib/publishing/platform-http';
+import { carrying } from '@/lib/publishing/sized-body';
 import { oneLine } from '@/lib/text';
 
 import { VIMEO_ACCEPT, VIMEO_API, VIMEO_ID, vimeoCall, vimeoErrorOf } from './api';
@@ -142,14 +143,12 @@ async function patchFrom(uploadLink: string, clip: ClipBytes, offset: number): P
   const part = offset > 0 ? fromOffset(clip, offset) : clip;
   let res: Response;
   try {
-    const init: RequestInit & { duplex: 'half' } = {
+    const init = carrying(part, {
       method: 'PATCH',
       headers: { 'tus-resumable': TUS_VERSION, 'upload-offset': String(offset), 'content-type': 'application/offset+octet-stream' },
-      body: sized(part),
       redirect: 'manual',
       signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
-      duplex: 'half',
-    };
+    });
     res = await fetch(uploadLink, init);
   } catch (error) {
     await release(part);

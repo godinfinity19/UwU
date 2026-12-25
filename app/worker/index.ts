@@ -39,13 +39,23 @@ import {
 import { dispatchVaultReconcile } from '../src/lib/live/vault-dispatch'
 import { requireVaultKey } from '../src/lib/live/worker-config'
 import { serverReportingOptions } from '../src/lib/observability/error-reporting'
+import { answerFromOrigin, callOrigin } from '../src/lib/origin/gate'
 import { openLiveSocket } from './live'
 
 export { Room } from './room'
 
 const next = nextHandler as Required<Pick<ExportedHandler<Env>, 'fetch'>>
 
-/** The app called in process, with the token its internal route asks for; throws without the vault key. */
+/** Trouble with a setting, or with our own server while the API lives there: for the log and the error tracker. */
+const tell = (line: string): void => {
+  console.warn(line)
+  captureMessage(line, 'error')
+}
+
+/**
+ * The app where the API lives (`lib/origin/gate.ts`), called in process while that is here, with the token its
+ * internal route asks for; throws without the vault key.
+ */
 async function internalApp(
   env: Env,
   ctx: ExecutionContext,
@@ -53,28 +63,25 @@ async function internalApp(
   const secret = requireVaultKey(env)
   return {
     // made here, not received, so it carries no `cf` details; the app's internal route reads none
-    fetch: async (request) => next.fetch(request as Parameters<typeof next.fetch>[0], env, ctx),
+    fetch: async (request) =>
+      (await callOrigin(request, { env, tell })) ??
+      next.fetch(request as Parameters<typeof next.fetch>[0], env, ctx),
     // the dashboard's host, which `internalRequest` also names in the Host header the middleware routes by
     origin: env.DASHBOARD_URL || 'http://localhost',
     token: await internalToken(secret),
   }
 }
 
-const tellOfPhase = (line: string): void => {
-  console.warn(line)
-  captureMessage(line, 'error')
-}
-
 const handler = {
   async fetch(request, env, ctx) {
     // while the data moves (`lib/database/pause.ts`), before anything that could reach it
-    const paused = pausedAnswer(request, workerPhase(env, tellOfPhase))
+    const paused = pausedAnswer(request, workerPhase(env, tell))
     if (paused) return paused
     const { pathname } = new URL(request.url)
     if (pathname === LIVE_SOCKET_PATH) return openLiveSocket(request, env)
-    // the app's internal routes are called in process by the handlers below; from outside they do not exist
+    // the app's internal routes are called by the handlers below; from outside they do not exist
     if (pathname.startsWith(INTERNAL_PATH_PREFIX)) return new Response('not found', { status: 404 })
-    return next.fetch(request, env, ctx)
+    return (await answerFromOrigin(request, { env, tell })) ?? next.fetch(request, env, ctx)
   },
 
   /**
@@ -83,7 +90,7 @@ const handler = {
    * handover and the Vault calls nobody answered, which queue nothing (ADR-199). None stops the others; a minute in which any failed still fails.
    */
   async scheduled(_controller, env, ctx) {
-    if (isClockHeld(workerPhase(env, tellOfPhase))) return
+    if (isClockHeld(workerPhase(env, tell))) return
     const app = await internalApp(env, ctx)
     await runEach({
       health: () => dispatchHealthPlan(app.fetch, env.ENGINE_HEALTH, app.origin, app.token),
@@ -99,7 +106,7 @@ const handler = {
    * checked or started, acknowledged, or left for the queue to retry.
    */
   async queue(batch, env, ctx) {
-    if (isClockHeld(workerPhase(env, tellOfPhase))) return letGoWhilePaused(batch.messages)
+    if (isClockHeld(workerPhase(env, tell))) return letGoWhilePaused(batch.messages)
     const app = await internalApp(env, ctx)
     const { automation, rest: notAutomation } = splitAutomation(batch.messages)
     const { publishing, rest } = splitQueued(notAutomation)

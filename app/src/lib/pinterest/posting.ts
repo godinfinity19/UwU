@@ -7,6 +7,7 @@ import { base64Of, clipForm, release, type ClipBytes } from '@/lib/publishing/cl
 import { imageTypeOf } from '@/lib/publishing/images';
 import type { PinterestBoard } from '@/lib/publishing/options/types';
 import { platformFail, platformOk, type PlatformResult } from '@/lib/publishing/platform-error';
+import { carrying } from '@/lib/publishing/sized-body';
 import { oneLine } from '@/lib/text';
 
 import { bearer, PINTEREST_API, PINTEREST_ID, pinterestCall } from './api';
@@ -109,14 +110,12 @@ export async function uploadPinterestVideo(input: { readonly token: string; read
   }
   let res: Response;
   try {
-    const init: RequestInit & { duplex: 'half' } = {
+    const init = carrying(form, {
       method: 'POST',
       headers: { 'content-type': form.type },
-      body: form.body,
       redirect: 'manual',
       signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
-      duplex: 'half',
-    };
+    });
     res = await fetch(address, init);
   } catch (error) {
     return platformFail({ kind: 'unreachable', detail: error instanceof Error ? oneLine(error.message) : 'upload failed' });

@@ -9,16 +9,12 @@
  */
 
 import { LIVE_SOCKET_PATH } from '../live/protocol'
-import { createNonce } from '../net/csp'
+import { backSoonAnswer } from '../net/back-soon'
 import { CRAWLER_FILES, SITE_PAGES, isDashboardHostName } from '../site-paths'
 
-import { PAUSE_WORDS, pausePage, type PauseLocale } from './pause-page'
 import { readPhase, type DatabasePhase } from './phase'
 
 export const RETRY_AFTER_SECONDS = 120
-
-/** `LOCALE_COOKIE` of `lib/i18n.ts`, which would bring every message into the Worker's entry; a test holds the two. */
-const LOCALE_COOKIE = 'rf_locale_v2'
 
 const HEALTH_PATH = '/api/health'
 
@@ -33,14 +29,11 @@ const SIGN_IN_PATHS: ReadonlySet<string> = new Set(['/login', '/auth/callback', 
 /** Behind these a read may keep something too: a run's place, a renewed platform sign-in, a connected account. */
 const KEEPING_PREFIXES = ['/api/', '/auth/'] as const
 
-/** The security headers every page of ours leaves with (`next.config.mjs`), which this answer does not pass through. */
-const SECURITY_HEADERS: Readonly<Record<string, string>> = {
-  'X-Frame-Options': 'DENY',
-  'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'strict-origin-when-cross-origin',
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
-  'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',
-}
+/** What a paused visitor reads (`lib/net/back-soon.ts`). It promises and never explains our machinery. */
+const REASON = {
+  en: 'We are improving the service and your work is safe. This page opens by itself when we are done.',
+  ar: 'نحسّن الخدمة الآن، وعملك محفوظ. تُفتح هذه الصفحة من نفسها حين ننتهي.',
+} as const
 
 const isRead = ({ method }: Request): boolean => method === 'GET' || method === 'HEAD'
 
@@ -69,46 +62,11 @@ const OPEN_IN: Partial<Record<DatabasePhase, (request: Request) => boolean>> = {
   settling: isOpenWhileSettling,
 }
 
-function localeOf(headers: Headers): PauseLocale {
-  const chosen = (headers.get('cookie') ?? '').split(';').map((pair) => pair.trim())
-  return chosen.includes(`${LOCALE_COOKIE}=ar`) ? 'ar' : 'en'
-}
-
-const isPageLoad = (request: Request): boolean =>
-  isRead(request) && !request.headers.has('rsc') && (request.headers.get('accept') ?? '').includes('text/html')
-
-/** The answer's body and type, in the shape its asker can read. */
-function sayTo(request: Request): { body: string; type: string; policy: string } {
-  const locale = localeOf(request.headers)
-  const { title, body } = PAUSE_WORDS[locale]
-  const sentence = `${title}. ${body}`
-  const nothing = "default-src 'none'; frame-ancestors 'none'"
-  // a server action's caller takes a plain-text answer as the words of the error it throws
-  if (request.headers.has('next-action')) return { body: sentence, type: 'text/plain', policy: nothing }
-  if (!isPageLoad(request)) {
-    return { body: JSON.stringify({ error: 'paused', message: sentence }), type: 'application/json', policy: nothing }
-  }
-  const nonce = createNonce()
-  const policy = `${nothing}; img-src 'self'; style-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'`
-  return { body: pausePage(locale, nonce), type: 'text/html; charset=utf-8', policy }
-}
-
 /** The pause's answer to `request`, or null when the request goes on as usual. No session is read or renewed. */
 export function pausedAnswer(request: Request, phase: DatabasePhase): Response | null {
   const isOpen = OPEN_IN[phase]
   if (!isOpen || isOpen(request)) return null
-  const { body, type, policy } = sayTo(request)
-  return new Response(request.method === 'HEAD' ? null : body, {
-    status: 503,
-    headers: {
-      ...SECURITY_HEADERS,
-      'Content-Type': type,
-      'Content-Security-Policy': policy,
-      'Content-Language': localeOf(request.headers),
-      'Cache-Control': 'no-store',
-      'Retry-After': String(RETRY_AFTER_SECONDS),
-    },
-  })
+  return backSoonAnswer(request, { reason: REASON, error: 'paused', status: 503, retryAfterSeconds: RETRY_AFTER_SECONDS })
 }
 
 let toldOfUnreadable = false

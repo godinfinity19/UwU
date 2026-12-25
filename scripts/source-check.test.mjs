@@ -83,12 +83,15 @@ test('pictures, styles, docs and paths that only begin with the words need no ch
   assert.deepEqual(checksFor(branchOf()), { rust: false, types: false, deploy: false })
 })
 
-test('what npm run deploy:test reads needs it: a Wrangler file wherever it is, a script, the packages it is held to, the workflows, the mails', () => {
+test('what npm run deploy:test reads needs it: a Wrangler file wherever it is, a script, the front of our own server, the packages it is held to, the workflows, the server’s scripts, the mails', () => {
   for (const path of [
     '.github/workflows/deploy.yml',
     '.github/workflows/switch.yml',
+    'infra/api/install.sh',
     'infra/database/mail/mails.mjs',
     'infra/database/stack/compose.yaml',
+    'app/origin/main.ts',
+    'app/src/lib/origin/note.ts',
     'app/wrangler.jsonc',
     'app/wrangler.production.jsonc',
     'addons/wrangler.toml',
@@ -454,9 +457,9 @@ test('the deploy’s tests read app/ as the commit holds it, so a setting made r
   }
 })
 
-test('the deploy’s tests find what the commit holds beside the app, not the tree’s: both workflows, the mails and their stack', () => {
+test('the deploy’s tests find what the commit holds beside the app, not the tree’s: both workflows, the server’s scripts, the mails and their stack', () => {
   const repo = throwawayRepo('source-check')
-  const beside = ['.github/workflows/deploy.yml', '.github/workflows/switch.yml', 'infra/database/mail/mails.mjs', 'infra/database/stack/compose.yaml']
+  const beside = ['.github/workflows/deploy.yml', '.github/workflows/switch.yml', 'infra/api/install.sh', 'infra/database/mail/mails.mjs', 'infra/database/stack/compose.yaml']
   try {
     const committed = Object.fromEntries(beside.map((path) => [path, `${path} as committed\n`]))
     repo.commit('feat(x): an app and its deploy', { 'app/wrangler.jsonc': '{}\n', ...committed })

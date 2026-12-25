@@ -90,7 +90,9 @@ describe('clipForm', () => {
     const data = bytes(23);
     const form = clipForm({ key: 'uploads/1:video:2', policy: 'eyJ=' }, clipOf(data), 'clip.mp4');
     if (!form) throw new Error('no form');
-    const parsed = await new Response(form.body, { headers: { 'content-type': form.type } }).formData();
+    const written = await new Response(form.body).arrayBuffer();
+    expect(form.length).toBe(written.byteLength);
+    const parsed = await new Response(written, { headers: { 'content-type': form.type } }).formData();
     expect(parsed.get('key')).toBe('uploads/1:video:2');
     expect(parsed.get('policy')).toBe('eyJ=');
     const file = parsed.get('file') as File;

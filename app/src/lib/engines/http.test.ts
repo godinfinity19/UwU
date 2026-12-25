@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
+import { INSIDE_ADDRESS_CODE } from '@/lib/net/private-address'
+
 import { MAX_BODY_BYTES, requestEngine } from './http'
 
 /**
@@ -28,8 +30,24 @@ function streamed(chunks: number, size: number, status = 200): Response {
   return new Response(body, { status })
 }
 
+/** What `fetch` rejects with when our own server's way out refuses to open an inside address. */
+const refusedInside = () =>
+  new TypeError('fetch failed', { cause: Object.assign(new Error('inside'), { code: INSIDE_ADDRESS_CODE }) })
+
 afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+describe('requestEngine — a host that leads inside only once it is connected to', () => {
+  it.each(['GET', 'POST'] as const)('reads as the address check does, for a %s: nothing was sent', async (method) => {
+    const fetched = vi.fn(() => Promise.reject(refusedInside()))
+    vi.stubGlobal('fetch', fetched)
+    expect(await requestEngine({ ...req, method }, z.unknown())).toEqual({
+      ok: false,
+      error: { kind: 'refused', reason: 'resolvesPrivate' },
+    })
+    expect(fetched).toHaveBeenCalledOnce()
+  })
 })
 
 describe('requestEngine — how much of an answer is read', () => {

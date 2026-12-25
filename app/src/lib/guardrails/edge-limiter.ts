@@ -2,6 +2,8 @@ import 'server-only'
 
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 
+import { remoteLimiter } from '@/lib/edge/remote'
+import { servedBy } from '@/lib/served-by'
 import { reportServerTrouble } from '@/lib/observability/server'
 
 /**
@@ -28,16 +30,20 @@ export const ENGINE_LIMITER = 'ENGINE_RATE_LIMITER'
  */
 export const UPLOAD_LIMITER = 'UPLOAD_RATE_LIMITER'
 
+export const SHARED_LIMITERS = [AUTH_LIMITER, ENGINE_LIMITER, UPLOAD_LIMITER] as const
+export type SharedLimiterName = (typeof SHARED_LIMITERS)[number]
+
 const isSharedLimiter = (value: unknown): value is SharedLimiter =>
   typeof value === 'object' && value !== null && typeof Reflect.get(value, 'limit') === 'function'
 
 /**
- * The named binding, or `undefined` off the Worker — `next dev`, `next start`
- * and the tests have no Cloudflare context, and the per-isolate limit alone
- * applies there. On the Worker a missing binding is a deployment mistake, so
+ * The named binding, asked through the Worker's edge door on our own server, or `undefined` elsewhere off
+ * the Worker: `next dev`, `next start` and the tests have no Cloudflare context, and the per-isolate limit
+ * alone applies there. On the Worker a missing binding is a deployment mistake, so
  * it is told instead of passing quietly.
  */
-export function sharedLimiter(name: string): SharedLimiter | undefined {
+export function sharedLimiter(name: SharedLimiterName): SharedLimiter | undefined {
+  if (servedBy() === 'ovh') return remoteLimiter(name)
   let env: object
   try {
     env = getCloudflareContext().env

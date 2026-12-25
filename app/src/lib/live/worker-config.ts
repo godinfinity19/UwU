@@ -31,7 +31,7 @@ function decodeKey(raw: unknown): Uint8Array | null {
  * Takes any object: a secret is in the generated `Env` only where `wrangler types` found a local
  * env file, so on CI `Env` has no such key and a typed parameter fails the build (ISSUES ME-58).
  */
-function readVaultKey(env: object): Uint8Array | null {
+export function readVaultKey(env: object): Uint8Array | null {
   return decodeKey('TOKEN_ENCRYPTION_KEY' in env ? env.TOKEN_ENCRYPTION_KEY : undefined)
 }
 

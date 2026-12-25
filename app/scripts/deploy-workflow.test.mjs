@@ -1,8 +1,10 @@
 // Run with `npm run deploy:test` (app/). The Deploy workflow, read as GitHub reads it: the UI checks are shared out
 // whole, the deploy waits for all of them and for the gates, and what it publishes is what they looked at.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
@@ -148,9 +150,10 @@ test('each job holds the secrets and the rights it needs, and only the deploy ho
   }
 })
 
+const uploads = Object.keys(jobs).flatMap((name) => stepsOf(name).flatMap((step, at) => (step.uses?.startsWith('actions/upload-artifact@') ? [{ name, step, at }] : [])))
+
 test('the Worker is built once, and the one that was checked is the one that ships', () => {
-  const [upload, ...more] = Object.keys(jobs).flatMap((name) => stepsOf(name).flatMap((step, at) => (step.uses?.startsWith('actions/upload-artifact@') ? [{ name, step, at }] : [])))
-  assert.deepEqual(more, [])
+  const [upload] = uploads
   assert.ok(upload.name === build.name && upload.at > build.at, 'the build is handed over by the job that made it')
   assert.deepEqual(upload.step.with.path.trim().split('\n'), ['app/.open-next', 'app/.next/BUILD_ID'])
   assert.equal(upload.step.with['include-hidden-files'], true, 'both folders begin with a dot')
@@ -169,4 +172,92 @@ test('the Worker is built once, and the one that was checked is the one that shi
     assert.ok(downloads[0].place < at, `${name} takes the build before it uses it`)
     for (const step of stepsOf(name)) assert.doesNotMatch(step.run ?? '', /(?:cf:|next |run |opennextjs-cloudflare )build\b/, `${name} builds nothing`)
   }
+})
+
+test('our own server’s release is made of that same build, tried, and handed on beside the Worker', () => {
+  const pack = whereRuns('npm run release:pack')
+  assert.ok(pack.name === build.name && pack.at > build.at, 'it is packed by the job that built it')
+  assert.equal(pack.step.run, 'npm run release:pack', 'a release that fails its trial fails the step')
+  assert.equal(pack.step['working-directory'], 'app')
+  assert.equal(pack.step.if, undefined)
+
+  const [worker, release, ...more] = uploads
+  assert.deepEqual(more, [])
+  assert.ok(release.name === build.name && release.at > pack.at, 'it is handed over once it is packed')
+  assert.equal(release.step.with.path, 'app/.release')
+  assert.equal(release.step.with['include-hidden-files'], true, 'the folder begins with a dot')
+  assert.equal(release.step.with['if-no-files-found'], 'error')
+  assert.equal(release.step.with['compression-level'], 0, 'it is an archive already')
+  // it holds the keys a build makes for itself, and every day of it counts against the repository's storage
+  assert.ok(release.step.with['retention-days'] <= 3)
+  assert.notEqual(release.step.with.name, worker.step.with.name)
+  for (const { step } of uploads) assert.match(step.with.name, /\$\{\{ github\.run_attempt \}\}$/, 'a run started again uploads beside the first')
+})
+
+/** A `curl` that answers from `site` and `dashboard`, a `sleep` that does not wait, and what the step under test left. */
+function runStep(step, { site, dashboard, repository = tmpdir(), sha }) {
+  const work = mkdtempSync(join(tmpdir(), 'uwu-step-'))
+  try {
+    const answers = { 'dashboard.uwumat9.com': dashboard, 'uwumat9.com': site }
+    const curl = `#!${process.execPath}
+      const answers = ${JSON.stringify(answers)}
+      const { hostname, pathname } = new URL(process.argv.find((argument) => argument.startsWith('https://')))
+      const headers = hostname.startsWith('dashboard.') ? 'x-robots-tag: noindex, nofollow\\n' : ''
+      const said = { '/api/health': answers[hostname], '/robots.txt': 'Sitemap: https://uwumat9.com/sitemap.xml', '/': '', '/login': headers }[pathname]
+      if (said === undefined) process.exit(22)
+      process.stdout.write(pathname === '/api/health' ? JSON.stringify(said) : said)`
+    writeFileSync(join(work, 'curl'), curl, { mode: 0o755 })
+    writeFileSync(join(work, 'sleep'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+    writeFileSync(join(work, 'output'), '')
+    const env = { ...process.env, PATH: `${work}${delimiter}${process.env.PATH}`, GITHUB_SHA: sha, GITHUB_OUTPUT: join(work, 'output') }
+    const { status, stdout } = spawnSync('bash', ['-c', step.run], { cwd: repository, env, encoding: 'utf8' })
+    return { status, said: stdout, output: readFileSync(join(work, 'output'), 'utf8') }
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
+}
+
+const BUILT = 'c1'.repeat(20)
+const OLDER = 'b0'.repeat(20)
+const worker = (commit) => ({ status: 'ok', commit, servedBy: 'worker' })
+const ownServer = (commit) => ({ status: 'ok', commit, servedBy: 'ovh' })
+
+test('the commit production runs is the Worker’s, whichever release our own server runs', (t) => {
+  const repository = mkdtempSync(join(tmpdir(), 'uwu-history-'))
+  t.after(() => rmSync(repository, { recursive: true, force: true }))
+  const git = (...command) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...command], { cwd: repository, encoding: 'utf8' }).trim()
+  git('init', '-q')
+  const [older, live, sha] = ['older', 'live', 'this one'].map((message) => {
+    git('commit', '-q', '--allow-empty', '--no-verify', '-m', message)
+    return git('rev-parse', 'HEAD')
+  })
+  const step = stepsOf('plan').find(({ id }) => id === 'live')
+  assert.equal(runStep(step, { site: worker(live), dashboard: ownServer(older), repository, sha }).output, `base=${live}\n`)
+  assert.equal(runStep(step, { site: undefined, dashboard: worker(live), repository, sha }).output, 'base=\n', 'a site that does not answer gives no base')
+})
+
+test('a deploy ends well when the site and the dashboard run it', () => {
+  const smoke = stepsOf(deploy.name).find(({ name }) => name === 'Smoke')
+  const { status, said } = runStep(smoke, { site: worker(BUILT), dashboard: worker(BUILT), sha: BUILT })
+  assert.equal(status, 0, said)
+  assert.doesNotMatch(said, /::(?:error|notice|warning)/)
+  assert.equal(runStep(smoke, { site: worker(BUILT), dashboard: ownServer(BUILT), sha: BUILT }).status, 0)
+})
+
+test('a Worker that still serves another commit fails the deploy, on either host', () => {
+  const smoke = stepsOf(deploy.name).find(({ name }) => name === 'Smoke')
+  for (const hosts of [{ site: worker(OLDER), dashboard: worker(BUILT) }, { site: worker(OLDER), dashboard: ownServer(BUILT) }, { site: worker(BUILT), dashboard: worker(OLDER) }]) {
+    const { status, said } = runStep(smoke, { ...hosts, sha: BUILT })
+    assert.equal(status, 1, JSON.stringify(hosts))
+    assert.match(said, /::error::/)
+  }
+  assert.notEqual(runStep(smoke, { site: worker(BUILT), dashboard: undefined, sha: BUILT }).status, 0, 'a dashboard that does not answer')
+})
+
+test('while our own server answers the dashboard, its older release is told and not taken for a failure', () => {
+  const smoke = stepsOf(deploy.name).find(({ name }) => name === 'Smoke')
+  const { status, said } = runStep(smoke, { site: worker(BUILT), dashboard: ownServer(OLDER), sha: BUILT })
+  assert.equal(status, 0, said)
+  const notice = said.split('\n').find((line) => line.startsWith('::notice'))
+  assert.ok(notice?.includes(OLDER) && notice.includes(BUILT), said)
 })

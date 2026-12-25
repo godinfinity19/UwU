@@ -2,6 +2,9 @@ import 'server-only';
 
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 
+import { remoteEar } from '@/lib/edge/remote';
+import { servedBy } from '@/lib/served-by';
+
 import { readAnswer, type Heard } from './answer';
 import { jsonOf } from './json';
 import { refusalOf, refusalThrown, type Refusal } from './refusal';
@@ -32,8 +35,9 @@ export type ListenerError = { readonly kind: 'missing' } | Refusal | Malformed;
 export type Listened = { readonly ok: true; readonly value: Heard } | { readonly ok: false; readonly error: ListenerError };
 export type Listener = (sound: Uint8Array) => Promise<Listened>;
 
-/** The binding named `AI` in the Wrangler files, or undefined off the Worker. */
-function aiBinding(): AiRunner | undefined {
+/** The binding named `AI` in the Wrangler files, asked through the edge door on our own server, or undefined elsewhere off the Worker. */
+export function aiBinding(): AiRunner | undefined {
+  if (servedBy() === 'ovh') return remoteEar;
   try {
     const candidate: unknown = Reflect.get(getCloudflareContext().env, 'AI');
     return typeof candidate === 'object' && candidate !== null && typeof Reflect.get(candidate, 'run') === 'function' ? (candidate as AiRunner) : undefined;
@@ -42,10 +46,13 @@ function aiBinding(): AiRunner | undefined {
   }
 }
 
+/** The model's own answer to a sound in base64, unread: a `Response`, a refusal's too. */
+export const askRaw = (ai: AiRunner, audio: string): Promise<unknown> => ai.run(LISTENER_MODEL, { audio }, RAW);
+
 /** What Whisper answered, unread, or what stands in its place. */
 async function askWhisper(ai: AiRunner, sound: Uint8Array): Promise<{ readonly answer: unknown } | { readonly error: ListenerError }> {
   try {
-    const raw = await ai.run(LISTENER_MODEL, { audio: Buffer.from(sound).toString('base64') }, RAW);
+    const raw = await askRaw(ai, Buffer.from(sound).toString('base64'));
     if (!(raw instanceof Response)) return { answer: raw };
     if (!raw.ok) return { error: await refusalOf(raw) };
     const body = await raw.text();
@@ -68,5 +75,5 @@ export function listenWith(ai: AiRunner | undefined): Listener {
   };
 }
 
-/** The recogniser on this Worker's binding. */
+/** The recogniser where the app runs. */
 export const listen: Listener = (sound) => listenWith(aiBinding())(sound);

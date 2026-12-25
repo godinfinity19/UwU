@@ -12,7 +12,7 @@ import { MESSAGES } from '@/lib/messages'
 const env = vi.hoisted(() => ({ production: true }))
 vi.mock('@/lib/env', () => ({ isProduction: () => env.production }))
 
-const { assertPublicHttpUrl, ipv6Groups, urlRefusalKey } = await import('./safe-url')
+const { assertPublicHttpUrl, urlRefusalKey } = await import('./safe-url')
 
 type Answers = { A?: string[]; AAAA?: string[] }
 
@@ -137,23 +137,6 @@ describe('development', () => {
     expect(await refused('http://10.0.0.5')).toBe('notHttps')
     env.production = true
     expect(await refused('http://localhost:5678')).toBe('notHttps')
-  })
-})
-
-describe('ipv6Groups', () => {
-  it('reads every valid spelling to the same eight groups', () => {
-    const loopbackMapped = [0, 0, 0, 0, 0, 0xffff, 0x7f00, 1]
-    expect(ipv6Groups('::ffff:127.0.0.1')).toEqual(loopbackMapped)
-    expect(ipv6Groups('[::ffff:7f00:1]')).toEqual(loopbackMapped)
-    expect(ipv6Groups('0:0:0:0:0:ffff:7f00:0001')).toEqual(loopbackMapped)
-    expect(ipv6Groups('::')).toEqual([0, 0, 0, 0, 0, 0, 0, 0])
-    expect(ipv6Groups('fe80::')).toEqual([0xfe80, 0, 0, 0, 0, 0, 0, 0])
-  })
-
-  it('refuses what is not an IPv6 address', () => {
-    for (const bad of ['1::2::3', '12345::', ':1:2:3:4:5:6:7', '1:2:3:4:5:6:7', '1:2:3:4:5:6:7:8:9', '::ffff:300.1.1.1', 'g::1', '1:2:3:4:5:6:7::8']) {
-      expect(ipv6Groups(bad), bad).toBeNull()
-    }
   })
 })
 

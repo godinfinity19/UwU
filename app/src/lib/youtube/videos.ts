@@ -3,11 +3,12 @@ import 'server-only';
 import { z } from 'zod';
 
 import { isAccountPictureUrl } from '@/lib/publishing/account-picture-url';
-import { release, sendResumable, sized, type ClipBytes, type Reopen, type StretchAnswer } from '@/lib/publishing/clip-bytes';
+import { release, sendResumable, type ClipBytes, type Reopen, type StretchAnswer } from '@/lib/publishing/clip-bytes';
 import { askAfterLoss } from '@/lib/publishing/lost-answer';
 import type { YouTubeLicense, YouTubePrivacy } from '@/lib/publishing/options/limits';
 import { platformFail, platformOk, saidNo, type PlatformResult } from '@/lib/publishing/platform-error';
 import { platformAnswer, platformCall } from '@/lib/publishing/platform-http';
+import { carrying } from '@/lib/publishing/sized-body';
 import { oneLine } from '@/lib/text';
 
 import { googleErrorOf } from './google';
@@ -249,15 +250,13 @@ type SessionPut = { readonly range: string; readonly stretch: ClipBytes | null; 
 async function putToSession({ url, token }: Session, { range, stretch, timeoutMs }: SessionPut): Promise<StretchAnswer<Inserted>> {
   let res: Response;
   try {
-    const init: RequestInit & { duplex: 'half' } = {
+    const request = {
       method: 'PUT',
       headers: { ...bearer(token), accept: 'application/json', ...(stretch ? { 'content-type': 'video/mp4' } : {}), 'content-range': range },
-      body: stretch ? sized(stretch) : new Uint8Array(0),
       redirect: 'manual',
       signal: AbortSignal.timeout(timeoutMs),
-      duplex: 'half',
-    };
-    res = await fetch(url, init);
+    } as const;
+    res = await fetch(url, stretch ? carrying(stretch, request) : { ...request, body: new Uint8Array(0) });
   } catch (error) {
     return { kind: 'failed', error: { kind: 'unreachable', detail: error instanceof Error ? oneLine(error.message) : 'upload failed' } };
   }

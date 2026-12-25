@@ -23,8 +23,9 @@
  * is remembered by its hash in git's own folder, so a push that changed nothing there (the commit that writes a row's
  * hash) does not wait for it again; one that failed is never remembered.
  *
- * The deploy's tests are `npm run deploy:test`: what the development Worker may not share with production, and what a
- * bundle may not carry. They end in about a second (2026-12-22), so no pass of theirs is remembered.
+ * The deploy's tests are `npm run deploy:test`: what the development Worker may not share with production, what a
+ * bundle may not carry, and how a release for our own server is packed, tried and put in place. They ended in about a
+ * second on 2026-12-22 and in about twelve on 2026-12-25, so no pass of theirs is remembered.
  *
  * USAGE  node scripts/source-check.mjs            the pre-push hook: the checks the branch needs; exit 1 stops the push
  *        node scripts/source-check.mjs --always   every check whatever the branch changed (npm run source:check)
@@ -43,19 +44,22 @@ const RUNTIME = 'runtime'
 const TYPES_INPUT = /^app\/.+\.(?:[cm]?ts|tsx|jsonc?)$/
 /**
  * What `npm run deploy:test` reads outside `app/`, files and folders: the workflow whose shares and waits it checks,
- * the one that turns production's settings, and the sign-in mails with the database stack that sends them.
+ * the one that turns production's settings, the scripts that put the app on our own server, and the sign-in mails with
+ * the database stack that sends them.
  */
 const DEPLOY_BESIDE = [
   '.github/workflows/deploy.yml',
   '.github/workflows/switch.yml',
+  'infra/api',
   'infra/database/mail',
   'infra/database/stack',
 ]
 /**
- * What else `npm run deploy:test` reads: the Wrangler files, wherever one may appear, the scripts under test, and the
- * packages with the commands they are held to.
+ * What else `npm run deploy:test` reads: the Wrangler files, wherever one may appear, the scripts under test, the front
+ * of our own server's release with the modules it is bundled from, and the packages with the commands they are held to.
  */
-const DEPLOY_INPUT = /^app\/(?:scripts\/|package(?:-lock)?\.json$)|(?:^|\/)wrangler[^/]*\.(?:jsonc?|toml)$/
+const DEPLOY_INPUT =
+  /^app\/(?:scripts\/|origin\/|src\/lib\/origin\/|package(?:-lock)?\.json$)|(?:^|\/)wrangler[^/]*\.(?:jsonc?|toml)$/
 /** The hash of the last tree of `app/` the TypeScript check passed, in git's own folder (`git rev-parse --git-path`). */
 const TYPES_PASSED = 'uwu-types-passed'
 /** The hash of the last tree of `runtime/` that rustfmt, clippy and the tests all passed, beside it. */
