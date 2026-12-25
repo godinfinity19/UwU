@@ -55,7 +55,7 @@ describe('the document', () => {
 
   it('brings no sign-in to a registry while there is none', () => {
     const others = filesIn(document).filter(({ path }) => path !== '/etc/uwu-agent/registry.json');
-    expect(others).toHaveLength(2);
+    expect(others).toHaveLength(5);
     expect(filesIn(firstBootDocument({ ...given, reader: null }))).toEqual(others);
   });
 

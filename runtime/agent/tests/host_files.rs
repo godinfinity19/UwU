@@ -199,13 +199,14 @@ fn docker_says_it_has_an_image_once_its_files_are_on_the_disk() {
 
 /// What the first boot asks Ubuntu's archive for.
 fn brought() -> Vec<String> {
-    let document = first_boot();
-    let (_, asked) = document["runcmd"][0]
+    let written = written();
+    let script = written["/usr/local/sbin/uwu-first-boot"]["content"]
         .as_str()
-        .unwrap_or_default()
+        .unwrap_or_default();
+    let (_, asked) = script
         .split_once(" install ")
         .unwrap_or_else(|| panic!("a first boot that installs nothing"));
-    let (packages, _) = asked.split_once(" && ").unwrap_or((asked, ""));
+    let (packages, _) = asked.split_once(" || ").unwrap_or((asked, ""));
     packages.split(' ').map(str::to_owned).collect()
 }
 

@@ -17,8 +17,9 @@ use crate::restore::{ask, RestoreStep};
 use crate::state::ServerStatus;
 
 /// How long a server may stand at a stage of its rebuild with no sign of its new host. Installing a system takes a
-/// provider minutes, and the first boot tries to reach the product for an hour (`lib/ops/first-boot.ts`); the rest is
-/// room for a provider that is slow. A person's word that the server goes on begins it again.
+/// provider minutes, and the first boot tries again at least every ten minutes for as long as Ubuntu's archive or the
+/// product is down (`lib/ops/first-boot.ts`); the rest is room for a provider that is slow. A person's word that the
+/// server goes on begins it again.
 const HOST_SHOWS_WITHIN_MS: u64 = 3 * 3_600_000;
 
 /// One step of the check of a server its list read as `listed`, at a stage of its rebuild. The provider is asked one

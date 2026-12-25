@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# What must hold on the host of a rehearsal, one line for each: run as Root, by the document at its first boot and by
-# systemd at every one after it (`stand.sh`), so a machine nobody can sign in to says it on its console, in
-# /var/log/cloud-init-output.log and in `journalctl --unit uwu-rehearsal-look`.
+# What must hold on the host of a rehearsal, one line for each: run as Root by systemd at every boot (`stand.sh`), so a
+# machine nobody can sign in to says it on its console, and in `journalctl --unit uwu-rehearsal-look`.
 #
-# USAGE  bash look.sh <part>...   first_boot: what the first boot left; releases: what three releases do, which it
-#                                 issues; still_runs: what an earlier boot installed
+# USAGE  bash look.sh [<part>...]   first_boot: what the first boot left, once it has come to its end; releases: what
+#                                   three releases do, which it issues; still_runs: what an earlier boot installed.
+#                                   With none, the first, then whichever of the others this boot is for
 set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -117,7 +117,18 @@ asks_within() {
   esac
 }
 
+# Its packages may be slow to come and its power may be cut: it goes on until it says that it is over.
+ends() {
+  waits 3600 test -e /etc/uwu-agent/ready && return
+  journalctl --output cat --lines 40 --unit uwu-first-boot.service
+  return 1
+}
+
+is_no_longer_waited_for() { ! findmnt --noheadings --output OPTIONS / | tr ',' '\n' | grep --line-regexp sync; }
+
 first_boot() {
+  shows 'the first boot comes to its end' ends
+  shows 'the disk is no longer waited for' is_no_longer_waited_for
   shows 'Docker answers, and Compose is there' docker compose ls
   shows 'an image is on the disk before Docker says it is there' is_told_to_sync
   shows 'the agent runs' systemctl is-active uwu-agent.service
@@ -154,6 +165,8 @@ seals_with_the_key_it_was_given() {
 started_at() { docker inspect --format '{{.State.StartedAt}}' "$ENGINE"; }
 is_untouched_since() { [ "$(started_at)" = "$1" ]; }
 
+bring_images() { shows 'the image its releases run is kept for the registry' sh "$HERE/images.sh" "$HERE/images"; }
+
 releases() {
   local digest nobodys since
   digest=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["manifests"][0]["digest"])' "$HERE/images/index.json")
@@ -178,11 +191,18 @@ releases() {
   echo "facts  $(docker stats --no-stream --format '{{.Name}}: {{.MemUsage}}, {{.PIDs}} processes' "$ENGINE")"
 }
 
+is_not_done_again() { [ "$(systemctl show --value --property ConditionResult uwu-first-boot.service)" = no ]; }
+
 still_runs() {
+  shows 'nothing of the first boot is done again' is_not_done_again
   shows 'what was installed runs again' engine_answers
   shows 'the engine seals with the same key' seals_with_the_key_it_was_given
 }
 
+if [ $# = 0 ]; then
+  # the images are Docker's to bring, so not before the first boot has
+  if [ -e "$HERE/releases/1.json" ]; then set -- first_boot still_runs; else set -- first_boot bring_images releases; fi
+fi
 for part in "$@"; do "$part"; done
 [ "$missing" = 0 ] && echo "all of it holds: $*"
 exit "$missing"

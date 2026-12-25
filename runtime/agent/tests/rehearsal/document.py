@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Writes the first-boot document of a rehearsal: the product's own (`tests/contract/first-boot`), with the product and
-its registry stood in for on the host itself, since a machine made for this has no route to them, then three releases.
-cloud-init runs it whole, in the container `run.sh` starts, or on any Ubuntu 24.04 made for this and thrown away after,
-which must reach Ubuntu's archive, and ghcr.io for the engine's image (`images.sh`).
+its registry stood in for on the host itself, since a machine made for this has no route to them, and a look at what
+comes of it at every boot (`stand.sh`). cloud-init takes it whole, in the container `run.sh` starts, or on any Ubuntu
+24.04 made for this and thrown away after, which must reach Ubuntu's archive, and ghcr.io for the engine's image
+(`images.sh`). Its power may be cut at any moment of it.
 
 USAGE  python3 runtime/agent/tests/rehearsal/document.py <program> > user-data
 """
@@ -28,9 +29,8 @@ def on_host(name: str, content: bytes) -> dict:
 def document(program: bytes) -> dict:
     fixture = json.loads((HERE / "../contract/first-boot/prepared.json").read_text())
     given = fixture["given"]
-    product = json.loads(fixture["document"].removeprefix("#cloud-config\n"))
-    [command] = product["runcmd"]
     digest = hashlib.sha256(program).hexdigest()
+    product = json.loads(fixture["document"].removeprefix("#cloud-config\n").replace(given["program"], digest))
     names = f"{given['door'].removeprefix('https://')} {given['reader']['registry']}"
     known = given | {"seedHex": json.loads(SIGNER.read_text())["seedHex"]}
     ours = [
@@ -38,14 +38,9 @@ def document(program: bytes) -> dict:
         on_host("given.json", json.dumps(known).encode()),
         on_host(f"uwu-agent-{digest}", program),
     ]
-    return {
+    return product | {
         "write_files": [*product["write_files"], *ours],
-        "runcmd": [
-            f"sh {ON_HOST}/stand.sh {names}",
-            command.replace(given["program"], digest),
-            f"bash {ON_HOST}/look.sh first_boot",
-            f"sh {ON_HOST}/images.sh {ON_HOST}/images && bash {ON_HOST}/look.sh releases",
-        ],
+        "runcmd": [f"sh {ON_HOST}/stand.sh {names}", *product["runcmd"]],
     }
 
 

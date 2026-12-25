@@ -2,7 +2,8 @@
 """The product's side of a rehearsal, on the host itself: the program under its digest, the agent's door, and a registry
 of private images.
 
-The door lets in whoever asks, offers the first release that is there (`release.py`) and has not ended, and writes down
+The first two who ask for the program get half of it and then nothing, as when the product goes down in the middle. The
+door lets in whoever asks, offers the first release that is there (`release.py`) and has not ended, and writes down
 each ask without its token. It looks at no signature, which `tests/contract/enrollment` holds both sides to; what it is
 for is that the real program is brought, asks and is heard. The registry gives an image to nobody who does not sign in,
 and to nobody at all while a file named `registry-down` is here.
@@ -15,12 +16,16 @@ import pathlib
 import shutil
 import ssl
 import sys
+import time
 
 HERE = pathlib.Path(__file__).parent
 GIVEN = json.loads((HERE / "given.json").read_text())
 RELEASES = HERE / "releases"
 BLOBS = HERE / "images/blobs/sha256"
 REGISTRY_DOWN = HERE / "registry-down"
+ASKED = HERE / "program-asked"
+HALVES = 2
+HALF_WAITS_S = 15
 GENERATION = 1
 
 
@@ -41,6 +46,13 @@ def signs_in(authorization: str) -> bool:
     return authorization == f"Basic {basic}"
 
 
+def count_ask() -> int:
+    """How often the program was asked for, now included: on the disk, since the power may go in between."""
+    with ASKED.open("a") as asked:
+        print("asked", file=asked)
+    return len(ASKED.read_text().splitlines())
+
+
 class Door(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if self.path.startswith("/v2/"):
@@ -48,6 +60,9 @@ class Door(http.server.BaseHTTPRequestHandler):
             return
         program = HERE / pathlib.PurePosixPath(self.path).name
         served = self.path.startswith("/agent/uwu-agent-") and program.is_file()
+        if served and count_ask() <= HALVES:
+            self.half(program.read_bytes())
+            return
         self.send(200 if served else 404, program if served else b"")
         say(brought=program.name, served=served)
 
@@ -58,6 +73,16 @@ class Door(http.server.BaseHTTPRequestHandler):
         ask = json.loads(body)
         self.send(200, json.dumps(answer(ask), separators=(",", ":")).encode())
         say(**{name: value for name, value in ask.items() if name not in ("v", "token", "key")})
+
+    def half(self, program: bytes) -> None:
+        self.send_response(200)
+        self.send_header("content-length", str(len(program)))
+        self.end_headers()
+        self.wfile.write(program[: len(program) // 2])
+        self.wfile.flush()
+        say(brought="half")
+        time.sleep(HALF_WAITS_S)
+        self.close_connection = True
 
     def image(self) -> None:
         """What a registry answers, `/v2/<name>/manifests/<digest>` and `/v2/<name>/blobs/<digest>`."""

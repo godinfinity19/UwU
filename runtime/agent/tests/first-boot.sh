@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Rehearse a server's first boot (ADR-208): the command in `contract/first-boot/prepared.json`, as the product writes
-# it, run by `sh` the way cloud-init runs it, against the program `npm run agent:build` left in `app/public/agent/`.
-# By hand, after a change to the command or the program; it needs curl, openssl, python3 and unshare, and no network.
+# Rehearse a server's first boot (ADR-208): the files of `contract/first-boot/prepared.json`, as the product writes
+# them, and the script among them run by `sh` the way its unit runs it, from its beginning until it has come to its end
+# once, against the program `npm run agent:build` left in `app/public/agent/`. By hand, after a change to the script or
+# the program; it needs curl, openssl, python3 and unshare, and no network.
 #
-# Everything it writes lands in private mounts of its own (a user and mount namespace), and the command finds only the
-# programs named here, so nothing of this machine changes. apt, systemd and the pauses between tries only write down
-# what they were asked: `rehearsal/run.sh` is the same boot on a real systemd, with the real packages.
+# Everything it writes lands in private mounts of its own (a user and mount namespace), and the script finds only the
+# programs named here, so nothing of this machine changes. apt, dpkg and systemd only write down what they were asked:
+# `rehearsal/run.sh` is the same boot on a real systemd, with the real packages.
 #
 # USAGE  bash runtime/agent/tests/first-boot.sh
 set -euo pipefail
@@ -17,20 +18,33 @@ fi
 HERE=$(cd "$(dirname "$0")" && pwd)
 SERVED=$(cd "$HERE/../../../app/public/agent" && pwd)
 WORK=$(mktemp -d)
+READY=/etc/uwu-agent/ready
+SPOILED=/var/lib/apt/lists/spoiled
 # the namespace's own loopback, brought up without iproute2
 python3 -c 'import fcntl, socket, struct; fcntl.ioctl(socket.socket(), 0x8914, struct.pack("16sh", b"lo", 1))'
 # what a boot writes to, empty and private for each
-PLACES=(/run /usr/local/bin /etc/systemd/system /etc/polkit-1 /etc/sysusers.d)
+PLACES=(/run /usr/local/bin /usr/local/sbin /etc/containerd /etc/systemd/system /etc/polkit-1 /etc/sysusers.d
+  /etc/uwu-agent /var/lib)
 trap 'kill "${SERVER:-}" 2>/dev/null || true; umount "${PLACES[@]}" 2>/dev/null || true; rm -rf "$WORK"' EXIT
 
 DIGEST=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[0])' "$SERVED/programs.json")
-python3 - "$HERE/contract/first-boot/prepared.json" "$DIGEST" "$WORK/runcmd" <<'PY'
-import json, sys
+# the document taken apart as cloud-init does: its files under a folder of their own, and its two commands for sh
+python3 - "$HERE/contract/first-boot/prepared.json" "$DIGEST" "$WORK" "${PLACES[@]}" <<'PY'
+import json, pathlib, sys
 fixture = json.load(open(sys.argv[1]))
-document = json.loads(fixture["document"].removeprefix("#cloud-config\n"))
-[command] = document["runcmd"]
-# cloud-init's own form: a script for sh, each entry a line of it
-open(sys.argv[3], "w").write("#!/bin/sh\n" + command.replace(fixture["given"]["program"], sys.argv[2]) + "\n")
+told = fixture["document"].removeprefix("#cloud-config\n").replace(fixture["given"]["program"], sys.argv[2])
+document = json.loads(told)
+work, places = pathlib.Path(sys.argv[3]), sys.argv[4:]
+for file in document["write_files"]:
+    if not any(file["path"].startswith(f"{place}/") for place in places):
+        sys.exit(f"{file['path']} would land on this machine: name its folder in PLACES")
+    path = work / "written" / file["path"].lstrip("/")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(file["content"])
+    path.chmod(int(file["permissions"], 8))
+for name in ("bootcmd", "runcmd"):
+    [command] = document[name]
+    (work / name).write_text(command + "\n")
 PY
 HOST=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["given"]["door"].removeprefix("https://"))' "$HERE/contract/first-boot/prepared.json")
 
@@ -39,20 +53,27 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=$HOST" -addext "sub
 # an /etc of its own, since this machine may lack a folder a mount below needs; what it may not read stays behind
 cp -r /etc "$WORK/etc" 2>/dev/null || true
 mount --bind "$WORK/etc" /etc
-mkdir -p /etc/polkit-1 /etc/sysusers.d
+mkdir -p /etc/containerd /etc/polkit-1 /etc/sysusers.d /etc/uwu-agent
 printf '127.0.0.1 localhost %s\n' "$HOST" > /etc/hosts
 
-# What the command finds: three programs as they are, and stand-ins that write down what they were asked and fail as
-# often as a case says.
+# What the script finds: five programs as they are, and stand-ins that write down what they were asked, and whether the
+# host was said to be ready by then. Each fails as often as a case says, or is where the power goes.
+STAND_INS=(mount dpkg apt-get systemctl systemd-sysusers sync)
 mkdir "$WORK/bin"
-for name in curl install sha256sum; do ln -s "$(PATH=/usr/bin:/bin command -v "$name")" "$WORK/bin/$name"; done
-for name in apt-get sync systemctl systemd-sysusers sleep; do
-  cat > "$WORK/bin/$name" <<SH
+for name in curl install rm sha256sum touch; do ln -s "$(PATH=/usr/bin:/bin command -v "$name")" "$WORK/bin/$name"; done
+for name in "${STAND_INS[@]}"; do
+  cat > "$WORK/bin/$name" <<SH_IN
 #!/bin/sh
-echo "$name \$*" >> "$WORK/asked"
+said="$name \$*"
+[ ! -e $READY ] || said="\$said, once ready"
+echo "\$said" >> "$WORK/asked"
 read -r left < "$WORK/$name.fails"
-[ "\$left" -eq 0 ] || { echo "\$((left - 1))" > "$WORK/$name.fails"; exit 100; }
-SH
+case \$left in
+  0) ;;
+  cut) echo 0 > "$WORK/$name.fails"; kill -9 "\$PPID" ;;
+  *) echo "\$((left - 1))" > "$WORK/$name.fails"; exit 100 ;;
+esac
+SH_IN
   chmod +x "$WORK/bin/$name"
 done
 
@@ -66,14 +87,14 @@ class Answer(http.server.BaseHTTPRequestHandler):
         global failures
         file = folder / pathlib.PurePosixPath(self.path).name
         served = self.path.startswith("/agent/") and file.is_file()
-        # the last failure is a file that is not there yet, the ones before it a product that is down
-        status = 503 if failures > 1 else 200 if served and failures <= 0 else 404
-        failures -= 1
+        # the last failure hangs up half way, the one before is a file not there yet, the others a product that is down
+        status = 503 if failures > 2 else 404 if failures == 2 or not served else 200
         body = file.read_bytes() if status == 200 else b"no"
         self.send_response(status)
         self.send_header("content-length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        self.wfile.write(body[: len(body) // 2] if failures == 1 else body)
+        failures -= 1
     def log_message(self, *_): pass
 server = http.server.HTTPServer(("127.0.0.1", 443), Answer)
 context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -88,12 +109,15 @@ PY
 
 fail() { cat "$WORK/said" >&2; echo "FAILED: $1" >&2; exit 1; }
 
-# The host as a boot that worked leaves it: Docker started, then the program and its files, and all of it on the disk
-# before the agent starts.
+# as the host runs a command of the document; that one was killed is said by what it asked, not by this shell
+on_host() { env -i PATH="$WORK/bin" CURL_CA_BUNDLE="$WORK/cert" /bin/sh "$1" >> "$WORK/said" 2>&1; } 2>/dev/null
+
+# The host as a first boot that came to its end leaves it: Docker started, then the program and its files, and all of it
+# on the disk before anything says so, which is said before the agent starts.
 is_ready() {
   tail -n 6 "$WORK/asked" | diff - <(printf '%s\n' 'systemctl enable --now docker.service' \
     'systemd-sysusers /etc/sysusers.d/uwu-agent.conf' 'systemctl daemon-reload' 'systemctl enable uwu-agent.service' \
-    'sync ' 'systemctl start uwu-agent.service') || fail "$1"
+    'sync ' 'systemctl start uwu-agent.service, once ready') || fail "$1"
   echo "$DIGEST  /usr/local/bin/uwu-agent" | sha256sum --check --quiet || fail "$1"
   for unit in uwu-agent.service uwu-install@.service uwu-component@.service; do
     diff "$HERE/../deploy/$unit" "/etc/systemd/system/$unit" || fail "$1"
@@ -103,42 +127,74 @@ is_ready() {
   [ "$(stat -c '%a %U' /usr/local/bin/uwu-agent)" = '755 root' ] || fail "$1"
 }
 
-# A host that must not look prepared: no program, no unit, and nobody asked to start one.
+# A host that must not look prepared: no program, no unit, nothing that says it is ready, and nobody asked to start one.
 is_bare() {
-  for trace in /usr/local/bin/uwu-agent /etc/systemd/system/uwu-agent.service; do
+  for trace in /usr/local/bin/uwu-agent /etc/systemd/system/uwu-agent.service "$READY"; do
     if [ -e "$trace" ]; then fail "$1: $trace is there"; fi
   done
   if grep uwu-agent "$WORK/asked"; then fail "$1: it was asked for"; fi
 }
 
-# boot <what it shows> <is_ready|is_bare> <tries of the packages> [served=<folder>] [product=N] [apt=N] [systemctl=N]
-# where N is how often each fails before it works
+# A power cut may spoil the archive's lists, which apt would find bad at every try: they go with the first that fails.
+is_ready_without_what_was_spoiled() {
+  is_ready "$1"
+  [ ! -e "$SPOILED" ] || fail "$1: $SPOILED is there"
+  grep -qx 'apt-get clean' "$WORK/asked" || fail "$1: the packages it brought were kept"
+}
+
+# Every boot waits for the disk until the host is ready, and never after it.
+waits_for_the_disk_until_ready() {
+  : > "$WORK/asked"
+  on_host "$WORK/bootcmd" || fail "$1: its command failed"
+  if [ -e "$READY" ]; then echo -n; else echo 'mount -o remount,sync /'; fi | diff - "$WORK/asked" || fail "$1"
+}
+
+# boot <what it shows> <is_ready|is_bare|is_ready_without_what_was_spoiled> <tries> [served=<folder>] [product=N]
+#      [<stand-in>=N]
+# where N is how often each fails before it works, or `cut` for the power that goes while it works
 boot() {
-  local served=$SERVED product=0 apt=0 systemctl=0
-  if [ $# -gt 3 ]; then local "${@:4}"; fi
-  rm -f "$WORK/asked" "$WORK/ready"
-  echo "$apt" > "$WORK/apt-get.fails"
-  echo "$systemctl" > "$WORK/systemctl.fails"
-  echo 0 | tee "$WORK/sleep.fails" "$WORK/sync.fails" > "$WORK/systemd-sysusers.fails"
+  local served=$SERVED product=0 tries=0 name told
+  rm -f "$WORK/asked" "$WORK/ready" "$WORK/said"
+  for name in "${STAND_INS[@]}"; do echo 0 > "$WORK/$name.fails"; done
+  for told in "${@:4}"; do
+    case $told in served=* | product=*) local "${told?}" ;; esac
+  done
   # before the mounts, which may hide this machine's own python3
   serve "$served" "$product"
   for place in "${PLACES[@]}"; do mount -t tmpfs tmpfs "$place"; done
-  env -i PATH="$WORK/bin" CURL_CA_BUNDLE="$WORK/cert" /bin/sh "$WORK/runcmd" > "$WORK/said" 2>&1 || true
+  waits_for_the_disk_until_ready "$1"
+  cp -r "$WORK/written/." /
+  mkdir -p "$(dirname "$SPOILED")" && touch "$SPOILED"
+  for told in "${@:4}"; do
+    case $told in served=* | product=*) ;; *) echo "${told#*=}" > "$WORK/${told%%=*}.fails" ;; esac
+  done
+  : > "$WORK/asked"
+  until on_host /usr/local/sbin/uwu-first-boot; do
+    tries=$((tries + 1))
+    [ "$tries" -lt "$3" ] || break
+  done
   kill "$SERVER"; wait "$SERVER" 2>/dev/null || true
   "$2" "$1"
-  # each try waits as long as curl would before the same one
-  printf 'sleep %s\n' 0 1 2 4 8 16 32 64 128 256 512 600 600 | head -n "$3" | diff - <(grep '^sleep ' "$WORK/asked") || fail "$1"
+  # each try begins by letting go of the disk, and there were as many as were needed
+  [ "$(grep -c '^mount -o remount,async /' "$WORK/asked")" = "$3" ] || fail "$1: not $3 tries"
+  waits_for_the_disk_until_ready "$1"
   umount "${PLACES[@]}"
   echo "ok  $1"
 }
 
 boot 'the packages come, then the program, known by its digest, and it is started' is_ready 1
-boot 'a product that is down, then not serving it yet, is asked again' is_ready 1 product=2
-boot 'an archive that is down, then a lock that is held, are tried again' is_ready 3 apt=2
+boot 'a product that is down, then does not serve it yet, then hangs up half way, is asked again' is_ready 4 product=3
+boot 'an archive that is down is asked again, with nothing kept that a cut may have spoiled' \
+  is_ready_without_what_was_spoiled 2 apt-get=1
+boot 'its lists are not kept either when another holds its packages' is_ready_without_what_was_spoiled 2 apt-get=2
+boot 'a lock of dpkg that another holds is waited for' is_ready 3 dpkg=2
 boot 'a Docker that does not start at first is started again' is_ready 2 systemctl=1
-boot 'a host whose packages never come is left with no agent' is_bare 13 apt=99
-boot 'a host whose Docker never starts is left with no agent' is_bare 13 systemctl=99
+for name in "${STAND_INS[@]}"; do
+  boot "a power cut while $name works is gone on from" is_ready 2 "$name=cut"
+done
+boot 'a host whose packages never come is left with no agent' is_bare 3 apt-get=99
+boot 'a host whose Docker never starts is left with no agent' is_bare 3 systemctl=99
 mkdir "$WORK/other"
 cp "$SERVED/uwu-agent-$DIGEST" "$WORK/other/"
 printf 'x' >> "$WORK/other/uwu-agent-$DIGEST"
-boot 'a program that is not the one the order named is not run' is_bare 1 served="$WORK/other"
+boot 'a program that is not the one the order named is not run' is_bare 3 served="$WORK/other"

@@ -19,6 +19,9 @@ import { openPublicKey } from './signature';
  * the order itself, so nothing that came to stand at that address since is run. The agent reads the file and asks at
  * the door (`agent-door.ts`), as `runtime/agent/tests/contract/first-boot/` holds both sides to it.
  *
+ * cloud-init writes its files once and runs a command once, whatever comes of them, and a provider may restart a new
+ * server while they work. So the work is a unit's, which goes on with it at every boot until the host is ready.
+ *
  * Whose releases the host applies is in that file too, as the signer's public key. It is said here and never by the
  * door: an answer that carried a release and the key it is checked with would prove nothing.
  *
@@ -48,14 +51,54 @@ const BROUGHT = '/run/uwu-agent.new';
 /** The path the agent's units name. */
 const PROGRAM = '/usr/local/bin/uwu-agent';
 
+/** What prepares the host, from its beginning each time: every step of it may be taken again. */
+const SCRIPT = '/usr/local/sbin/uwu-first-boot';
+/** There once all the host runs its agent by is on its disk: the first boot is over, and no later one does it again. */
+const READY = '/etc/uwu-agent/ready';
+
+/**
+ * Said to the host at every boot, before cloud-init writes a file: until the host is ready its disk is waited for.
+ * cloud-init notes that it has written its files, and never writes them again, up to half a minute before their words
+ * are on the disk: a power cut in that time leaves each of them there and empty. `SCRIPT` ends it, since the packages
+ * would take several times as long.
+ */
+const WAITED_FOR = `[ -e ${READY} ] || mount -o remount,sync /`;
+
+const UNITS = '/etc/systemd/system';
+/**
+ * The unit the host is prepared by. A try that fails is followed by another, a second later at first and ten minutes
+ * later at the most, for as long as it takes: Ubuntu's archive or the product may be down, or dpkg's lock another's.
+ * What it says is in the journal under its name, and on the console, which a provider shows where nobody can sign in.
+ */
+const UNIT = 'uwu-first-boot.service';
+const UNTIL_READY = `[Unit]
+Description=UwUMat9 first boot
+ConditionPathExists=!${READY}
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/bin/sh ${SCRIPT}
+StandardOutput=journal+console
+Restart=on-failure
+RestartSec=1
+RestartSteps=10
+RestartMaxDelaySec=600
+`;
+/** Has every boot start the unit from the moment it is written: an enabled one would first wait for the one command. */
+const AT_EVERY_BOOT = `[Unit]\nWants=${UNIT}\n`;
+
 /**
  * What a host is brought from Ubuntu's own archive, whether or not the provider's image holds it: Docker with Compose,
  * which run its components, and AppArmor, which Docker confines them with and only recommends; polkit, which reads the
  * agent's one rule; curl and the roots it and the agent know the product's address by.
  */
 const PACKAGES = 'apparmor ca-certificates curl docker-compose-v2 docker.io polkitd';
-/** Seconds before each try, as curl waits by itself between the tries of `--retry 12`. */
-const PAUSES = '0 1 2 4 8 16 32 64 128 256 512 600 600';
+
+/** A file as cloud-init is told of one. */
+type RootsFile = Record<'path' | 'owner' | 'permissions' | 'content', string>;
 
 /** Who reads the company's private images, and at which registry. */
 type Reader = { readonly registry: string; readonly user: string; readonly token: string };
@@ -77,13 +120,17 @@ type Preparation = {
 export function firstBootDocument({ server, token, door, program, signer, reader }: Preparation): string {
   const files = [rootsFile(ENROLLMENT_FILE, JSON.stringify({ v: 1, server, token, door, ...(signer ? { signer } : {}) }))];
   if (reader) files.push(rootsFile(REGISTRY_FILE, JSON.stringify(signInOf(reader))));
-  files.push(rootsFile(IMAGES_FILE, IMAGES_ON_DISK));
-  return `#cloud-config\n${JSON.stringify({ write_files: files, runcmd: [startProgram(door, program)] })}\n`;
+  files.push(rootsFile(IMAGES_FILE, IMAGES_ON_DISK), rootsFile(SCRIPT, preparesHost(door, program)));
+  // systemd warns of a unit that others may not read
+  files.push(rootsFile(`${UNITS}/${UNIT}`, UNTIL_READY, '0644'));
+  files.push(rootsFile(`${UNITS}/multi-user.target.d/uwu-first-boot.conf`, AT_EVERY_BOOT, '0644'));
+  const told = { bootcmd: [WAITED_FOR], write_files: files, runcmd: [`systemctl start ${UNIT}`] };
+  return `#cloud-config\n${JSON.stringify(told)}\n`;
 }
 
-/** A file nobody but Root reads. */
-function rootsFile(path: string, content: string): Record<'path' | 'owner' | 'permissions' | 'content', string> {
-  return { path, owner: 'root:root', permissions: '0600', content };
+/** A file only Root writes, and nobody else reads unless told so. */
+function rootsFile(path: string, content: string, permissions = '0600'): RootsFile {
+  return { path, owner: 'root:root', permissions, content };
 }
 
 /** Docker's own file of sign-ins, holding one. Its hub's stands under an older address than the hub's images do. */
@@ -99,34 +146,34 @@ function readerIn(text: string): Reader | null {
 }
 
 /**
- * Brings `PACKAGES`, nobody asked anything: a file the host has its own way stays its own. The wait for another holder
- * of dpkg's lock is apt's; an archive that is down, a lock apt does not wait for and a Docker that does not start,
- * which its package says nothing of, are tried again. The loop ends as its last try did.
+ * The packages, nobody asked anything, and a file the host has its own way stays its own. dpkg first ends what an
+ * earlier try left half done, since apt refuses to go on before it has. A download that a power cut spoiled, which apt
+ * would find bad at every try and never bring again, goes with the try that failed.
  */
-function bringPackages(): string {
-  const answers = '--yes --option Dpkg::Options::=--force-confold --option DPkg::Lock::Timeout=300';
-  const tried = [
-    'apt-get --quiet update',
-    `DEBIAN_FRONTEND=noninteractive apt-get --quiet ${answers} --no-install-recommends install ${PACKAGES}`,
-    'systemctl enable --now docker.service',
-    'break',
-  ].join(' && ');
-  return `for pause in ${PAUSES}; do sleep $pause; ${tried}; done`;
+function bringPackages(): string[] {
+  const answers = '--yes --option Dpkg::Options::=--force-confold --no-install-recommends';
+  const install = `apt-get --quiet ${answers} install ${PACKAGES}`;
+  return [
+    'export DEBIAN_FRONTEND=noninteractive',
+    'dpkg --force-confold --configure -a',
+    `apt-get --quiet update && ${install} || { rm -rf /var/lib/apt/lists/*; apt-get clean; exit 1; }`,
+  ];
 }
 
 /**
- * The one command of the first boot, for `sh`: each step runs only if the one before it did, so a host Docker did not
- * come to is left with no agent. The download is asked for up to twelve times more, curl doubling its wait from a
- * second to ten minutes, for an hour at the most: a first boot comes once, and the network or the product may be down
- * at that moment. `runtime/agent/tests/first-boot.sh` runs it.
+ * `SCRIPT`, for `sh`: each step is taken only if the one before it worked, so a host Docker did not come to is left
+ * with no agent. It says each step as it takes it. `runtime/agent/tests/first-boot.sh` runs it.
  */
-function startProgram(door: string, program: string): string {
+function preparesHost(door: string, program: string): string {
   const once = `--fail --silent --show-error --proto '=https' --max-filesize ${PROGRAM_BYTES_MAX} --max-time 300`;
-  const again = '--retry 12 --retry-all-errors --retry-max-time 3600';
-  return [
-    bringPackages(),
-    `curl ${once} ${again} --output ${BROUGHT} '${door}/agent/uwu-agent-${program}'`,
-    `echo '${program}  ${BROUGHT}' | sha256sum --check --strict --status`,
+  const steps = [
+    'set -ex',
+    'mount -o remount,async /',
+    ...bringPackages(),
+    // a Docker that does not start is an error of its own: its package says nothing of it
+    'systemctl enable --now docker.service',
+    `curl ${once} --output ${BROUGHT} '${door}/agent/uwu-agent-${program}'`,
+    `echo '${program}  ${BROUGHT}' | sha256sum --check --strict --quiet`,
     `install -m 0755 ${BROUGHT} ${PROGRAM}`,
     // the units, the user they run as and the one rule that user is under, all held in the program (`src/host_files.rs`)
     `${PROGRAM} setup`,
@@ -135,8 +182,10 @@ function startProgram(door: string, program: string): string {
     'systemctl enable uwu-agent.service',
     // the product lets a host in by its key once, so all it runs the agent by outlives a power cut from here on
     'sync',
+    `touch ${READY}`,
     'systemctl start uwu-agent.service',
-  ].join(' && ');
+  ];
+  return `${steps.join('\n')}\n`;
 }
 
 /** Held to a plain name, since it stands in a command of the host's shell. */

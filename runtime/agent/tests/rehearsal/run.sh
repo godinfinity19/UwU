@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# A server's first boot, three releases and a reboot, on a real systemd with cloud-init, polkit, Docker and the packages
-# of Ubuntu's archive, in a container made for it: `first-boot.sh` shows what the first boot asks for, this shows what
-# comes of it. By hand, after a change to the command, the program, a unit or a component's file; it needs Docker,
-# python3, Ubuntu's archive and ghcr.io, and about five minutes.
+# A server's first boot, stopped twice in the middle, three releases and a reboot, on a real systemd with cloud-init,
+# polkit, Docker and the packages of Ubuntu's archive, in a container made for it: `first-boot.sh` shows what the first
+# boot asks for, this shows what comes of it. By hand, after a change to the document, the program, a unit or a
+# component's file; it needs Docker, python3, Ubuntu's archive and ghcr.io, and about five minutes.
 #
 # Everything it makes is named uwu-agent-trial-* and is taken away at the end, unless KEEP=1 leaves it to be looked at.
-# What a container cannot show: AppArmor, which the kernel may lack, a power cut, and a machine that is really its own;
-# `document.py` writes the same document for one.
+# What a container cannot show: AppArmor, which the kernel may lack, what a power cut takes with it that was not on the
+# disk yet, and a machine that is really its own; `document.py` writes the same document for one.
 #
 # USAGE  bash runtime/agent/tests/rehearsal/run.sh
 set -euo pipefail
@@ -53,15 +53,30 @@ on_host() { docker exec "$HOST" "$@"; }
 # waits for <command…> to be so on the host, as long as a slow archive may take
 until_so() { timeout 1800 sh -c 'until docker exec "$@" >/dev/null 2>&1; do sleep 1; done' - "$HOST" "$@"; }
 
-until_so test -e /var/lib/cloud/instance/boot-finished
-# from the first line of the first look on
-LOG=$(on_host sed -n '/^\(ok\|FAILED\)/,$p' /var/log/cloud-init-output.log)
-echo "$LOG"
-[ "$(grep --count '^all of it holds' <<<"$LOG")" = 2 ] || { on_host head -n 60 /var/log/cloud-init-output.log; exit 1; }
+# Everything on the host stops at once, and it is started again from what is on its disk.
+stop_and_start() { docker kill "$HOST" >/dev/null && "$@" && docker start "$HOST" >/dev/null; }
 
-echo 'after a reboot, which runs no first boot again, the settings of the engine all zeros as a power cut may leave them'
+# How many notes dpkg left of what it was doing, which it throws away as it ends and apt goes on over none of.
+leaves_dpkg_at_work() { docker cp "$HOST:/var/lib/dpkg/updates" - | tar --list | grep --count '/[0-9]'; }
+
+# What the host found at this boot, once it has looked at everything.
+found() {
+  local look=uwu-rehearsal-look.service
+  until_so sh -c "systemctl is-active $look || systemctl is-failed $look"
+  on_host journalctl --output cat --identifier bash \
+    "_SYSTEMD_INVOCATION_ID=$(on_host systemctl show --value --property InvocationID "$look")"
+  on_host systemctl is-active --quiet "$look"
+}
+
+until_so test -e /var/lib/dpkg/info/docker.io.list
+echo 'stopped while dpkg is at work, with so many notes of it left:'
+stop_and_start leaves_dpkg_at_work
+until_so test -s /run/uwu-agent.new
+echo 'stopped again while the program is half brought'
+stop_and_start true
+found
+
+echo 'after a reboot, the settings of the engine all zeros as a power cut may leave them'
 on_host docker exec uwu-engine-n8n-1 sh -c 'head -c 88 /dev/zero > /home/node/.n8n/config'
 docker restart "$HOST" >/dev/null
-until_so systemctl is-active multi-user.target
-on_host journalctl --boot --output cat --unit uwu-rehearsal-look.service --identifier bash
-on_host systemctl is-active --quiet uwu-rehearsal-look.service
+found
