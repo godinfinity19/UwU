@@ -44,6 +44,8 @@ STACK = os.environ.get('UWU_STACK', 'uwu-data')
 COPIES = pathlib.Path(os.environ.get('UWU_COPIES', HOME.parent / 'data-backups'))
 KEEP_HERE = 3
 KINDS = ('daily', 'hourly')
+SENT = pathlib.Path(os.environ.get('UWU_SENT', '/var/lib/uwu-copies'))
+NAMED = 20  # of the files a brought copy lacks, how many are named
 STAMP = re.compile(r'\d{8}T\d{6}Z')
 SEALED = ('database.tar.gz.gpg', 'vault-key.tar.gpg', 'files.json.gpg')
 ROLES = '/docker-entrypoint-initdb.d/init-scripts/99-roles.sql'
@@ -120,10 +122,19 @@ def digest(path):
 
 def stored():
     """Every file the storage service keeps: its content and the notes it leaves on the file itself (type, caching)."""
-    top = volume('files')
-    return [{'path': str(path.relative_to(top)), 'size': path.stat().st_size, 'digest': digest(path),
-             'notes': {note: os.getxattr(path, note).decode() for note in sorted(os.listxattr(path)) if note.startswith('user.')}}
-            for path in sorted(top.rglob('*')) if path.is_file()]
+    top, files = volume('files'), []
+    for path in sorted(top.rglob('*')):
+        try:
+            if path.is_file():
+                files.append({'path': str(path.relative_to(top)), 'size': path.stat().st_size, 'digest': digest(path),
+                              'notes': {note: os.getxattr(path, note).decode() for note in sorted(os.listxattr(path)) if note.startswith('user.')}})
+        except FileNotFoundError:
+            passed_over(path.relative_to(top))
+    return files
+
+
+def passed_over(path):
+    print(f'removed while it was copied: {path}')
 
 
 # ---- the n8n engines
@@ -224,15 +235,35 @@ def fill(copy, with_runs, began):
     seal(copy / SEALED[0], ['docker', 'exec', f'{STACK}-db-1', 'pg_basebackup', '-U', 'supabase_admin', '-h', '/var/run/postgresql', '-D', '-', '-Ft', '-X', 'fetch', '-c', 'fast'], ['gzip', '-1'])
     seal(copy / SEALED[1], ['tar', '-C', volume('pg-custom'), '-cf', '-', '.'])
     # after the database, so every file it names is in the list
-    listed = room / 'files.json'
     files = stored()
-    listed.write_text(json.dumps(files), encoding='utf-8')
-    seal(copy / SEALED[2], ['cat', listed])
+    write_list(copy, files)
     troubles = take_engines(copy, with_runs)
-    held_in_it = [name for name in (*SEALED, ENGINES) if (copy / name).exists()]
-    (copy / 'SHA256SUMS').write_text(''.join(f'{digest(copy / name)}  {name}\n' for name in held_in_it), encoding='ascii')
+    held_in_it = write_sums(copy)
     print(f'taken {copy.name} in {time.monotonic() - began:.0f} s: {sum(one.stat().st_size for one in copy.iterdir()) / 1e6:.1f} MB, naming {len(files)} files{", with the engines" if ENGINES in held_in_it else ""}')
     return copy.name, troubles
+
+
+def write_list(copy, files):
+    listed = room / 'files.json'
+    listed.write_text(json.dumps(files), encoding='utf-8')
+    seal(copy / SEALED[2], ['cat', listed])
+
+
+def write_sums(copy):
+    """The copy's own list of what it holds, and their digests."""
+    held_in_it = [name for name in (*SEALED, ENGINES) if (copy / name).exists()]
+    (copy / 'SHA256SUMS').write_text(''.join(f'{digest(copy / name)}  {name}\n' for name in held_in_it), encoding='ascii')
+    return held_in_it
+
+
+def forget(copy, files, gone):
+    """A file the product removed since the list was made is not asked of the copy any more."""
+    for one in gone:
+        passed_over(one['path'])
+    kept = [one for one in files if one not in gone]
+    write_list(copy, kept)
+    write_sums(copy)
+    return kept
 
 
 def parts(copy):
@@ -289,15 +320,24 @@ def push(name, kind):
     files = json.loads(unseal(copy / SEALED[2], 'cat'))
     held_already = files_there(f'daily/{copies_there()["daily"][-1]}') if kind == 'hourly' and copies_there()['daily'] else {}
     going = [one for one in files if pool_name(one) not in held_already]
+    gone = []
     for one in going:
         sealed = room / 'one.gpg'
-        seal(sealed, ['cat', top / one['path']])
+        try:
+            seal(sealed, ['cat', top / one['path']])
+        except SystemExit:
+            if (top / one['path']).exists():
+                raise
+            gone.append(one)
+            continue
         bucket(f'{kind}/{name}/{pool_name(one)}', '-T', sealed)
         sealed.unlink()
+    if gone:
+        files = forget(copy, files, gone)
     # the list of digests last: a copy without it never finished
     for part in (*parts(copy), 'SHA256SUMS'):
         bucket(f'{kind}/{name}/{part}', '-T', copy / part)
-    print(f'pushed {kind}/{name} with {len(going)} of its {len(files)} files; the last nightly copy holds the rest')
+    print(f'pushed {kind}/{name} with {len(going) - len(gone)} of its {len(files)} files; the last nightly copy holds the rest')
 
 
 def bring(name):
@@ -315,11 +355,19 @@ def bring(name):
     whole(copy)
     files = json.loads(unseal(copy / SEALED[2], 'cat'))
     lie = files_there(f'{kind}/{name}', *(f'daily/{other}' for other in reversed(kept['daily'])))
-    if lost := [one for one in files if pool_name(one) not in lie]:
-        sys.exit(f'{len(lost)} of its files are nowhere in the bucket')
+    lacking = [one['path'] for one in files if pool_name(one) not in lie]
     for one in files:
-        bucket(lie[pool_name(one)], into=copy / pool_name(one))
-    print(f'brought {kind}/{name} back with its {len(files)} files')
+        if pool_name(one) in lie:
+            bucket(lie[pool_name(one)], into=copy / pool_name(one))
+    if not lacking:
+        print(f'brought {kind}/{name} back with its {len(files)} files')
+        return 0
+    print(f'brought {kind}/{name} back: the database and {len(files) - len(lacking)} of its files')
+    print(f'NOT the whole: {len(lacking)} of its {len(files)} files are nowhere in the bucket:')
+    print(*(f'  {path}' for path in lacking[:NAMED]), sep='\n')
+    if len(lacking) > NAMED:
+        print(f'  and {len(lacking) - NAMED} more')
+    return 1
 
 
 def clear_leftovers():
@@ -403,7 +451,7 @@ def second_database(copy):
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def check(name, same=False):
+def check(name, same=False, taken_now=False):
     copy, began = here(name), time.monotonic()
     with second_database(copy) as second:
         then, now = state(second), state(f'{STACK}-db-1')
@@ -412,7 +460,13 @@ def check(name, same=False):
     print(f'{"FAIL" if apart and same else "ok  "} {len(then)} lines about it (rows, functions, rules, rights), {len(apart)} not as in the one at work')
     if apart and same:
         print('\n'.join(sorted(apart))[:1500])
-    lost = [one for one in json.loads(unseal(copy / SEALED[2], 'cat')) if not kept_somewhere(copy, one)]
+    files = json.loads(unseal(copy / SEALED[2], 'cat'))
+    # one taken a moment ago may name a file the product has removed since; an older one is never rewritten
+    if taken_now:
+        top = volume('files')
+        if gone := [one for one in files if not (top / one['path']).exists()]:
+            files = forget(copy, files, gone)
+    lost = [one for one in files if not kept_somewhere(copy, one)]
     print(f'{"FAIL" if lost else "ok  "} every file it names is kept whole: {len(lost)} are not')
     if ENGINES in parts(copy):
         inside = unseal(copy / ENGINES, 'tar', '-tz').decode().split()
@@ -484,20 +538,19 @@ def lay(copy, one):
 
 def sent(kind):
     """The hour a copy of this kind last reached the bucket whole, for watch.py."""
-    kept = pathlib.Path('/var/lib/uwu-copies')
-    kept.mkdir(mode=0o700, exist_ok=True)
-    (kept / kind).touch()
+    SENT.mkdir(mode=0o700, exist_ok=True)
+    (SENT / kind).touch()
 
 
 def hourly():
     name, troubles = take(with_runs=False)
+    drop_here()  # before the push: a bucket that refuses must not fill the disk with a copy an hour
     push(name, 'hourly')
     return ended('hourly', troubles)
 
 
 def ended(kind, troubles):
     """The database's copy is safe by now. One that lacks an engine does not count as sent, so watch.py tells of it."""
-    drop_here()
     if troubles:
         print(*troubles, sep='\n')
         return 1
@@ -507,8 +560,9 @@ def ended(kind, troubles):
 
 def nightly():
     name, troubles = take()
-    if check(name):
+    if check(name, taken_now=True):
         return 1
+    drop_here()
     push(name, 'daily')
     return ended('nightly', troubles)
 
@@ -530,7 +584,7 @@ def main(asked):
             print('here:', *sorted(one.name for one in COPIES.glob('*Z')))
             for kind, copies in copies_there().items():
                 print(f'{kind}:', *copies)
-        case ['bring', name] if STAMP.fullmatch(name): bring(name)
+        case ['bring', name] if STAMP.fullmatch(name): return bring(name)
         case ['check', name]: return check(name)
         case ['check', name, '--same']: return check(name, same=True)
         case ['restore', name, '--replace']: restore(name)
@@ -544,8 +598,9 @@ def stop(*_):
     sys.exit('stopped')
 
 
-signal.signal(signal.SIGTERM, stop)
-try:
-    sys.exit(main(sys.argv[1:]))
-finally:
-    shutil.rmtree(room, ignore_errors=True)
+if __name__ == '__main__':
+    signal.signal(signal.SIGTERM, stop)
+    try:
+        sys.exit(main(sys.argv[1:]))
+    finally:
+        shutil.rmtree(room, ignore_errors=True)

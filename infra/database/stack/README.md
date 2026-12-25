@@ -13,7 +13,7 @@ PostgreSQL, sign-in, the data API, file storage and Redis on a server of our own
 | `check.sh` | Made-up people through the gateway, a killed database, Redis at its limit. For an empty stack; ends with 1 on any failure. |
 | `copies.py` | Sealed copies, here and in a bucket, and the way back: the database, its files and the n8n engines named in `COPIED_ENGINES`. `copies.py` alone prints its commands. |
 | `units/` | A copy every hour; every night (02:30 UTC) one tried on a second database before it is sent; `uwu-watch` runs `watch.py` every minute. |
-| `watch.py` | Looks at the services, the disk, the site, the age of the copies, and what each engine's own folder holds (a warning past `ENGINE_STORE_MOST_MB`; it removes nothing). One mail for a fault that has lasted five minutes, and no second one about it. `watch.py --say` prints the look and tells nobody. |
+| `watch.py` | Looks at the services, the disk, the site, the age of the copies, and what each engine's own folder holds (a warning past `ENGINE_STORE_MOST_MB`; it removes nothing). One mail for a fault that has lasted five minutes, and no second one about it, but for a copy that stays old: that is said again every day, since copies end by the clock. `watch.py --say` prints the look and tells nobody. |
 | `trouble.py` | That mail, from the company's mailbox to itself. |
 | `tests/` | `watch.py`, `trouble.py` and `copies.py` (its engines, a copy that fails or is stopped, and one laid back) against a made-up server (those of `copies.py` as root, with `gpg`): `python3 -m unittest discover -s infra/database/stack/tests` from the repository's root. |
 | `move/copy.sh` | The old database copied, laid in here and compared. Reads the old one, writes nothing there. |
@@ -54,6 +54,10 @@ on this machine after four days, should the timers ever stand still.
 
 It ends at once with the reason, and takes its key and its unfinished folder with it. One that was killed outright leaves
 them; the next run of any command takes them away. A folder of `data-backups` without `SHA256SUMS` is no copy.
+
+A bucket that refuses leaves three copies here, as a well one does. A stored file that the product removes while a copy is
+made is said and left out of it. `copies.py bring` of a copy whose files are not all in the bucket still brings the database,
+ends as failed and names what is lacking; `restore` does not take such a copy.
 
 ## On a new server
 

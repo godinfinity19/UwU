@@ -1,3 +1,4 @@
+import json
 import pathlib
 import sys
 import unittest
@@ -83,6 +84,38 @@ class OneMail(unittest.TestCase):
         self.server.kept = ''
         self.server.look(times=10)
         self.assertEqual(sum('uwu_media.kept' in command for command in self.server.asked), 1)
+
+
+class SaidAgain(unittest.TestCase):
+    def setUp(self):
+        self.server = Server(self)
+
+    def a_day_later(self):
+        kept = json.loads(self.server.state.read_text(encoding='utf-8'))
+        kept = {name: [bad, calm, told and told - 86400] for name, (bad, calm, told) in kept.items()}
+        self.server.state.write_text(json.dumps(kept), encoding='utf-8')
+        self.server.look()
+
+    def subjects(self):
+        return [subject for subject, _ in self.server.mails]
+
+    def test_a_copy_that_stays_old_is_said_again_every_day(self):
+        self.server.age('nightly', 30)
+        self.server.look(times=20)
+        self.assertEqual(self.subjects(), ['Server: nightly copy is down'])
+        self.assertIn('said again every day', self.server.mails[0][1])
+        for days in (1, 2):
+            self.a_day_later()
+            self.server.look(times=20)
+            self.assertEqual(self.subjects(), ['Server: nightly copy is down'] * (days + 1))
+
+    def test_every_other_look_keeps_its_single_mail(self):
+        self.server.containers[AUTH] = 'exited'
+        self.server.look(times=5)
+        for _ in range(3):
+            self.a_day_later()
+        self.assertEqual(self.subjects(), [f'Server: {AUTH} is down'])
+        self.assertIn('This is the one mail about it.\n', self.server.mails[0][1])
 
 
 class WhatIsLookedAt(unittest.TestCase):
