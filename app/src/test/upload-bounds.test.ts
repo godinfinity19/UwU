@@ -66,7 +66,6 @@ function boundsIn(file: string): [string, number][] {
 
 /** Files that read a request's body with no capped reader, and why each is bounded all the same. */
 const READ_OTHERWISE: Readonly<Record<string, string>> = {
-  'src/app/api/engine-model/route.ts': 'refuses a declared length over BODY_MAX_BYTES before it reads',
   'src/lib/live/internal.ts': 'asked by our own Worker alone, a few ids',
 }
 
