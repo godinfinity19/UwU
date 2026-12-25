@@ -21,6 +21,12 @@ import { HEADERS_MAX, LOOPBACK, REQUEST_MAX_MS } from './limits'
 
 type NextStart = typeof import('next/dist/server/lib/start-server')
 
+/**
+ * What Next is told of its own port. With one it writes `https://localhost:<port>` as every request's
+ * address, whatever its Host said, and the middleware's redirects would send a visitor there.
+ */
+const NO_ADDRESS = 0
+
 export interface NextAppOptions {
   /** The release's folder: `server.js` of the standalone build is at its root. */
   readonly releaseDir: string
@@ -97,7 +103,7 @@ export async function startNextApp(options: NextAppOptions): Promise<RunningApp>
   prepare(options)
   const fromRelease = createRequire(path.join(releaseDir, 'server.js'))
   const { getRequestHandlers } = fromRelease('next/dist/server/lib/start-server') as NextStart
-  const start = { dir: releaseDir, port, isDev: false, onDevServerCleanup: undefined }
+  const start = { dir: releaseDir, port: NO_ADDRESS, isDev: false, onDevServerCleanup: undefined }
   const next = await getRequestHandlers(start)
 
   const running = new Set<Promise<void>>()

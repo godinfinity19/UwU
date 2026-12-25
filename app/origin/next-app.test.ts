@@ -52,11 +52,11 @@ describe('the app on our own server', () => {
     })
   })
 
-  it('has no host name of its own, so a route sees the address the visitor asked', async () => {
+  it('has no address of its own, so a route sees the one the visitor asked', async () => {
     const url = await start()
     const said = await (await fetch(`${url}/told`)).json()
     expect(said.options).not.toHaveProperty('hostname')
-    expect(said.options.port).toBe(Number(new URL(url).port))
+    expect(said.options.port).toBe(0)
     expect(said.origin).toBe(url)
   })
 
