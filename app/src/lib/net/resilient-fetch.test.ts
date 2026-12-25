@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { INSIDE_ADDRESS_CODE } from './private-address'
 import { resilientFetch } from './resilient-fetch'
 
 /**
@@ -97,5 +98,15 @@ describe('resilientFetch', () => {
     const bad = await settle(resilientFetch('not an address'))
     expect(bad.outcome).toMatchObject({ message: 'Invalid URL' })
     expect([tries, bad.waitedMs]).toEqual([1, 0])
+  })
+
+  it('stops at once on an address our own server does not open, which no second try changes', async () => {
+    const cause = Object.assign(new Error('refused'), { code: INSIDE_ADDRESS_CODE })
+    network(() => {
+      throw new TypeError('fetch failed', { cause })
+    })
+    const refused = await settle(resilientFetch(URL_ASKED))
+    expect(refused.outcome).toMatchObject({ message: 'fetch failed' })
+    expect([tries, refused.waitedMs]).toEqual([1, 0])
   })
 })

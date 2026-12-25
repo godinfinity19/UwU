@@ -1,0 +1,130 @@
+import type { LookupAddress } from 'node:dns'
+import { readdirSync, readFileSync } from 'node:fs'
+import http, { type RequestListener } from 'node:http'
+import path from 'node:path'
+
+import { afterEach, describe, expect, it } from 'vitest'
+
+import { outboundDispatcher, openOutbound, WAIT_MAX_MS, type OutboundOptions } from './outbound'
+import { listen, stopAll } from './stand-in'
+
+afterEach(stopAll)
+
+/** A server on this machine that counts who reached it. */
+async function inside(answer: RequestListener = (_, res) => void res.end('inside')) {
+  const seen: string[] = []
+  const port = await listen(
+    http.createServer((req, res) => {
+      seen.push(req.headers.host ?? '')
+      answer(req, res)
+    }),
+  )
+  return { port, seen }
+}
+
+/** A request sent the way the app's are; its answer's words, or the code of what stopped it. */
+async function send(url: string, options: OutboundOptions): Promise<string> {
+  const init = { dispatcher: outboundDispatcher(options), signal: AbortSignal.timeout(3_000) }
+  try {
+    const response = await fetch(url, init as RequestInit)
+    return await response.text()
+  } catch (error) {
+    const { cause, name } = error as Error & { cause?: { code?: string } }
+    return cause?.code ?? name
+  }
+}
+
+const resolvesTo =
+  (...addresses: LookupAddress[]): OutboundOptions['resolve'] =>
+  (_host, _options, done) =>
+    done(null, addresses)
+
+describe('an address on the inside of a network', () => {
+  it('is never opened, however it is written', async () => {
+    const { port, seen } = await inside()
+    const hosts = ['127.0.0.1', '[::1]', '[::ffff:127.0.0.1]', '2130706433', 'localhost']
+    for (const host of hosts) {
+      expect(await send(`http://${host}:${port}/`, { insideHosts: [] }), host).toBe('ERR_INSIDE_ADDRESS')
+    }
+    expect(seen).toEqual([])
+  })
+
+  it('is refused for a name as soon as one of its addresses is one', async () => {
+    const resolve = resolvesTo(
+      { address: '93.184.216.34', family: 4 },
+      { address: '10.0.0.5', family: 4 },
+    )
+    const answer = await send('http://rebind.example/', { insideHosts: [], resolve })
+    expect(answer).toBe('ERR_INSIDE_ADDRESS')
+  })
+
+  it('is opened for a host the installation names, and for that one alone', async () => {
+    const { port } = await inside()
+    const options = { insideHosts: ['localhost'] }
+    expect(await send(`http://localhost:${port}/`, options)).toBe('inside')
+    expect(await send(`http://127.0.0.1:${port}/`, options)).toBe('ERR_INSIDE_ADDRESS')
+    expect(await send(`http://127.0.0.1:${port}/`, { insideHosts: ['127.0.0.1'] })).toBe('inside')
+  })
+
+  it('says so of a public one by trying it', async () => {
+    const resolve = resolvesTo({ address: '203.0.113.1', family: 4 })
+    const answer = await send('http://public.example/', { insideHosts: [], resolve })
+    expect(answer).not.toBe('ERR_INSIDE_ADDRESS')
+  })
+})
+
+describe('how long an answer is waited for', () => {
+  const insideHosts = ['127.0.0.1']
+
+  it('is what it is given, for its head and between two pieces of its body', async () => {
+    // past the second in which Node's own timer, which ticks twice a second, finds a short limit passed
+    const lateMs = 1_600
+    const lateHead = await inside((_, res) => void setTimeout(() => res.end('late'), lateMs))
+    const lateBody = await inside((_, res) => {
+      res.write('one ')
+      setTimeout(() => res.end('two'), lateMs)
+    })
+    const ask = ({ port }: { port: number }, waitMaxMs: number) =>
+      send(`http://127.0.0.1:${port}/`, { insideHosts, waitMaxMs })
+    const answers = [ask(lateHead, 100), ask(lateBody, 100), ask(lateHead, 9_000), ask(lateBody, 9_000)]
+    expect(await Promise.all(answers)).toEqual([
+      'UND_ERR_HEADERS_TIMEOUT',
+      'UND_ERR_BODY_TIMEOUT',
+      'late',
+      'one two',
+    ])
+  })
+
+  it('is longer than the longest wait the app sets itself, so the app’s own limit decides', () => {
+    const lib = path.resolve(__dirname, '../src/lib')
+    const files = readdirSync(lib, { recursive: true, encoding: 'utf8' })
+    const sources = files.filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'))
+    const waits = sources.flatMap((file) =>
+      [...readFileSync(path.join(lib, file), 'utf8').matchAll(/_TIMEOUT_MS = (\d+) \* 60_000/g)].map(
+        ([, minutes]) => Number(minutes) * 60_000,
+      ),
+    )
+    expect(Math.max(...waits)).toBeGreaterThanOrEqual(10 * 60_000)
+    expect(Math.max(...waits)).toBeLessThan(WAIT_MAX_MS)
+  })
+})
+
+describe('the way out', () => {
+  it('takes an answer whose headers are longer than Node takes by itself', async () => {
+    const { port } = await inside((_, res) => res.setHeader('x-long', 'a'.repeat(40_000)).end('long'))
+    expect(await send(`http://127.0.0.1:${port}/`, { insideHosts: ['127.0.0.1'] })).toBe('long')
+  })
+
+  it('is every fetch’s once it is opened', async () => {
+    const { port } = await inside()
+    const close = openOutbound({ insideHosts: [] })
+    try {
+      await expect(fetch(`http://127.0.0.1:${port}/`)).rejects.toMatchObject({
+        cause: { code: 'ERR_INSIDE_ADDRESS' },
+      })
+    } finally {
+      close()
+    }
+    expect(await (await fetch(`http://127.0.0.1:${port}/`)).text()).toBe('inside')
+  })
+})

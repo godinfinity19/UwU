@@ -17,7 +17,9 @@
  * Server-only. Never import from client components.
  */
 
-const NON_TRANSIENT_CODES = new Set(['ERR_INVALID_URL', 'ABORT_ERR'])
+import { INSIDE_ADDRESS_CODE } from './private-address'
+
+const NON_TRANSIENT_CODES = new Set(['ERR_INVALID_URL', 'ABORT_ERR', INSIDE_ADDRESS_CODE])
 
 function errorCode(error: unknown): string | undefined {
   if (typeof error !== 'object' || error === null) return undefined

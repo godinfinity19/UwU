@@ -36,11 +36,12 @@ export { urlRefusalKey, type UrlRefusal } from './url-refusal'
  * ## What this does NOT solve
  *
  * DNS rebinding. Between the lookup here and the socket the fetch opens, a
- * hostile resolver may answer differently. Closing that needs a pinned-IP agent,
- * which is a bigger change than this seam should carry. It matters less than it
- * looks, because the primary defence for the credential is elsewhere: a stored
- * key is never sent to a destination other than the one it was saved for
- * (`engines/actions.ts`, `engines/access.ts`).
+ * hostile resolver may answer differently. On the Worker nothing private is
+ * within reach, and on our own server the connection itself is judged by the
+ * address it is about to open (`app/origin/outbound.ts`). The defence for the
+ * credential is elsewhere either way: a stored key is never sent to a
+ * destination other than the one it was saved for (`engines/actions.ts`,
+ * `engines/access.ts`).
  */
 
 export type UrlVerdict = { ok: true; url: URL } | { ok: false; reason: UrlRefusal }

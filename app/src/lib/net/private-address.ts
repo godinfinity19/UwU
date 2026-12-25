@@ -3,6 +3,9 @@
  * how it is written (ISSUES `SEC-44`). Framework-free, so a guard outside the app can ask it too.
  */
 
+/** The code of a connection refused because it would open such an address (`app/origin/outbound.ts`). */
+export const INSIDE_ADDRESS_CODE = 'ERR_INSIDE_ADDRESS'
+
 /** Which kind of address a text is, or 0 for a name. */
 export function isIP(host: string): 0 | 4 | 6 {
   const clean = host.replace(/^\[|\]$/g, '')
