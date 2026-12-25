@@ -67,7 +67,7 @@ describe('what the app behind the front is asked', () => {
     expect(seen[0]?.headers).not.toHaveProperty(PASSAGE_HEADER)
   })
 
-  it('takes a body of any size as it comes, one without a length too', async () => {
+  it('is given a body of the Worker’s own as it comes, of any size and without a length too', async () => {
     const { url } = await serve(
       (req, res) =>
         void readAll(req).then((body) =>
@@ -81,7 +81,8 @@ describe('what the app behind the front is asked', () => {
       pull: (c) => (left-- > 0 ? c.enqueue(new Uint8Array(65_536).fill(7)) : c.close()),
     })
     const init: RequestInit & { duplex: 'half' } = { method: 'DELETE', body, duplex: 'half' }
-    expect(await (await ask(url, '/upload', init)).text()).toBe(`chunked ${48 * 65_536} true`)
+    const answer = await ask(url, '/api/internal/upload', init)
+    expect(await answer.text()).toBe(`chunked ${48 * 65_536} true`)
   })
 })
 

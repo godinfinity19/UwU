@@ -5,16 +5,14 @@
  * times over, for as long as it comes and for as long as it works on it: a few slow senders would fill it. Here it
  * stands once, and the app is given only what is whole, when it has room for what that weighs.
  */
-import type { ServerResponse } from 'node:http'
-
 import { ORIGIN_HEADER, ORIGIN_MARK } from '../src/lib/origin/headers'
 
 import { kindOf, sharesOf, type Kind } from './crowd'
 import { handOn, handOnWhole, type Admitted, type HandOnOptions } from './hand-on'
 import { REQUEST_MAX_MS } from './limits'
 import type { AskOptions, Place, Places } from './places'
-import { AT_DOOR, DRAWN, IN_APP, type Drawn, type Heavy, type Rooms } from './rooms'
-import { BODY_MOST, lengthOf, takeIn } from './take-in'
+import { AT_DOOR, DRAWN, IN_APP, LARGEST, type Drawn, type Heavy, type Rooms } from './rooms'
+import { takeIn } from './take-in'
 import type { Times } from './times'
 
 export interface WayInOptions extends HandOnOptions {
@@ -24,11 +22,10 @@ export interface WayInOptions extends HandOnOptions {
 
 type Wanted = AskOptions & { readonly kind: Kind; readonly name: string; readonly rooms: Rooms }
 
-const isDrawn = (kind: Kind): kind is Drawn => kind === 'page' || kind === 'link'
+/** Said before a byte of a body is taken in. */
+const REFUSALS = { 411: 'it does not say how long it is', 413: 'it is too large' }
 
-/** More than any door of the app reads: said before a byte of it is taken in, and its connection is closed. */
-const refuseTooLarge = (res: ServerResponse): void =>
-  void res.writeHead(413, { [ORIGIN_HEADER]: ORIGIN_MARK.app, connection: 'close' }).end()
+const isDrawn = (kind: Kind): kind is Drawn => kind === 'page' || kind === 'link'
 
 export function openWayIn({ places, times, ...onward }: WayInOptions) {
   /** A place, given back when its asker leaves; or null, when none came for them and they were told so. */
@@ -53,11 +50,19 @@ export function openWayIn({ places, times, ...onward }: WayInOptions) {
     handOn(admitted, onward)
   }
 
+  function refuse({ res }: Admitted, kind: Heavy, status: keyof typeof REFUSALS): void {
+    onward.tell(`a ${kind} was refused: ${REFUSALS[status]}`)
+    res.writeHead(status, { [ORIGIN_HEADER]: ORIGIN_MARK.app, connection: 'close' }).end()
+  }
+
   /** A body taken in whole, or null when it did not come: what there was to say of it has been said. */
-  async function bodyOf({ req, res }: Admitted, kind: Heavy): Promise<Buffer | null> {
-    const taken = await takeIn(req, times)
+  async function bodyOf(
+    { req, res }: Admitted,
+    kind: Heavy,
+    length: number,
+  ): Promise<Buffer | null> {
+    const taken = await takeIn(req, length, times)
     if (taken.came) return taken.body
-    if (taken.why === 'large') refuseTooLarge(res)
     if (taken.why === 'slow') {
       onward.tell(`a ${kind} was ended: its body took too long to come`)
       res.destroy()
@@ -67,12 +72,15 @@ export function openWayIn({ places, times, ...onward }: WayInOptions) {
 
   async function bringIn(admitted: Admitted, kind: Heavy): Promise<void> {
     const { req, res, reply } = admitted
-    const length = lengthOf(req)
-    if (length > BODY_MOST) return refuseTooLarge(res)
+    // a body that does not say how long it is would have to be counted as the largest there may be
+    const said = req.headers['content-length']
+    if (said === undefined) return refuse(admitted, kind, 411)
+    const length = Number(said)
+    if (length > LARGEST[kind]) return refuse(admitted, kind, 413)
     const door = { rooms: AT_DOOR[kind], waitMs: times.waitMs, weight: length }
     const atDoor = await placeFor(admitted, { kind, name: `${kind} at the door`, ...door })
     if (!atDoor) return
-    const body = await bodyOf(admitted, kind)
+    const body = await bodyOf(admitted, kind, length)
     if (!body) return
     reply.awaited()
     const app = { rooms: IN_APP[kind], waitMs: times.bodyWaitMs, weight: body.length }

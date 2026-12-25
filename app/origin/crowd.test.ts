@@ -1,12 +1,15 @@
+import { readFileSync } from 'node:fs'
+
 import { describe, expect, it } from 'vitest'
 
+import { BODY_MAX_BYTES } from '../src/lib/engine-model/gateway'
 import { SESSION_COOKIE_NAME } from '../src/lib/supabase/session-cookie'
+import { STRETCH_MAX_BYTES } from '../src/lib/templates/content-repost/source-file'
 
 import { kindOf, sharesOf } from './crowd'
 import type { Share } from './places'
-import { AT_DOOR, DRAWN, IN_APP, type Rooms } from './rooms'
+import { AT_DOOR, DRAWN, IN_APP, LARGEST, type Heavy, type Rooms } from './rooms'
 import { PASSAGE } from './stand-in'
-import { BODY_MOST } from './take-in'
 
 const HERE = PASSAGE.address
 const ELSEWHERE = '198.51.100.7'
@@ -172,13 +175,31 @@ describe('the rooms', () => {
   })
 
   it('have a place for the largest body there may be, whoever sends it, or it would wait for nothing', () => {
-    for (const { all, address, session: own = all, stranger = all } of [
-      ...Object.values(AT_DOOR),
-      ...Object.values(IN_APP),
-    ]) {
-      for (const { places } of [all, address, own, stranger]) {
-        expect(places).toBeGreaterThanOrEqual(BODY_MOST)
+    for (const [kind, largest] of Object.entries(LARGEST) as [Heavy, number][]) {
+      for (const { all, address, session: own = all, stranger = all } of [
+        AT_DOOR[kind],
+        IN_APP[kind],
+      ]) {
+        for (const { places } of [all, address, own, stranger]) {
+          expect(places, kind).toBeGreaterThanOrEqual(largest)
+        }
       }
     }
+  })
+
+  it('leave a third of the door to others than any two addresses, but for the sounds an engine sends all at once', () => {
+    for (const { all, address } of [AT_DOOR.file, AT_DOOR.write]) {
+      expect(all.places - 2 * address.places).toBeGreaterThanOrEqual(all.places / 3)
+    }
+  })
+
+  it('take no body in that its door in the app would refuse, and every one it takes', () => {
+    const config = readFileSync(new URL('../next.config.mjs', import.meta.url), 'utf8')
+    const action = /bodySizeLimit: '(\d+)mb'/.exec(config)?.[1]
+    expect(LARGEST).toEqual({
+      sound: BODY_MAX_BYTES,
+      file: STRETCH_MAX_BYTES,
+      write: Number(action) * 1024 * 1024,
+    })
   })
 })
