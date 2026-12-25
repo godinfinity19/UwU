@@ -569,6 +569,65 @@ describe('publishClip', () => {
   });
 });
 
+describe('publishClip, for a clip whose last step was sent before its account was unlinked (BUG-71)', () => {
+  const unlinked = (overrides: Row = {}): Row => publication({ status: 'failed', error: 'pub.err.unlinked', ...overrides });
+  const again = () => publishClip(request({ clip: 1, accountIds: [INSTAGRAM], caption: 'hello' }));
+  const sentOn = () => state.meta.startInstagramReel.mockResolvedValue({ ok: true, value: { containerId: '9002', refused: [], delivered: true } });
+
+  beforeEach(() => {
+    state.db.tables.publications = [unlinked()];
+    sentOn();
+  });
+
+  it('asks Meta first and writes the post up when it is already on the account, sending nothing', async () => {
+    state.meta.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'PUBLISHED', detail: null } });
+    expect(await again()).toEqual({ ok: true, value: { outcomes: [{ accountId: INSTAGRAM, status: 'published', key: 'pub.err.already' }] } });
+    expect(rowsOf('publications')).toEqual([expect.objectContaining({ status: 'published', error: null, container_id: '9001', published_at: expect.any(String) })]);
+    expect(state.meta.instagramContainerStatus).toHaveBeenCalledWith('9001', expect.anything());
+    expect(state.meta.startInstagramReel).not.toHaveBeenCalled();
+    expectEveryQueryScoped();
+  });
+
+  it('sends it again when its container was never published', async () => {
+    state.meta.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'EXPIRED', detail: null } });
+    expect(await again()).toEqual({ ok: true, value: { outcomes: [{ accountId: INSTAGRAM, status: 'processing', key: null }] } });
+    expect(rowsOf('publications')).toEqual([expect.objectContaining({ status: 'processing', container_id: '9002', error: null })]);
+  });
+
+  it('claims and sends nothing while Meta cannot be asked, and says so', async () => {
+    state.meta.instagramContainerStatus.mockResolvedValue({ ok: false, error: { kind: 'unreachable', detail: 'timeout' } });
+    expect(await again()).toEqual({ ok: true, value: { outcomes: [{ accountId: INSTAGRAM, status: 'failed', key: 'pub.err.notAsked' }] } });
+    expect(rowsOf('publications')).toEqual([expect.objectContaining({ status: 'failed', error: 'pub.err.unlinked', container_id: '9001' })]);
+    expect(state.meta.startInstagramReel).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing when the row of an earlier send cannot be read', async () => {
+    state.db.failures['publications:select'] = { code: 'XX000', message: 'down' };
+    const res = await again();
+    expect(res.ok && res.value.outcomes[0]?.status).toBe('failed');
+    expect(state.meta.startInstagramReel).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing about a clip that failed for another reason, or of another clip', async () => {
+    state.db.tables.publications = [unlinked({ error: 'pub.err.rejected' })];
+    await again();
+    state.db.tables.publications = [unlinked({ clip_number: 2 })];
+    await again();
+    expect(state.meta.instagramContainerStatus).not.toHaveBeenCalled();
+    expect(state.meta.startInstagramReel).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks the same of a story', async () => {
+    const asked = { v: 1, source: 'youtube', videoId: 'dQw4w9WgXcQ', title: null, channel: null, quality: 'max', format: 'stories', style: 'highlights', count: 8, destinations: [] };
+    state.db.tables.workflow_runs = [{ ...rowsOf('workflow_runs')[0], request: asked }];
+    state.engine.askAboutRun.mockResolvedValue({ ok: true, value: { status: 'succeeded', format: 'stories', progress: null, clips: [{ n: 1, bytes: 5, seconds: 30 }] } });
+    state.meta.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'PUBLISHED', detail: null } });
+    const res = await publishClip({ ...request({ clip: 1, accountIds: [INSTAGRAM], caption: '' }), stories: { facebook: null, instagram: { aiLabel: false } } });
+    expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: INSTAGRAM, status: 'published', key: 'pub.err.already' }] } });
+    expect(state.stories.startInstagramStory).not.toHaveBeenCalled();
+  });
+});
+
 describe('publishClip with each platform’s own fields (ADR-117)', () => {
   const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9]);
   const inAnHour = () => new Date(Date.now() + 3600_000).toISOString();
