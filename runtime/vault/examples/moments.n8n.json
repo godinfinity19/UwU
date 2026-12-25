@@ -1,0 +1,279 @@
+{
+  "name": "Vault moments (example)",
+  "nodes": [
+    {
+      "id": "when-run-by-hand",
+      "name": "When run by hand",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "captions-and-window",
+      "name": "Captions and window",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "videoId",
+              "value": "my-video-001",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "captions",
+              "value": "1\n00:00:01,000 --> 00:00:04,000\nToday I want to show you the one habit that changed my mornings.\n\n2\n00:00:04,500 --> 00:00:08,000\nI stopped opening my phone before I had written one line.\n\n3\n00:00:08,500 --> 00:00:12,000\nThat is the whole trick, and it costs nothing.\n",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "from",
+              "value": 0,
+              "type": "number"
+            },
+            {
+              "id": "a4",
+              "name": "to",
+              "value": 120,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ask-vault-for-moments",
+      "name": "Ask Vault for moments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://uwu-vault:8090/v1/calls",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ requestId: `moments-${$json.videoId}-${$json.from}-${$json.to}`, fn: 'vault://media/moments', version: 1, input: { captions: $json.captions, from: $json.from, to: $json.to } }) }}",
+        "options": {
+          "timeout": 180000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuVaultKey00001",
+          "name": "UwU Vault key"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "what-it-said",
+      "name": "What it said",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        720,
+        200
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c1",
+                    "leftValue": "={{ $json.ok }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "done"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c2",
+                    "leftValue": "={{ $json.again }}",
+                    "rightValue": "same",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "later"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "stop"
+        }
+      }
+    },
+    {
+      "id": "your-sink",
+      "name": "Your sink",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        960,
+        80
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "run-it-again-later",
+      "name": "Run it again later",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        960,
+        220
+      ],
+      "parameters": {
+        "errorMessage": "=Vault Runtime: {{ $json.why }}. The same call may be sent again later, under the same id{{ $json.waitSeconds ? ', after ' + $json.waitSeconds + ' seconds' : '' }}."
+      }
+    },
+    {
+      "id": "do-not-repeat-as-it-is",
+      "name": "Do not repeat as it is",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        960,
+        360
+      ],
+      "parameters": {
+        "errorMessage": "=Vault Runtime: {{ $json.why }} {{ $json.detail || '' }} (again: {{ $json.again }})"
+      }
+    },
+    {
+      "id": "vault-not-reachable",
+      "name": "Vault not reachable",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        720,
+        460
+      ],
+      "parameters": {
+        "errorMessage": "Vault Runtime did not answer at http://uwu-vault:8090. Is it running, on this network?"
+      }
+    }
+  ],
+  "connections": {
+    "When run by hand": {
+      "main": [
+        [
+          {
+            "node": "Captions and window",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Captions and window": {
+      "main": [
+        [
+          {
+            "node": "Ask Vault for moments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Vault for moments": {
+      "main": [
+        [
+          {
+            "node": "What it said",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Vault not reachable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "What it said": {
+      "main": [
+        [
+          {
+            "node": "Your sink",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Run it again later",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Do not repeat as it is",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

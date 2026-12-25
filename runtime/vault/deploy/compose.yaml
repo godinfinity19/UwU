@@ -1,0 +1,47 @@
+# Vault Runtime on a server of the customer's own (runtime/vault/README.md).
+#
+# It joins the engine's own Docker network, where a flow reaches it as http://uwu-vault:8090, and publishes its port on
+# the host's loopback alone. It runs as its own user on a read-only root with every capability dropped, and reads two
+# files nobody else may read: the key a flow shows, and the consumer's token.
+#
+# Set by the installer in `.env` beside this file (deploy/install.sh):
+#   UWU_VAULT_SOURCE     the folder holding the program's source (the workspace, `runtime/`)
+#   UWU_SECRETS_DIR      a folder only uid 10002 can read, holding `inner.key` and, once given, `token`
+#   UWU_ENGINE_NETWORK   the engine's Docker network (n8n's is `n8n_default`)
+#   UWU_VAULT_COMPANY    the company's address, https://host; empty: only the local function works
+#   UWU_VAULT_PORT       the loopback port (default 8090); UWU_VAULT_IMAGE the image's name
+name: uwu-vault
+
+services:
+  vault:
+    build:
+      context: ${UWU_VAULT_SOURCE:?the folder holding the workspace}
+      dockerfile: vault/Dockerfile
+    image: ${UWU_VAULT_IMAGE:-uwu-vault:0.1.0}
+    restart: unless-stopped
+    init: true  # so that stopping it is a signal it answers at once
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 128
+    mem_limit: 512m  # eight of the largest calls at once peak near 290 MB; at rest it holds under 20 MB
+    cpu_shares: 256
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: '3'}
+    environment:
+      UWU_VAULT_KEY_FILE: /run/uwu/inner.key
+      UWU_VAULT_TOKEN_FILE: /run/uwu/token
+      UWU_VAULT_COMPANY: ${UWU_VAULT_COMPANY:-}
+    ports:
+      - '127.0.0.1:${UWU_VAULT_PORT:-8090}:8090'
+    volumes:
+      - ${UWU_SECRETS_DIR:?a folder holding inner.key}:/run/uwu:ro
+    networks:
+      engine:
+        aliases: [uwu-vault]
+
+networks:
+  engine:
+    external: true
+    name: ${UWU_ENGINE_NETWORK:?the engine's Docker network}
