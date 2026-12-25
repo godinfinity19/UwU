@@ -60,7 +60,7 @@ impl FileJournal {
         })
     }
 
-    pub fn append(&mut self, entry: Entry) -> Result<(), JournalError> {
+    pub fn append(&mut self, entry: Entry) -> io::Result<()> {
         // A crash, or an append the disk refused, may have left half a line, and this one would be glued to it.
         if self.file.metadata()?.len() != self.whole {
             self.file.set_len(self.whole)?;

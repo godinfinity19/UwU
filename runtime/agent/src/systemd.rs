@@ -2,8 +2,8 @@
 //!
 //! The agent has no power there of its own. It asks the service manager for units that were on the host before any
 //! release, by names that stand in this file, and one rule of the host's lets it ask for those and nothing else
-//! (`deploy/50-uwu-agent.rules`). So a release never puts a word into a command: it chooses which of nine fixed requests
-//! are made, and Root's own one-shot reads the rest from the files the agent kept (`Installer`).
+//! (`deploy/50-uwu-agent.rules`). So a release never puts a word into a command: it chooses which of twelve fixed requests
+//! are made, and Root's own one-shots read the rest from the files the agent kept (`Installer`).
 //!
 //! It never holds Docker's socket, which is Root's power under another name, and starts no shell.
 
@@ -20,11 +20,15 @@ use crate::home::Host;
 use crate::product::now_ms;
 use crate::release::{Action, Component};
 
-/// The folder in the agent's home that Root's one-shot is handed its release from (`LoadCredential=` in its unit).
+/// The folder in the agent's home that Root's one-shots are handed their release from (`LoadCredential=` in their units).
 const HANDED: &str = "handed";
 const PACE: Duration = Duration::from_secs(3);
+/// The service manager ends one of Root's one-shots in less (`TimeoutStartSec=` in their units, and the time to stop).
+const ROOT_WITHIN: Duration = Duration::from_secs(25 * 60);
 /// A component on the host's own loopback that takes longer than this does not answer.
 const ANSWER_WITHIN: Duration = Duration::from_secs(2);
+/// The most that is kept of why the service manager did not do something, in characters. systemd's own are about 200.
+const WHY_MAX: usize = 1_000;
 /// The start of every answer that says a component is well.
 const WELL: [&[u8]; 2] = [b"HTTP/1.1 200", b"HTTP/1.0 200"];
 
@@ -37,8 +41,11 @@ pub struct Systemd {
     /// Where Root keeps the stack file of each installed component.
     pub stacks: PathBuf,
     pub doors: Vec<(Component, SocketAddr)>,
-    /// How long the components have to answer, and how long between two looks.
+    /// How long the components have to answer.
     pub patience: Duration,
+    /// How long Root's one-shots have to end with the release before.
+    pub root_within: Duration,
+    /// How long between two looks.
     pub pace: Duration,
 }
 
@@ -51,14 +58,22 @@ impl Systemd {
             stacks: PathBuf::from("/var/lib/uwu-stacks"),
             doors: Component::ALL.map(|component| (component, door(component))).to_vec(),
             patience,
+            root_within: ROOT_WITHIN,
             pace: PACE,
         }
     }
 
-    /// The release whose artifact this is, under the one name Root's one-shot knows it by. The link takes its name
+    /// The release whose artifact this is, under the one name Root's one-shots know it by. The link takes its name
     /// whole, so what is handed over is always one release.
+    ///
+    /// Root ends with the one before first: an agent that was stopped leaves a one-shot at work, and asked to start it
+    /// again the service manager runs nothing new and says how that one ended. The step would be done, and what it
+    /// installed would be the release before.
     fn hand(&self, artifact: &Path) -> io::Result<()> {
         let release = artifact.parent().ok_or(io::ErrorKind::InvalidInput)?;
+        if !self.comes_to(self.root_within, || self.is_root_at_rest())? {
+            return Err(io::Error::other("Root still works on the release before"));
+        }
         let partial = self.home.join("handed.partial");
         match fs::remove_file(&partial) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
@@ -68,18 +83,32 @@ impl Systemd {
         fs::rename(&partial, self.home.join(HANDED))
     }
 
-    fn ask(&self, words: &[&str]) -> io::Result<()> {
-        let status = Command::new(&self.systemctl)
+    /// What the service manager answers once it has done what it is asked. Where it has not, the error is its own words
+    /// for why, which name the unit whose journal says the rest.
+    fn ask(&self, words: &[&str]) -> io::Result<Vec<u8>> {
+        let answer = Command::new(&self.systemctl)
             .arg("--no-ask-password")
             .args(words)
             .env_clear()
             .stdin(Stdio::null())
-            .status()?;
-        if status.success() {
-            Ok(())
-        } else {
-            Err(io::Error::other("the service manager did not do it"))
+            .output()?;
+        if answer.status.success() {
+            return Ok(answer.stdout);
         }
+        let why = String::from_utf8_lossy(&answer.stderr);
+        let why: String = why.trim().chars().take(WHY_MAX).collect();
+        Err(io::Error::other(if why.is_empty() {
+            answer.status.to_string()
+        } else {
+            why
+        }))
+    }
+
+    /// Whether none of Root's one-shots works, or waits to: one that waits for Docker to come up is `inactive` until it
+    /// does, so it is their jobs that are asked for, and none is an empty answer.
+    fn is_root_at_rest(&self) -> io::Result<bool> {
+        let jobs = self.ask(&["list-jobs", "--no-legend", "uwu-fetch@*", "uwu-install@*"])?;
+        Ok(jobs.is_empty())
     }
 
     /// Have the component run what Root's one-shot wrote. One that is up takes only what differs from what it runs
@@ -90,22 +119,22 @@ impl Systemd {
         if self.is_installed(component) && self.is_up(component) {
             let was_well = self.answers(component);
             self.ask(&["reload-or-restart", unit(component)])?;
-            if was_well || self.comes_to(|| self.is_well(component)) {
+            if was_well || self.comes_to(self.patience, || Ok(self.is_well(component)))? {
                 return Ok(());
             }
         }
-        self.ask(&["restart", unit(component)])
+        self.ask(&["restart", unit(component)]).map(drop)
     }
 
-    /// Whether it is so within the components' time to come up.
-    fn comes_to(&self, is_so: impl Fn() -> bool) -> bool {
+    /// Whether it is so by then, looked for at the host's pace. One look is always taken.
+    fn comes_to(&self, within: Duration, is_so: impl Fn() -> io::Result<bool>) -> io::Result<bool> {
         let began = Instant::now();
         loop {
-            if is_so() {
-                return true;
+            if is_so()? {
+                return Ok(true);
             }
-            if began.elapsed() >= self.patience {
-                return false;
+            if began.elapsed() >= within {
+                return Ok(false);
             }
             thread::sleep(self.pace);
         }
@@ -142,19 +171,25 @@ impl Host for Systemd {
         now_ms()
     }
 
-    /// Every ask waits for the unit's job, so a step ends once it is done or failed.
+    /// Every ask waits for the unit's job, so this ends once it is done or failed.
+    fn bring(&mut self, component: Component, artifact: &Path) -> io::Result<()> {
+        self.hand(artifact)?;
+        self.ask(&["start", fetcher(component)]).map(drop)
+    }
+
+    /// As above, a step ends once it is done or failed.
     fn run(&mut self, action: Action, artifact: &Path) -> io::Result<()> {
         match action {
             Action::Install(component) => {
                 self.hand(artifact)?;
-                self.ask(&["start", installer(component)])
+                self.ask(&["start", installer(component)]).map(drop)
             }
             Action::Restart(component) => self.renew(component),
         }
     }
 
     fn is_healthy(&mut self) -> bool {
-        self.comes_to(|| self.are_well())
+        self.comes_to(self.patience, || Ok(self.are_well())).unwrap_or(false)
     }
 }
 
@@ -164,6 +199,15 @@ fn unit(component: Component) -> &'static str {
         Component::Engine => "uwu-component@engine.service",
         Component::Media => "uwu-component@media.service",
         Component::VaultRuntime => "uwu-component@vault-runtime.service",
+    }
+}
+
+/// Root's one-shot that brings a component's images.
+fn fetcher(component: Component) -> &'static str {
+    match component {
+        Component::Engine => "uwu-fetch@engine.service",
+        Component::Media => "uwu-fetch@media.service",
+        Component::VaultRuntime => "uwu-fetch@vault-runtime.service",
     }
 }
 

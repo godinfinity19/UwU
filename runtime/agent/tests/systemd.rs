@@ -6,7 +6,7 @@ mod common;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -16,6 +16,8 @@ use common::program::Recorded;
 use uwu_agent::{Action, Component, Host, Systemd};
 
 const RULE: &str = include_str!("../deploy/50-uwu-agent.rules");
+/// How the service manager is asked whether one of Root's one-shots works, or waits to.
+const IS_ROOT_AT_WORK: &str = "--no-ask-password list-jobs --no-legend uwu-fetch@* uwu-install@*";
 /// What a component answers its host.
 const IS_WELL: &str = "HTTP/1.1 200 OK\r\n\r\n";
 const IS_SICK: &str = "HTTP/1.1 503 Service Unavailable\r\n\r\n";
@@ -86,8 +88,14 @@ impl Service {
             stacks: self.disk.home.join("stacks"),
             doors: self.doors.clone(),
             patience,
+            root_within: patience,
             pace: Duration::from_millis(5),
         }
+    }
+
+    /// The release Root's one-shots would read now.
+    fn handed(&self) -> String {
+        fs::read_to_string(self.disk.home.join("handed/artifact")).unwrap_or_else(|e| panic!("{e}"))
     }
 
     fn is_healthy(&self) -> bool {
@@ -95,17 +103,27 @@ impl Service {
     }
 }
 
-/// Everything the agent may be told to do, on every component there is.
+/// Every step a release may have, on every component there is.
 fn every_action() -> Vec<Action> {
     let all = Component::ALL.into_iter();
     all.flat_map(|c| [Action::Install(c), Action::Restart(c)]).collect()
+}
+
+/// All a release can have an agent do on its host.
+fn do_everything(host: &mut Systemd, artifact: &Path) {
+    for component in Component::ALL {
+        host.bring(component, artifact).unwrap_or_else(|e| panic!("{e}"));
+    }
+    for action in every_action() {
+        host.run(action, artifact).unwrap_or_else(|e| panic!("{e}"));
+    }
 }
 
 /// What a host was asked for that changes something of it, without the word every ask begins with.
 fn changes(service: &Service) -> Vec<String> {
     let asked = service.systemctl.asked();
     let said = asked.iter().filter_map(|line| line.strip_prefix("--no-ask-password "));
-    said.filter(|line| !line.starts_with("is-active "))
+    said.filter(|line| !line.starts_with("is-active ") && !line.starts_with("list-jobs "))
         .map(str::to_owned)
         .collect()
 }
@@ -120,22 +138,28 @@ fn renewed(service: &Service, component: Component, patience: Duration) -> Vec<S
 }
 
 #[test]
-fn an_action_starts_the_one_unit_it_has_and_says_nothing_of_the_release() {
+fn whatever_it_does_starts_the_one_unit_that_has_it_to_do_and_says_nothing_of_the_release() {
     let service = Service::new();
     let mut host = service.host(Duration::ZERO);
 
-    for action in every_action() {
-        host.run(action, &service.artifact("7"))
-            .unwrap_or_else(|e| panic!("{e}"));
-    }
+    do_everything(&mut host, &service.artifact("7"));
 
     assert_eq!(
         service.systemctl.asked(),
         [
+            IS_ROOT_AT_WORK,
+            "--no-ask-password start uwu-fetch@engine.service",
+            IS_ROOT_AT_WORK,
+            "--no-ask-password start uwu-fetch@media.service",
+            IS_ROOT_AT_WORK,
+            "--no-ask-password start uwu-fetch@vault-runtime.service",
+            IS_ROOT_AT_WORK,
             "--no-ask-password start uwu-install@engine.service",
             "--no-ask-password restart uwu-component@engine.service",
+            IS_ROOT_AT_WORK,
             "--no-ask-password start uwu-install@media.service",
             "--no-ask-password restart uwu-component@media.service",
+            IS_ROOT_AT_WORK,
             "--no-ask-password start uwu-install@vault-runtime.service",
             "--no-ask-password restart uwu-component@vault-runtime.service",
         ]
@@ -240,11 +264,7 @@ fn the_host_s_rule_names_exactly_what_the_agent_asks_for() {
     for component in Component::ALL {
         service.installed(component);
     }
-    let mut host = service.host(Duration::ZERO);
-    for action in every_action() {
-        host.run(action, &service.artifact("7"))
-            .unwrap_or_else(|e| panic!("{e}"));
-    }
+    do_everything(&mut service.host(Duration::ZERO), &service.artifact("7"));
     let mut asked = changes(&service);
 
     let mut granted: Vec<String> = RULE
@@ -255,21 +275,93 @@ fn the_host_s_rule_names_exactly_what_the_agent_asks_for() {
 
     asked.sort();
     granted.sort();
-    assert_eq!(granted.len(), 9);
+    assert_eq!(granted.len(), 12);
     assert_eq!(granted, asked);
 }
 
 #[test]
-fn an_install_hands_root_the_release_it_is_of_whichever_was_handed_before() {
+fn root_is_handed_the_release_it_is_asked_for_whichever_was_handed_before() {
     let service = Service::new();
     let mut host = service.host(Duration::ZERO);
-    let handed = service.disk.home.join("handed");
 
-    for sequence in ["7", "8", "8", "7"] {
-        host.run(Action::Install(Component::Engine), &service.artifact(sequence))
+    for (brought, installed) in [("7", "8"), ("8", "7"), ("7", "7")] {
+        host.bring(Component::Engine, &service.artifact(brought))
             .unwrap_or_else(|e| panic!("{e}"));
-        let artifact = fs::read_to_string(handed.join("artifact")).unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(artifact, sequence);
+        assert_eq!(service.handed(), brought);
+        host.run(Action::Install(Component::Engine), &service.artifact(installed))
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(service.handed(), installed);
+    }
+}
+
+/// An agent that was stopped left one of Root's one-shots at work, or waiting for Docker to come up. Asked for once
+/// more, the service manager runs nothing new and says how the one under way ended (measured on systemd 255), so the
+/// step would be done and what it installed would be the release before.
+#[test]
+fn root_ends_with_the_release_before_it_is_handed_another() {
+    for step in [Action::Install(Component::Engine), Action::Install(Component::Media)] {
+        let service = Service::new();
+        let mut host = service.host(Duration::from_secs(10));
+        host.run(step, &service.artifact("7")).unwrap_or_else(|e| panic!("{e}"));
+        service.systemctl.asked();
+        // at work for the first three looks, and at each ask what would be read then
+        service.systemctl.answers(
+            r#"echo "$2 $(cat "${0%/*}/handed/artifact")" >> "$0.read"
+            [ "$2" = start ] || [ "$(wc -l < "$0.asked")" -gt 3 ] || echo "3430 uwu-install@media.service start waiting""#,
+        );
+
+        host.run(step, &service.artifact("8")).unwrap_or_else(|e| panic!("{e}"));
+
+        let read = fs::read_to_string(service.disk.home.join("systemctl.read")).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            read, "list-jobs 7\nlist-jobs 7\nlist-jobs 7\nlist-jobs 7\nstart 8\n",
+            "{step:?}"
+        );
+    }
+}
+
+/// The step is tried again, and Root goes on with what it was handed.
+#[test]
+fn root_is_handed_nothing_while_it_never_ends_or_nobody_can_say_whether_it_did() {
+    let never_ends = r#"[ "$2" = start ] || echo "3430 uwu-fetch@engine.service start running""#;
+    let nobody_says = r#"[ "$2" = start ]"#;
+    for (answer, within) in [
+        (never_ends, Duration::from_millis(80)),
+        (nobody_says, Duration::from_secs(600)),
+    ] {
+        let service = Service::new();
+        let mut host = service.host(within);
+        host.bring(Component::Engine, &service.artifact("7"))
+            .unwrap_or_else(|e| panic!("{e}"));
+        service.systemctl.asked();
+        service.systemctl.answers(answer);
+
+        let began = Instant::now();
+        assert!(host.bring(Component::Engine, &service.artifact("8")).is_err());
+
+        assert_eq!(began.elapsed() >= Duration::from_millis(80), answer == never_ends);
+        assert_eq!(service.handed(), "7");
+        assert_eq!(changes(&service), Vec::<String>::new());
+    }
+}
+
+/// The service manager stops one that has not ended by itself, so to wait for less would give up on one that will end.
+#[test]
+fn root_has_longer_to_end_than_the_service_manager_gives_it() {
+    let stopped_within = Duration::from_secs(90); // systemd's own `DefaultTimeoutStopSec=`
+    let given = Systemd::new(PathBuf::from("/"), Duration::ZERO).root_within;
+    for unit in [
+        include_str!("../deploy/uwu-fetch@.service"),
+        include_str!("../deploy/uwu-install@.service"),
+    ] {
+        let minutes = unit.lines().find_map(|line| {
+            line.strip_prefix("TimeoutStartSec=")?
+                .strip_suffix("min")?
+                .parse::<u64>()
+                .ok()
+        });
+        let started_within = Duration::from_secs(60 * minutes.unwrap_or_else(|| panic!("a unit with no end")));
+        assert!(given > started_within + stopped_within, "{given:?}");
     }
 }
 
@@ -278,6 +370,9 @@ fn a_unit_that_fails_fails_the_step() {
     let service = Service::new();
     service.systemctl.answers("exit 1");
     let mut host = service.host(Duration::ZERO);
+    for component in Component::ALL {
+        assert!(host.bring(component, &service.artifact("7")).is_err(), "{component:?}");
+    }
     for action in every_action() {
         assert!(host.run(action, &service.artifact("7")).is_err(), "{action:?}");
     }

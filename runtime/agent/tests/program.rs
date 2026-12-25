@@ -15,13 +15,12 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use common::machine::{Disk, Machine};
+use common::{door_limit, RESTART_AFTER};
 use serde_json::{json, Value};
 use uwu_agent::{Answer, Ask, Generation, Prepared, Product, Program, Start, Turn, Unheard, Unready};
 
 const SERVER: &str = "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13";
 const NOW: u64 = 1_766_300_000_000;
-/// `RestartSec=` in `deploy/uwu-agent.service`.
-const RESTART_AFTER: u64 = 30_000;
 
 fn token() -> String {
     "a1".repeat(32)
@@ -266,16 +265,6 @@ fn hosts_turned_back_together_do_not_all_wait_the_same() {
     assert!(waits.len() > 900, "{} waits among 1,000 hosts", waits.len());
 }
 
-/// What the door takes from one address in a minute, the number its own suite reads too.
-fn door_limit() -> usize {
-    let limits: Value = serde_json::from_str(include_str!("contract/enrollment/limits.json"))
-        .unwrap_or_else(|error| panic!("limits.json: {error}"));
-    limits["requestsPerMinute"]
-        .as_u64()
-        .and_then(|limit| usize::try_from(limit).ok())
-        .unwrap_or_else(|| panic!("limits.json names no requestsPerMinute: {limits}"))
-}
-
 /// The service manager starts a program that failed again after 30 seconds, so the busiest minute holds the first half
 /// minutes of two runs and the first ask of a third. Even then the door hears half of what it takes from one address,
 /// or less.
@@ -427,12 +416,12 @@ fn refuses_by_its_name_whatever_starting_again_would_not_change() {
 #[test]
 fn how_long_a_component_has_to_come_up_is_its_unit_s_to_say() {
     const SETTING: &str = "UWU_PATIENCE_SECONDS";
-    let patience = |service: &Service| service.start().map(|start| start.patience);
+    let patience = |service: &Service| service.start().ok().map(|start| start.patience);
 
-    assert_eq!(patience(&Service::new()), Ok(Duration::from_secs(180)));
+    assert_eq!(patience(&Service::new()), Some(Duration::from_secs(180)));
     for (said, seconds) in [("60", 60), ("180", 180), ("3600", 3_600)] {
         let service = Service::new().set(SETTING, said);
-        assert_eq!(patience(&service), Ok(Duration::from_secs(seconds)), "{said}");
+        assert_eq!(patience(&service), Some(Duration::from_secs(seconds)), "{said}");
     }
     let wrong = [
         "", "59", "3601", "+180", "-180", " 180", "180 ", "180s", "3min", "1e3", "180.0", "0xb4",
@@ -448,11 +437,15 @@ fn how_long_a_component_has_to_come_up_is_its_unit_s_to_say() {
 
 #[test]
 fn says_the_disk_did_not_answer_rather_than_refusing_it() {
+    let answer = |service: &Service| match service.start() {
+        Err(Unready::Disk(error)) => error.to_string(),
+        other => panic!("{other:?}"),
+    };
     let no_home = Service::new().set("STATE_DIRECTORY", "/nowhere/uwu-agent");
-    assert!(matches!(no_home.start(), Err(Unready::Disk(io::ErrorKind::NotFound))));
+    assert_eq!(answer(&no_home), "No such file or directory (os error 2)");
     let no_key = Service::new();
     fs::create_dir(no_key.home.home.join("identity")).unwrap_or_else(|e| panic!("{e}"));
-    assert!(matches!(no_key.start(), Err(Unready::Disk(_))));
+    assert_eq!(answer(&no_key), "Is a directory (os error 21)");
 }
 
 /// `deploy/uwu-agent.service`, as a host gets it: it hands the program the file the product's first boot leaves and a

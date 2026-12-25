@@ -12,13 +12,26 @@ pub mod server;
 
 use std::io::Read;
 
+use serde_json::Value;
 use uwu_agent::{
     verify, Action, Compat, Component, Digest, Generation, Hasher, HostFacts, Manifest, ReleaseId, Sequence, ServerId,
     Signature, Verified, Verifier, Version,
 };
 
 pub const NOW: u64 = 1_797_750_000_000;
+/// `RestartSec=` in `deploy/uwu-agent.service`, held to it by `program.rs`.
+pub const RESTART_AFTER: u64 = 30_000;
 pub const ARTIFACT: &[u8] = b"release 2026.12.20 of the engine, the media service and the vault runtime";
+
+/// What the door takes from one address in a minute, the number its own suite reads too.
+pub fn door_limit() -> usize {
+    let limits: Value = serde_json::from_str(include_str!("../contract/enrollment/limits.json"))
+        .unwrap_or_else(|error| panic!("limits.json: {error}"));
+    limits["requestsPerMinute"]
+        .as_u64()
+        .and_then(|limit| usize::try_from(limit).ok())
+        .unwrap_or_else(|| panic!("limits.json names no requestsPerMinute: {limits}"))
+}
 
 /// "Signs" by folding a key into the bytes; holds only for the key it was made with.
 pub struct Keyed(pub u64);

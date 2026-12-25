@@ -26,8 +26,8 @@ Restart=on-failure
 RestartSec=10s
 # the engine ends the runs it is in the middle of (`stop_grace_period` in its file), when it is stopped and when it gives
 # way to another image, which is a reload and has the limit of a start
-TimeoutStopSec=90s
-TimeoutStartSec=3min
+TimeoutStopSec=3min
+TimeoutStartSec=4min
 
 CapabilityBoundingSet=
 NoNewPrivileges=yes

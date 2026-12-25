@@ -1,4 +1,4 @@
-//! The folders the service manager gives Root's one-shot, with a release in the agent's hand, and a stand-in for Docker.
+//! The folders the service manager gives Root's one-shots, with a release in the agent's hand, and a stand-in for Docker.
 
 use std::fs;
 use std::io;
@@ -46,13 +46,23 @@ impl Root {
         self.credential("artifact", &release.artifact);
     }
 
-    /// Handed the release the agent keeps in `folder`, as `uwu-install@.service` is.
+    /// Handed the release the agent keeps in `folder`, as `uwu-fetch@.service` is.
+    pub fn fetch_from(&self, folder: &Path, component: Component) -> io::Result<()> {
+        self.take(folder)?;
+        self.fetch(component).map_err(as_systemd_says_it)
+    }
+
+    /// The same of `uwu-install@.service`.
     pub fn install_from(&self, folder: &Path, component: Component) -> io::Result<()> {
+        self.take(folder)?;
+        self.install(component).map_err(as_systemd_says_it)
+    }
+
+    fn take(&self, folder: &Path) -> io::Result<()> {
         for name in ["manifest", "signature", "artifact"] {
             fs::copy(folder.join(name), self.disk.home.join("credentials").join(name))?;
         }
-        self.install(component)
-            .map_err(|error| io::Error::other(format!("{error:?}")))
+        Ok(())
     }
 
     pub fn stacks(&self) -> PathBuf {
@@ -69,15 +79,22 @@ impl Root {
         self.disk.platter.cut(&self.shapes());
     }
 
+    pub fn fetch(&self, component: Component) -> Result<(), NotInstalled> {
+        self.started(|installer| installer.fetch(component))
+    }
+
     pub fn install(&self, component: Component) -> Result<(), NotInstalled> {
-        Installer {
+        self.started(|installer| installer.install(component))
+    }
+
+    fn started<T>(&self, one_shot: impl FnOnce(&Installer<'_>) -> T) -> T {
+        one_shot(&Installer {
             credentials: &self.disk.home.join("credentials"),
             stacks: &self.stacks(),
             shapes: &self.shapes(),
             docker: &self.docker.program,
             disk: &*self.disk.platter,
-        }
-        .install(component)
+        })
     }
 
     /// The stack files, by name, with the version their images' digests repeat. One still being written is none.
@@ -95,4 +112,8 @@ impl Root {
         files.sort();
         files
     }
+}
+
+fn as_systemd_says_it(error: NotInstalled) -> io::Error {
+    io::Error::other(format!("{error:?}"))
 }

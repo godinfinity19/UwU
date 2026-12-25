@@ -6,8 +6,6 @@
 Description=UwUMat9 agent
 Wants=network-online.target
 After=network-online.target
-# whatever is installed runs again after a reboot, whether or not the agent has anything to do
-Wants=uwu-component@engine.service uwu-component@media.service uwu-component@vault-runtime.service
 # a refusal waits for a person (RestartPreventExitStatus=), anything else is tried again every 30 seconds for as long as
 # it takes
 StartLimitIntervalSec=0
@@ -31,7 +29,7 @@ RestartSec=30s
 RestartPreventExitStatus=64 78 243
 
 # a user of its own with no power over the host: no file but its home, no group of Docker's, no capability. What it
-# may ask of the service manager is nine requests, by the name of this user (`50-uwu-agent.rules`)
+# may ask of the service manager is twelve requests, by the name of this user (`50-uwu-agent.rules`)
 User=uwu-agent
 Group=uwu-agent
 CapabilityBoundingSet=

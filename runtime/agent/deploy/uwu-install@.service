@@ -25,7 +25,8 @@ StateDirectoryMode=0755
 ConfigurationDirectory=uwu-stacks
 ConfigurationDirectoryMode=0755
 UMask=0022
-# the images are brought here, before anything stops; a registry that never ends fails the step
+# the images are here already (`uwu-fetch@.service`) but on a host that lost them: they are looked for again before
+# anything changes, and a registry that never ends fails the step
 TimeoutStartSec=20min
 
 # Root by its name only, which is what Docker's socket and the stack files ask of it: no capability, and no other file

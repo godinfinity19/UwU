@@ -255,6 +255,23 @@ describe('isIdle', () => {
     expect(await engine.isIdle(creds)).toEqual({ ok: true, value: false })
   })
 
+  it('is false of a busy engine that refuses one of the words, and never true: n8n before 2.20 does not know `new`', async () => {
+    const refusesNew = (running: unknown[]) =>
+      respond((url) => (statusAsked(url) === 'new' ? json({ message: 'must be equal to one of the allowed values' }, 400) : json({ data: statusAsked(url) === 'running' ? running : [], nextCursor: null })))
+    refusesNew([{ id: 7, workflowId: 1, status: 'running' }])
+    expect(await engine.isIdle(creds)).toEqual({ ok: true, value: false })
+    refusesNew([])
+    const res = await engine.isIdle(creds)
+    expect(!res.ok && res.error.kind).toBe('rejected')
+  })
+
+  it('asks no second question of an engine whose answer never came: each would wait as long again', async () => {
+    respond(() => new Response(new ReadableStream({ pull: (body) => body.error(new Error('cut off')) })))
+    const res = await engine.isIdle(creds)
+    expect(!res.ok && res.error.kind).toBe('unreachable')
+    expect(new Set(calls.map((c) => statusAsked(c.url)))).toEqual(new Set(['new']))
+  })
+
   it('is never a guess: an engine that does not answer one of the questions has not said it is idle', async () => {
     respond((url) => (statusAsked(url) === 'running' ? json({ message: 'boom' }, 500) : json({ data: [], nextCursor: null })))
     const res = await engine.isIdle(creds)

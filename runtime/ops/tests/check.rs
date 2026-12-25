@@ -8,7 +8,7 @@ mod returning;
 use returning::{moved, rebuild_begun};
 use uwu_ops::{
     restore, AllocationId, Answer, At, Authorities, Authority, AuthorityMoved, Controller, Cursor, Event, Handover,
-    Holder, HostSeen, Intent, Lookup, ManualClock, MemoryJournal, OnController, Policy, Provider, ProviderRef,
+    Holder, HostSeen, Intent, Lookup, ManualClock, MemoryJournal, Offered, OnController, Policy, Provider, ProviderRef,
     ReleaseEnded, ReleaseReserved, Releases, RestoreStep, ServerStatus, SignedRelease, Stage, Step, Unreachable,
 };
 
@@ -182,7 +182,7 @@ fn issued(rig: &mut Rig) -> u64 {
         Ok(ReleaseReserved::Reserved { sequence, .. }) => {
             assert!(rig
                 .journal
-                .keep_release(&server(), generation, sequence, &release)
+                .keep_release(&server(), generation, sequence, &release, Offered::OnceQuiet)
                 .is_ok());
             sequence
         }

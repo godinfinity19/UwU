@@ -54,7 +54,7 @@ pub enum Verdict {
     Expired,
     /// It was signed to stay valid for longer than any release is.
     ValidTooLong,
-    /// It goes back to a release that is not the healthy one this host runs, so an unhealthy one could not be undone.
+    /// It goes back to a release that is not the last one healthy on this host, so an unhealthy one could not be undone.
     NoWayBack(ReleaseId),
     /// The journal holds something nothing here writes: a person looks.
     Unexplained,
@@ -104,11 +104,11 @@ fn decide(manifest: &Manifest, journal: &[Entry], now_ms: u64) -> Result<Next, U
 
 /// Time is judged only here: a release begun in time is finished after a reboot however late.
 fn begin(manifest: &Manifest, standing: &Standing<'_>, now_ms: u64) -> Next {
-    let way_back = standing.way_back().map(|begun| &begun.release);
+    let healthy = standing.healthy.map(|begun| &begun.release);
     let refusal = match &manifest.rollback {
         _ if now_ms >= manifest.expires_at_ms => Verdict::Expired,
         _ if manifest.expires_at_ms - now_ms > VALIDITY_MAX_MS => Verdict::ValidTooLong,
-        Some(named) if way_back != Some(named) => Verdict::NoWayBack(named.clone()),
+        Some(named) if healthy != Some(named) => Verdict::NoWayBack(named.clone()),
         _ => return Next::Do(Work::Begin),
     };
     Next::Rest(refusal)
@@ -122,7 +122,7 @@ fn go_on(manifest: &Manifest, standing: &Standing<'_>, last: Last<'_>) -> Result
             None => return Err(Unexplained),
         },
         Progress::GoingBack { .. } if last.is_stuck() => Next::Rest(Verdict::Stuck),
-        Progress::GoingBack { .. } => Next::Do(Work::GoBack(standing.way_back().ok_or(Unexplained)?.clone())),
+        Progress::GoingBack { .. } => Next::Do(Work::GoBack(standing.healthy.ok_or(Unexplained)?.clone())),
         Progress::Running { .. } if last.is_spent() => Next::Do(Work::GiveUp),
         Progress::Running { done, .. } => Next::Do(match manifest.actions.get(usize::from(done)) {
             Some(action) => Work::Run {

@@ -26,8 +26,10 @@ services:
     # a weight and not a ceiling, here and beside it: Docker does not start a container whose ceiling is over the
     # processors its server has, and a server has from 4 to 18. Whoever is alone has them all
     cpu_shares: 1024
-    # told to stop, n8n ends the runs it is in the middle of, for 30 s at most; Docker kills after 10 by itself
-    stop_grace_period: 60s
+    # a release waits for a moment without work, so what n8n is in the middle of when it is told to stop began in the last
+    # seconds, or its operator said to stop it: it has two minutes to end (30 s by itself). Until it has, n8n answers its
+    # webhooks and waits for the runs they begin too (2.47.3, measured). Docker kills after that (after 10 s by itself)
+    stop_grace_period: 150s
     logging:
       driver: local
       options: { max-size: 10m, max-file: '3' }
@@ -39,6 +41,7 @@ services:
       - /tmp:size=256m,mode=1777
     environment:
       N8N_ENCRYPTION_KEY_FILE: /run/uwu/engine.key
+      N8N_GRACEFUL_SHUTDOWN_TIMEOUT: '120'
       # its own is `::`, which a container without IPv6 does not have
       N8N_LISTEN_ADDRESS: 0.0.0.0
       # nobody opens an editor on a managed server; its API and its webhooks answer as before

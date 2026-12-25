@@ -10,6 +10,7 @@ import { IDEMPOTENT } from '@/lib/supabase/fetch';
 
 import { AGENT_ANSWERS, AGENT_WIRE, ASK_MAX_BYTES, parseAsk, type AgentAsk, type EnrollAsk, type ReportAsk } from './agent-ask';
 import { answered, failed, note, readKnock, shut, type DoorBounds } from './door';
+import { momentOf } from './release-moment';
 import { checkSigned, openPublicKey } from './signature';
 
 /**
@@ -18,8 +19,9 @@ import { checkSigned, openPublicKey } from './signature';
  * A host is let in by the token its server was ordered with (`first-boot.ts`) and known afterwards by the key it made
  * itself. An ask is signed by the very key it names, within the minute, before the database is asked anything; the
  * database alone decides, and the agent hears one of four words. A database that cannot be read is a 503, since a
- * host refused stops asking. A release passes through as it was kept: the door holds no key to sign one with, and the
- * host checks it against the key it was prepared with (`0053_ops_releases.sql`).
+ * host refused stops asking. A release passes through as it was kept, once its customer's work leaves room for it
+ * (`release-moment.ts`): the door holds no key to sign one with, and the host checks it against the key it was prepared
+ * with (`0053_ops_releases.sql`).
  */
 
 const BOUNDS: DoorBounds = {
@@ -45,14 +47,17 @@ const enrolledSchema = z.tuple([
   ]),
 ]);
 const standingSchema = z.array(z.object({ server_id: z.string(), generation })).max(1);
-/** Where a kept manifest says its number, which its row holds to be its own (`ops_releases_says_its_row`, 0053). */
-const NUMBERED = /^(?:.*\n){4}sequence ([1-9]\d{0,14})\n/;
+/** Where a kept manifest names its server and says its number, which its row holds to be its own (`ops_releases_says_its_row`, 0053). */
+const NAMED = /^(?:.*\n){2}target ([0-9a-f-]{36})\n.*\nsequence ([1-9]\d{0,14})\n/;
 const newestSchema = z
   .array(
     z.union([
       z
-        .object({ generation, manifest: z.string().regex(NUMBERED), signature: z.string(), artifact: z.string() })
-        .transform((kept) => ({ ...kept, release: Number(NUMBERED.exec(kept.manifest)?.[1]) })),
+        .object({ generation, manifest: z.string().regex(NAMED), signature: z.string(), artifact: z.string() })
+        .transform((kept) => {
+          const [, server = '', release] = NAMED.exec(kept.manifest) ?? [];
+          return { ...kept, server, release: Number(release) };
+        }),
       z.object({ generation, manifest: z.null(), signature: z.null(), artifact: z.null() }),
     ]),
   )
@@ -81,7 +86,7 @@ export async function answerAgentAsk(request: Request, nowMs: number = Date.now(
     case 'standing':
       return whereItStands(key.hex);
     case 'newest':
-      return itsNewest(key.hex);
+      return itsNewest(key.hex, nowMs);
     case 'report':
       return howItEnded(ask, key.hex);
   }
@@ -124,18 +129,35 @@ async function whereItStands(key: string): Promise<Response> {
   return held ? answered(AGENT_ANSWERS.held(held.generation)) : notIn('standing');
 }
 
-/** A host that asks for the newest release of its server's generation, or only where it stands when none waits for it. */
-async function itsNewest(key: string): Promise<Response> {
+/**
+ * A host that asks for the newest release of its server's generation: it is given it at a moment when it may be begun, told
+ * to ask again while the customer's work holds it, and told only where it stands when none waits for it.
+ */
+async function itsNewest(key: string, nowMs: number): Promise<Response> {
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.rpc('ops_release_newest', { p_key: key }).setHeader(IDEMPOTENT.header, IDEMPOTENT.value);
   const read = newestSchema.safeParse(error ? null : data);
   if (!read.success) return unread('newest', error);
   const [found] = read.data;
   if (!found) return notIn('newest');
-  return answered(found.manifest === null ? AGENT_ANSWERS.held(found.generation) : AGENT_ANSWERS.release(found.generation, found));
+  if (found.manifest === null) return answered(AGENT_ANSWERS.held(found.generation));
+  switch (await momentOf(found, nowMs)) {
+    case 'now':
+      return answered(AGENT_ANSWERS.release(found.generation, found));
+    case 'later':
+      note(`[ops.agent] release ${found.release} of ${found.server} waits: work of its customer's is under way`);
+      return answered(AGENT_ANSWERS.later);
+    case 'ended':
+      return answered(AGENT_ANSWERS.held(found.generation));
+    case null:
+      return failed(503, 'unread');
+  }
 }
 
-/** A host that says how a release ended, or why it would not apply it. Said twice, as after an answer the network lost, it is kept once. */
+/**
+ * A host that says how a release ended, or why it would not apply it. Said again, as after an answer the network lost or
+ * at a start of its agent, it is kept once.
+ */
 async function howItEnded(ask: ReportAsk, key: string): Promise<Response> {
   const admin = createSupabaseAdminClient();
   const release = { p_key: key, p_sequence: ask.release };

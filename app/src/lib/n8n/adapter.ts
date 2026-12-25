@@ -77,7 +77,8 @@ const workflowItem = z.object({
  * The states of an execution that has not ended, in the order `isIdle` asks for them. A run goes back and forth
  * between waiting and running (a wait at each stage of a clips run), and could be in the other one each time it is
  * asked for: `waiting` is asked on both sides of `running`, so only a wait shorter than one question is missed.
- * n8n 2.20.0 takes `new` and 2.0.0 refuses the word, so an engine that old is never known to be idle.
+ * n8n 2.20.0 takes `new` and 2.0.0 refuses the word, so an engine that old is never known to be idle, and is still
+ * asked for the others: a run it holds is known all the same.
  */
 const UNDER_WAY = ['new', 'waiting', 'running', 'waiting'] as const;
 
@@ -283,12 +284,14 @@ export class N8nEngine implements AutomationEnginePort {
    * name, one after the other (`UNDER_WAY`), and the first one found ends it.
    */
   async isIdle(creds: EngineCredentials): Promise<EngineResult<boolean>> {
+    let refused: EngineResult<boolean> | null = null;
     for (const status of UNDER_WAY) {
       const found = await call(creds, { path: `/executions?status=${status}&limit=1` }, listEnvelope(executionItem));
-      if (!found.ok) return found;
-      if (found.value.data.length > 0) return engineOk(false);
+      if (found.ok && found.value.data.length > 0) return engineOk(false);
+      if (!found.ok && found.error.kind !== 'rejected') return found;
+      if (!found.ok) refused = found;
     }
-    return engineOk(true);
+    return refused ?? engineOk(true);
   }
 
   async installWorkflow(creds: EngineCredentials, def: WorkflowDefinition): Promise<EngineResult<{ workflowId: string }>> {

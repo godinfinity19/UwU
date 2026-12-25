@@ -19,7 +19,7 @@ use desires::DesiresBench;
 use releases::ReleasesBench;
 use uwu_ops::{
     AllocationId, At, DatabaseCode, DesireWritten, DesiredState, Fact, Generation, HostSeen, ManualClock,
-    MemoryJournal, OnJournal, ReleaseEnded, ReportWritten,
+    MemoryJournal, Offered, OnJournal, ReleaseEnded, ReportWritten,
 };
 
 struct Memory {
@@ -128,6 +128,11 @@ impl ReleasesBench for MemoryServers {
             self.journal.release_ends(allocation, sequence, ended),
             "release {sequence}"
         );
+    }
+
+    fn offers(&mut self, allocation: &AllocationId, sequence: u64) -> Offered {
+        let offered = self.journal.offers(allocation, sequence);
+        offered.unwrap_or_else(|| panic!("no release {sequence}"))
     }
 }
 

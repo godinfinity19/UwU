@@ -1,4 +1,4 @@
 {
-  "about": "What the door takes from one address in a minute: BOUNDS in app/src/lib/ops/agent-door.ts. The door's test knocks this many times and is turned away on the next, and holds the shared counter to it; runtime/agent/tests/program.rs holds the agent to half of it, whatever the door answers.",
+  "about": "What the door takes from one address in a minute: BOUNDS in app/src/lib/ops/agent-door.ts. The door's test knocks this many times and is turned away on the next, and holds the shared counter to it; runtime/agent/tests/program.rs and pace.rs hold the agent to half of it, whatever the door answers and whatever goes wrong with a release.",
   "requestsPerMinute": 30
 }

@@ -175,6 +175,19 @@ fn a_component_s_unit_waits_longer_than_its_containers_may_take_to_end() {
     }
 }
 
+/// n8n waits for the runs it is in the middle of as long as this setting says, then goes: a container killed before that
+/// would take them with it, and n8n would not have closed its database.
+#[test]
+fn the_engine_ends_by_itself_before_docker_ends_it() {
+    let n8n = &containers(ENGINE)["n8n"];
+    let waits = under(n8n, "environment")
+        .into_iter()
+        .find_map(|said| said.strip_prefix("N8N_GRACEFUL_SHUTDOWN_TIMEOUT: "))
+        .and_then(|said| said.trim_matches('\'').parse::<u32>().ok());
+    let grace = seconds(&under(n8n, "stop_grace_period").concat());
+    assert!(waits.is_some_and(|waits| waits < grace), "{waits:?} of {grace} s");
+}
+
 /// The agent asks each component how it is on the loopback (`Systemd`), where its file has it answer.
 #[test]
 fn a_component_answers_where_the_agent_asks_it() {

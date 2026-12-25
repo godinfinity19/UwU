@@ -149,13 +149,19 @@ fn issues_nothing_without_its_key_its_stack_or_its_way_to_the_journal() {
     assert_eq!(host.load_release().err(), Some("stack"));
 }
 
+/// What a unit of `deploy/` says to its service manager, a line each.
+fn directives(unit: &str) -> Vec<String> {
+    let unit = Path::new(env!("CARGO_MANIFEST_DIR")).join("deploy").join(unit);
+    let unit = fs::read_to_string(unit).unwrap_or_else(|e| panic!("{e}"));
+    let said = unit.lines().filter(|line| !line.is_empty() && !line.starts_with('#'));
+    said.map(str::to_owned).collect()
+}
+
 /// Beside the command key, which only the runner is handed: whoever holds one of the two never holds the other.
 #[test]
 fn its_one_shot_is_handed_the_release_key_and_the_stack_of_the_server_it_is_named_for() {
-    let unit = Path::new(env!("CARGO_MANIFEST_DIR")).join("deploy/uwu-release@.service");
-    let unit = fs::read_to_string(unit).unwrap_or_else(|e| panic!("{e}"));
-    let handed: Vec<&str> = unit
-        .lines()
+    let handed: Vec<String> = directives("uwu-release@.service")
+        .into_iter()
         .filter(|line| line.starts_with("LoadCredential") || line.starts_with("ExecStart="))
         .collect();
     assert_eq!(
@@ -167,6 +173,22 @@ fn its_one_shot_is_handed_the_release_key_and_the_stack_of_the_server_it_is_name
             "LoadCredentialEncrypted=journal-password",
         ]
     );
+}
+
+/// The choice to run over a customer's work is a unit of its own, so it is made anew for each release; whatever else a
+/// one-shot that holds the release key may do is said once in effect.
+#[test]
+fn its_one_shot_over_a_customers_work_differs_in_that_word_alone() {
+    let (quiet, over) = (
+        directives("uwu-release@.service"),
+        directives("uwu-release-over-work@.service"),
+    );
+    let not_in = |other: &[String], line: &String| !other.contains(line) && !line.starts_with("Description=");
+    let only_quiet: Vec<&String> = quiet.iter().filter(|line| not_in(&over, line)).collect();
+    let only_over: Vec<&String> = over.iter().filter(|line| not_in(&quiet, line)).collect();
+    assert_eq!(quiet.len(), over.len());
+    assert_eq!(only_quiet, ["ExecStart=/usr/local/bin/uwu-ops release %i"]);
+    assert_eq!(only_over, ["ExecStart=/usr/local/bin/uwu-ops release %i over-work"]);
 }
 
 #[test]

@@ -111,6 +111,17 @@ function journalOn(db: PGlite, orgId: string) {
     await asServiceRole(db, () => db.query(`select public.ops_release_refuse($1, $2, 'expired')`, [key, sequence]))
   }
 
+  /** A release the product itself gave up on, since its customer's work never let it begin: its host never heard of it. */
+  const putOff = async (server: string): Promise<void> => {
+    const sequence = await issueRelease(db, server)
+    await asServiceRole(db, () => db.query(`select public.ops_release_put_off($1, $2)`, [server, sequence]))
+    const { rows } = await db.query<{ ended: string | null }>(`select ended from public.ops_releases where server_id = $1 and sequence = $2`, [
+      server,
+      sequence,
+    ])
+    if (rows[0]?.ended !== 'customer_busy') throw new Error(`release ${sequence} of ${server} ended ${rows[0]?.ended}`)
+  }
+
   /** A release issued and its host's word on it. */
   const released = async (server: string, key: string, ended: string): Promise<number> => {
     const sequence = await issueRelease(db, server)
@@ -143,7 +154,7 @@ function journalOn(db: PGlite, orgId: string) {
     await move(server, 'customer_host_verified', 'self_managed')
   }
 
-  return { ops, row, shown, order, ordered, running, desire, reserve, settle, letIn, report, refuse, released, move, handOver, generationOf }
+  return { ops, row, shown, order, ordered, running, desire, reserve, settle, letIn, report, refuse, putOff, released, move, handOver, generationOf }
 }
 
 let db: PGlite
@@ -250,6 +261,17 @@ describe('one server through its whole life', () => {
     await j.released(mine.server, mine.key, 'stuck')
     expect(await j.shown(mine.server)).toEqual(at('error', 'update_failed'))
     expect(await j.shown(theirs)).toEqual(at('provisioning'))
+  })
+
+  it('is not moved by a release that was put off, which its host never heard of', async () => {
+    const { server, key } = await j.running()
+    await j.putOff(server)
+    expect(await j.shown(server), 'healthy, then one put off').toEqual(at('ready'))
+    await j.released(server, key, 'stuck')
+    await j.putOff(server)
+    expect(await j.shown(server), 'still stuck, whatever was put off since').toEqual(at('error', 'update_failed'))
+    await j.released(server, key, 'healthy')
+    expect(await j.shown(server)).toEqual(at('ready'))
   })
 
   it('is not moved by an old generation’s late word', async () => {

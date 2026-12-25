@@ -84,10 +84,12 @@ pub enum Reason {
     NoWayBack,
     /// The journal of this host holds what no agent writes: every release is refused until a person looks.
     UnexplainedJournal,
+    /// The images it names could not be brought to this host within an hour.
+    NoImages,
 }
 
 impl Reason {
-    pub const ALL: [Reason; 11] = [
+    pub const ALL: [Reason; 12] = [
         Reason::Unsigned,
         Reason::Malformed,
         Reason::OtherServer,
@@ -99,6 +101,7 @@ impl Reason {
         Reason::ValidTooLong,
         Reason::NoWayBack,
         Reason::UnexplainedJournal,
+        Reason::NoImages,
     ];
 
     pub fn word(self) -> &'static str {
@@ -114,6 +117,7 @@ impl Reason {
             Reason::ValidTooLong => "valid_too_long",
             Reason::NoWayBack => "no_way_back",
             Reason::UnexplainedJournal => "unexplained_journal",
+            Reason::NoImages => "no_images",
         }
     }
 }

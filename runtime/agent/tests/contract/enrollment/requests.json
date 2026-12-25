@@ -103,6 +103,12 @@
       "timestamp": "1766300000000",
       "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"refused\",\"why\":\"unexplained_journal\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
       "signature": "U8wM1EFZBfe0EsRhmcpkKNj3iKoY_eRcaAFmwC28Rho4mNRKVv3lwTklUcC8IELhqJKBLup5bVWTzPMAR8S4Bw"
+    },
+    {
+      "name": "report-refused-no_images",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"refused\",\"why\":\"no_images\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "I49fjBJsxl-Y5PKeeUHbjhFKux0RWGJzBqyxVliHqz3kz1Dh_DA-bzWXLtRNy6DnPv4dJwh99JVVoUmDnRlXCg"
     }
   ],
   "refused": [

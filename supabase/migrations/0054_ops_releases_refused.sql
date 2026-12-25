@@ -1,46 +1,118 @@
 -- ============================================================================
--- 0054: a release its host will not apply is known, and why (W-321, ADR-227).
+-- 0054: a release its host never began is known, and why (W-321, ADR-227).
 --
 -- 0053 keeps how a release ended on its host, in one of three words that are all said of a release that was begun. One
--- the host will not begin at all (signed with a key it does not know, past its time, for a newer agent) had no word: it
--- was offered at every ask and refused at each, in that host's own log and nowhere else. Now its host says so:
+-- the host will not begin at all (signed with a key it does not know, past its time, of images nobody can bring) had no
+-- word: it was offered at every ask and refused at each, in that host's own log and nowhere else. Now its host says so:
 --   · `refused` is a fourth word of `ended`, and `refusal` keeps why, a word of the agent's own closed list
 --     (`Reason`, `runtime/agent/src/ask.rs`). The row itself holds that neither stands without the other;
 --   · `ops_release_refuse` is the door it is said at, as `ops_release_report` is for the other three. The first word
 --     stands, whichever door it came by.
+-- And a release that would stop a component in the middle of its customer's work is offered once that work is over
+-- (`app/src/lib/ops/agent-door.ts`). When it never is, the release is put off, and nothing was run over:
+--   · `customer_busy` is a fifth word of `ended`, the product's own and no host's: `ops_release_put_off` writes it;
+--   · `over_work` is the operator's word, given as a release is issued (`ops_release_keep_over_work`), that this one is
+--     offered whatever its customer is doing. No clock ever says it.
+-- And a release is told to go back to one its host still has, or to none, so that one that ended badly closes no road:
+--   · `ops_release_reserve` named the last healthy one of the present generation. A handover called off and a return that
+--     is over each issue the next generation over a disk nobody touched, and the first release after either had no way
+--     back. It names the last healthy one since that disk was emptied, by a reinstall a provider took;
+--   · `way_back` keeps what it named. A host that refuses a release for that (`no_way_back`) holds less than was heard of
+--     it, as after a snapshot was put back, and would refuse every later one the same: what it refused is named no more.
 -- What 0053 asks of a release's end is that there is none yet (it is offered) or that it is `healthy` (it is gone back
--- to, and a server that comes back stands on it), so a refused one is none of these, and no body changes here.
+-- to, and a server that comes back stands on it), so one of the new two is none of these, and no other body changes.
 --
--- Expand only: a column, a check made wider, a check and a function. Nothing calls the function while `OPS_AGENT_DOOR`
--- is unset.
--- Undo, while no release is kept as refused:
---   drop function public.ops_release_refuse(text, bigint, text);
---   alter table public.ops_releases drop constraint ops_releases_refused_why, drop column refusal,
---     drop constraint ops_releases_ended_check,
+-- Expand only: three columns, a check made wider, a check, three functions, and a body replaced. Nothing calls them while
+-- `OPS_AGENT_DOOR` is unset and Rust Ops has no release key. It may run again, and a lock that is not free within five
+-- seconds ends it with nothing applied. So it is with the undo, which ends the same way while a release is kept as refused
+-- or put off: 0053 has no word for either.
+-- Undo:
+--   begin;
+--   set local lock_timeout = '5s';
+--   drop function public.ops_release_refuse(text, bigint, text), public.ops_release_put_off(uuid, bigint),
+--     public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text);
+--   alter table public.ops_releases drop constraint ops_releases_refused_why, drop column refusal, drop column over_work,
+--     drop column way_back, drop constraint ops_releases_ended_check,
 --     add constraint ops_releases_ended_check check (ended in ('healthy', 'rolled_back', 'stuck'));
+--   comment on table public.ops_releases is
+--     'What each managed server is to run, one number a row: given, then the signed release kept under it, then how it ended '
+--     'on its host. Written only through ops_release_reserve, ops_release_keep and ops_release_report.';
+--   comment on column public.ops_releases.ended is
+--     'How it ended, as the host that was in then said it. Null until that host says.';
+--   create or replace function public.ops_release_reserve(p_server uuid, p_generation bigint)
+--   returns table (verdict text, sequence bigint, healthy bigint)
+--   language plpgsql
+--   security definer
+--   set search_path = ''
+--   as $$
+--   declare
+--     v_org         uuid;
+--     v_generation  bigint;
+--     v_stage       text;
+--     v_sequence    bigint;
+--     v_healthy     bigint;
+--   begin
+--     -- The allocation row first, as every door of the journal: two signers wait for each other here, and the second reads
+--     -- the number the first was given.
+--     select a.org_id, a.generation, a.stage into v_org, v_generation, v_stage
+--       from public.ops_allocations a where a.server_id = p_server for no key update;
+--     if not found then
+--       return query select 'unadopted'::text, null::bigint, null::bigint;
+--       return;
+--     end if;
+--     if p_generation is distinct from v_generation then
+--       return query select 'stale'::text, null::bigint, null::bigint;
+--       return;
+--     end if;
+--     if not public.ops_takes_releases(v_stage) then
+--       return query select 'held'::text, null::bigint, null::bigint;
+--       return;
+--     end if;
+--     select coalesce(max(r.sequence), 0) + 1,
+--            max(r.sequence) filter (where r.generation = v_generation and r.ended = 'healthy')
+--       into v_sequence, v_healthy
+--       from public.ops_releases r where r.server_id = p_server;
+--     insert into public.ops_releases (server_id, org_id, sequence, generation)
+--     values (p_server, v_org, v_sequence, v_generation);
+--     return query select 'reserved'::text, v_sequence, v_healthy;
+--   end
+--   $$;
+--   commit;
 -- ============================================================================
 
 begin;
 
--- ── why it was refused ───────────────────────────────────────────────────────────
+set local lock_timeout = '5s';
+
+-- ── why it was not begun ─────────────────────────────────────────────────────────
 
 alter table public.ops_releases add column if not exists refusal text;
+alter table public.ops_releases add column if not exists over_work boolean not null default false;
+alter table public.ops_releases add column if not exists way_back bigint;
 
 alter table public.ops_releases drop constraint if exists ops_releases_ended_check;
 alter table public.ops_releases add constraint ops_releases_ended_check
-  check (ended in ('healthy', 'rolled_back', 'stuck', 'refused'));
+  check (ended in ('healthy', 'rolled_back', 'stuck', 'refused', 'customer_busy'));
 
 -- A check passes on null, so a refusal with no reason is said to be false by name.
 alter table public.ops_releases drop constraint if exists ops_releases_refused_why;
 alter table public.ops_releases add constraint ops_releases_refused_why check (
   case when ended = 'refused' then coalesce(refusal in (
     'unsigned', 'malformed', 'other_server', 'other_generation', 'incompatible', 'other_artifact',
-    'superseded', 'expired', 'valid_too_long', 'no_way_back', 'unexplained_journal'), false)
+    'superseded', 'expired', 'valid_too_long', 'no_way_back', 'unexplained_journal', 'no_images'), false)
   else refusal is null end);
 
 comment on table public.ops_releases is
-  'What each managed server is to run, one number a row: given, then the signed release kept under it, then how it ended '
-  'on its host. Written only through ops_release_reserve, ops_release_keep, ops_release_report and ops_release_refuse.';
+  'What each managed server is to run, one number a row: given, then the signed release kept under it, then how it ended. '
+  'Written only through ops_release_reserve, ops_release_keep and ops_release_keep_over_work by its issuer, and through '
+  'ops_release_report, ops_release_refuse and ops_release_put_off by the product.';
+comment on column public.ops_releases.ended is
+  'How it ended, as the host that was in then said it, or customer_busy: the product put it off, since the work of the '
+  'server''s customer never came to an end. Null until either.';
+comment on column public.ops_releases.over_work is
+  'Whether its operator chose, as it was issued, that it is offered whatever work of the customer''s it stops.';
+comment on column public.ops_releases.way_back is
+  'The number of the release it was told to go back to if it did not take, as its own was given. Null for none.';
 comment on column public.ops_releases.refusal is
   'Why its host would not apply it, in the agent''s own word. Null for a release that ended any other way.';
 
@@ -89,5 +161,118 @@ $$;
 revoke execute on function public.ops_release_refuse(text, bigint, text)
 from public, anon, authenticated, service_role, uwu_ops;
 grant execute on function public.ops_release_refuse(text, bigint, text) to service_role;
+
+-- ── the product puts it off ──────────────────────────────────────────────────────
+
+-- A release that waited for its customer's work as long as it may, and never was offered: `written` (now, or already);
+-- `settled` (another word stands); `unknown` (no release kept under the server's present generation has that number).
+-- How long that is, the product says, whose clock and whose work it is.
+create or replace function public.ops_release_put_off(p_server uuid, p_sequence bigint) returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_generation  bigint;
+  v_ended       text;
+begin
+  -- The allocation row first, as every door of the journal: a host's report under way is waited for, and stands.
+  select a.generation into v_generation
+    from public.ops_allocations a where a.server_id = p_server for no key update;
+  select r.ended into v_ended
+    from public.ops_releases r
+   where r.server_id = p_server and r.sequence = p_sequence and r.generation = v_generation and r.kept_at is not null;
+  if not found then
+    return 'unknown';
+  end if;
+  if v_ended is null then
+    update public.ops_releases r set ended = 'customer_busy', reported_at = clock_timestamp()
+     where r.server_id = p_server and r.sequence = p_sequence;
+    v_ended := 'customer_busy';
+  end if;
+  return case when v_ended = 'customer_busy' then 'written' else 'settled' end;
+end
+$$;
+
+-- ── its operator lets it run over the work ───────────────────────────────────────
+
+-- `ops_release_keep`, with the operator's word beside what was signed. The answers are its own.
+create or replace function public.ops_release_keep_over_work(
+  p_server uuid, p_generation bigint, p_sequence bigint, p_manifest text, p_signature text, p_artifact text
+) returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_verdict  text := public.ops_release_keep(p_server, p_generation, p_sequence, p_manifest, p_signature, p_artifact);
+begin
+  if v_verdict = 'kept' then
+    update public.ops_releases r set over_work = true where r.server_id = p_server and r.sequence = p_sequence;
+  end if;
+  return v_verdict;
+end
+$$;
+
+-- ── what the next one goes back to ───────────────────────────────────────────────
+
+-- 0053's body and its answers, with another release to go back to: the last its host said is healthy, of those its disk
+-- may still hold. Not one from before the last reinstall a provider took, which emptied it, and not one that is no newer
+-- than what its host refused to go back to. A release issued while the one before was still being applied goes back past
+-- that one and is refused for it, which says nothing against the newer: so what is let go of is the number it named.
+create or replace function public.ops_release_reserve(p_server uuid, p_generation bigint)
+returns table (verdict text, sequence bigint, healthy bigint)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_org         uuid;
+  v_generation  bigint;
+  v_stage       text;
+  v_sequence    bigint;
+  v_healthy     bigint;
+begin
+  -- The allocation row first, as every door of the journal: two signers wait for each other here, and the second reads
+  -- the number the first was given.
+  select a.org_id, a.generation, a.stage into v_org, v_generation, v_stage
+    from public.ops_allocations a where a.server_id = p_server for no key update;
+  if not found then
+    return query select 'unadopted'::text, null::bigint, null::bigint;
+    return;
+  end if;
+  if p_generation is distinct from v_generation then
+    return query select 'stale'::text, null::bigint, null::bigint;
+    return;
+  end if;
+  if not public.ops_takes_releases(v_stage) then
+    return query select 'held'::text, null::bigint, null::bigint;
+    return;
+  end if;
+  select coalesce(max(r.sequence), 0) + 1 into v_sequence
+    from public.ops_releases r where r.server_id = p_server;
+  select max(r.sequence) into v_healthy
+    from public.ops_releases r
+   where r.server_id = p_server and r.ended = 'healthy'
+     and r.generation >= coalesce((select max(i.generation) from public.ops_intents i
+           where i.server_id = p_server and i.kind = 'reinstall' and i.outcome = 'accepted'), 0)
+     and r.sequence > coalesce((select max(n.way_back) from public.ops_releases n
+           where n.server_id = p_server and n.refusal = 'no_way_back'), 0);
+  insert into public.ops_releases (server_id, org_id, sequence, generation, way_back)
+  values (p_server, v_org, v_sequence, v_generation, v_healthy);
+  return query select 'reserved'::text, v_sequence, v_healthy;
+end
+$$;
+
+revoke execute on function
+  public.ops_release_put_off(uuid, bigint),
+  public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text),
+  public.ops_release_reserve(uuid, bigint)
+from public, anon, authenticated, service_role, uwu_ops;
+grant execute on function public.ops_release_put_off(uuid, bigint) to service_role;
+grant execute on function
+  public.ops_release_keep_over_work(uuid, bigint, bigint, text, text, text),
+  public.ops_release_reserve(uuid, bigint)
+to uwu_ops;
 
 commit;

@@ -5,13 +5,24 @@ use std::io::{self, Write};
 use super::{fault_fields, Log};
 use crate::clock::{At, OnController};
 use crate::issue::NotIssued;
-use crate::releases::{ReleaseKept, ReleaseReserved};
+use crate::releases::{Offered, ReleaseKept, ReleaseReserved};
 use crate::state::AllocationId;
 
 impl<W: Write> Log<W> {
-    /// The release `sequence` is the server's, signed and kept.
-    pub fn release_issued(&mut self, at: At<OnController>, server: &AllocationId, sequence: u64) -> io::Result<()> {
-        let fields = [("allocation", server.0.as_str().into()), ("release", sequence.into())];
+    /// The release `sequence` is the server's, signed and kept, and whether its operator lets it run over the work of the
+    /// server's customer.
+    pub fn release_issued(
+        &mut self,
+        at: At<OnController>,
+        server: &AllocationId,
+        sequence: u64,
+        offered: Offered,
+    ) -> io::Result<()> {
+        let fields = [
+            ("allocation", server.0.as_str().into()),
+            ("release", sequence.into()),
+            ("over_work", (offered == Offered::OverWork).into()),
+        ];
         self.line(at, "release_issued", fields)
     }
 

@@ -14,17 +14,22 @@ use crate::disk::Durable;
 use crate::file_journal::{FileJournal, JournalError};
 use crate::identity::{self, IdentityError};
 use crate::install::{next_step, next_step_back, Next, Verdict, Work};
-use crate::release::{Action, Manifest, Signature};
+use crate::release::{Action, Component, Manifest, Signature};
 use crate::releases::{NotKept, Releases};
-use crate::standing::{Begun, Entry, Standing};
+use crate::standing::{Begun, Entry, Last, Standing};
 use crate::verify::{Hasher, Verified};
 
 /// The bits of a directory's mode that let its group or anybody else in.
 const OTHERS: u32 = 0o077;
 
-/// The machine the agent works on: its clock, the allowlisted actions, and whether its components answer.
+/// The machine the agent works on: its clock, the allowlisted actions, and whether its components answer. What an error
+/// says is written in the host's log as it is, so it holds nothing secret.
 pub trait Host {
     fn now_ms(&self) -> u64;
+
+    /// Have on the machine the images an install of the component from `artifact` would run. It changes nothing of what
+    /// runs there, so it may be asked for while work of the customer's is under way, and again until it is done.
+    fn bring(&mut self, component: Component, artifact: &Path) -> io::Result<()>;
 
     /// Run one allowlisted action, installing from `artifact`. A step that was cut short is run again whole, so doing it
     /// twice must come to the same.
@@ -57,19 +62,15 @@ impl From<io::Error> for HomeError {
 #[derive(Debug)]
 pub enum Halt {
     /// The journal could not be written: nothing more is done that it would not know of.
-    Journal(JournalError),
+    Journal(io::Error),
     /// The bytes that came are not the artifact the manifest names. Nothing was begun with them.
     NotTheArtifact,
     /// The artifact could not be read, or not be kept on the disk.
     Artifact(io::Error),
+    /// The images a component would run could not be brought. Nothing was begun with them.
+    Images(io::Error),
     /// A step failed. It is tried three times, then the release is taken back; so is each way back, then it is stuck.
     Step(io::Error),
-}
-
-impl From<JournalError> for Halt {
-    fn from(error: JournalError) -> Self {
-        Halt::Journal(error)
-    }
 }
 
 impl From<NotKept> for Halt {
@@ -125,12 +126,45 @@ impl Home {
 
     /// The release a reboot left half applied, as it came: opened and verified again, it is finished before any other.
     pub fn half_applied(&self) -> io::Result<Option<(Vec<u8>, Signature)>> {
-        match Standing::of(self.journal.entries()) {
-            Ok(Standing { last: Some(last), .. }) if !last.is_settled() => {
-                self.releases.signed(last.begun.sequence).map(Some)
-            }
-            _ => Ok(None),
+        self.begun_and_unsettled()
+            .map(|begun| self.releases.signed(begun.sequence))
+            .transpose()
+    }
+
+    /// Whether a release was begun here and has not ended.
+    pub(crate) fn is_half_applied(&self) -> bool {
+        self.begun_and_unsettled().is_some()
+    }
+
+    fn begun_and_unsettled(&self) -> Option<&Begun> {
+        self.last().filter(|last| !last.is_settled()).map(|last| last.begun)
+    }
+
+    /// The last release begun here, and how far it went. None before the first, and in a journal nobody can explain.
+    pub(crate) fn last(&self) -> Option<Last<'_>> {
+        Standing::of(self.journal.entries()).ok()?.last
+    }
+
+    /// Have on the host whatever a verified release needs before anything there is changed: its artifact, kept, and the
+    /// images its components would run. What it came to when it is not one to begin; none once it may be.
+    pub(crate) fn bring<H: Hasher, M: Host>(
+        &mut self,
+        release: &Verified<'_>,
+        artifact: &mut dyn Read,
+        hasher: &H,
+        host: &mut M,
+    ) -> Result<Option<Verdict>, Halt> {
+        if let Next::Rest(verdict) = next_step(release, self.journal.entries(), host.now_ms()) {
+            return Ok(Some(verdict));
         }
+        self.keep(release, artifact, hasher)?;
+        let kept = self.releases.artifact(release.manifest().sequence);
+        for action in &release.manifest().actions {
+            if let Action::Install(component) = action {
+                host.bring(*component, &kept).map_err(Halt::Images)?;
+            }
+        }
+        Ok(None)
     }
 
     /// Apply a verified release until nothing more is to be done for it, or it must wait (`Halt`). `artifact` is read
@@ -182,9 +216,13 @@ impl Home {
     fn keep<H: Hasher>(&self, release: &Verified<'_>, artifact: &mut dyn Read, hasher: &H) -> Result<(), NotKept> {
         let needed = Standing::of(self.journal.entries())
             .ok()
-            .and_then(|standing| standing.way_back())
+            .and_then(|standing| standing.healthy)
             .map(|begun| begun.sequence);
         self.releases.keep(release, needed, artifact, hasher)
+    }
+
+    fn note(&mut self, entry: Entry) -> Result<(), Halt> {
+        self.journal.append(entry).map_err(Halt::Journal)
     }
 
     fn work<H: Hasher, M: Host>(
@@ -196,29 +234,29 @@ impl Home {
     ) -> Result<(), Halt> {
         let id = || manifest.release.clone();
         match work {
-            Work::Begin => self.journal.append(Entry::Begun(Begun {
+            Work::Begin => self.note(Entry::Begun(Begun {
                 release: id(),
                 sequence: manifest.sequence,
                 digest: manifest.digest.clone(),
                 rollback: manifest.rollback.clone(),
             }))?,
             Work::Run { step, action } => {
-                self.journal.append(Entry::Tried { release: id(), step })?;
+                self.note(Entry::Tried { release: id(), step })?;
                 host.run(action, &self.releases.artifact(manifest.sequence))
                     .map_err(Halt::Step)?;
-                self.journal.append(Entry::StepDone { release: id(), step })?;
+                self.note(Entry::StepDone { release: id(), step })?;
             }
             Work::CheckHealth { step } => {
-                self.journal.append(Entry::Tried { release: id(), step })?;
+                self.note(Entry::Tried { release: id(), step })?;
                 let found = if host.is_healthy() {
                     Entry::Healthy
                 } else {
                     Entry::Unhealthy
                 };
-                self.journal.append(found(id()))?;
+                self.note(found(id()))?;
             }
-            Work::GiveUp => self.journal.append(Entry::Unhealthy(id()))?,
-            Work::Withdraw => self.journal.append(Entry::Withdrawn(id()))?,
+            Work::GiveUp => self.note(Entry::Unhealthy(id()))?,
+            Work::Withdraw => self.note(Entry::Withdrawn(id()))?,
             Work::GoBack(healthy) => self.go_back(manifest, healthy, hasher, host)?,
         }
         Ok(())
@@ -231,7 +269,7 @@ impl Home {
         hasher: &H,
         host: &mut M,
     ) -> Result<(), Halt> {
-        self.journal.append(Entry::GoingBack(release.clone()))?;
+        self.note(Entry::GoingBack(release.clone()))?;
         if !self
             .releases
             .is_whole(healthy.sequence, &healthy.digest, hasher)
@@ -250,7 +288,7 @@ impl Home {
                 "the host does not answer in the release before it either",
             )));
         }
-        self.journal.append(Entry::RolledBack {
+        self.note(Entry::RolledBack {
             from: release.clone(),
             to: healthy.release,
         })?;

@@ -32,12 +32,12 @@ fn second() -> Signed {
     signed(manifest())
 }
 
-/// The fix signed after the host was left in a release that failed.
-fn third() -> Signed {
+/// The one after `second`, which goes back to the last one that was healthy.
+fn third(healthy: Option<Signed>) -> Signed {
     signed(Manifest {
         release: release("2026.12.22-1"),
         sequence: Sequence(8),
-        rollback: None,
+        rollback: healthy.map(|one| one.manifest.release),
         ..manifest()
     })
 }
@@ -161,10 +161,7 @@ fn keeps_the_release_it_goes_back_to_and_lets_the_older_ones_go() {
         Verdict::Applied
     );
     assert_eq!(disk.kept(), ["6", "7"]);
-    let next = signed(Manifest {
-        rollback: Some(release("2026.12.20-1")),
-        ..third().manifest
-    });
+    let next = third(Some(second()));
     assert_eq!(disk.boot_until_rest(&mut machine, &next, ARTIFACT), Verdict::Applied);
     assert_eq!(disk.kept(), ["7", "8"]);
 }
@@ -267,7 +264,7 @@ fn finishes_a_half_applied_release_from_its_own_disk() {
         disk.boot(&mut machine, &second(), ARTIFACT).is_none(),
         "the host went down"
     );
-    let busy = disk.boot(&mut machine, &third(), ARTIFACT);
+    let busy = disk.boot(&mut machine, &third(None), ARTIFACT);
     assert!(matches!(busy, Some(Ok(Verdict::Busy(_)))), "{busy:?}");
 
     let mut home = disk.open();
@@ -397,7 +394,22 @@ fn leaves_a_release_it_could_not_take_back_to_a_newer_one_after_three_tries() {
     assert_eq!(disk.boot_until_rest(&mut machine, &second(), ARTIFACT), Verdict::Stuck);
     machine.fails.clear();
     machine.sick.clear();
-    assert_eq!(disk.boot_until_rest(&mut machine, &third(), ARTIFACT), Verdict::Applied);
+    let fix = third(Some(first()));
+    assert_eq!(disk.boot_until_rest(&mut machine, &fix, ARTIFACT), Verdict::Applied);
+}
+
+/// What kept the host from going back may have passed, and the release it goes back to is on its disk still.
+#[test]
+fn goes_back_from_the_fix_for_a_release_it_could_not_take_back() {
+    let (disk, mut machine) = running_first();
+    machine.sick = vec![ARTIFACT, FIRST];
+    assert_eq!(disk.boot_until_rest(&mut machine, &second(), ARTIFACT), Verdict::Stuck);
+    machine.sick = vec![ARTIFACT];
+    let back = Verdict::RolledBack(release("2026.12.01-2"));
+    let fix = third(Some(first()));
+    assert_eq!(disk.boot_until_rest(&mut machine, &fix, ARTIFACT), back);
+    assert_eq!(machine.runs(Component::Engine), Some(FIRST));
+    assert_eq!(disk.kept(), ["6", "8"]);
 }
 
 /// The first release on a host has nothing before it; the one that fixes it must not wait behind it for ever.
@@ -406,7 +418,8 @@ fn begins_the_fix_for_a_release_that_failed_with_nothing_to_go_back_to() {
     let (disk, mut machine) = (Disk::new(), Machine::new());
     machine.sick = vec![FIRST];
     assert_eq!(disk.boot_until_rest(&mut machine, &first(), FIRST), Verdict::Stuck);
-    assert_eq!(disk.boot_until_rest(&mut machine, &third(), ARTIFACT), Verdict::Applied);
+    let fix = third(None);
+    assert_eq!(disk.boot_until_rest(&mut machine, &fix, ARTIFACT), Verdict::Applied);
     assert_eq!(machine.runs(Component::Engine), Some(ARTIFACT));
 }
 
@@ -447,6 +460,9 @@ struct Ticking<'a>(&'a std::cell::Cell<u64>, Machine);
 impl uwu_agent::Host for Ticking<'_> {
     fn now_ms(&self) -> u64 {
         self.0.get()
+    }
+    fn bring(&mut self, component: Component, artifact: &Path) -> io::Result<()> {
+        self.1.bring(component, artifact)
     }
     fn run(&mut self, action: uwu_agent::Action, artifact: &Path) -> io::Result<()> {
         self.1.run(action, artifact)

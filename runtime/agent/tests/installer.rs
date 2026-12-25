@@ -1,8 +1,10 @@
-//! Root's half of an install: what it is handed it checks again by itself, and it writes what the one component it was
-//! started for runs by, and nothing of another's. Docker is a recorded stand-in here; no image is brought.
+//! Root's half of an install: what it is handed it checks again by itself, before it brings an image and before it writes
+//! what the one component it was started for runs by, and nothing of another's. Docker is a recorded stand-in here; no
+//! image is brought.
 
 mod common;
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -63,56 +65,82 @@ fn it_writes_what_the_component_it_was_started_for_runs_by_and_nothing_of_anothe
     assert_eq!(read(&root.shapes().join("media.yaml")), MEDIA);
 }
 
+/// What Root is started for, by the agent's word: `uwu-fetch@.service` and `uwu-install@.service`.
+type OneShot = fn(&Root, Component) -> Result<(), NotInstalled>;
+const FETCH_AND_INSTALL: [OneShot; 2] = [Root::fetch, Root::install];
+
+/// Docker reads what the component will run by from its standard input: at that moment nothing of it stands on the host.
 #[test]
-fn the_images_are_on_the_host_before_the_component_is_told_of_them() {
-    let root = Root::handed(&prepared(), &first());
-    // what Docker sees at the moment it is asked: the whole of what the component will run by, only its key in its place
-    root.docker
-        .answers("for file in \"$5\" \"$7\"; do cat \"$file\"; ls \"${file%/*}\"; done > \"$0.saw\"");
+fn the_images_are_on_the_host_before_a_word_of_the_component_is() {
+    for one_shot in FETCH_AND_INSTALL {
+        let root = Root::handed(&prepared(), &first());
+        let folders = format!("{} {}", root.stacks().display(), root.shapes().display());
+        root.docker
+            .answers(&format!("cat > \"$0.read\"; find {folders} -mindepth 1 > \"$0.stood\""));
 
-    root.install(Component::Engine).unwrap_or_else(|e| panic!("{e:?}"));
+        one_shot(&root, Component::Engine).unwrap_or_else(|e| panic!("{e:?}"));
 
-    let images = root.stacks().join("engine.env.partial");
-    let shape = root.shapes().join("engine.yaml.partial");
-    assert_eq!(
-        root.docker.asked(),
-        [format!(
-            "compose --project-name uwu-engine --env-file {} --file {} pull --policy missing --quiet",
-            images.display(),
-            shape.display()
-        )]
-    );
-    assert_eq!(
-        read(&root.docker.program.with_extension("saw")),
-        format!(
-            "IMAGE_N8N=registry.example.test/uwu/n8n@sha256:{}\nengine.env.partial\nkeys\n{ENGINE}engine.yaml.partial\n",
-            "1".repeat(64)
-        )
-    );
-    assert_eq!(root.files(), ["engine.env 1"]);
+        assert_eq!(
+            root.docker.asked(),
+            ["compose --project-name uwu-engine --file - pull --policy missing --quiet"]
+        );
+        assert_eq!(read(&root.docker.program.with_extension("read")), ENGINE);
+        assert_eq!(read(&root.docker.program.with_extension("stood")), "");
+    }
 }
 
 /// The company's own images are private: Docker reads them by the sign-in the first boot left to Root, and by nothing
 /// that happens to stand in this process's environment.
 #[test]
-fn docker_is_pointed_at_the_sign_in_root_was_handed_and_told_nothing_else() {
+fn docker_is_pointed_at_the_sign_in_root_was_handed_and_told_nothing_but_the_images() {
+    for one_shot in FETCH_AND_INSTALL {
+        let root = Root::handed(&prepared(), &first());
+        root.docker.answers("env > \"$0.env\"");
+
+        one_shot(&root, Component::Engine).unwrap_or_else(|e| panic!("{e:?}"));
+
+        let told = read(&root.docker.program.with_extension("env"));
+        // what the stand-in's own shell adds
+        let own = ["PWD=", "OLDPWD=", "SHLVL=", "_="];
+        let told: BTreeSet<&str> = told
+            .lines()
+            .filter(|line| !own.iter().any(|own| line.starts_with(own)))
+            .collect();
+        let sign_in = format!("DOCKER_CONFIG={}", root.disk.home.join("credentials").display());
+        let image = format!("IMAGE_N8N=registry.example.test/uwu/n8n@sha256:{}", "1".repeat(64));
+        assert_eq!(told, BTreeSet::from([sign_in.as_str(), &image]));
+    }
+}
+
+/// It is asked for while work of the customer's is under way, and again for as long as the images do not come.
+#[test]
+fn a_fetch_leaves_the_host_as_it_was_whether_the_images_came_or_not() {
     let root = Root::handed(&prepared(), &first());
-    root.docker.answers("env > \"$0.env\"");
-
     root.install(Component::Engine).unwrap_or_else(|e| panic!("{e:?}"));
+    let as_it_was = || {
+        ["engine.env", "engine.newest", "keys/engine.key"]
+            .map(|name| read(&root.stacks().join(name)))
+            .to_vec()
+    };
+    let before = as_it_was();
+    let artifact = stack('2', &BOTH);
+    root.hand(&issue(&manifest(2, None, &artifact), &artifact));
 
-    let told = read(&root.docker.program.with_extension("env"));
-    // what the stand-in's own shell adds
-    let told: Vec<&str> = told
-        .lines()
-        .filter(|line| {
-            !["PWD=", "OLDPWD=", "SHLVL=", "_="]
-                .iter()
-                .any(|own| line.starts_with(own))
-        })
-        .collect();
-    let credentials = root.disk.home.join("credentials");
-    assert_eq!(told, [format!("DOCKER_CONFIG={}", credentials.display())]);
+    for (answer, came) in [("exit 1", false), ("exit 0", true)] {
+        root.docker.answers(answer);
+        for component in Component::ALL {
+            let ended = root.fetch(component);
+            // no release names the third, which nothing runs yet
+            let is_well = came || component == Component::VaultRuntime;
+            assert!(
+                matches!((&ended, is_well), (Ok(()), true) | (Err(NotInstalled::NoImages), false)),
+                "{component:?}: {ended:?}"
+            );
+        }
+        assert_eq!(names_in(&root.stacks()), ["engine.env", "engine.newest", "keys"]);
+        assert_eq!(names_in(&root.shapes()), ["engine.yaml"]);
+        assert_eq!(as_it_was(), before);
+    }
 }
 
 /// The shape is the program's, so another program may bring another, and a component told of one and not the other may
@@ -190,11 +218,13 @@ fn a_stack_nothing_here_runs_whole_is_refused_before_anything_changes() {
         let root = Root::handed(&prepared(), &issue(&manifest(1, None, &artifact), &artifact));
 
         for component in Component::ALL {
-            let ended = root.install(component);
-            assert!(
-                matches!(ended, Err(NotInstalled::Refused(why)) if why == should_be),
-                "{component:?} of {images}: {ended:?}"
-            );
+            for one_shot in FETCH_AND_INSTALL {
+                let ended = one_shot(&root, component);
+                assert!(
+                    matches!(ended, Err(NotInstalled::Refused(why)) if why == should_be),
+                    "{component:?} of {images}: {ended:?}"
+                );
+            }
         }
 
         assert_eq!(names_in(&root.stacks()), Vec::<String>::new());
@@ -223,8 +253,9 @@ fn a_component_the_release_does_not_name_leaves_the_host() {
     assert_eq!(root.docker.asked(), Vec::<String>::new());
 }
 
+/// Whoever holds the agent can start both as often as it likes, with whatever it likes in the folder it hands over.
 #[test]
-fn what_the_agent_hands_it_is_checked_again_and_nothing_is_written_from_anything_else() {
+fn what_the_agent_hands_it_is_checked_again_and_nothing_is_brought_or_written_from_anything_else() {
     let good = first();
     let other = stack('6', &BOTH);
     let forged = {
@@ -263,10 +294,10 @@ fn what_the_agent_hands_it_is_checked_again_and_nothing_is_written_from_anything
     for (name, release) in cases {
         let root = Root::handed(&prepared(), &release);
 
-        assert!(
-            matches!(root.install(Component::Engine), Err(NotInstalled::Refused(_))),
-            "{name}"
-        );
+        for one_shot in FETCH_AND_INSTALL {
+            let ended = one_shot(&root, Component::Engine);
+            assert!(matches!(ended, Err(NotInstalled::Refused(_))), "{name}: {ended:?}");
+        }
 
         assert_eq!(root.files(), Vec::<String>::new(), "{name}");
         assert_eq!(root.docker.asked(), Vec::<String>::new(), "{name}");
@@ -274,7 +305,7 @@ fn what_the_agent_hands_it_is_checked_again_and_nothing_is_written_from_anything
 }
 
 #[test]
-fn a_host_that_was_brought_no_signer_s_key_installs_nothing() {
+fn a_host_that_was_brought_no_signer_s_key_brings_and_installs_nothing() {
     let another = "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c";
     let weak = format!("01{}", "00".repeat(31));
     for enrollment in [
@@ -285,12 +316,16 @@ fn a_host_that_was_brought_no_signer_s_key_installs_nothing() {
     ] {
         let root = Root::handed(&enrollment, &first());
 
-        assert!(
-            matches!(root.install(Component::Engine), Err(NotInstalled::Refused(_))),
-            "{enrollment}"
-        );
+        for one_shot in FETCH_AND_INSTALL {
+            let ended = one_shot(&root, Component::Engine);
+            assert!(
+                matches!(ended, Err(NotInstalled::Refused(_))),
+                "{enrollment}: {ended:?}"
+            );
+        }
 
         assert_eq!(root.files(), Vec::<String>::new());
+        assert_eq!(root.docker.asked(), Vec::<String>::new());
     }
 }
 

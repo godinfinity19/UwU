@@ -1,11 +1,13 @@
 //! The program that keeps this host in and its releases applied (ADR-206): it brings its token until the product lets it
 //! in, then asks every few minutes for its newest release, applies it and says how it ended, and ends when the product
-//! says no. One ask a turn, whatever it is about.
+//! says no. One ask a turn, whatever it is about: a release is asked for twice, before its images are brought and after,
+//! and begun only when it is offered both times (`Updates`).
 //!
 //! It keeps nothing of its own between two starts: what it applied is in the journal on the disk. The product answers
 //! `held` to the key it let in whatever became of the token since, so a program that starts again brings the token
-//! again and hears the same; and it offers a release until it was told how it ended, so a report that was lost is made
-//! again from the journal.
+//! again and hears the same. Then it says once more how the last release ended here, before it asks for another: it may
+//! have stopped with nobody told, and the product may offer that release no more, for a newer one or for its customer's
+//! work.
 
 use std::io::{self, Write};
 
@@ -43,7 +45,9 @@ pub struct Program<P, H, W> {
     held: Option<Generation>,
     /// How a release ended, until the product heard it.
     untold: Option<(Sequence, Ended)>,
-    /// What was last said of a release: one that halts at every ask is said once.
+    /// Whether this start has asked for a release yet.
+    has_asked_newest: bool,
+    /// What was last said of a release: one that halts at every ask is said once, until it halts on something else.
     said: Settled,
     /// Asks in a row that settled nothing.
     unsettled: u32,
@@ -51,13 +55,15 @@ pub struct Program<P, H, W> {
 
 impl<P: Product, H: Host, W: Write> Program<P, H, W> {
     pub fn new(prepared: Prepared, product: P, home: Home, host: H, out: W) -> Self {
+        let updates = Updates::new(home, host);
         Program {
             prepared,
             product,
-            updates: Updates { home, host },
             log: Log::new(out),
             held: None,
-            untold: None,
+            untold: updates.last_ending(),
+            updates,
+            has_asked_newest: false,
             said: Settled::Nothing,
             unsettled: 0,
         }
@@ -65,7 +71,10 @@ impl<P: Product, H: Host, W: Write> Program<P, H, W> {
 
     /// One ask, what it leads this host to do, and what is said of it. An error is a line that could not be written.
     pub fn turn(&mut self, clock: impl Fn() -> u64) -> io::Result<Turn> {
-        let heard = self.product.ask(next_ask(&self.prepared, self.held, self.untold));
+        let is_busy = self.updates.home.is_half_applied();
+        let ask = next_ask(&self.prepared, self.held, self.untold, is_busy);
+        self.has_asked_newest |= matches!(ask, Ask::Newest);
+        let heard = self.product.ask(ask);
         let now = clock();
         let longest = match heard {
             Ok(Answer::Held(generation)) => self.is_in(&clock, generation, None)?,
@@ -97,9 +106,9 @@ impl<P: Product, H: Host, W: Write> Program<P, H, W> {
             self.log.held(clock(), generation)?;
         }
         self.held = Some(generation);
-        // the product heard how the last one ended, and a newer one waits for its next ask
-        if self.untold.take().is_some() {
-            return Ok(self.settled());
+        // a host that is in tells an ending before it asks anything else, so this is the answer to it
+        if !was_let_in_now {
+            self.untold = None;
         }
         let Some(signer) = &self.prepared.signer else {
             if was_let_in_now {
@@ -109,19 +118,20 @@ impl<P: Product, H: Host, W: Write> Program<P, H, W> {
         };
         let settled = self.updates.settle(signer, &self.prepared.server, generation, offered);
         if settled != self.said {
-            self.log.settled(clock(), settled)?;
-            self.said = settled;
+            self.log.settled(clock(), &settled)?;
+            self.said = settled.clone();
         }
         Ok(match settled {
             Settled::Ended(release, ended) => {
                 self.untold = Some((release, ended));
                 AT_ONCE_MS
             }
-            Settled::Halted(_) => self.settled_nothing(),
+            Settled::Halted { .. } => self.settled_nothing(),
+            // offered now, it was offered at a moment when no work of the customer's was under way
+            Settled::Brought(_) => AT_ONCE_MS,
             // the newest one was not looked at yet
             Settled::TakenBack(..) => AT_ONCE_MS,
-            // it has not asked for a release yet
-            Settled::Nothing if was_let_in_now => AT_ONCE_MS,
+            Settled::Nothing if !self.has_asked_newest => AT_ONCE_MS,
             Settled::Nothing => self.settled(),
         })
     }
@@ -144,14 +154,21 @@ impl<P: Product, H: Host, W: Write> Program<P, H, W> {
     }
 }
 
-fn next_ask(prepared: &Prepared, held: Option<Generation>, untold: Option<(Sequence, Ended)>) -> Ask<'_> {
+/// `is_busy` is a release this host has begun and not ended. It asks for no other then: the product may answer that ask
+/// with "later" for hours, and what was begun is gone on with whatever work is under way.
+fn next_ask(
+    prepared: &Prepared,
+    held: Option<Generation>,
+    untold: Option<(Sequence, Ended)>,
+    is_busy: bool,
+) -> Ask<'_> {
     match (held, untold) {
         (None, _) => Ask::Enroll {
             server: &prepared.server,
             token: &prepared.token,
         },
         (Some(_), Some((release, ended))) => Ask::Report { release, ended },
-        (Some(_), None) if prepared.signer.is_some() => Ask::Newest,
+        (Some(_), None) if prepared.signer.is_some() && !is_busy => Ask::Newest,
         (Some(_), None) => Ask::Standing,
     }
 }

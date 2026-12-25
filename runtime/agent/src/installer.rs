@@ -1,6 +1,8 @@
-//! Root's half of an install, one run for one component (`deploy/uwu-install@.service`). The agent has no power over the
-//! host's files, so it is Root that writes what a component runs, and Root takes nothing on the agent's word: the
-//! release handed over is checked again here, against the signer's key the server's first boot brought to Root.
+//! Root's half of an install, one run for one component: its images are brought first (`deploy/uwu-fetch@.service`), and
+//! later, when no work of the customer's is under way, it is told of them (`deploy/uwu-install@.service`). The agent has
+//! no power over the host's files or its Docker, so it is Root that brings and writes what a component runs, and Root
+//! takes nothing on the agent's word: the release handed over is checked again here at each, against the signer's key
+//! the server's first boot brought to Root.
 //!
 //! What it holds: whatever becomes of the agent, a host runs only images its signer named for this server, and no
 //! component goes back to a release before the newest it had, but the one that release itself goes back to (`Newest`).
@@ -9,7 +11,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::{self, DirBuilder};
-use std::io;
+use std::io::{self, Write};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -59,6 +61,14 @@ pub struct Installer<'a> {
 }
 
 impl Installer<'_> {
+    /// Have the images on the host that an install of the component would run, and change nothing of what it runs.
+    /// Docker is asked for nothing an install would refuse, so no image comes here that the signer did not name for this
+    /// server, however often this is started.
+    pub fn fetch(&self, component: Component) -> Result<(), NotInstalled> {
+        let (_, _, run) = self.admitted(component)?;
+        run.map_or(Ok(()), |run| self.bring_images(component, &run))
+    }
+
     /// Make what the component is run by what the release says, once its images are on the host: a component whose images
     /// cannot be brought stays as it was, and still runs. A component the release does not name leaves the host, which
     /// is how the first install of one is taken back.
@@ -67,14 +77,7 @@ impl Installer<'_> {
     /// goes on with that release or back from it, and never forgets that it had it. It is told of them last of all, since
     /// a component with images is one its host starts.
     pub fn install(&self, component: Component) -> Result<(), NotInstalled> {
-        let (manifest, mut runs) = self.handed()?;
-        let newest = self.newest(component)?;
-        if newest.as_ref().is_some_and(|newest| !newest.admits(&manifest)) {
-            return Err(NotInstalled::Refused(
-                "a release no older than the newest installed here, or the one that goes back to",
-            ));
-        }
-        let run = runs.remove(&component);
+        let (manifest, newest, run) = self.admitted(component)?;
         if let Some(run) = &run {
             self.prepare(component, run)?;
         }
@@ -103,14 +106,15 @@ impl Installer<'_> {
         self.shapes.join(format!("{}.yaml", component.name()))
     }
 
-    /// Bring the component's images by the files it will run by, each under a name nothing reads yet.
+    /// Have on the host what the component will run by: its images, or nothing at all is written, then its key and its
+    /// two files, each under a name nothing reads yet.
     fn prepare(&self, component: Component, run: &Run) -> Result<(), NotInstalled> {
+        self.bring_images(component, run)?;
         self.keep_key(component)?;
         let shape = partial_of(&self.shape(component));
         write_whole(self.disk, &shape, run.shape.as_bytes(), READABLE)?;
         let images = partial_of(&self.file(component, "env"));
-        write_whole(self.disk, &images, run.images.as_bytes(), READABLE)?;
-        self.bring_images(component, &shape, &images)
+        Ok(write_whole(self.disk, &images, run.images.as_bytes(), READABLE)?)
     }
 
     /// Have a component's key on the disk: what n8n seals its credentials with, and what the media service is spoken to
@@ -142,6 +146,19 @@ impl Installer<'_> {
         }
     }
 
+    /// The release handed over, the newest this component was installed from, and what the component would run by the one
+    /// handed over: none when that does not name it.
+    fn admitted(&self, component: Component) -> Result<(Manifest, Option<Newest>, Option<Run>), NotInstalled> {
+        let (manifest, mut runs) = self.handed()?;
+        let newest = self.newest(component)?;
+        if newest.as_ref().is_some_and(|newest| !newest.admits(&manifest)) {
+            return Err(NotInstalled::Refused(
+                "a release no older than the newest installed here, or the one that goes back to",
+            ));
+        }
+        Ok((manifest, newest, runs.remove(&component)))
+    }
+
     /// The release handed over and what it runs: signed by this host's signer, for this server, and whole.
     fn handed(&self) -> Result<(Manifest, BTreeMap<Component, Run>), NotInstalled> {
         let refused = NotInstalled::Refused;
@@ -165,21 +182,23 @@ impl Installer<'_> {
         Ok((manifest, stack.runs().map_err(refused)?))
     }
 
-    /// Every word asked of Docker is written here but the paths, which are Root's own. An image is named by its digest,
-    /// so one that is here already is the right one, and going back to it needs no registry, which may be what failed.
-    fn bring_images(&self, component: Component, shape: &Path, images: &Path) -> Result<(), NotInstalled> {
-        let status = Command::new(self.docker)
+    /// Every word asked of Docker is written here. Compose reads what the component runs by from this process, so nothing
+    /// stands on the disk for a component that may never be told of it. An image is named by its digest, so one that is
+    /// here already is the right one, and going back to it needs no registry, which may be what failed.
+    fn bring_images(&self, component: Component, run: &Run) -> Result<(), NotInstalled> {
+        let mut docker = Command::new(self.docker)
             .args(["compose", "--project-name", &format!("uwu-{}", component.name())])
-            .arg("--env-file")
-            .arg(images)
-            .arg("--file")
-            .arg(shape)
-            .args(["pull", "--policy", "missing", "--quiet"])
+            .args(["--file", "-", "pull", "--policy", "missing", "--quiet"])
             .env_clear()
             .env("DOCKER_CONFIG", self.credentials)
-            .stdin(Stdio::null())
-            .status()?;
-        if status.success() {
+            .envs(run.images.lines().filter_map(|image| image.split_once('=')))
+            .stdin(Stdio::piped())
+            .spawn()?;
+        if let Some(mut shape) = docker.stdin.take() {
+            // one that ends before it has read it all says why by how it ends
+            let _ = shape.write_all(run.shape.as_bytes());
+        }
+        if docker.wait()?.success() {
             Ok(())
         } else {
             Err(NotInstalled::NoImages)

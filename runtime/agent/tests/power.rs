@@ -19,6 +19,10 @@ use uwu_agent::{Component, Durable, Ended, Fsync, NotInstalled};
 const ENGINE: &str = include_str!("../deploy/stacks/engine.yaml");
 const MEDIA: &str = include_str!("../deploy/stacks/media.yaml");
 
+/// The turns of a start that ends a release, when it has one before to tell of: it brings its token, says how that one
+/// ended, asks for the new one before its images are brought and after, and says how it ended.
+const A_SECOND_RELEASE: usize = 5;
+
 const NONE: Reached = |_| false;
 const ALL: Reached = |_| true;
 
@@ -79,8 +83,8 @@ fn offered_a_second(is_sick: bool) -> Server {
 fn stands_through(server: &mut Server, syncs: u32, reached: Reached) -> bool {
     server.disk.platter.lasts.set(Some(syncs));
     server.disk.platter.reached.set(Some(reached));
-    let stood = server.run(4);
-    server.run_until_it_stands(4);
+    let stood = server.run(A_SECOND_RELEASE);
+    server.run_until_it_stands(A_SECOND_RELEASE);
     stood
 }
 
@@ -114,7 +118,7 @@ fn is_stopped_after(server: &Server, syncs: u32) -> bool {
     server.disk.platter.lasts.set(Some(syncs));
     let stood = unless_it_goes_down(|| {
         let mut program = server.program(io::sink());
-        for _ in 0..4 {
+        for _ in 0..A_SECOND_RELEASE {
             program.turn(|| NOW).unwrap_or_else(|e| panic!("{e}"));
         }
     });

@@ -4,7 +4,7 @@ import { freshDatabase, migrationFiles, readMigration, undoOf } from './harness'
 import { shapeOf } from './shape'
 
 /** The first migration applied to a database people are working in, with nobody to press a second button. */
-const FIRST_ON_OUR_OWN_DATABASE = 55
+const FIRST_ON_OUR_OWN_DATABASE = 54
 
 /**
  * Every migration applies, in order, on a real Postgres with Supabase's

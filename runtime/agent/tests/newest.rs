@@ -37,12 +37,13 @@ fn installs(root: &Root, release: &Issued, component: Component) {
     root.install(component).unwrap_or_else(|e| panic!("{e:?}"));
 }
 
-/// Nothing of the host changes, and Docker hears nothing.
+/// Neither brought nor installed: nothing of the host changes, and Docker hears nothing.
 fn refuses(root: &Root, release: &Issued, component: Component) {
     let before = root.files();
     root.hand(release);
-    let ended = root.install(component);
-    assert!(matches!(ended, Err(NotInstalled::Refused(_))), "{ended:?}");
+    for ended in [root.fetch(component), root.install(component)] {
+        assert!(matches!(ended, Err(NotInstalled::Refused(_))), "{ended:?}");
+    }
     assert_eq!(root.files(), before);
     assert_eq!(root.docker.asked(), Vec::<String>::new());
 }

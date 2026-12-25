@@ -110,10 +110,11 @@ begin
     v_status := 'ready';
   else
     -- The company runs it, or is on the way to handing it over: the newest release its host has spoken of says how it
-    -- stands, whatever generation it was issued under, since a generation changes nothing on the host.
+    -- stands, whatever generation it was issued under, since a generation changes nothing on the host. One the
+    -- product put off (`customer_busy`, 0054) never reached its host, so it says nothing.
     select r.ended into v_ended
       from public.ops_releases r
-     where r.server_id = p_server and r.generation >= v_wiped and r.ended is not null
+     where r.server_id = p_server and r.generation >= v_wiped and r.ended <> 'customer_busy'
      order by r.sequence desc
      limit 1;
     if v_ended = 'healthy' then

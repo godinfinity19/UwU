@@ -2,21 +2,29 @@
 # Rehearse a server's first boot (ADR-208): the files of `contract/first-boot/prepared.json`, as the product writes
 # them, and the script among them run by `sh` the way its unit runs it, from its beginning until it has come to its end
 # once, against the program `npm run agent:build` left in `app/public/agent/`. By hand, after a change to the script or
-# the program; it needs curl, openssl, python3 and unshare, and no network.
+# the program. It needs that program, curl, openssl, python3 and unshare, says which of them it lacks, and asks nothing
+# of a network.
 #
 # Everything it writes lands in private mounts of its own (a user and mount namespace), and the script finds only the
 # programs named here, so nothing of this machine changes. apt, dpkg and systemd only write down what they were asked:
 # `rehearsal/run.sh` is the same boot on a real systemd, with the real packages.
 #
-# USAGE  bash runtime/agent/tests/first-boot.sh
+# USAGE  npm run runtime:test:first-boot
 set -euo pipefail
 
+HERE=$(cd "$(dirname "$0")" && pwd)
+SERVED=$HERE/../../../app/public/agent
+
 if [ "${1:-}" != inside ]; then
+  for needed in curl openssl python3 unshare; do
+    command -v "$needed" > /dev/null || { echo "first-boot.sh needs $needed" >&2; exit 1; }
+  done
+  [ -s "$SERVED/programs.json" ] || { echo 'first-boot.sh needs the program: npm --prefix app run agent:build' >&2; exit 1; }
+  # nobody else's files or network are in reach from here on; this machine has to let its user make such a namespace
   exec unshare --user --map-root-user --mount --net bash "$0" inside
 fi
 
-HERE=$(cd "$(dirname "$0")" && pwd)
-SERVED=$(cd "$HERE/../../../app/public/agent" && pwd)
+SERVED=$(cd "$SERVED" && pwd)
 WORK=$(mktemp -d)
 READY=/etc/uwu-agent/ready
 SPOILED=/var/lib/apt/lists/spoiled

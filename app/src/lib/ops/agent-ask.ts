@@ -37,6 +37,7 @@ export const REFUSALS = [
   'valid_too_long',
   'no_way_back',
   'unexplained_journal',
+  'no_images',
 ] as const;
 
 const report = {

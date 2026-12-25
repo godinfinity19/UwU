@@ -3,6 +3,7 @@
 //! ```text
 //! uwu-agent run                  asks the product to let this host in, then for its releases, until it says no
 //! uwu-agent setup                lays the files a host runs it by, so a host is brought one file (ADR-208)
+//! uwu-agent fetch <component>    Root's one-shot: brings the images one component would run by the release handed over
 //! uwu-agent install <component>  Root's one-shot: installs one component of the release the agent handed over
 //! ```
 //!
@@ -13,7 +14,7 @@
 //! and refuses, which a person must look at; 69 for a disk that did not answer and 74 for a line it could not write,
 //! after which its service manager starts it again (`deploy/uwu-agent.service`).
 //!
-//! `setup` and `install` end by the same codes, `install` with 69 for images that could not be brought too.
+//! The others end by the same codes, Root's one-shots with 69 for images that could not be brought too.
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -40,7 +41,8 @@ fn main() -> ExitCode {
     let ended = match words[..] {
         ["run"] => run(),
         ["setup"] => setup(),
-        ["install", name] => Component::named(name).map_or_else(|_| usage(), install),
+        ["fetch", name] => one_shot("fetch", name, |root, component| root.fetch(component)),
+        ["install", name] => one_shot("install", name, |root, component| root.install(component)),
         _ => usage(),
     };
     ended.unwrap_or_else(|_| ExitCode::from(IO_ERROR))
@@ -50,21 +52,29 @@ fn usage() -> io::Result<ExitCode> {
     // nothing is left to say when standard error is closed
     let _ = writeln!(
         io::stderr(),
-        "usage: uwu-agent run|setup|install engine|media|vault-runtime"
+        "usage: uwu-agent run|setup|fetch|install engine|media|vault-runtime"
     );
     Ok(ExitCode::from(USAGE))
 }
 
 fn setup() -> io::Result<ExitCode> {
     if let Err(error) = lay_host_files(Path::new("/")) {
-        Log::new(io::stdout()).unavailable(now_ms(), error.kind())?;
+        Log::new(io::stdout()).unavailable(now_ms(), &error)?;
         return Ok(ExitCode::from(UNAVAILABLE));
     }
     Ok(ExitCode::SUCCESS)
 }
 
-/// An error is a line that could not be written.
-fn install(component: Component) -> io::Result<ExitCode> {
+/// What Root is started for by the unit of one component, `word` in the log. An error is a line that could not be
+/// written.
+fn one_shot(
+    word: &'static str,
+    name: &str,
+    run: fn(&Installer<'_>, Component) -> Result<(), NotInstalled>,
+) -> io::Result<ExitCode> {
+    let Ok(component) = Component::named(name) else {
+        return usage();
+    };
     let mut log = Log::new(io::stdout());
     let folder = |name| {
         std::env::var_os(name)
@@ -78,8 +88,8 @@ fn install(component: Component) -> io::Result<ExitCode> {
     ) else {
         log.refused(
             now_ms(),
-            "install",
-            "the folders the service manager names (uwu-install@.service)",
+            word,
+            "the folders the service manager names (uwu-fetch@.service, uwu-install@.service)",
         )?;
         return Ok(ExitCode::from(CONFIG));
     };
@@ -90,14 +100,14 @@ fn install(component: Component) -> io::Result<ExitCode> {
         docker: Path::new("/usr/bin/docker"),
         disk: &Fsync,
     };
-    match installer.install(component) {
+    match run(&installer, component) {
         Ok(()) => return Ok(ExitCode::SUCCESS),
         Err(NotInstalled::Refused(why)) => {
-            log.refused(now_ms(), "install", why)?;
+            log.refused(now_ms(), word, why)?;
             return Ok(ExitCode::from(CONFIG));
         }
         Err(NotInstalled::NoImages) => log.no_images(now_ms(), component)?,
-        Err(NotInstalled::Disk(error)) => log.unavailable(now_ms(), error.kind())?,
+        Err(NotInstalled::Disk(error)) => log.unavailable(now_ms(), &error)?,
     }
     Ok(ExitCode::from(UNAVAILABLE))
 }
@@ -111,8 +121,8 @@ fn run() -> io::Result<ExitCode> {
             log.refused(now_ms(), what, why)?;
             return Ok(ExitCode::from(CONFIG));
         }
-        Err(Unready::Disk(why)) => {
-            log.unavailable(now_ms(), why)?;
+        Err(Unready::Disk(error)) => {
+            log.unavailable(now_ms(), &error)?;
             return Ok(ExitCode::from(UNAVAILABLE));
         }
     };
