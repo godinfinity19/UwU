@@ -8,6 +8,7 @@ import { readVaultKey } from '../src/lib/live/worker-config'
 import { noteKey } from '../src/lib/origin/note'
 
 import { closerOf } from './close-server'
+import { letFinishedRendersGo } from './finished-renders'
 import { createFront } from './front'
 import { LOOPBACK } from './limits'
 import { startNextApp } from './next-app'
@@ -49,6 +50,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   if (!secret) throw new Error('TOKEN_ENCRYPTION_KEY is missing or is not a key of 32 bytes')
 
   const closeOutbound = openOutbound({ insideHosts: insideHosts(process.env) })
+  const leaveRendersBe = letFinishedRendersGo()
   const app = await startNextApp({ releaseDir, port: appPort, tell })
   const front = createFront({ key: await noteKey(secret, 'forward'), appPort, tell })
   const closeFront = closerOf(front)
@@ -60,6 +62,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       const isAnswered = await closeFront(withinMs)
       const isDone = await app.close(Math.max(0, deadline - Date.now()))
       closeOutbound()
+      leaveRendersBe()
       return isAnswered && isDone
     },
   }

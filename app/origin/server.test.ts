@@ -70,6 +70,22 @@ describe('the app’s copy on our own server', () => {
     }
   })
 
+  it('lets go of each page’s render as it ends, for as long as it runs', async () => {
+    /** Written out as it ended, an Error keeps its words whatever becomes of its message later. */
+    const isLetGo = (): boolean => {
+      const end = Error('This render completed successfully.')
+      new AbortController().abort(end)
+      end.message = 'changed later'
+      return !end.stack?.includes(end.message)
+    }
+    expect(isLetGo()).toBe(false)
+    await start()
+    expect(isLetGo()).toBe(true)
+    await running?.close(0)
+    running = undefined
+    expect(isLetGo()).toBe(false)
+  })
+
   it('lets the app reach itself and the hosts it is told of, and nothing else on the inside', async () => {
     const { ask, appPort } = await start(' localhost , gateway')
     const reach = (address: string) => ask(`/asks/${encodeURIComponent(address)}`)
