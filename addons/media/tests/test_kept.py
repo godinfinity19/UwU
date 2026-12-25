@@ -6,13 +6,18 @@ import io
 import json
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import threading
 import time
 import unittest
 from collections import namedtuple
 from pathlib import Path
+from unittest import mock
 
+from uwu_media import kept
+from uwu_media import runs as runs_module
 from uwu_media.kept import MIN_FREE_BYTES, Keeping
 from uwu_media.reporting import EventLog
 from uwu_media.runs import ENDED, OUT, Refused, Run, Runs
@@ -24,7 +29,9 @@ Disk = namedtuple('Disk', 'total used free')
 PLENTY = Disk(1000 * 1024**3, 0, 500 * 1024**3)
 
 
-class KeptTest(unittest.TestCase):
+class Home(unittest.TestCase):
+    """A home with ended runs' folders in it."""
+
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -61,6 +68,7 @@ class KeptTest(unittest.TestCase):
             runs._prune()
         return said.getvalue()
 
+class KeptTest(Home):
     def test_the_oldest_ended_runs_go_until_the_kept_bytes_are_under_the_ceiling(self) -> None:
         for n in range(1, 5):
             self.folder(str(n), float(n))
@@ -117,10 +125,10 @@ class KeptTest(unittest.TestCase):
         self.pruned(self.service())
         self.assertEqual(self.kept(), ['3'], 'the shared 20 MB go only with the second of the two')
 
-    def test_no_ceiling_of_its_own_means_half_of_the_disk(self) -> None:
+    def test_no_ceiling_of_its_own_means_a_quarter_of_the_disk(self) -> None:
         for n in range(1, 4):
             self.folder(str(n), float(n))
-        self.disk = Disk(50 * MB, 0, 500 * 1024**3)
+        self.disk = Disk(100 * MB, 0, 500 * 1024**3)
         self.pruned(self.service(ceiling=None))
         self.assertEqual(self.kept(), ['2', '3'])
 
@@ -166,6 +174,82 @@ class KeptTest(unittest.TestCase):
         runs.accept(ask('41'))
         self.assertTrue(self.ended.acquire(timeout=5))
         self.assertEqual(self.kept(), ['2', '3', '41'])
+
+
+class LookTest(Home):
+    """The dry look an operator takes before an install: one line, and nothing changed."""
+
+    def look(self, *args: str) -> tuple[int, str]:
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said), mock.patch.dict(os.environ, {}, clear=True), \
+                mock.patch.object(kept.shutil, 'disk_usage', lambda home: self.disk):
+            status = kept.main([str(self.home), *args])
+        return status, said.getvalue()
+
+    def everything(self) -> list[tuple[str, int, int]]:
+        return sorted((str(path), path.stat().st_size, path.stat().st_mtime_ns) for path in self.home.rglob('*'))
+
+    def test_one_line_says_what_is_kept_and_what_would_go_and_changes_nothing(self) -> None:
+        source = self.folder('secret-name', 1.0, days_old=90, mb=1024)
+        burn = self.folder('2', 2.0, mb=0)
+        os.unlink(burn / OUT / 'clip-1.mp4')
+        os.link(source / OUT / 'clip-1.mp4', burn / OUT / 'clip-1.mp4')
+        self.folder('3', 3.0, days_old=40, mb=2048)
+        self.folder('4', 4.0, mb=9000, ended=False)
+        moment = time.mktime((2026, 3, 5, 12, 0, 0, 0, 0, 0))
+        os.utime(source / ENDED, (moment, moment))
+        before = self.everything()
+        status, line = self.look('2')
+        self.assertEqual(line, 'ended runs: 3, kept 3.0 GB (shared files once), biggest 2.0 GB, oldest ended 2026-03-05, '
+                               'free 500.0 GB, ceiling 2.0 GB, would go now: 2 runs, 1.0 GB\n')
+        self.assertEqual((status, self.everything()), (3, before))
+
+    def test_nothing_to_go_ends_with_zero_and_so_does_a_home_with_no_runs_yet(self) -> None:
+        self.assertEqual(self.look()[0], 0)
+        self.assertIn('ended runs: 0, kept 0.0 GB', self.look()[1])
+        self.folder('1', 1.0)
+        status, line = self.look()
+        self.assertEqual(status, 0)
+        self.assertIn('ceiling 250.0 GB, would go now: 0 runs, 0.0 GB', line)
+
+    def test_the_count_of_kept_runs_is_part_of_what_would_go(self) -> None:
+        for n in range(1, 4):
+            self.folder(str(n), float(n), days_old=0)
+        with mock.patch.object(kept, 'MAX_REMEMBERED', 2):
+            status, line = self.look()
+        self.assertEqual(status, 3)
+        self.assertIn('would go now: 1 runs', line)
+
+    def test_the_settings_of_the_container_count_when_none_are_given(self) -> None:
+        self.folder('1', 1.0, days_old=10, mb=2048)
+        self.folder('2', 2.0, days_old=10, mb=1)
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said), mock.patch.dict(os.environ, {'UWU_KEPT_RUNS_MAX_GB': '1', 'UWU_KEPT_RUNS_MIN_DAYS': '5'}):
+            status = kept.main([str(self.home), '', ''])
+        self.assertEqual(status, 3, said.getvalue())
+
+    def test_a_home_or_a_number_it_cannot_read_is_not_taken_for_nothing_kept(self) -> None:
+        for args in (('1.5',), ('', 'soon')):
+            self.assertEqual(self.look(*args)[0], 2, args)
+        (self.home / 'a-file').write_text('', encoding='utf-8')
+        with contextlib.redirect_stdout(io.StringIO()):
+            for home in ([str(self.home / 'absent')], [str(self.home / 'a-file')], []):
+                self.assertEqual(kept.main(home), 2, home)
+
+    def test_the_file_alone_runs_from_standard_input_as_in_a_container_of_an_older_service(self) -> None:
+        self.folder('1', 1.0)
+        done = subprocess.run([sys.executable, '-I', '-', str(self.home)], input=Path(kept.__file__).read_text(encoding='utf-8'),
+                              capture_output=True, text=True, timeout=60, check=False)
+        self.assertEqual((done.returncode, done.stderr), (0, ''))
+        self.assertIn('ended runs: 1,', done.stdout)
+
+    def test_what_the_look_names_is_what_the_service_then_removes(self) -> None:
+        for n in range(1, 5):
+            self.folder(str(n), float(n), mb=1000)
+        _, line = self.look('2')
+        self.pruned(self.service(ceiling=2 * 1024**3))
+        self.assertIn('would go now: 2 runs, 2.0 GB', line)
+        self.assertEqual(self.kept(), ['3', '4'])
 
 
 if __name__ == '__main__':

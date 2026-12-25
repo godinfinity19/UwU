@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Callable, Collection, Iterator, Literal, Mapping, Protocol, TypeVar
 
 from .engine import is_waiting_address
-from .kept import DAY_SECONDS, MIN_FREE_BYTES, Disk, Keeping, over_ceiling
+from .kept import DAY_SECONDS, ENDED, MAX_REMEMBERED, MIN_FREE_BYTES, Disk, Keeping, going
 from .progress import NAME, Plan, PlanError, Stage
 from .reporting import LOG, utc
 from .starts import START, Starts, is_start_key
@@ -57,12 +57,6 @@ HANDED_PICTURES = {b'\xff\xd8\xff': '.jpg', b'\x89PNG\r\n\x1a\n': '.png'}
 """The pictures a run takes, by their first bytes, and the name each is kept under."""
 HANDED_SUFFIXES = (*HANDED_PICTURES.values(), '.json')
 MAX_WAITING = 20
-MAX_REMEMBERED = 200
-"""How many finished runs the service keeps, in mind and on disk. Asked about, such a run is answered from memory, or
-from its folder once a restart has emptied the memory. The same run id started again is answered from memory, as
-that run, while its run is among them, and starts a new run once it is not, as after a restart. The engine's ids
-(n8n's execution ids) repeat only when its database starts over or goes back: the engine installed afresh, or
-restored from a copy."""
 BEAT_SECONDS = 5.0
 """A running run speaks at least this often. The control plane calls a run quiet after six missed beats."""
 GATE_SECONDS = 600.0
@@ -89,10 +83,6 @@ while nobody waits for a file."""
 Patience = Callable[[float | None], UploadState]
 """Asks for that at a moment of the wall clock, or now for None (`intake.Intake.patience`)."""
 FINISHED = ('succeeded', 'failed')
-ENDED = 'ended'
-"""The file a run's folder gets once its end has been said. A restart reads only the folders without it, and
-only folders with it are ever removed. A restart that comes after a run's end is said but before its
-workflow is woken leaves that workflow to the limit of its wait: a restart wakes only the runs it cut short."""
 RESULT = 'result.json'
 """A run's result, written whole as the run ends and before its end is said: a run asked about after a restart is read
 back from its folder, this file and its log's last event."""
@@ -465,14 +455,6 @@ def _moment(text: object) -> float | None:
         return None
 
 
-def _accepted(folder: Path) -> tuple[float, str]:
-    """When the run a folder holds was accepted, to order folders by; one that cannot be read goes first."""
-    try:
-        return float(json.loads((folder / 'run.json').read_text(encoding='utf-8'))['acceptedAt']), folder.name
-    except (OSError, ValueError, LookupError, TypeError):
-        return 0.0, folder.name
-
-
 def _cut_short(
     about_file: Path,
     events: list[dict[str, object]],
@@ -801,18 +783,13 @@ class Runs:
 
     def _prune(self) -> None:
         """Remove the folders of ended runs the service may no longer keep: those past the newest MAX_REMEMBERED,
-        and then the oldest while their bytes are over the ceiling (`kept.py`). The first accepted goes first; a
-        run with no `ENDED` mark waits or works, and is neither counted nor touched."""
+        and then the oldest while their bytes are over the ceiling (`kept.going`). A run with no `ENDED` mark
+        waits or works, and is neither counted nor touched."""
         with self._pruning:
-            ended = sorted((marker.parent for marker in (self._home / 'runs').glob(f'*/{ENDED}')), key=_accepted)
-            past = max(0, len(ended) - MAX_REMEMBERED)
-            for folder in ended[:past]:
+            found = going(self._home, self._keeping, self._disk(self._home).total, time.time(), MAX_REMEMBERED)
+            for folder in [*found.past_count, *found.over]:
                 self._remove(folder)
-            ceiling = self._keeping.ceiling(self._disk(self._home).total)
-            over, left = over_ceiling(ended[past:], ceiling, time.time() - self._keeping.min_seconds, ENDED)
-            for folder in over:
-                self._remove(folder)
-            self._say_over(left, ceiling)
+            self._say_over(found.left_bytes, found.ceiling)
 
     def _remove(self, folder: Path) -> None:
         """Remove an ended run's folder, and forget the run and the key it was started under with it."""

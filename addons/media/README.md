@@ -251,12 +251,19 @@ control plane was away reaches it once it is back. One it refuses for good (a wr
 not sent again. Either way the service's log says so, once for each run.
 
 The folders of the newest 200 ended runs are kept, as their runs are in memory, and older ones are removed. Their
-bytes are kept under a ceiling too (`UWU_KEPT_RUNS_MAX_GB`, half of the disk unless set), the oldest removed first,
+bytes are kept under a ceiling too (`UWU_KEPT_RUNS_MAX_GB`, a quarter of the disk unless set, so that two stacks on one disk
+leave half of it), the oldest removed first,
 a file two runs share counted once. Size alone never removes the newest ended run, nor one that ended less than
 `UWU_KEPT_RUNS_MIN_DAYS` ago (30: a publication is scheduled at most 29 days ahead, and its clip is read from the
 folder at its hour); when the ceiling cannot be met for that reason the log says so once. A run that waits or works
 is never counted or removed. Under 5 GB of free disk what has aged out is removed, and a new run is then refused as
 `no-room` (507).
+
+What is kept, and what these settings would remove now, is one line, changing nothing:
+`python3 -m uwu_media.kept /var/lib/uwu-media [<ceiling GB> [<days>]]` in the container; it ends with 3 when anything
+would go. In a container of a service older than 0.19.0 the file is handed to its Python instead:
+`docker exec -i uwu-media-media-1 python3 -I - /var/lib/uwu-media < uwu_media/kept.py`. An install takes this look
+before it replaces the service and stops when anything would go, unless `UWU_KEPT_RUNS_AGREED=1`.
 A run's result is written to `runs/<id>/result.json` as it ends, before its end is said, so a run that ended
 before a restart is still answered at `GET /v1/runs/<id>`: read back from its folder (`run.json`, its log's
 last event and `result.json`); a folder that cannot be read is not found. At a restart only the folders of
@@ -288,7 +295,7 @@ A report never carries what a run was asked for, a path, or a tool's own message
 | `UWU_MEDIA_PORT` | Default `8080` |
 | `UWU_REPORT_URL`, `UWU_REPORT_SECRET_FILE` | The control plane's run-event address for this connection and the file with its signing secret. Both or neither |
 | `UWU_EGRESS_PROXY` | `http://host:port` of the address bought for this server (ADR-097), `http://` written in lowercase: ffmpeg passes any other spelling by, so the service refuses to start on one. A clips run reaches YouTube through it and nothing else; without it a clips run fails at its first stage (`no-egress`) |
-| `UWU_KEPT_RUNS_MAX_GB` | The most GB ended runs keep, a whole number. Empty: half of the disk that holds the service's home |
+| `UWU_KEPT_RUNS_MAX_GB` | The most GB ended runs keep, a whole number. Empty: a quarter of the disk that holds the service's home |
 | `UWU_KEPT_RUNS_MIN_DAYS` | Days after its end before size alone may remove a run, 0 to 3650. Empty: 30 |
 | `UWU_CLEAN_DIR` | The folder shared with the voice cleaner (default `/var/lib/uwu-clean`; `compose.yaml` gives both containers the same volume there). The cleaner reads `UWU_DEEP_FILTER` for its tool's path (default `/usr/local/bin/deep-filter`) |
 

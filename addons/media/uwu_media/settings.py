@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Mapping
 from urllib.parse import urlsplit
 
-from .kept import DAY_SECONDS, MIN_AGE_DAYS, Keeping
+from .kept import Keeping, keeping_of
 
 MIN_KEY_LENGTH = 32
 DEFAULT_HOME = '/var/lib/uwu-media'
@@ -77,23 +77,15 @@ def _port(env: Mapping[str, str]) -> int:
     return int(text)
 
 
-def _whole(env: Mapping[str, str], name: str, least: int, most: int) -> int | None:
-    """A whole number between `least` and `most`, or None when the variable is not set."""
-    text = env.get(name, '').strip()
-    if not text:
-        return None
-    if not (text.isascii() and text.isdigit() and least <= int(text) <= most):
-        raise SettingsError(f'{name} must be a whole number from {least} to {most}')
-    return int(text)
-
-
 def _keeping(env: Mapping[str, str]) -> Keeping:
-    gigabytes = _whole(env, 'UWU_KEPT_RUNS_MAX_GB', 1, 1_000_000)
-    days = _whole(env, 'UWU_KEPT_RUNS_MIN_DAYS', 0, 3650)
-    return Keeping(
-        max_bytes=None if gigabytes is None else gigabytes * 1024**3,
-        min_seconds=(MIN_AGE_DAYS if days is None else days) * DAY_SECONDS,
-    )
+    ceiling, days = env.get('UWU_KEPT_RUNS_MAX_GB', ''), env.get('UWU_KEPT_RUNS_MIN_DAYS', '')
+    # each is read alone first, so that the one that is wrong is the one named
+    for name, alone in (('UWU_KEPT_RUNS_MAX_GB', (ceiling, '')), ('UWU_KEPT_RUNS_MIN_DAYS', ('', days))):
+        try:
+            keeping_of(*alone)
+        except ValueError as error:
+            raise SettingsError(f'{name} {error}') from None
+    return keeping_of(ceiling, days)
 
 
 def prepare_home(home: Path) -> None:
