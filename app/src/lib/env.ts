@@ -170,18 +170,6 @@ export function isProduction(): boolean {
   return process.env.NODE_ENV === 'production'
 }
 
-/** Which of the API's two homes a process is: the Worker, or our own server. */
-export type ServedBy = 'worker' | 'ovh'
-
-/**
- * This process's own. The image of our server says so in `UWU_SERVED_BY`; every other build of the app counts as
- * the Worker, whose bindings are then looked for. Never read from `API_HOME`, which says where requests are sent and
- * not who answers: OpenNext puts the Worker's settings into `process.env` too.
- */
-export function servedBy(): ServedBy {
-  return process.env.UWU_SERVED_BY?.trim() === 'ovh' ? 'ovh' : 'worker'
-}
-
 /**
  * The Domain every zone-wide cookie shares (the Supabase session, the active
  * org). `undefined` in local dev on purpose: a `.uwumat9.com` cookie cannot be

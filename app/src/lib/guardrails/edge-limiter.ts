@@ -3,7 +3,7 @@ import 'server-only'
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 
 import { remoteLimiter } from '@/lib/edge/remote'
-import { servedBy } from '@/lib/env'
+import { servedBy } from '@/lib/served-by'
 import { reportServerTrouble } from '@/lib/observability/server'
 
 /**

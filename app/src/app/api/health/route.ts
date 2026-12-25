@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { askDatabases } from '@/lib/database/answers'
-import { buildSha, databasePhase, isSupabaseConfigured, servedBy } from '@/lib/env'
+import { buildSha, databasePhase, isSupabaseConfigured } from '@/lib/env'
+import { servedBy } from '@/lib/served-by'
 
 /**
  * Public health endpoint — the deploy workflow's smoke test reads it.

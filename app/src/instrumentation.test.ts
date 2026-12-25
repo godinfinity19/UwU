@@ -27,6 +27,17 @@ describe('the start of the error tracker', () => {
     expect(init).not.toHaveBeenCalled()
   })
 
+  it('costs the Worker nothing: the settings and the SDK are not even loaded there', async () => {
+    vi.stubEnv('UWU_SERVED_BY', undefined)
+    vi.resetModules()
+    vi.doMock('@/lib/env', () => {
+      throw new Error('the settings were loaded')
+    })
+    const hook = await import('./instrumentation')
+    await expect(hook.register()).resolves.toBeUndefined()
+    vi.doUnmock('@/lib/env')
+  })
+
   it('happens on our own server for the app and for the middleware, each once and with the same options', async () => {
     vi.stubEnv('UWU_SERVED_BY', 'ovh')
     vi.stubEnv('NEXT_RUNTIME', 'nodejs')

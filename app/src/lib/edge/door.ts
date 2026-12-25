@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { getEncryptionKey, servedBy } from '@/lib/env'
+import { getEncryptionKey } from '@/lib/env'
 import { sharedLimiter } from '@/lib/guardrails/edge-limiter'
 import { sameText } from '@/lib/live/compare'
 import { roomOf } from '@/lib/live/rooms'
@@ -8,6 +8,7 @@ import { readCappedBytes } from '@/lib/net/capped-body'
 import { shut } from '@/lib/ops/door'
 import { parseBody } from '@/lib/ops/json-body'
 import { keptNoteKey, readNote } from '@/lib/origin/note'
+import { servedBy } from '@/lib/served-by'
 import { aiBinding, askRaw } from '@/lib/transcription/workers-ai'
 
 import { edgeAsk, EDGE_ASK_MAX_BYTES, type EdgeAsk } from './contract'

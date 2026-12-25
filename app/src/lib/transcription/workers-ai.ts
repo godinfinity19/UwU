@@ -3,7 +3,7 @@ import 'server-only';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 
 import { remoteEar } from '@/lib/edge/remote';
-import { servedBy } from '@/lib/env';
+import { servedBy } from '@/lib/served-by';
 
 import { readAnswer, type Heard } from './answer';
 import { jsonOf } from './json';
