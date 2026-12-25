@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Mapping
 from urllib.parse import urlsplit
 
+from .kept import Keeping, keeping_of
+
 MIN_KEY_LENGTH = 32
 DEFAULT_HOME = '/var/lib/uwu-media'
 DEFAULT_PORT = 8080
@@ -39,6 +41,8 @@ class Settings:
     egress_proxy: str | None = None
     """http://host:port of the address bought for this server: a clips run reaches YouTube through it and
     nothing else. None: a clips run fails at its first stage (`no-egress`)."""
+    keeping: Keeping = Keeping()
+    """What ended runs may keep on the disk."""
 
 
 def _secret(env: Mapping[str, str], name: str) -> str | None:
@@ -71,6 +75,17 @@ def _port(env: Mapping[str, str]) -> int:
     if not text.isdigit() or not 1 <= int(text) <= 65535:
         raise SettingsError('UWU_MEDIA_PORT must be a port number')
     return int(text)
+
+
+def _keeping(env: Mapping[str, str]) -> Keeping:
+    ceiling, days = env.get('UWU_KEPT_RUNS_MAX_GB', ''), env.get('UWU_KEPT_RUNS_MIN_DAYS', '')
+    # each is read alone first, so that the one that is wrong is the one named
+    for name, alone in (('UWU_KEPT_RUNS_MAX_GB', (ceiling, '')), ('UWU_KEPT_RUNS_MIN_DAYS', ('', days))):
+        try:
+            keeping_of(*alone)
+        except ValueError as error:
+            raise SettingsError(f'{name} {error}') from None
+    return keeping_of(ceiling, days)
 
 
 def prepare_home(home: Path) -> None:
@@ -113,4 +128,5 @@ def load(env: Mapping[str, str] = os.environ) -> Settings:
         report_url=report_url,
         report_secret=report_secret,
         egress_proxy=egress_proxy,
+        keeping=_keeping(env),
     )
