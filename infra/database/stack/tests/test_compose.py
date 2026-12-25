@@ -40,6 +40,21 @@ class NoPasswordInALog(unittest.TestCase):
         self.assertLess(on_again, self.INSTALL.index('\nup ||'))
 
 
+class WhoReachesTheDatabase(unittest.TestCase):
+    HOSTS = [
+        line.split()[3:]
+        for line in (STACK / 'start' / 'pg_hba.conf').read_text(encoding='utf-8').splitlines()
+        if line.startswith('host')
+    ]
+
+    def test_its_neighbours_get_in_by_password_whatever_range_docker_gave_their_network(self):
+        # its first networks lie in 172.16.0.0/12, and once those are taken the next ones in 192.168.0.0/16
+        self.assertEqual([rule for rule in self.HOSTS if rule[1] != 'trust'], [['samenet', 'scram-sha-256']])
+
+    def test_nobody_gets_in_without_one_from_outside_its_own_container(self):
+        self.assertEqual([where for where, how in self.HOSTS if how == 'trust'], ['127.0.0.1/32', '::1/128'])
+
+
 class DoorsWithoutAKey(unittest.TestCase):
     CADDY = (STACK / 'start' / 'Caddyfile').read_text(encoding='utf-8')
 
