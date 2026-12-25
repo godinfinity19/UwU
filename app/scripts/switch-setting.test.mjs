@@ -11,7 +11,7 @@ const RUNNER = { GITHUB_ACTIONS: 'true' }
 const phase = (databasePhase, extra = {}) => ({ databasePhase, databaseAnswers: true, ownDatabaseAnswers: true, servedBy: 'worker', ...extra })
 const both = (site, dashboard = site) => ({ site, dashboard })
 /** What both hosts say to the signed question while our server is fit to take the API. */
-const PROVEN = both({ servedBy: 'ovh', databaseAnswers: true, edgeAnswers: true, sealedOpens: true })
+const PROVEN = both({ servedBy: 'ovh', databasePhase: 'own', databaseAnswers: true, edgeAnswers: true, sealedOpens: true })
 
 /**
  * A production that says `before` until the setting is put, then `after`: each entry of `after` once, the last one for
@@ -220,6 +220,10 @@ test('the API is not sent to our server before the signed question proves it, an
     [both({ why: 'stale' }), /did not say servedBy: "ovh" \(stale\)/],
     [both({}), /did not say servedBy: "ovh"/],
     [both(PROVEN.site, { why: 'altered' }), /dashboard host did not say servedBy: "ovh" \(altered\)/],
+    // a phase it cannot read or was never given waits as `moving`, where nobody's session is renewed
+    [lacking({ databasePhase: 'moving' }), /did not say databasePhase: own\./],
+    [lacking({ databasePhase: 'supabase' }), /did not say databasePhase: own\./],
+    [lacking({ databasePhase: undefined }), /did not say databasePhase: own\./],
     [lacking({ databaseAnswers: false }), /did not say databaseAnswers: true\./],
     [lacking({ edgeAnswers: undefined }), /did not say edgeAnswers: true\./],
     [lacking({ sealedOpens: false }), /did not say sealedOpens: true\./],
@@ -232,6 +236,21 @@ test('the API is not sent to our server before the signed question proves it, an
     assert.match(said(result), words)
     assert.match(said(result), /Nothing was changed/)
     assert.deepEqual(at.puts, [])
+  }
+})
+
+test('a switch to our server says which build each home runs, and that they differ when they do', async () => {
+  const [ours, theirs] = ['a'.repeat(40), 'b'.repeat(40)]
+  const before = both(phase('own', { commit: theirs }))
+  const after = [both(phase('own'), phase('own', { servedBy: 'ovh' }))]
+  for (const [commit, words] of [
+    [ours, /The Worker runs bbbbbbbb and our server aaaaaaaa: not the same build\./],
+    [theirs, /The Worker and our server both run bbbbbbbb\./],
+    [undefined, /The Worker runs bbbbbbbb and our server an unnamed build: not the same build\./],
+  ]) {
+    const result = await turn('API_HOME', 'ovh', world({ before, after, proof: [lacking({ commit })] }))
+    assert.equal(result.ok, true)
+    assert.match(said(result), words)
   }
 })
 
@@ -308,7 +327,8 @@ test('the hosts are asked for their health, and for the proof by the signed ques
   const asked = []
   context.mock.method(globalThis, 'fetch', async (url) => {
     asked.push(new URL(url))
-    return Response.json({ servedBy: 'ovh', databaseAnswers: true, edgeAnswers: true, sealedOpens: true, why: 'nonsense', extra: 1 })
+    const answer = { servedBy: 'ovh', databasePhase: 'own', databaseAnswers: true, edgeAnswers: true, sealedOpens: true }
+    return Response.json({ ...answer, commit: 'not a commit', why: 'nonsense', extra: 1 })
   })
   assert.deepEqual(await liveEdges.prove(), PROVEN)
   await liveEdges.ask()

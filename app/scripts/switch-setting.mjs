@@ -24,8 +24,11 @@ const AGREEMENTS_NEEDED = 5
 const PAUSE_MS = 5_000
 const WAIT_MS = 4 * 60 * 1000
 const ASK_TIMEOUT_MS = 10_000
-/** What our server's health has to say before the API is sent to it; `servedBy` first, as the rest is only its word. */
-const PROOF = [['servedBy', 'ovh'], ['databaseAnswers', true], ['edgeAnswers', true], ['sealedOpens', true]]
+/**
+ * What our server's health has to say before the API is sent to it; `servedBy` first, as the rest is only its word. Its
+ * phase is a setting of its own: one left out is read as `supabase` and one mistyped as `moving`.
+ */
+const PROOF = [['servedBy', 'ovh'], ['databasePhase', 'own'], ['databaseAnswers', true], ['edgeAnswers', true], ['sealedOpens', true]]
 /** Why the Worker's signed question got no answer, as it says it (`lib/origin/gate.ts`). */
 const REASONS = ['missing', 'stale', 'altered', 'away']
 
@@ -39,6 +42,7 @@ function healthOf(body) {
   for (const name of ['databaseAnswers', 'ownDatabaseAnswers', 'edgeAnswers', 'sealedOpens']) if (typeof body?.[name] === 'boolean') said[name] = body[name]
   if (SETTINGS.API_HOME.includes(body?.servedBy)) said.servedBy = body.servedBy
   if (REASONS.includes(body?.why)) said.why = body.why
+  if (/^[0-9a-f]{40}$/.test(body?.commit)) said.commit = body.commit
   return said
 }
 
@@ -121,14 +125,25 @@ function lackOf(answers) {
   return null
 }
 
-/** Why the API may not be sent to our server yet: the signed question has to pass several times in a row. */
-async function unproven(edges) {
+/** The signed question has to pass several times in a row: why the API may not be sent to our server yet, or its build. */
+async function proofOf(edges) {
+  let build
   for (let agreements = 0; agreements < AGREEMENTS_NEEDED; agreements++) {
     if (agreements > 0) await edges.sleep(PAUSE_MS)
-    const lack = lackOf(await edges.prove())
-    if (lack) return lack
+    const answers = await edges.prove()
+    const lack = lackOf(answers)
+    if (lack) return { lack }
+    build = answers.dashboard.commit
   }
-  return null
+  return { build }
+}
+
+const nameOf = (commit) => commit?.slice(0, 8) ?? 'an unnamed build'
+
+/** Which build each home runs. A difference is said, never refused: our server keeps its release until one is installed. */
+function buildsOf(worker, ours) {
+  if (worker !== undefined && worker === ours) return `The Worker and our server both run ${nameOf(worker)}.`
+  return `The Worker runs ${nameOf(worker)} and our server ${nameOf(ours)}: not the same build.`
 }
 
 const stopped = (...lines) => ({ ok: false, lines })
@@ -158,14 +173,15 @@ export async function switchSetting({ setting, value, env }, edges) {
   const why = refusal(setting, value, health)
   if (why) return stopped(why, 'Nothing was changed.')
   const isToOurServer = setting === 'API_HOME' && value === 'ovh'
-  const lack = isToOurServer ? await unproven(edges) : null
-  if (lack) return stopped(lack, 'Nothing was changed.')
+  const proof = isToOurServer ? await proofOf(edges) : {}
+  if (proof.lack) return stopped(proof.lack, 'Nothing was changed.')
   const previous = currentOf(setting, health)
 
   const failure = await failureOf(setting, value, edges)
   if (failure) return isToOurServer ? backToWorker(failure, edges) : stopped(failure, goBack(setting, value, previous))
   const already = previous === value ? ' (it already was)' : ''
-  return { ok: true, lines: [`Both hosts say ${setting}=${value}${already}.`] }
+  const builds = isToOurServer ? [buildsOf(health.site.commit, proof.build)] : []
+  return { ok: true, lines: [`Both hosts say ${setting}=${value}${already}.`, ...builds] }
 }
 
 /* ── the edges: wrangler and the two hosts ────────────────────────────────── */
