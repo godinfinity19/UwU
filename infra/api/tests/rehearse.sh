@@ -28,9 +28,11 @@ ENGINE_NAME=engine.example.com
 RESOLVER_NETWORK=uwu-api-resolver
 MINE=uwu-api-rehearsal  # the label of every container this script starts itself
 
-export UWU_PROJECT=uwu-api UWU_DOOR_NETWORK=uwu-api-door UWU_OUT_NETWORK=uwu-api-out
-export UWU_SEALED_DIR=$W/sealed UWU_OPENED_DIR=$W/opened SYSTEMD_CREDENTIAL_SECRET=$W/credential.secret
-export REHEARSAL_DIR=$W REHEARSAL_CERTS=$W/certs REHEARSAL_APP=$APP
+PROJECT=uwu-api
+OUT_NETWORK=uwu-api-out
+
+export SYSTEMD_CREDENTIAL_SECRET=$W/credential.secret
+export REHEARSAL_DIR=$W REHEARSAL_CERTS=$W/certs REHEARSAL_APP=$APP REHEARSAL_PROJECT=$PROJECT
 
 stop() { echo "$*" >&2; exit 1; }
 of_stack() { sed -n "s/^$1=//p" "$UWU_STACK_SECRETS"; }
@@ -40,7 +42,7 @@ address() { sed -n "s/.*\"$1\": \"\([0-9.]*\)\".*/\1/p" "$HERE/rehearsal/address
 # the app takes for public ones.
 start() {
   local name=$1; shift
-  docker run --detach --name "uwu-api-$name" --label "$MINE" --network "$UWU_OUT_NETWORK" "$@" > /dev/null
+  docker run --detach --name "uwu-api-$name" --label "$MINE" --network "$OUT_NETWORK" "$@" > /dev/null
 }
 
 # waits up to a minute until the command says yes
@@ -70,6 +72,8 @@ make_settings() {
   cp -r "$HERE/.." "$W/api"
   rm -rf "$W/api/tests" "$W/api/releases"
   cp "$HERE/rehearsal/compose.override.yaml" "$W/api/"
+  printf '%s\n' "UWU_PROJECT=$PROJECT" UWU_DATA_NETWORK=uwu_data "UWU_DOOR_NETWORK=$PROJECT-door" "UWU_OUT_NETWORK=$OUT_NETWORK" \
+    "UWU_SEALED_DIR=$W/sealed" "UWU_OPENED_DIR=$W/opened" "UWU_STACK_SECRETS=$UWU_STACK_SECRETS" UWU_CGROUP_PARENT= > "$W/api/names.env"
   { cat "$HERE/../settings.env.example"; echo "$tracker"; } > "$W/api/settings.env"
   mkdir "$W/handed"
   openssl rand -base64 32 | tr -d '\n' > "$W/handed/TOKEN_ENCRYPTION_KEY"
@@ -108,7 +112,7 @@ up() {
   umask 077
   mkdir -p "$APP/.wrangler"
   # what asks for no address of its own gets one from the network's upper half
-  docker network create --internal --subnet 203.0.113.0/28 --ip-range 203.0.113.8/29 "$UWU_OUT_NETWORK" > /dev/null
+  docker network create --internal --subnet 203.0.113.0/28 --ip-range 203.0.113.8/29 "$OUT_NETWORK" > /dev/null
   # The app asks 1.1.1.1 where a typed name leads. Here that is the scene's own, and only for the scene: the machine is
   # given no address on this network, so whatever else runs on it goes on reaching the real one.
   docker network create --internal --subnet 1.1.1.0/29 --gateway 1.1.1.6 \
@@ -127,7 +131,7 @@ up() {
   "$W/api/install.sh" "${archive[0]}"
   start tunnel --ip "$(address tunnel)" --network-alias "$ORIGIN_NAME" --memory 64m \
     -v "$HERE/rehearsal/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$W/certs:/certs:ro" "$CADDY"
-  docker network connect "$UWU_DOOR_NETWORK" uwu-api-tunnel
+  docker network connect "$PROJECT-door" uwu-api-tunnel
   echo "the scene is set in $W"
 }
 
@@ -142,10 +146,10 @@ run() {
 
 down() {
   local label network
-  for label in "$MINE" "com.docker.compose.project=$UWU_PROJECT"; do
+  for label in "$MINE" "com.docker.compose.project=$PROJECT"; do
     docker ps --all --quiet --filter "label=$label" | xargs -r docker rm --force > /dev/null
   done
-  for network in "$UWU_DOOR_NETWORK" "$UWU_OUT_NETWORK" "$RESOLVER_NETWORK"; do docker network rm "$network" > /dev/null 2>&1 || true; done
+  for network in "$PROJECT-door" "$OUT_NETWORK" "$RESOLVER_NETWORK"; do docker network rm "$network" > /dev/null 2>&1 || true; done
   rm -rf "$W"
 }
 

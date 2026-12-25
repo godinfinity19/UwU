@@ -7,5 +7,5 @@ services:
     volumes: ['${REHEARSAL_CERTS:?set by rehearse.sh}/ca.pem:/certs/ca.pem:ro']
     networks: [resolver]
 networks:
-  out: {external: true, name: '${UWU_OUT_NETWORK:?set by rehearse.sh}'}
+  out: {external: true, name: '${UWU_OUT_NETWORK:?set by lib.sh}'}
   resolver: {external: true, name: uwu-api-resolver}

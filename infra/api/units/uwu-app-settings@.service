@@ -1,0 +1,13 @@
+# /etc/systemd/system: /run is empty after a restart of the machine, and Docker starts the app's container by itself.
+# One for each install, named by its folder; install.sh says the line that turns it on while it is not.
+[Unit]
+Description=The settings of the app in %f, opened into memory before its container starts
+Before=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=%f/hand-settings.sh
+
+[Install]
+WantedBy=docker.service

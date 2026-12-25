@@ -6,12 +6,13 @@
 #   out    the only one with a way out: Google, Meta, the engines, the error tracker. The app itself refuses every address
 #          that is not a public one (app/origin/outbound.ts), so none of its own neighbours can be reached through it
 #
-# Set by install.sh in `release.env`:
+# Set by install.sh:
 #   UWU_RELEASE        the release's folder, named by its commit
-# Named otherwise only by a rehearsal (tests/):
+# What the install goes by, set by lib.sh (names.env, when a second one stands on the same server):
 #   UWU_OPENED_DIR     the folder in memory with a file for each sealed setting, readable by uid 10002 alone
-#   UWU_DATA_NETWORK, UWU_DOOR_NETWORK, UWU_OUT_NETWORK
-name: uwu-app
+#   UWU_CGROUP_PARENT  a ceiling it shares with other containers, or nothing
+#   UWU_PROJECT, UWU_DATA_NETWORK, UWU_DOOR_NETWORK, UWU_OUT_NETWORK
+name: ${UWU_PROJECT:?set by lib.sh}
 
 services:
   uwu-app:
@@ -30,17 +31,22 @@ services:
     security_opt: ['no-new-privileges:true']
     pids_limit: 256
     cpu_shares: 768
+    cgroup_parent: ${UWU_CGROUP_PARENT?set by lib.sh}
     tmpfs: ['/tmp:size=32m,mode=1777']
     logging: {driver: local, options: {max-size: 10m, max-file: '5'}}
     # production's plain settings come with the release, so both homes read the same ones; then this server's own
     env_file: ['${UWU_RELEASE:?set by install.sh}/app.env', ./settings.env]
     volumes:
       - ${UWU_RELEASE}:/release:ro
-      - ${UWU_OPENED_DIR:-/run/uwu-app/settings}:/run/uwu-settings:ro
-    networks: [data, door, out]
+      - ${UWU_OPENED_DIR:?set by lib.sh}:/run/uwu-settings:ro
+    networks:
+      data: {}
+      # every install's app is `uwu-app`; a connector that stands on the doors of two finds each by this name alone
+      door: {aliases: ['${UWU_PROJECT}-front']}
+      out: {}
     healthcheck: {test: [CMD, uwu-health], interval: 5s, timeout: 10s, retries: 3, start_period: 60s}
 
 networks:
-  data: {external: true, name: '${UWU_DATA_NETWORK:-uwu_data}'}
-  door: {name: '${UWU_DOOR_NETWORK:-uwu_app_door}', internal: true}
-  out: {name: '${UWU_OUT_NETWORK:-uwu_app_out}'}
+  data: {external: true, name: '${UWU_DATA_NETWORK:?set by lib.sh}'}
+  door: {name: '${UWU_DOOR_NETWORK:?set by lib.sh}', internal: true}
+  out: {name: '${UWU_OUT_NETWORK:?set by lib.sh}'}

@@ -42,9 +42,13 @@ describe('the container of the app on our own server', () => {
 
   it('opens no port on the machine, and the network of its door has no way out', () => {
     expect(app.ports).toBeUndefined()
-    expect(app.networks).toEqual(['data', 'door', 'out'])
+    expect(Object.keys(app.networks as object)).toEqual(['data', 'door', 'out'])
     expect(networks.data).toMatchObject({ external: true })
     expect(networks.door).toMatchObject({ internal: true })
+  })
+
+  it('has no name of its own for what the scripts name: two installs would share it', () => {
+    expect(text('compose.yaml')).not.toMatch(/\$\{\w+:?-/)
   })
 
   it('runs as the user its settings are opened for', () => {

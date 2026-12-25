@@ -62,8 +62,8 @@ export async function ask(where, options) {
 export const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 
 /** The container the app runs in now. */
-export const container = () =>
-  docker('ps', '--quiet', '--no-trunc', '--filter', 'label=com.docker.compose.service=uwu-app', '--filter', `label=com.docker.compose.project=${process.env.UWU_PROJECT}`).split('\n')[0]
+export const container = (project = process.env.REHEARSAL_PROJECT) =>
+  docker('ps', '--quiet', '--no-trunc', '--filter', 'label=com.docker.compose.service=uwu-app', '--filter', `label=com.docker.compose.project=${project}`).split('\n')[0]
 
 const MIB = 1024 * 1024
 /** Where the kernel counts a container's memory: version 2 of its groups (Ubuntu 24.04) first, then version 1. */

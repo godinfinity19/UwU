@@ -1,59 +1,18 @@
 // Run with `npm run deploy:test` (app/). What install.sh lets run, in which order it swaps, and what is left when a
 // release is not good: with a stand-in for Docker. With the real one, under traffic: rehearse.sh.
 import assert from 'node:assert/strict'
-import { spawn, spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { appendFileSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { INFRA, read, run, standIns } from './stand-ins.mjs'
+import { archive, pack, server } from './stand-in-server.mjs'
+import { read } from './stand-ins.mjs'
 
 const ONE = 'a1'.repeat(20)
 const TWO = 'b2'.repeat(20)
 const THREE = 'c3'.repeat(20)
-const digest = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
-
-/** The scripts in a folder of their own, as they lie on the server, with a Docker that holds nothing yet. */
-function server(t) {
-  const { work, env } = standIns(t)
-  const home = join(work, 'app')
-  cpSync(INFRA, home, { recursive: true, filter: (file) => !/\/(?:releases|tests)$/.test(file) })
-  writeFileSync(join(home, 'settings.env'), 'DATABASE_PHASE=own\n')
-  writeFileSync(join(work, 'stack.env'), 'ANON_KEY=a\nSERVICE_ROLE_KEY=b\nREDIS_PASSWORD=c\n')
-  const world = join(work, 'docker.json')
-  const set = (change) => writeFileSync(world, JSON.stringify({ containers: [], releases: {}, made: 0, ...(existsSync(world) ? JSON.parse(read(world)) : {}), ...change }))
-  set({})
-  const own = { ...env, DOCKER_WORLD: world, UWU_OPENED_DIR: join(work, 'run/settings'), UWU_STACK_SECRETS: join(work, 'stack.env'), TOKEN_ENCRYPTION_KEY: 'made up' }
-  const journal = () => (existsSync(`${world}.journal`) ? read(`${world}.journal`).trim().split('\n') : [])
-  return {
-    work, home, set, journal,
-    install: (argument, more = {}) => run(join(home, 'install.sh'), [argument], { ...own, ...more }),
-    running: () => JSON.parse(read(world)).containers.map((one) => one.id),
-    releases: () => readdirSync(join(home, 'releases')).map((name) => name.slice(0, 2)).sort(),
-    folderOf: (commit) => join(home, 'releases', readdirSync(join(home, 'releases')).find((name) => name.startsWith(commit))),
-  }
-}
-
-/** A release as `npm run release:pack` leaves it, with these files in it. */
-function pack(work, commit, files = {}) {
-  const laid = join(work, `laid-${commit.slice(0, 2)}`)
-  const all = { 'server.js': 'the app', 'app.env': 'APP_URL=https://site.example\n', COMMIT: `${commit}\n`, [`.next/static/chunks/${commit.slice(0, 4)}.js`]: commit, ...files }
-  for (const [file, content] of Object.entries(all)) {
-    mkdirSync(dirname(join(laid, file)), { recursive: true })
-    writeFileSync(join(laid, file), content)
-  }
-  writeFileSync(join(laid, 'SHA256SUMS'), Object.keys(all).map((file) => `${digest(join(laid, file))}  ${file}\n`).join(''))
-  return seal(work, laid, commit)
-}
-
-function seal(work, laid, commit) {
-  const name = `uwu-app-${commit}.tar.gz`
-  spawnSync('tar', ['-czf', join(work, name), '-C', laid, '.'])
-  writeFileSync(join(work, `${name}.sha256`), `${digest(join(work, name))}  ${name}\n`)
-  return join(work, name)
-}
 
 test('the first release is laid out, started and pointed at', (t) => {
   const at = server(t)
@@ -69,8 +28,17 @@ test('the next one starts beside the one that runs, which is stopped only once t
   const at = server(t)
   at.install(pack(at.work, ONE))
   assert.equal(at.install(pack(at.work, TWO)).status, 0)
-  assert.deepEqual(at.journal(), ['up a1a1', 'up b2b2', 'stop c1', 'rm c1'])
+  assert.deepEqual(at.journal(), ['up a1a1', 'up b2b2', 'stop c1'])
   assert.deepEqual(at.running(), ['c2'])
+})
+
+test('the one that was swapped out is kept as it stopped, for its log, until the next swap', (t) => {
+  const at = server(t)
+  at.install(pack(at.work, ONE))
+  at.install(pack(at.work, TWO))
+  assert.deepEqual(at.containers().map(({ id, running }) => [id, running]), [['c1', false], ['c2', true]])
+  at.install('--again')
+  assert.deepEqual(at.containers().map(({ id, running }) => [id, running]), [['c2', false], ['c3', true]])
 })
 
 test('a release that is not sound is taken away and the one that runs is never asked to stop', (t) => {
@@ -89,6 +57,7 @@ test('a release that is not sound is taken away and the one that runs is never a
     assert.equal(status, 1, JSON.stringify(behaviour))
     assert.match(said, why)
     assert.match(said, /its last words/)
+    assert.match(read(at.home, 'refused.log'), /its last words/, 'its container is gone, and its log is not')
     assert.match(said, /runs on, untouched/)
     assert.deepEqual(at.running(), ['c1'])
     assert.ok(!at.journal().includes('stop c1'))
@@ -116,7 +85,7 @@ test('an archive that is not what was packed is never laid out', (t) => {
   const laid = join(at.work, 'laid-b2')
   pack(at.work, TWO)
   writeFileSync(join(laid, 'server.js'), 'another app')
-  const { status, said } = at.install(seal(at.work, laid, TWO))
+  const { status, said } = at.install(archive(at.work, laid, TWO))
   assert.equal(status, 1)
   assert.match(said, /server\.js: FAILED[\s\S]*the release is not whole/)
 
@@ -149,9 +118,10 @@ test('`--again` swaps the same release for new settings, and `--back` still mean
   const at = server(t)
   at.install(pack(at.work, ONE))
   at.install(pack(at.work, TWO))
-  assert.equal(at.install('--again', { TOKEN_ENCRYPTION_KEY: 'another' }).status, 0)
+  at.seal('TOKEN_ENCRYPTION_KEY', 'another')
+  assert.equal(at.install('--again').status, 0)
   assert.deepEqual(at.running(), ['c3'])
-  assert.equal(read(at.work, 'run/settings/TOKEN_ENCRYPTION_KEY'), 'another')
+  assert.equal(read(at.names.UWU_OPENED_DIR, 'TOKEN_ENCRYPTION_KEY'), 'another')
   assert.match(at.install('--back').said, new RegExp(`the app is ${ONE}`))
 })
 
@@ -163,6 +133,24 @@ test('this release and the one before are kept, with that one’s page files bes
   at.install(pack(at.work, THREE))
   assert.deepEqual(at.releases(), ['b2', 'c3'])
   assert.deepEqual(readdirSync(join(at.folderOf(THREE), '.next/static/chunks')).sort(), ['b2b2.js', 'c3c3.js'])
+})
+
+test('nothing in the folder of the releases goes but a release', (t) => {
+  const at = server(t)
+  at.install(pack(at.work, ONE))
+  for (const kept of ['notes', `${ONE}-of-mine`]) mkdirSync(join(at.home, 'releases', kept))
+  at.install(pack(at.work, TWO))
+  at.install(pack(at.work, THREE))
+  assert.deepEqual(readdirSync(join(at.home, 'releases')).map((name) => name.replace(/-[0-9a-f]{8}$/, '')).sort(), [`${ONE}-of-mine`, TWO, THREE, 'notes'].sort())
+})
+
+test('a machine that would start without the settings after a restart is told so', (t) => {
+  const at = server(t)
+  const unit = `uwu-app-settings@${at.home.slice(1).replaceAll('-', '\\x2d').replaceAll('/', '-')}.service`
+  assert.match(at.install(pack(at.work, ONE)).said, /NOT READY FOR A RESTART/)
+  assert.ok(at.install('--again').said.includes(`systemctl enable '${unit}'`), at.install('--again').said)
+  at.set({ enabled: [unit] })
+  assert.doesNotMatch(at.install('--again').said, /RESTART/)
 })
 
 test('a second install waits for nobody: it is refused while the first one runs', (t) => {

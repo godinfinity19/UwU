@@ -1,6 +1,8 @@
 # made on the server the app runs on, and never leaves it
+/names.env
 /settings.env
 /release.env
 /previous
+/refused.log
 /releases/
 /.lock

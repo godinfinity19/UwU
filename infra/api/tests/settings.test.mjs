@@ -5,10 +5,8 @@ import { existsSync, mkdirSync, readdirSync, statSync, symlinkSync, writeFileSyn
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { INFRA, read, run, standIns } from './stand-ins.mjs'
+import { layOut, read, run, sealed, standIns } from './stand-ins.mjs'
 
-const KEEP = join(INFRA, 'keep-settings.sh')
-const HAND = join(INFRA, 'hand-settings.sh')
 const VAULT_KEY = 'made up, 32 bytes in base64 ='
 
 function world(t, handed = { TOKEN_ENCRYPTION_KEY: VAULT_KEY, META_APP_SECRET: 'made-up $secret "quoted"' }) {
@@ -17,8 +15,13 @@ function world(t, handed = { TOKEN_ENCRYPTION_KEY: VAULT_KEY, META_APP_SECRET: '
   mkdirSync(at.handed)
   for (const [name, value] of Object.entries(handed)) writeFileSync(join(at.handed, name), value)
   writeFileSync(at.stack, 'POSTGRES_PASSWORD=not-the-app-s\nANON_KEY=a.b-c.d_e\nSERVICE_ROLE_KEY=f.g.h\nREDIS_PASSWORD=redis-word\n')
-  const own = { ...env, UWU_SEALED_DIR: at.sealed, UWU_OPENED_DIR: at.opened, UWU_STACK_SECRETS: at.stack }
-  return { at, keep: (more = {}) => run(KEEP, [at.handed], { ...own, ...more }), hand: (more = {}) => run(HAND, [], { ...own, ...more }), chowned: () => read(env.CHOWN_JOURNAL) }
+  const home = join(work, 'app')
+  layOut(home, {
+    UWU_PROJECT: 'uwu-app', UWU_DATA_NETWORK: 'data', UWU_DOOR_NETWORK: 'door', UWU_OUT_NETWORK: 'out', UWU_CGROUP_PARENT: '',
+    UWU_SEALED_DIR: at.sealed, UWU_OPENED_DIR: at.opened, UWU_STACK_SECRETS: at.stack,
+  })
+  const script = (name, args) => (more = {}) => run(join(home, name), args, { ...env, ...more })
+  return { at, keep: script('keep-settings.sh', [at.handed]), hand: script('hand-settings.sh', []), chowned: () => read(env.CHOWN_JOURNAL) }
 }
 
 test('the handed folder is sealed value by value and gone, and no value is said', (t) => {
@@ -70,8 +73,9 @@ test('the app is handed its own values, each its exact bytes, with the databaseâ
   const { at, keep, hand, chowned } = world(t)
   keep()
   // another program's value in the same folder
-  writeFileSync(join(at.sealed, 'BACKUP_KEY'), 'sealed for BACKUP_KEY:eA==')
-  const { status, said } = hand()
+  writeFileSync(join(at.sealed, 'BACKUP_KEY'), sealed('BACKUP_KEY', 'x'))
+  // and one in the shell of whoever types, which the next start would not find again
+  const { status, said } = hand({ X_CLIENT_ID: 'typed', META_APP_SECRET: 'typed' })
   assert.equal(status, 0, said)
   assert.equal(said, '')
   assert.deepEqual(readdirSync(at.opened).sort(), ['META_APP_SECRET', 'OWN_DATABASE', 'REDIS_PASSWORD', 'TOKEN_ENCRYPTION_KEY'])
@@ -80,13 +84,13 @@ test('the app is handed its own values, each its exact bytes, with the databaseâ
   assert.deepEqual(JSON.parse(read(at.opened, 'OWN_DATABASE')), { url: 'http://gateway:8000', anonKey: 'a.b-c.d_e', serviceKey: 'f.g.h' })
   assert.equal(statSync(at.opened).mode & 0o777, 0o700)
   assert.equal(statSync(join(at.opened, 'META_APP_SECRET')).mode & 0o777, 0o600)
-  assert.equal(chowned(), `-R 10002:10002 ${at.opened}.new\n`)
+  assert.match(chowned(), new RegExp(`^-R 10002:10002 ${at.opened}\\.new\\.\\w+\n$`))
 })
 
 test('a setting that is gone is not handed on from the time before', (t) => {
   const { at, keep, hand } = world(t)
   keep()
-  writeFileSync(join(at.sealed, 'X_CLIENT_ID'), `sealed for X_CLIENT_ID:${Buffer.from('old').toString('base64')}`)
+  writeFileSync(join(at.sealed, 'X_CLIENT_ID'), sealed('X_CLIENT_ID', 'old'))
   hand()
   assert.ok(existsSync(join(at.opened, 'X_CLIENT_ID')))
   writeFileSync(join(at.sealed, 'X_CLIENT_ID'), '')
@@ -96,7 +100,7 @@ test('a setting that is gone is not handed on from the time before', (t) => {
 
 test('nothing is handed over when a value cannot be opened, the vaultâ€™s key is missing or the stack has no keys', (t) => {
   for (const [spoil, why] of [
-    [(at) => writeFileSync(join(at.sealed, 'X_CLIENT_ID'), 'sealed for ANOTHER:eA=='), /another name/],
+    [(at) => writeFileSync(join(at.sealed, 'X_CLIENT_ID'), sealed('ANOTHER', 'x')), /another name/],
     [(at) => writeFileSync(join(at.sealed, 'TOKEN_ENCRYPTION_KEY'), ''), /TOKEN_ENCRYPTION_KEY is not sealed/],
     [(at) => writeFileSync(at.stack, 'ANON_KEY=a.b.c\n'), /a key in .* is missing/],
     [(at) => writeFileSync(at.stack, 'ANON_KEY=a"b\nSERVICE_ROLE_KEY=c\n'), /a key in .* is missing or not one/],
@@ -109,5 +113,24 @@ test('nothing is handed over when a value cannot be opened, the vaultâ€™s key is
     assert.equal(status, 1, String(why))
     assert.match(said, why)
     assert.equal(read(at.opened, 'TOKEN_ENCRYPTION_KEY'), VAULT_KEY, 'what was open before stays')
+    assert.deepEqual(readdirSync(join(at.opened, '..')), ['settings'], 'and nothing half open beside it')
   }
+})
+
+test('a folder that holds anything but settings is not taken for ours', (t) => {
+  const { at, keep, hand } = world(t)
+  keep()
+  mkdirSync(at.opened, { recursive: true })
+  writeFileSync(join(at.opened, 'notes'), 'of somebody')
+  const { status, said } = hand()
+  assert.equal(status, 1)
+  assert.match(said, /holds notes, which is no setting/)
+  assert.deepEqual(readdirSync(at.opened), ['notes'])
+})
+
+test('what arrives in the handed folder while it is being sealed stays there', (t) => {
+  const { at, keep } = world(t)
+  const { status } = keep({ SEAL_BRINGS: join(at.handed, 'X_CLIENT_ID') })
+  assert.equal(status, 1)
+  assert.deepEqual(readdirSync(at.handed), ['X_CLIENT_ID'])
 })

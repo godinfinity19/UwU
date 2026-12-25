@@ -3,6 +3,9 @@
 # one is asked to stop only once the new one answers as its release with the database behind it. When it does not, it is
 # taken away again and nothing else has changed.
 #
+# It takes away only what it made: a release older than the one before this, the container that stopped at the swap
+# before this one with its log, and a new container that was refused, whose log is kept in refused.log.
+#
 #   sudo ./install.sh <uwu-app-<commit>.tar.gz>   as the Deploy workflow leaves it, with its .sha256 beside it
 #   sudo ./install.sh --back                      to the release before this one
 #   sudo ./install.sh --again                     this one once more, for settings that changed
@@ -64,14 +67,15 @@ swap() {
   is_whole "$release" || stop "$release is not whole: it is not started"
   "$H/hand-settings.sh"
   export UWU_RELEASE=$release
-  quietly compose rm --force uwu-app  # one that has stopped would be started again beside the new one
+  quietly compose rm --force uwu-app  # the ones that have stopped, which would be started again beside the new one
   before=$(compose ps --quiet uwu-app)
   # the image is made here the first time, and when its number in compose.yaml changes
   quietly compose up --detach --no-recreate --scale "uwu-app=$(($(wc -w <<< "$before") + 1))" uwu-app || true
   now=$(compose ps --all --quiet uwu-app | grep -vxF "${before:-none}" || true)
   [ -n "$now" ] || stop "the release was not taken: no container was made"
   if ! why=$(is_sound "$now" "$release"); then
-    docker logs --tail 15 "$now" >&2 || true
+    docker logs "$now" > "$H/refused.log" 2>&1 || true
+    tail -n 15 "$H/refused.log" >&2
     docker rm --force "$now" > /dev/null
     stop "the release was not taken: $why. ${before:+The one before it runs on, untouched.}"
   fi
@@ -80,15 +84,26 @@ swap() {
   [ -z "$before" ] || {
     echo "the new one answers; the old one finishes what it has, five minutes at the most"
     # shellcheck disable=SC2086 # an id a word
-    docker stop $before > /dev/null && docker rm $before > /dev/null
+    docker stop $before > /dev/null  # and stays as it stopped, for its log, until the next swap
   }
 }
 
+# a release's folder by its name, as unpack gives it; whatever else lies there is somebody's
 forget_older() {
   local folder
-  for folder in "$RELEASES"/*/; do
-    case ${folder%/} in "$(current)" | "$(previous)") ;; *) rm -rf "${folder%/}" ;; esac
+  for folder in "$RELEASES"/*; do
+    [[ ${folder##*/} =~ ^[0-9a-f]{40}-[0-9a-f]{8}$ ]] || continue
+    case $folder in "$(current)" | "$(previous)") ;; *) rm -rf "$folder" ;; esac
   done
+}
+
+# /run is empty after a restart of the machine, and Docker starts the app again by itself: without its unit it would
+# find no settings.
+warn_of_restart() {
+  local unit
+  unit=uwu-app-settings@$(systemd-escape --path "$H").service
+  ! systemctl is-enabled --quiet "$unit" 2> /dev/null || return 0
+  echo "NOT READY FOR A RESTART of this machine: cp '$H/units/uwu-app-settings@.service' /etc/systemd/system/ && systemctl enable '$unit'" >&2
 }
 
 case $1 in
@@ -99,3 +114,4 @@ esac
 swap "$release"
 forget_older
 echo "the app is $(cat "$release/COMMIT")"
+warn_of_restart
