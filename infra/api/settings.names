@@ -1,6 +1,6 @@
 # Every sealed setting this server hands the app, one name a line. The other programs' values lie in the same folder and
 # are none of the app's business. The first group is what the Worker hands over (app/src/app/(dashboard)/platform/handover/
-# allowlist.ts), the second was sealed here from the start (app/src/lib/contabo/secrets.ts); app/origin/settings-names.test.ts
+# allowlist.ts), the second was sealed here from the start (app/src/lib/contabo/secrets.ts); app/origin/container.test.ts
 # holds the two together.
 TOKEN_ENCRYPTION_KEY
 TOKEN_ENCRYPTION_KEY_PREVIOUS

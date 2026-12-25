@@ -1,0 +1,16 @@
+# Both ends of the tunnel, as far as the Worker and the app can tell. It answers under the tunnel's own name over TLS,
+# as Cloudflare does; it finds the app by its name on the door's network and dials it as Go does in cloudflared; and it
+# gives up on an answer that has not begun after 125 seconds, as Cloudflare does with a proxied request.
+{
+	admin off
+	auto_https off
+}
+https://origin.uwumat9.com {
+	tls /certs/site.pem /certs/site.key
+	reverse_proxy uwu-app:8080 {
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 125s
+		}
+	}
+}
