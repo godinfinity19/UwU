@@ -1,10 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { fakeDatabase, type FakeDatabase } from '@/test/fake-supabase'
+
 /**
  * The health answer's three database fields, read by the tool that switches the database: which phase the Worker is in,
  * whether that phase's home answers, and whether our own does, before anyone is sent to it. No detail of a failure is in
  * the answer, and a stranger asking often costs each database one read in 15 seconds.
  */
+
+const stored = vi.hoisted(() => ({ db: null as unknown }))
+vi.mock('@/lib/supabase/admin', async () => {
+  const { fakeClient } = await import('@/test/fake-supabase')
+  return { createSupabaseAdminClient: () => fakeClient(stored.db as FakeDatabase, 'admin') }
+})
 
 const OWN = { url: 'https://data.example.com', anonKey: 'own-anon', serviceKey: 'own-service', doorKey: 'own-door' }
 const SUPABASE = 'https://project.supabase.co'
@@ -13,7 +21,10 @@ type Seen = { url: URL; headers: Headers; redirect: RequestRedirect | undefined;
 let asked: Seen[] = []
 let answer: (url: URL) => Promise<Response> = async () => Response.json([])
 
+let db: FakeDatabase
 beforeEach(() => {
+  db = fakeDatabase()
+  stored.db = db
   asked = []
   answer = async () => Response.json([])
   vi.resetModules()
@@ -37,7 +48,11 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const health = async () => (await (await import('./route')).GET()).json() as Promise<Record<string, unknown>>
+const health = async (query = '') => {
+  const { GET } = await import('./route')
+  const answer = await GET(new Request(`https://dashboard.example.com/api/health${query}`))
+  return (await answer.json()) as Record<string, unknown>
+}
 
 const askedOf = (origin: string): Seen[] => asked.filter(({ url }) => url.origin === origin)
 const DATA = '/rest/v1/organizations'
@@ -223,10 +238,114 @@ describe('whether our server is answered by the Worker’s door', () => {
     expect(await health()).toMatchObject({ edgeAnswers: true })
   })
 
+  it('gives the last answer to who asks while the next question is out', async () => {
+    onOurServer()
+    theDoor(itsOwn)
+    await health()
+    vi.advanceTimersByTime(16_000)
+    theDoor(() => new Promise<Response>(() => undefined))
+    const first = health()
+    await vi.waitFor(() => expect(askedOf(SITE)).toHaveLength(2))
+    expect(await health()).toMatchObject({ edgeAnswers: true })
+    expect(askedOf(SITE)).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(await first).toMatchObject({ edgeAnswers: false })
+  })
+
   it('tells two who ask at once the same, as the switch script does for the two hosts', async () => {
     onOurServer()
     theDoor(itsOwn)
     const both = await Promise.all([health(), health()])
     expect(both.map((said) => said.edgeAnswers)).toEqual([true, true])
+  })
+})
+
+describe('whether our server’s key opens what the site sealed', () => {
+  const PROBE = '?home=ovh'
+  const onOurServer = (key = 7): void => {
+    vi.stubEnv('UWU_SERVED_BY', 'ovh')
+    vi.stubEnv('TOKEN_ENCRYPTION_KEY', Buffer.alloc(32, key).toString('base64'))
+  }
+  const at = (day: number): string => `2026-12-${String(day).padStart(2, '0')}T00:00:00.000Z`
+  async function seal(keys: number[], refresh: number | null = 7): Promise<void> {
+    const { encryptSecret } = await import('@/lib/crypto/encryption')
+    // the key is stubbed and used with nothing awaited between, so each value gets its own
+    const sealedWith = (key: number, value: string): string => {
+      vi.stubEnv('TOKEN_ENCRYPTION_KEY', Buffer.alloc(32, key).toString('base64'))
+      return encryptSecret(value)
+    }
+    db.tables.engine_connections = keys.map((key, i) => ({
+      api_key_ciphertext: sealedWith(key, 'engine-secret'),
+      created_at: at(i + 1),
+    }))
+    db.tables.publishing_accounts = [
+      {
+        token_ciphertext: sealedWith(7, 'token-secret'),
+        refresh_ciphertext: refresh === null ? null : sealedWith(refresh, 'refresh-secret'),
+        created_at: at(1),
+      },
+    ]
+  }
+
+  it('is true when every value opens, or nothing is sealed yet', async () => {
+    await seal([7, 7], null)
+    onOurServer()
+    expect(await health(PROBE)).toMatchObject({ sealedOpens: true })
+    vi.resetModules()
+    db.tables = {}
+    expect(await health(PROBE)).toMatchObject({ sealedOpens: true })
+  })
+
+  it.each([
+    ['the oldest connection', [9, 7, 7, 7, 7, 7, 7], 7, 'engine_connections.api_key_ciphertext'],
+    ['the newest connection', [7, 7, 7, 7, 7, 7, 9], 7, 'engine_connections.api_key_ciphertext'],
+    ['a refresh token', [7], 9, 'publishing_accounts.refresh_ciphertext'],
+  ])('is false when %s does not open, and only the column is named', async (_what, keys, refresh, column) => {
+    await seal(keys, refresh)
+    onOurServer()
+    const said = await health(PROBE)
+    expect(said).toMatchObject({ status: 'ok', sealedOpens: false })
+    const logged = vi.mocked(console.warn).mock.calls.flat().join('\n')
+    expect(logged).toContain(`a sealed value does not open: ${column}`)
+    expect(logged + JSON.stringify(said)).not.toMatch(/secret|v2\.|key id|[0-9a-f]{8}/)
+  })
+
+  it('is false for another key on our server altogether', async () => {
+    await seal([7])
+    onOurServer(9)
+    expect(await health(PROBE)).toMatchObject({ sealedOpens: false })
+  })
+
+  it('reads a few rows with the service role, newest and oldest, and no more in 15 seconds', async () => {
+    await seal([7])
+    onOurServer()
+    await health(PROBE)
+    await health(PROBE)
+    expect(db.queries.map(({ client, table, op }) => `${client} ${op} ${table}`).sort()).toEqual([
+      'admin select engine_connections',
+      'admin select engine_connections',
+      'admin select publishing_accounts',
+      'admin select publishing_accounts',
+    ])
+  })
+
+  it('is said, and read, only on our server and only to the signed question', async () => {
+    await seal([7])
+    expect(await health(PROBE)).not.toHaveProperty('sealedOpens')
+    vi.resetModules()
+    onOurServer()
+    expect(await health()).not.toHaveProperty('sealedOpens')
+    expect(await health('?home=worker')).not.toHaveProperty('sealedOpens')
+    expect(db.queries).toHaveLength(0)
+  })
+
+  it('is false, and the health still answers, when a column cannot be read', async () => {
+    db.failures.publishing_accounts = { code: '42501', message: 'denied for secret-table' }
+    onOurServer()
+    const said = await health(PROBE)
+    expect(said).toMatchObject({ status: 'ok', sealedOpens: false })
+    const logged = vi.mocked(console.warn).mock.calls.flat().join('\n')
+    expect(logged).toContain('a sealed column could not be read: publishing_accounts.token_ciphertext')
+    expect(logged).not.toContain('denied')
   })
 })

@@ -25,7 +25,7 @@ const PAUSE_MS = 5_000
 const WAIT_MS = 4 * 60 * 1000
 const ASK_TIMEOUT_MS = 10_000
 /** What our server's health has to say before the API is sent to it; `servedBy` first, as the rest is only its word. */
-const PROOF = [['servedBy', 'ovh'], ['databaseAnswers', true], ['edgeAnswers', true]]
+const PROOF = [['servedBy', 'ovh'], ['databaseAnswers', true], ['edgeAnswers', true], ['sealedOpens', true]]
 /** Why the Worker's signed question got no answer, as it says it (`lib/origin/gate.ts`). */
 const REASONS = ['missing', 'stale', 'altered', 'away']
 
@@ -36,7 +36,7 @@ export const putArguments = (setting) => ['--no', '--', 'wrangler', 'secret', 'p
 function healthOf(body) {
   const said = {}
   if (SETTINGS.DATABASE_PHASE.includes(body?.databasePhase)) said.databasePhase = body.databasePhase
-  for (const name of ['databaseAnswers', 'ownDatabaseAnswers', 'edgeAnswers']) if (typeof body?.[name] === 'boolean') said[name] = body[name]
+  for (const name of ['databaseAnswers', 'ownDatabaseAnswers', 'edgeAnswers', 'sealedOpens']) if (typeof body?.[name] === 'boolean') said[name] = body[name]
   if (SETTINGS.API_HOME.includes(body?.servedBy)) said.servedBy = body.servedBy
   if (REASONS.includes(body?.why)) said.why = body.why
   return said

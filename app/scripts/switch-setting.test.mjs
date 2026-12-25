@@ -11,7 +11,7 @@ const RUNNER = { GITHUB_ACTIONS: 'true' }
 const phase = (databasePhase, extra = {}) => ({ databasePhase, databaseAnswers: true, ownDatabaseAnswers: true, servedBy: 'worker', ...extra })
 const both = (site, dashboard = site) => ({ site, dashboard })
 /** What both hosts say to the signed question while our server is fit to take the API. */
-const PROVEN = both({ servedBy: 'ovh', databaseAnswers: true, edgeAnswers: true })
+const PROVEN = both({ servedBy: 'ovh', databaseAnswers: true, edgeAnswers: true, sealedOpens: true })
 
 /**
  * A production that says `before` until the setting is put, then `after`: each entry of `after` once, the last one for
@@ -222,6 +222,8 @@ test('the API is not sent to our server before the signed question proves it, an
     [both(PROVEN.site, { why: 'altered' }), /dashboard host did not say servedBy: "ovh" \(altered\)/],
     [lacking({ databaseAnswers: false }), /did not say databaseAnswers: true\./],
     [lacking({ edgeAnswers: undefined }), /did not say edgeAnswers: true\./],
+    [lacking({ sealedOpens: false }), /did not say sealedOpens: true\./],
+    [lacking({ sealedOpens: undefined }), /did not say sealedOpens: true\./],
   ]
   for (const [answer, words] of cases) {
     const at = world({ before: OWN_ON_WORKER, proof: [answer] })
@@ -231,6 +233,15 @@ test('the API is not sent to our server before the signed question proves it, an
     assert.match(said(result), /Nothing was changed/)
     assert.deepEqual(at.puts, [])
   }
+})
+
+test('a server holding another vault key than the Worker is never sent the API', async () => {
+  // what both hosts say when our server refuses the Worker's signature
+  const at = world({ before: OWN_ON_WORKER, proof: [both({ why: 'altered' })] })
+  const result = await turn('API_HOME', 'ovh', at)
+  assert.equal(result.ok, false)
+  assert.match(said(result), /\(altered\).*Nothing was changed/s)
+  assert.deepEqual(at.puts, [])
 })
 
 test('the proof has to hold several times in a row', async () => {
@@ -297,7 +308,7 @@ test('the hosts are asked for their health, and for the proof by the signed ques
   const asked = []
   context.mock.method(globalThis, 'fetch', async (url) => {
     asked.push(new URL(url))
-    return Response.json({ servedBy: 'ovh', databaseAnswers: true, edgeAnswers: true, why: 'nonsense', extra: 1 })
+    return Response.json({ servedBy: 'ovh', databaseAnswers: true, edgeAnswers: true, sealedOpens: true, why: 'nonsense', extra: 1 })
   })
   assert.deepEqual(await liveEdges.prove(), PROVEN)
   await liveEdges.ask()

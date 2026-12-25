@@ -4,6 +4,8 @@ import { TROUBLE_QUIET_MS } from '../observability/quiet'
 
 import { PROBE_WAIT_MS } from './gate'
 import { ORIGIN_HEADER, ORIGIN_MARK, PASSAGE_HEADER } from './headers'
+import { noteKey } from './note'
+import { readPassage } from './passage'
 
 const VAULT_KEY = Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => i)).toString('base64')
 const OVH = {
@@ -216,5 +218,28 @@ describe('one signed health request, while the API is still on the Worker', () =
     await vi.advanceTimersByTimeAsync(PROBE_WAIT_MS)
     expect((await given)?.status).toBe(503)
     expect(PROBE_WAIT_MS).toBeLessThan(10_000)
+  })
+
+  it('says “altered” when our server holds another vault key than the Worker', async () => {
+    // our server's door as `origin/front.ts` judges a request, with a key of its own
+    const behindTheDoor = (vaultKey: Uint8Array) =>
+      network.mockImplementation(async (url, init) => {
+        const reading = await readPassage(
+          await noteKey(vaultKey, 'forward'),
+          new Headers(init.headers).get(PASSAGE_HEADER),
+          { method: init.method ?? '', target: url.slice(OVH.API_ORIGIN_URL.length), now: Date.now() },
+        )
+        if (reading.ok) return fromApp('from our server')
+        const headers = { [ORIGIN_HEADER]: `${ORIGIN_MARK.refused}:${reading.why}` }
+        return new Response('Forbidden', { status: 403, headers })
+      })
+    const { visit } = await openGate(onWorker)
+    behindTheDoor(new Uint8Array(Buffer.from(VAULT_KEY, 'base64')))
+    expect(await (await visit(dashboard(PROBE)))?.text()).toBe('from our server')
+    behindTheDoor(new Uint8Array(32).fill(9))
+    expect(await (await visit(dashboard(PROBE)))?.json()).toEqual({
+      status: 'unavailable',
+      why: 'altered',
+    })
   })
 })
