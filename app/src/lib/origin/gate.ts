@@ -22,6 +22,22 @@ export interface Gate {
   readonly tell: (line: string) => void
 }
 
+/**
+ * How long one of the Worker's own calls may take, its answer read to the end: the platform ends a cron and a
+ * queue's delivery after 15 minutes, without a word. Given up on before that it is told of, and a queued
+ * message is handed back to be tried again; our server goes on with what it had begun, and what it writes is
+ * found by that next try.
+ */
+export const OWN_CALL_MAX_MS = 14 * 60_000
+
+type Send = OriginCall['fetch']
+
+// called as a bare name: a Worker's `fetch` refuses to run as the member of an object
+const send: Send = (url, init) => fetch(url, init)
+/** The internal routes are all asked with a body, so nothing else has given `init` a signal of its own. */
+const sendWithinLimit: Send = (url, init) =>
+  fetch(url, { ...init, signal: AbortSignal.timeout(OWN_CALL_MAX_MS) })
+
 const NO_KEY =
   'TOKEN_ENCRYPTION_KEY is missing or malformed: no request can be signed, so the API stays on the Worker'
 
@@ -35,7 +51,7 @@ function tellQuietly({ tell }: Gate, line: string): void {
 }
 
 /** What a call to our server needs, or null while the API lives in this Worker. */
-async function originCall(gate: Gate): Promise<OriginCall | null> {
+async function originCall(gate: Gate, fetch: Send): Promise<OriginCall | null> {
   const home = readApiHome(gate.env)
   if (home.at === 'worker') {
     if (home.trouble) tellQuietly(gate, home.trouble)
@@ -47,13 +63,11 @@ async function originCall(gate: Gate): Promise<OriginCall | null> {
     return null
   }
   const key = await keptNoteKey(secret, 'forward')
-  // called as a bare name: a Worker's `fetch` refuses to run as the member of an object
-  return { address: home.address, key, now: Date.now(), fetch: (url, init) => fetch(url, init) }
+  return { address: home.address, key, now: Date.now(), fetch }
 }
 
-/** The Worker's own call to an internal route, answered where the API lives; null when that is this Worker. */
-export async function callOrigin(request: Request, gate: Gate): Promise<Response | null> {
-  const call = await originCall(gate)
+async function askThrough(fetch: Send, request: Request, gate: Gate): Promise<Response | null> {
+  const call = await originCall(gate, fetch)
   const target = call && strictTarget(new URL(request.url))
   if (!call || !target) return null
   const answer = await askOrigin(request, target, call)
@@ -62,10 +76,15 @@ export async function callOrigin(request: Request, gate: Gate): Promise<Response
   return awayAnswer(request, answer.status)
 }
 
+/** The Worker's own call to an internal route, answered where the API lives; null when that is this Worker. */
+export function callOrigin(request: Request, gate: Gate): Promise<Response | null> {
+  return askThrough(sendWithinLimit, request, gate)
+}
+
 /** A visitor's request answered by our server, or null when this Worker answers it. */
 export async function answerFromOrigin(request: Request, gate: Gate): Promise<Response | null> {
   const { host, pathname } = new URL(request.url)
   return belongsToOrigin(request.headers.get('host') ?? host, pathname)
-    ? callOrigin(request, gate)
+    ? askThrough(send, request, gate)
     : null
 }

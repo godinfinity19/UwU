@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { TROUBLE_QUIET_MS } from '../observability/quiet'
 
+import { OWN_CALL_MAX_MS } from './gate'
 import { ORIGIN_HEADER, ORIGIN_MARK } from './headers'
 
 const VAULT_KEY = Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => i)).toString('base64')
@@ -43,6 +44,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 
@@ -104,6 +106,80 @@ describe('the one switch', () => {
       'https://origin.example.com/api/internal/health',
       expect.objectContaining({ method: 'POST' }),
     )
+  })
+})
+
+describe('the Worker’s own calls', () => {
+  const plan = (): Request =>
+    dashboard('/api/internal/health', { method: 'POST', body: '{"op":"plan"}' })
+
+  /** The platform's own clock of a signal, on the test's. */
+  function fakeClock(): void {
+    vi.useFakeTimers()
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const limit = new AbortController()
+      setTimeout(() => limit.abort(new DOMException('it took too long', 'TimeoutError')), ms)
+      return limit.signal
+    })
+  }
+
+  /** Our server when nothing ever comes of a request, which only its signal ends. Settles once it was asked. */
+  function neverAnswers(): Promise<void> {
+    return new Promise((asked) => {
+      network.mockImplementation((_url, { signal }) => {
+        asked()
+        return new Promise((_, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason as Error))
+        })
+      })
+    })
+  }
+
+  it('are given up on before the platform would cut them off, and told of', async () => {
+    fakeClock()
+    const asked = neverAnswers()
+    const { call, told } = await openGate(OVH)
+    const settled = vi.fn()
+    const answer = call(plan())
+    void answer.then(settled)
+    await asked
+    await vi.advanceTimersByTimeAsync(OWN_CALL_MAX_MS - 1)
+    expect(settled).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect((await answer)?.status).toBe(503)
+    expect(told).toEqual(['our server could not be reached: it took too long'])
+    // a cron and a queue's delivery are ended after a quarter of an hour, without a word
+    expect(OWN_CALL_MAX_MS).toBeLessThan(15 * 60_000)
+  })
+
+  it('are given up on while their answer is still coming, too', async () => {
+    fakeClock()
+    network.mockImplementation(async (_url, { signal }) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"due":['))
+          signal?.addEventListener('abort', () => controller.error(signal.reason))
+        },
+      })
+      return new Response(body, { headers: { [ORIGIN_HEADER]: ORIGIN_MARK.app } })
+    })
+    const { call } = await openGate(OVH)
+    const reading = (await call(plan()))?.json()
+    const told = expect(reading).rejects.toThrow('it took too long')
+    await vi.advanceTimersByTimeAsync(OWN_CALL_MAX_MS)
+    await told
+  })
+
+  it('leave a visitor’s upload as long as their line takes', async () => {
+    fakeClock()
+    const asked = neverAnswers()
+    const { visit, told } = await openGate(OVH)
+    const settled = vi.fn()
+    void visit(dashboard('/api/clips/run/source', { method: 'POST', body: 'a film' })).then(settled)
+    await asked
+    await vi.advanceTimersByTimeAsync(2 * OWN_CALL_MAX_MS)
+    expect(settled).not.toHaveBeenCalled()
+    expect(told).toEqual([])
   })
 })
 
