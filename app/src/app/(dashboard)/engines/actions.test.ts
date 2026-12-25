@@ -292,6 +292,26 @@ describe('syncEngineRuns', () => {
     expect(rows.map((r) => [r.engine_run_id, r.status, r.finished_at])).toEqual([['reporting', 'failed', '2026-10-23T08:00:03.000Z']])
   })
 
+  // n8n's list gives no reason for a failure: one kept from the run's own report must survive a press of Sync
+  it('never replaces a stored reason by nothing, and clears it for a run that succeeded', async () => {
+    const failed = (id: string) => ({ org_id: ORG, connection_id: CONN, engine_run_id: id, status: 'failed', finished_at: '2026-10-23T08:00:09.000Z', error: 'pick: no-moments', progress: { seq: 9 } })
+    state.db.tables.workflow_runs = [failed('silent'), failed('redone')]
+    state.db.unique = { workflow_runs: ['connection_id', 'engine_run_id'] }
+    state.adapter.listRuns.mockResolvedValue({
+      ok: true,
+      value: [{ ...run('silent', 'wf-1'), status: 'failed' }, run('redone', 'wf-1'), { ...run('new', 'wf-1'), status: 'failed', error: 'encode: ffmpeg-stopped' }],
+    })
+
+    await syncEngineRuns(CONN)
+
+    const errorOf = (id: string) => state.db.tables.workflow_runs?.find((r) => r.engine_run_id === id)?.error
+    expect([errorOf('silent'), errorOf('redone'), errorOf('new')]).toEqual(['pick: no-moments', null, 'encode: ffmpeg-stopped'])
+    // PostgREST writes null into a column that one row of a batch names and another does not: no batch may mix them
+    for (const upsert of writes().filter((q) => q.op === 'upsert')) {
+      expect(new Set((upsert.values as Row[]).map((r) => 'error' in r)).size).toBe(1)
+    }
+  })
+
   // The guard is in the write itself, so a run event that lands between the sync's read and its write wins.
   describe('when a run event lands between the read and the write', () => {
     const unsettled = (id: string, orgId = ORG): Row => ({ org_id: orgId, connection_id: CONN, engine_run_id: id, status: 'queued', finished_at: null, progress: null })
