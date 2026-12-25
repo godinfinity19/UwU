@@ -1,6 +1,8 @@
 /**
  * What waits for a place at the front, and who counts with whom there (`places.ts`). Every page is drawn on
  * the one thread the app runs on: past a few at a time none is ready sooner, and all of them weigh at once.
+ * A write weighs before anybody has judged it: the app takes its whole body into memory first, up to 10 MB
+ * of one from anywhere (Next's `body-streams.js`).
  */
 import { createHash } from 'node:crypto'
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http'
@@ -19,26 +21,47 @@ interface Rooms {
   readonly session: Room
 }
 
-/** For the pages people ask for. */
-const PAGES: Rooms = {
-  all: { places: 8, line: 120 },
-  address: { places: 6, line: 80 },
-  session: { places: 3, line: 40 },
-}
-/** For the links of a page, which a browser fetches ahead of any press: apart, so no press waits behind them. */
-const AHEAD: Rooms = {
-  all: { places: 4, line: 60 },
-  address: { places: 3, line: 40 },
-  session: { places: 2, line: 20 },
+/** A page somebody asks for, a link of one that a browser fetches ahead of any press, or a body that may be large. */
+export type Kind = 'page' | 'link' | 'write'
+
+/** Rooms of its own for each, so no press waits behind links, and no publication behind pages. */
+const ROOMS: Readonly<Record<Kind, Rooms>> = {
+  page: {
+    all: { places: 8, line: 120 },
+    address: { places: 6, line: 80 },
+    session: { places: 3, line: 40 },
+  },
+  link: {
+    all: { places: 4, line: 60 },
+    address: { places: 3, line: 40 },
+    session: { places: 2, line: 20 },
+  },
+  // more than anybody needs: a tab sends its writes one at a time, a publish window up to three
+  write: {
+    all: { places: 32, line: 200 },
+    address: { places: 16, line: 80 },
+    session: { places: 8, line: 40 },
+  },
 }
 
-/** What is no page and never waits: clips, uploads, sign-ins coming back, the Worker's own calls, plain files. */
-const OWN_WAY = ['/api/', '/auth/', '/_next/static/']
+/** Read at once, however many ask: clips, sign-ins coming back, plain files. */
+const READ_AT_ONCE = ['/api/', '/auth/', '/_next/static/']
+/** The Worker's own calls, which nobody outside can send. */
+const OWN_CALLS = '/api/internal/'
+/** A body that says it is no larger never waits: a sign-in, a publication and a report are this small. */
+const SMALL_BODY = 64 * 1024
 
-/** Whether a page is asked for. A write is not, whatever its address: a publication goes out with one. */
-export function isPage({ method, url = '' }: Pick<IncomingMessage, 'method' | 'url'>): boolean {
-  const isRead = method === 'GET' || method === 'HEAD'
-  return isRead && !OWN_WAY.some((path) => url.startsWith(path))
+type Asked = Pick<IncomingMessage, 'method' | 'url' | 'headers'>
+
+/** What a request waits as, or null when it goes straight in. */
+export function kindOf({ method, url = '', headers }: Asked): Kind | null {
+  if (method !== 'GET' && method !== 'HEAD') {
+    // one that does not say its length may have any
+    const isSmall = Number(headers['content-length']) <= SMALL_BODY
+    return isSmall || url.startsWith(OWN_CALLS) ? null : 'write'
+  }
+  if (READ_AT_ONCE.some((path) => url.startsWith(path))) return null
+  return headers['next-router-prefetch'] === undefined ? 'page' : 'link'
 }
 
 /** A piece of the session's cookie (`src/lib/supabase/session-cookie.ts`), which comes in several when it is long. */
@@ -53,14 +76,17 @@ function sessionOf(cookie = ''): string | null {
 /** An IPv6 address by its network, since one home has as many of them as it likes. */
 const networkOf = (address: string): string => ipv6Groups(address)?.slice(0, 4).join(':') ?? address
 
-/** The shares a page's asker counts against. */
-export function sharesOf(headers: IncomingHttpHeaders, { address }: Passage): readonly Share[] {
-  const isAhead = headers['next-router-prefetch'] !== undefined
-  const [kind, rooms] = isAhead ? (['ahead', AHEAD] as const) : (['page', PAGES] as const)
-  const session = sessionOf(headers.cookie)
+/** The shares whoever asks for one of these counts against. */
+export function sharesOf(
+  kind: Kind,
+  { cookie }: Pick<IncomingHttpHeaders, 'cookie'>,
+  { address }: Passage,
+): readonly Share[] {
+  const { all, address: atOne, session: inOne } = ROOMS[kind]
+  const session = sessionOf(cookie)
   return [
-    { of: kind, ...rooms.all },
-    { of: `${kind} at ${networkOf(address)}`, ...rooms.address },
-    ...(session ? [{ of: `${kind} in ${session}`, ...rooms.session }] : []),
+    { of: kind, ...all },
+    { of: `${kind} at ${networkOf(address)}`, ...atOne },
+    ...(session ? [{ of: `${kind} in ${session}`, ...inOne }] : []),
   ]
 }

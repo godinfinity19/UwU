@@ -7,9 +7,8 @@ import { ORIGIN_HEADER, ORIGIN_MARK, PASSAGE_HEADER } from '../src/lib/origin/he
 
 import { createFront } from './front'
 import { KEY, listen, noteFor, readAll, stopAll } from './stand-in'
-import { ask, HEARTBEAT_MS, PATIENCE_MS, serve, until } from './stand-in-front'
+import { ask, HEARTBEAT_MS, markOf, PATIENCE_MS, serve, until } from './stand-in-front'
 
-const markOf = (response: Response): string | null => response.headers.get(ORIGIN_HEADER)
 const opened = async (response: Response) =>
   openEnvelope(response.body as ReadableStream<Uint8Array>, { silenceMs: 2_000 })
 

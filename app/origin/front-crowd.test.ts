@@ -2,11 +2,11 @@ import type { ServerResponse } from 'node:http'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { ORIGIN_HEADER, ORIGIN_MARK } from '../src/lib/origin/headers'
+import { ORIGIN_MARK } from '../src/lib/origin/headers'
 import { SESSION_COOKIE_NAME } from '../src/lib/supabase/session-cookie'
 
 import { stopAll } from './stand-in'
-import { ask, serve, until } from './stand-in-front'
+import { ask, markOf, pause, serve, until } from './stand-in-front'
 
 /** What one session may have drawn at once, and how many more of its pages may wait (`crowd.ts`). */
 const AT_ONCE = 3
@@ -38,8 +38,6 @@ const tabs = (url: string, many: number, init: RequestInit = mine): Promise<Resp
     asked.catch(() => undefined)
     return asked
   })
-const markOf = (response: Response): string | null => response.headers.get(ORIGIN_HEADER)
-const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 afterEach(async () => {
   vi.restoreAllMocks()

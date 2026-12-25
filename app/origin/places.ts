@@ -16,6 +16,8 @@ export interface Share {
 export interface Place {
   /** True once it is theirs; false when there was no room to wait, or the wait is over. */
   readonly comes: Promise<boolean>
+  /** From now on it is theirs this long and no longer, whatever holds them up. */
+  keepFor(ms: number): void
   /** Gives the place back or leaves the line, whichever it is by then. */
   leave(): void
 }
@@ -27,8 +29,6 @@ export interface Places {
 export interface PlacesOptions {
   /** The longest anyone waits in line. */
   readonly waitMs: number
-  /** The longest a place is kept: then whoever has it is held up by something else than these places. */
-  readonly keepMs: number
 }
 
 interface Asker {
@@ -46,7 +46,7 @@ function hasRoom(asker: Asker, among: ReadonlySet<Asker>, room: 'places' | 'line
   })
 }
 
-export function openPlaces({ waitMs, keepMs }: PlacesOptions): Places {
+export function openPlaces({ waitMs }: PlacesOptions): Places {
   const inside = new Set<Asker>()
   const line = new Set<Asker>()
 
@@ -54,7 +54,6 @@ export function openPlaces({ waitMs, keepMs }: PlacesOptions): Places {
     clearTimeout(asker.timer)
     line.delete(asker)
     inside.add(asker)
-    asker.timer = setTimeout(leave, keepMs, asker)
     asker.settle(true)
   }
 
@@ -71,6 +70,10 @@ export function openPlaces({ waitMs, keepMs }: PlacesOptions): Places {
     asker.timer = setTimeout(leave, waitMs, asker)
   }
 
+  function keepFor(asker: Asker, ms: number): void {
+    if (inside.has(asker)) asker.timer = setTimeout(leave, ms, asker)
+  }
+
   return {
     ask(shares) {
       let settle: Asker['settle'] = () => undefined
@@ -79,7 +82,7 @@ export function openPlaces({ waitMs, keepMs }: PlacesOptions): Places {
       if (hasRoom(asker, inside, 'places')) letIn(asker)
       else if (hasRoom(asker, line, 'line')) standInLine(asker)
       else settle(false)
-      return { comes, leave: () => leave(asker) }
+      return { comes, keepFor: (ms) => keepFor(asker, ms), leave: () => leave(asker) }
     },
   }
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { SESSION_COOKIE_NAME } from '../src/lib/supabase/session-cookie'
 
-import { isPage, sharesOf } from './crowd'
+import { kindOf, sharesOf, type Kind } from './crowd'
 import type { Share } from './places'
 import { PASSAGE } from './stand-in'
 
@@ -12,11 +12,11 @@ const ELSEWHERE = '198.51.100.7'
 const session = (name: string): string =>
   `lang=ar; ${SESSION_COOKIE_NAME}.0=base64-${name}; ${SESSION_COOKIE_NAME}.1=rest-of-${name}; org=1`
 
-type From = { readonly address?: string; readonly cookie?: string; readonly ahead?: boolean }
-function sharesFrom({ address = HERE, cookie, ahead = false }: From): readonly Share[] {
-  const headers = { cookie, ...(ahead && { 'next-router-prefetch': '1' }) }
-  return sharesOf(headers, { ...PASSAGE, address })
-}
+const KINDS: readonly Kind[] = ['page', 'link', 'write']
+
+type From = { readonly kind?: Kind; readonly address?: string; readonly cookie?: string }
+const sharesFrom = ({ kind = 'page', address = HERE, cookie }: From): readonly Share[] =>
+  sharesOf(kind, { cookie }, { ...PASSAGE, address })
 /** How many of their shares two askers have in common. */
 function inCommon(one: From, other: From): number {
   const names = sharesFrom(other).map(({ of }) => of)
@@ -24,32 +24,58 @@ function inCommon(one: From, other: From): number {
 }
 
 describe('what waits for a place', () => {
-  it('is a page somebody looks at', () => {
-    const pages = [
-      '/overview',
-      '/login?next=%2Fruns',
-      '/engines?_rsc=abc',
-      '/invite/abc',
-      '/',
-      '/api',
-    ]
-    for (const url of pages) {
-      for (const method of ['GET', 'HEAD']) expect(isPage({ method, url }), url).toBe(true)
+  const PAGES = [
+    '/overview',
+    '/login?next=%2Fruns',
+    '/engines?_rsc=abc',
+    '/invite/abc',
+    '/',
+    '/api',
+  ]
+  const says = (length: number) => ({ 'content-length': String(length) })
+  const SMALL = says(64 * 1024)
+  const LARGE = says(64 * 1024 + 1)
+  const IN_PARTS = { 'transfer-encoding': 'chunked' }
+
+  it('is a page, or a link of one that is fetched ahead', () => {
+    for (const url of PAGES) {
+      for (const method of ['GET', 'HEAD']) {
+        expect(kindOf({ method, url, headers: {} }), url).toBe('page')
+        expect(kindOf({ method, url, headers: { 'next-router-prefetch': '1' } }), url).toBe('link')
+      }
     }
   })
 
-  it('is never a write, a clip, an upload, a sign-in coming back or a call of the Worker’s own', () => {
+  it('is a body that may be large, wherever it goes: the app takes it in before it judges it', () => {
+    const doors = ['/api/clips/a/source', '/api/health', '/api/nothing-here', '/auth/nothing-here']
+    for (const url of [...PAGES, ...doors]) {
+      for (const method of ['POST', 'PUT', 'DELETE', 'OPTIONS']) {
+        expect(kindOf({ method, url, headers: LARGE }), url).toBe('write')
+        expect(kindOf({ method, url, headers: IN_PARTS }), url).toBe('write')
+      }
+    }
+  })
+
+  it('is no body that says it is small, so large ones never hold up a sign-in, a publication or a report', () => {
+    const doors = ['/login', '/workflows/long-to-shorts', '/api/ops/agent', '/api/hooks/runs/1']
+    for (const url of doors) {
+      expect(kindOf({ method: 'POST', url, headers: SMALL }), url).toBe(null)
+      expect(kindOf({ method: 'POST', url, headers: says(0) }), url).toBe(null)
+    }
+  })
+
+  it('is never a clip, a sign-in coming back, a plain file or a call of the Worker’s own', () => {
     const others = [
-      ['POST', '/overview'],
-      ['PUT', '/api/uploads/1'],
       ['GET', '/api/clips/a/clip-1.mp4'],
       ['HEAD', '/api/clip-fetch/ticket'],
-      ['POST', '/api/internal/publishing'],
       ['GET', '/api/health'],
       ['GET', '/auth/facebook/callback?code=1'],
       ['GET', '/_next/static/chunks/main.js'],
+      ['POST', '/api/internal/publishing'],
     ] as const
-    for (const [method, url] of others) expect(isPage({ method, url }), url).toBe(false)
+    for (const [method, url] of others) {
+      expect(kindOf({ method, url, headers: LARGE }), url).toBe(null)
+    }
   })
 })
 
@@ -64,8 +90,8 @@ describe('who counts together', () => {
   })
 
   it('leaves room for the rest, however many ask: a session has less than an address, and it less than all', () => {
-    for (const ahead of [false, true]) {
-      const [all, address, own] = sharesFrom({ cookie: session('me'), ahead })
+    for (const kind of KINDS) {
+      const [all, address, own] = sharesFrom({ cookie: session('me'), kind })
       for (const room of ['places', 'line'] as const) {
         const [most = 0, some = 0, few = 0] = [all?.[room], address?.[room], own?.[room]]
         expect([few > 0, some > few, most > some]).toEqual([true, true, true])
@@ -95,9 +121,14 @@ describe('who counts together', () => {
     expect(inCommon({ address: '2001:db8:1:2::1' }, { address: '2001:db8:1:3::1' })).toBe(1)
   })
 
-  it('never takes a page’s place for what a browser fetches ahead of a press', () => {
+  it('is only who asks for the same: no press waits behind links, and no write behind pages', () => {
     const me = { cookie: session('me') }
-    expect(inCommon(me, { ...me, ahead: true })).toBe(0)
-    expect(inCommon({ ...me, ahead: true }, { ...me, ahead: true })).toBe(3)
+    for (const kind of KINDS) {
+      const others = KINDS.filter((one) => one !== kind)
+      for (const other of others) {
+        expect(inCommon({ ...me, kind }, { ...me, kind: other })).toBe(0)
+      }
+      expect(inCommon({ ...me, kind }, { ...me, kind })).toBe(3)
+    }
   })
 })

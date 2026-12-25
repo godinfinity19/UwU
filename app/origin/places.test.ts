@@ -26,7 +26,7 @@ async function news(): Promise<string[]> {
 
 beforeEach(() => {
   vi.useFakeTimers()
-  places = openPlaces({ waitMs: WAIT_MS, keepMs: KEEP_MS })
+  places = openPlaces({ waitMs: WAIT_MS })
   told.length = 0
 })
 afterEach(() => void vi.useRealTimers())
@@ -77,38 +77,50 @@ describe('places', () => {
   })
 
   it('turn away whoever has waited long enough, and nobody sooner', async () => {
-    const [a] = [come('a'), come('a')]
-    await vi.advanceTimersByTimeAsync(KEEP_MS - 1)
-    a.leave()
-    expect(await news()).toEqual(['a in', 'a in'])
-    come('a', [{ ...ALL, places: 0 }])
+    come('a')
+    come('a')
     await vi.advanceTimersByTimeAsync(WAIT_MS - 1)
-    expect(await news()).toEqual([])
+    expect(await news()).toEqual(['a in'])
     await vi.advanceTimersByTimeAsync(1)
     expect(await news()).toEqual(['a away'])
   })
 
-  it('are kept for their whole time by whoever waited long for one', async () => {
-    const [first] = [come('a'), come('a'), come('a')]
-    await vi.advanceTimersByTimeAsync(KEEP_MS - 1)
+  it('are kept by whoever waited long for one', async () => {
+    const [first, second] = [come('a'), come('a')]
+    await vi.advanceTimersByTimeAsync(WAIT_MS - 1)
     first.leave()
+    come('a')
+    await vi.advanceTimersByTimeAsync(WAIT_MS - 1)
     expect(await news()).toEqual(['a in', 'a in'])
-    await vi.advanceTimersByTimeAsync(WAIT_MS - KEEP_MS + 1)
-    expect(await news()).toEqual(['a away'])
+    second.leave()
+    expect(await news()).toEqual(['a in'])
   })
 
-  it('are given back by themselves when kept too long, once', async () => {
+  it('are given back by themselves once their time is over, counted from when it was begun', async () => {
     const slow = come('a')
     come('a')
-    come('a')
-    await vi.advanceTimersByTimeAsync(KEEP_MS)
-    expect(await news()).toEqual(['a in', 'a in'])
+    await vi.advanceTimersByTimeAsync(WAIT_MS - KEEP_MS)
+    slow.keepFor(KEEP_MS - 1)
+    await vi.advanceTimersByTimeAsync(KEEP_MS - 2)
+    expect(await news()).toEqual(['a in'])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await news()).toEqual(['a in'])
     slow.leave()
+    come('a')
     expect(await news()).toEqual([])
   })
 })
 
 describe('the line', () => {
+  it('is not left sooner by whoever has no place to keep yet', async () => {
+    const [a, waiting] = [come('a'), come('a')]
+    waiting.keepFor(1)
+    await vi.advanceTimersByTimeAsync(WAIT_MS - 1)
+    expect(await news()).toEqual(['a in'])
+    a.leave()
+    expect(await news()).toEqual(['a in'])
+  })
+
   it('is left by whoever stops waiting, and has room again', async () => {
     const [a, waiting] = [come('a'), come('a')]
     come('a')
