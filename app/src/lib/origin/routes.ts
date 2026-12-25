@@ -34,12 +34,17 @@ const WORKER_PATHS: ReadonlySet<string> = new Set([
  */
 const APEX_DOORS = ['/auth/', '/invite/', `${CLIP_FETCH_PATH}/`, '/_next/static/'] as const
 
+/** GET asks what our server says of itself, POST whether a body comes to it whole (`proof-body.ts`). */
+const HEALTH_METHODS: ReadonlySet<string> = new Set(['GET', 'POST'])
+
 /**
  * The one health question that goes to our own server whatever `API_HOME` says, so that the way to it is
  * proven before the API is sent there (`scripts/switch-setting.mjs`).
  */
 export function asksOurServersHealth(method: string, { pathname, searchParams }: URL): boolean {
-  return method === 'GET' && pathname === '/api/health' && searchParams.get('home') === 'ovh'
+  return (
+    HEALTH_METHODS.has(method) && pathname === '/api/health' && searchParams.get('home') === 'ovh'
+  )
 }
 
 /** Whether a request for `pathname` on `host` goes to our own server; both as the Worker received them. */

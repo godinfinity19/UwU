@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { TROUBLE_QUIET_MS } from '../observability/quiet'
 
+import { HEAD_WAIT_MS } from './forward'
 import { OWN_CALL_MAX_MS, PROBE_WAIT_MS } from './gate'
 import { ORIGIN_HEADER, ORIGIN_MARK, PASSAGE_HEADER } from './headers'
 import { noteKey } from './note'
@@ -183,6 +184,16 @@ describe('the Worker’s own calls', () => {
     expect(settled).not.toHaveBeenCalled()
     expect(told).toEqual([])
   })
+
+  it('leave a visitor’s page, which brings nothing, only so long as our server may be silent', async () => {
+    fakeClock()
+    const asked = neverAnswers()
+    const { visit } = await openGate(OVH)
+    const answer = visit(dashboard('/overview'))
+    await asked
+    await vi.advanceTimersByTimeAsync(HEAD_WAIT_MS)
+    expect((await answer)?.status).toBe(503)
+  })
 })
 
 describe('our server out of reach', () => {
@@ -208,6 +219,8 @@ describe('our server out of reach', () => {
 
 describe('one signed health request, while the API is still on the Worker', () => {
   const PROBE = '/api/health?home=ovh'
+  /** What our server says of itself, and whether a body comes to it whole. */
+  const QUESTIONS: RequestInit[] = [{ method: 'GET' }, { method: 'POST', body: 'a film' }]
   const onWorker = { ...OVH, API_HOME: 'worker' }
   const answeredBy = (answer: Response | Error) =>
     network.mockImplementation(async () => {
@@ -218,12 +231,17 @@ describe('one signed health request, while the API is still on the Worker', () =
   it('is sent to our server as every request is after the switch, on either host', async () => {
     for (const host of ['dashboard.example.com', 'example.com']) {
       for (const env of [onWorker, { ...OVH, API_HOME: '' }, OVH]) {
-        network.mockClear()
         const { visit } = await openGate(env)
-        expect(await (await visit(from(host, PROBE)))?.text()).toBe('from our server')
-        const [url, init] = network.mock.calls[0] as [string, RequestInit]
-        expect(url).toBe(`https://origin.example.com${PROBE}`)
-        expect(new Headers(init.headers).get(PASSAGE_HEADER)).toMatch(/^v1\./)
+        for (const question of QUESTIONS) {
+          network.mockClear()
+          expect(await (await visit(from(host, PROBE, question)))?.text()).toBe('from our server')
+          const [url, init] = network.mock.calls[0] as [string, RequestInit]
+          expect([init.method, url]).toEqual([
+            question.method,
+            `https://origin.example.com${PROBE}`,
+          ])
+          expect(new Headers(init.headers).get(PASSAGE_HEADER)).toMatch(/^v1\./)
+        }
       }
     }
   })
@@ -235,7 +253,8 @@ describe('one signed health request, while the API is still on the Worker', () =
       from('example.com', '/api/health?home=worker'),
       from('example.com', '/api/healthz?home=ovh'),
       dashboard('/overview?home=ovh'),
-      dashboard(PROBE, { method: 'POST', body: '{}' }),
+      dashboard(PROBE, { method: 'PUT', body: '{}' }),
+      dashboard('/api/health', { method: 'POST', body: '{}' }),
     ])
       expect(await visit(request)).toBeNull()
     expect(network).not.toHaveBeenCalled()
@@ -278,7 +297,7 @@ describe('one signed health request, while the API is still on the Worker', () =
     }
   })
 
-  it('gives up before the switch script stops waiting', async () => {
+  it.each(QUESTIONS)('gives up on a $method before the script stops waiting', async (question) => {
     vi.useFakeTimers()
     network.mockImplementation(
       (_url, init) =>
@@ -287,7 +306,7 @@ describe('one signed health request, while the API is still on the Worker', () =
         ),
     )
     const { visit } = await openGate(onWorker)
-    const given = visit(dashboard(PROBE))
+    const given = visit(dashboard(PROBE, question))
     // the key is derived off the clock, so the wait starts only once the question is out
     await vi.waitFor(() => expect(network).toHaveBeenCalled())
     await vi.advanceTimersByTimeAsync(PROBE_WAIT_MS)

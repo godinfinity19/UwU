@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import { BODY_MAX_BYTES } from '../src/lib/engine-model/gateway'
+import { PROOF_BODY_BYTES } from '../src/lib/origin/proof-body'
 import { SESSION_COOKIE_NAME } from '../src/lib/supabase/session-cookie'
 import { STRETCH_MAX_BYTES } from '../src/lib/templates/content-repost/source-file'
 
@@ -72,6 +73,12 @@ describe('what waits for a place', () => {
         expect(kindOf({ method, url, headers: IN_PARTS }), url).toBe('write')
       }
     }
+  })
+
+  it('is the body the switch to our server is proven with, which goes in as an upload does', () => {
+    const asked = { method: 'POST', url: '/api/health?home=ovh', headers: says(PROOF_BODY_BYTES) }
+    expect(kindOf(asked)).toBe('write')
+    expect(PROOF_BODY_BYTES).toBeLessThan(LARGEST.write)
   })
 
   it('is a sound where an engine asks the model, and a file where a run’s own goes', () => {

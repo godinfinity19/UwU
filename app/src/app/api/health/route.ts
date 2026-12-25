@@ -3,6 +3,8 @@ import { askDatabases } from '@/lib/database/answers'
 import { buildSha, databasePhase, isSupabaseConfigured } from '@/lib/env'
 import { edgeAnswers } from '@/lib/health/edge-answers'
 import { sealedOpens } from '@/lib/health/sealed-opens'
+import { readCappedBytes } from '@/lib/net/capped-body'
+import { PROOF_BODY_BYTES, isProofBody } from '@/lib/origin/proof-body'
 import { asksOurServersHealth } from '@/lib/origin/routes'
 import { servedBy } from '@/lib/served-by'
 
@@ -40,4 +42,16 @@ export async function GET(request: Request) {
     ...databases,
     ...ours,
   })
+}
+
+/**
+ * The signed question with a body, which our server answers with whether that body came to it whole: a page's
+ * upload takes the same way. It is asked on a door anyone may knock at, so it reads no more than the body it
+ * knows and asks nobody else. Any other POST is refused, as everything but GET was before there was this one.
+ */
+export async function POST(request: Request): Promise<Response> {
+  const isProof = asksOurServersHealth(request.method, new URL(request.url))
+  if (servedBy() !== 'ovh' || !isProof) return new Response(null, { status: 405 })
+  const bytes = await readCappedBytes(request, PROOF_BODY_BYTES)
+  return NextResponse.json({ bodyArrives: bytes !== null && isProofBody(bytes) })
 }
