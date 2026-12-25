@@ -29,6 +29,7 @@ async function healthOf(origins) {
   for (const answer of answers) {
     assert.equal(answer.databasePhase, 'settling')
     assert.equal(answer.databaseAnswers, true)
+    assert.equal(answer.ownDatabaseAnswers, true)
     assert.equal(answer.commit, first.commit, 'the two hosts run different builds')
   }
   return `health on ${origins.length} hosts: settling, the database answers, commit ${first.commit}`

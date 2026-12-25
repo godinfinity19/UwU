@@ -43,7 +43,7 @@ export async function walkBlocks(world) {
     report.ok(laid.code === 0, `fresh settling for "${name}"`)
     await change(world)
     const back = turn(world, 'back')
-    report.ok(back.code !== 0 && named.test(back.said), `after ${name}, back refuses: ${back.said.split('\n').filter((line) => line.startsWith('  ')).map((line) => line.trim()).join('; ')}`)
+    report.ok(back.code !== 0 && named.test(back.said), `after ${name}, back refuses: ${back.said.split('\n').map((line) => line.trim()).join('; ')}`)
     turn(world, 'back', '--lose')
   }
 }

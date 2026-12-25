@@ -1,10 +1,11 @@
 // A. Today's state: two people sign up by mail, one renames things, and a publication waits with its cover.
 import { randomUUID } from 'node:crypto'
 
-import { openBrowser, renameOrg, renameProfile, sessionOf, signIn, signUp, visit } from '../lib/browser.mjs'
+import { openBrowser, path, renameOrg, renameProfile, sessionOf, signIn, signUp, visit } from '../lib/browser.mjs'
 import { headerOf } from '../lib/keys.mjs'
+import { health } from '../lib/site.mjs'
+import { docker, pause, until } from '../lib/shell.mjs'
 import { psql } from '../lib/stacks.mjs'
-import { until } from '../lib/shell.mjs'
 import { digest } from './compare.mjs'
 
 export const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, ...Array.from({ length: 2000 }, (_, i) => i % 251), 0xff, 0xd9])
@@ -86,6 +87,26 @@ export async function walkA(world) {
   world.open = await world.first.newPage()
   await visit(context, world.open, '/settings')
   await controls(world)
+  await ownIsReached(world)
+}
+
+/** Before anyone is paused: the site in use says it reaches our own database, and says so truthfully. */
+async function ownIsReached(world) {
+  const { context, stacks, report } = world
+  const both = async () => {
+    const { databaseAnswers, ownDatabaseAnswers } = await health(context)
+    return `${databaseAnswers}/${ownDatabaseAnswers}`
+  }
+  report.ok((await both()) === 'true/true', 'supabase: health says both the database in use and our own answer')
+  docker(['stop', `${stacks.new.project}-gateway-1`])
+  await pause(16_000)
+  report.ok((await both()) === 'true/false', 'with our gateway stopped, only our own database does not answer')
+  await visit(context, world.page, '/overview')
+  report.ok(path(world.page) === '/overview', 'and people go on using the site')
+  docker(['start', `${stacks.new.project}-gateway-1`])
+  const began = Date.now()
+  await until('our database to answer again', async () => (await both()) === 'true/true', { ms: 40_000, every: 1000 })
+  report.ok(true, `it answers again ${Math.round((Date.now() - began) / 1000)} s after the gateway is back`)
 }
 
 /** What the pause will be asked to stop does write now, so that its silence then means something. */

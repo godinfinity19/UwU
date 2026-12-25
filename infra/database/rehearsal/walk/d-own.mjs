@@ -63,7 +63,7 @@ async function samePerson(world) {
   const signedAt = (session) => claimsOf(session.access_token).amr[0].timestamp
   report.ok(signedAt(after) === signedAt(before), `the session’s sign-in time survives the renewal (${signedAt(after)})`)
   const nameIn = (stack) => psql(stack, `select name from public.organizations where id = '${world.one.orgId}'`)
-  report.ok(nameIn(stacks.new) === 'Nile Bakery Ours' && nameIn(stacks.old) !== 'Nile Bakery Ours', 'that write is in ours and not in the old one')
+  report.ok(nameIn(stacks.new) === 'Pressed while ours' && nameIn(stacks.old) !== 'Pressed while ours', 'a write made in own is in ours and not in the old one')
 }
 
 async function separation(world) {
@@ -102,7 +102,8 @@ async function signInDoors(world) {
   await signOut(context, page)
   longAgo()
   await visit(context, page, '/login')
-  await page.locator('[aria-label] > button').nth(1).click()
+  await page.getByRole('tab').nth(1).click()
+  await page.locator('input[name=password]').waitFor({ state: 'detached' })
   await page.locator('input[name=email]').fill(email)
   await page.locator('form:has(input[name=email]) button[type=submit]').click()
   await page.goto(await context.mail.linkTo(email), { waitUntil: 'domcontentloaded' })
