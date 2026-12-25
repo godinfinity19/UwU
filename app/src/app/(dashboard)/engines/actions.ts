@@ -26,19 +26,19 @@ import { syncRuns } from './run-sync';
  * ── Engine connections ───────────────────────────────────────────────────────
  *
  * Connect, re-test, give a new key, remove, and pull runs. Every action starts
- * with `access.ts` — the caller in their org, the capability checked on the
- * server, the connection found in THIS org with its host re-vetted — scopes
- * every query by `org_id`, and vets a user-supplied URL before the server is
- * ever pointed at it (`assertPublicHttpUrl`). The engine's own workflows are
- * `workflow-actions.ts`.
+ * with `lib/org/session.ts` — the caller in their org, the capability checked
+ * on the server — and `lib/engines/access.ts` — the connection found in THIS
+ * org with its host re-vetted — scopes every query by `org_id`, and vets a
+ * user-supplied URL before the server is ever pointed at it
+ * (`assertPublicHttpUrl`). The engine's own workflows are `workflow-actions.ts`.
  *
- * Reads go through the person's own client (row-level security). WRITES go
- * through the service role, after the capability check, because since
- * migration 0018 no client role may write these tables: an admin who could
- * `update engine_connections set base_url = …` through PostgREST could aim the
- * owner's stored key at a host of their choosing (ISSUES `SEC-41`). The
- * service-role client is created in each function that writes with it, so the
- * Semgrep tenancy rule sees every one of those queries (`ME-20`).
+ * A connection holds a sealed key, so its table answers the server alone, for
+ * reading as for writing (ADR-204, ADR-068): the service role, after the
+ * capability check. An admin who could `update engine_connections set base_url
+ * = …` through PostgREST could aim the owner's stored key at a host of their
+ * choosing (ISSUES `SEC-41`). The service-role client is created in each
+ * function that queries with it, so the Semgrep tenancy rule sees every one of
+ * those queries (`ME-20`).
  *
  * Secrets: the API key is encrypted the moment it is validated and decrypted
  * only inside the action that needs it, for the duration of one engine call.
