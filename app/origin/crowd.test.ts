@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
+import { BODY_MAX_BYTES as SOUND_MAX_BYTES } from '../src/lib/engine-model/gateway'
 import { SESSION_COOKIE_NAME } from '../src/lib/supabase/session-cookie'
+import { STRETCH_MAX_BYTES } from '../src/lib/templates/content-repost/source-file'
 
 import { isHeldToItsEnd, kindOf, sharesOf, type Kind } from './crowd'
 import type { Share } from './places'
@@ -27,11 +29,14 @@ const says = (length: number) => ({ 'content-length': String(length) })
 const IN_PARTS = { 'transfer-encoding': 'chunked' }
 
 describe('how long a write weighs', () => {
-  it('is until it is answered when it is more than an action carries, or does not say how much it is', () => {
-    const TWO_MB = 2 * 1024 * 1024
-    expect(isHeldToItsEnd({ headers: says(TWO_MB) })).toBe(false)
-    expect(isHeldToItsEnd({ headers: says(TWO_MB + 1) })).toBe(true)
+  it('is until it is answered for a stretch of a file, or whatever does not say how much it is', () => {
+    expect(isHeldToItsEnd({ headers: says(STRETCH_MAX_BYTES) })).toBe(true)
     expect(isHeldToItsEnd({ headers: IN_PARTS })).toBe(true)
+  })
+
+  it('is no longer than others for a sound to be heard, of which an engine sends many at once', () => {
+    expect(isHeldToItsEnd({ headers: says(SOUND_MAX_BYTES) })).toBe(false)
+    expect(isHeldToItsEnd({ headers: says(SOUND_MAX_BYTES + 1) })).toBe(true)
   })
 })
 

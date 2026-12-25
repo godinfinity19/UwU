@@ -14,8 +14,8 @@ const IN_LINE = 40
 const FOR_GOOD = { keepMs: 600_000 }
 
 const LARGE = 'x'.repeat(64 * 1024 + 1)
-/** One byte more than an action may carry, as a stretch of a file is. */
-const STRETCH = 'x'.repeat(2 * 1024 * 1024 + 1)
+/** More than any door takes but the one for files (`crowd.ts`). */
+const STRETCH = 'x'.repeat(5 * 1024 * 1024)
 
 /** An app that takes every write in and answers each only once it is told to. */
 async function serveWrites(times?: Parameters<typeof serve>[1]) {
