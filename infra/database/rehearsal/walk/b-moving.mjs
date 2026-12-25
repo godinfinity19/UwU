@@ -1,4 +1,6 @@
 // B. The pause: the public pages open, everything that could write answers 503, and no table of the old database changes.
+import { join } from 'node:path'
+
 import { path, visit } from '../lib/browser.mjs'
 import { pause } from '../lib/shell.mjs'
 import { health, startSite } from '../lib/site.mjs'
@@ -67,7 +69,11 @@ export async function walkB(world) {
   await world.open.locator('form:has(input[name=slug]) [name=name]').fill('Pressed while moving')
   await world.open.locator('form:has(input[name=slug]) button[type=submit]').click()
   await pause(4000)
-  report.note(`open page, pressed in moving: path ${path(world.open)}; it shows "${(await world.open.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 220)}"`)
+  const shown = world.open.locator('main')
+  const words = (await shown.count()) ? await shown.first().innerText() : await world.open.locator('body').innerText()
+  const forms = await world.open.locator('form:has(input[name=slug])').count()
+  report.note(`open page, pressed in moving: path ${path(world.open)}, the form is ${forms ? 'still there' : 'gone'}; it shows "${words.replace(/\s+/g, ' ').slice(0, 300)}"`)
+  await world.open.screenshot({ path: join(context.work, 'pressed-in-moving.png') })
   await visit(context, world.page, '/privacy')
   const after = digest(stacks.old)
   report.ok(after === before, 'every table of the old database is the same after the hammering as before it')

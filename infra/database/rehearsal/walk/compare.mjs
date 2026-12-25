@@ -14,7 +14,7 @@ export function tables(stack, schemas) {
 export const digest = (stack) => tables(stack).join('\n')
 
 export const roles = (stack) =>
-  psql(stack, `select rolname, rolsuper, rolbypassrls, rolcanlogin, coalesce((select string_agg(g.rolname, ',' order by g.rolname) from pg_auth_members m join pg_roles g on g.oid = m.roleid where m.member = r.oid), '') from pg_roles r where rolname !~ '^pg_' order by 1`, SUPER)
+  psql(stack, `select rolname, rolsuper, rolbypassrls, rolcanlogin, coalesce((select string_agg(g.rolname, ',' order by g.rolname) from pg_auth_members m join pg_roles g on g.oid = m.roleid where m.member = r.oid and g.rolname not in ('uwu_copy', 'uwu_ops')), '') from pg_roles r where rolname !~ '^pg_' and rolname not in ('uwu_copy', 'uwu_ops') order by 1`, SUPER)
 
 export const policies = (stack) =>
   psql(stack, `select schemaname, tablename, policyname, permissive, roles::text, cmd, coalesce(qual,''), coalesce(with_check,'') from pg_policies order by 1,2,3`, SUPER)

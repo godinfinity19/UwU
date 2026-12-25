@@ -7,7 +7,7 @@
 // key, address and person is made up as it runs, in a temporary folder; the two stacks it raises are removed at the end
 // (UWU_KEEP=1 leaves them).
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -21,8 +21,16 @@ import { walkA } from './walk/a-before.mjs'
 import { walkB } from './walk/b-moving.mjs'
 import { walkC } from './walk/c-copy.mjs'
 import { walkD } from './walk/d-own.mjs'
-import { walkE } from './walk/e-back.mjs'
+import { walkBack } from './walk/e-back.mjs'
+import { walkBlocks } from './walk/n-blocks.mjs'
 import { walkSettling } from './walk/s-settling.mjs'
+
+/** The second move: paused, copied, serving, and looked at before anyone works there. */
+async function walkAgain(world) {
+  await world.site.stop()
+  world.site = await startSite(world.context, { ...world.secrets, DATABASE_PHASE: 'moving' })
+  await walkC(world)
+}
 
 const PORTS = { old: 38600, new: 38601, oldDb: 38602, site: 38700, mail: 38625 }
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -46,17 +54,23 @@ async function setUp(world) {
   world.site = await startSite(context, { ...world.secrets, DATABASE_PHASE: 'supabase' })
 }
 
-const stackSource = resolve(process.env.REHEARSAL_STACK ?? join(repo, 'infra/database/stack'))
-if (!existsSync(join(stackSource, 'move/switch.sh'))) {
-  console.error(`no move/ scripts in ${stackSource}: set REHEARSAL_STACK to a stack folder that holds them`)
-  process.exit(2)
-}
-const context = { repo, stackSource, ports: PORTS, work: mkdtempSync(join(tmpdir(), 'uwu-rehearsal-')), siteUrl: `http://localhost:${PORTS.site}` }
+const context = { repo, stackSource: join(repo, 'infra/database/stack'), ports: PORTS, work: mkdtempSync(join(tmpdir(), 'uwu-rehearsal-')), siteUrl: `http://localhost:${PORTS.site}` }
 const world = { context, report: createReport() }
 let green = false
 try {
   await world.report.step('set up: two stacks, the build, the site', () => setUp(world))
-  for (const [name, walk] of [['A. supabase', walkA], ['B. moving', walkB], ['C. the copy', walkC], ['S. settling', walkSettling], ['D. own', walkD], ['E. the way back', walkE]]) {
+  // a phase is one step of this list
+  const walks = [
+    ['A. supabase', walkA],
+    ['B. moving', walkB],
+    ['C. the copy', walkC],
+    ['S. settling', walkSettling],
+    ['E. the way back, from settling', walkBack],
+    ['C again. paused, copied, serving', walkAgain],
+    ['D. own, then open', walkD],
+    ['N. what blocks the way back', walkBlocks],
+  ]
+  for (const [name, walk] of walks) {
     await world.report.step(name, () => walk(world))
   }
 } catch (error) {

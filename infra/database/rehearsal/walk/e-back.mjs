@@ -1,42 +1,36 @@
-// E. The way back, which copies nothing: paused again, `back` names what would be lost, `back --lose` turns, and what
-// each kind of person then sees on the old home.
-import { path, runOut, sessionOf, signIn, visit } from '../lib/browser.mjs'
+// E. The way back from settling: paused, `switch.sh back` (which copies nothing and must accept), the site on the old
+// home again, and what each kind of person then sees.
+import { path, renameOrg, sessionOf, signIn, visit } from '../lib/browser.mjs'
 import { headerOf } from '../lib/keys.mjs'
 import { turn } from '../lib/server.mjs'
 import { startSite } from '../lib/site.mjs'
 import { psql } from '../lib/stacks.mjs'
-import { namedBy } from './rows.mjs'
 
-async function seenBy(world, browser, who) {
+async function seenBy(world, browser, who, expected) {
   const page = await browser.newPage()
   const now = await visit(world.context, page, '/overview')
   const session = await sessionOf(browser)
-  const after = session ? headerOf(session.access_token).kid ?? headerOf(session.access_token).alg : 'none'
-  world.report.note(`${who}: /overview ends at ${now}; ticket held: ${after}`)
+  const held = session ? (headerOf(session.access_token).kid ?? headerOf(session.access_token).alg) : 'none'
+  world.report.ok(now === expected, `${who}: /overview ends at ${now} (ticket held: ${held})`)
   await page.close()
-  return now
 }
 
-export async function walkE(world) {
+export async function walkBack(world) {
   const { context, stacks, report } = world
   await world.site.stop()
   world.site = await startSite(context, { ...world.secrets, DATABASE_PHASE: 'moving' })
   const back = turn(world, 'back')
-  report.ok(back.code !== 0, `back after people worked refuses, naming ${namedBy(back.said).join(', ')}`)
-  report.ok(turn(world, 'back', '--lose').code === 0, 'back --lose turns')
+  report.ok(back.code === 0, `switch.sh back is accepted from settling: ${back.said.split('\n').join('; ')}`)
   await world.site.stop()
   world.site = await startSite(context, { ...world.secrets, DATABASE_PHASE: 'supabase' })
-  const has = (sql) => psql(stacks.old, sql, { user: 'supabase_admin' })
-  report.ok(has(`select name from public.organizations where id = '${world.one.orgId}'`) !== 'Nile Bakery Ours', 'what was written in ours is not in the old database: nothing is copied back')
-  report.ok(has(`select count(*) from auth.users where email = '${world.three.email}'`) === '0', 'person 3, who signed up on ours, does not exist there')
-  const untouched = await seenBy(world, world.quiet, 'a person whose ticket the old service made and nothing renewed')
-  report.ok(untouched === '/overview', 'they stay signed in')
-  const made = await seenBy(world, world.first, 'person 1, whose ticket ours made')
-  report.ok(made === '/login', 'they are signed out at once, not when the ticket ends')
-  await runOut(world.first).catch(() => report.note('person 1 holds no ticket any more'))
-  await seenBy(world, world.first, 'person 1 an hour later')
-  await seenBy(world, world.newcomer, 'person 3, who exists only on ours')
-  const page = await world.first.newPage()
-  await signIn(context, page, world.one)
-  report.ok(path(page) === '/overview', 'person 1 signs in again with the password they had before the move')
+  await seenBy(world, world.quiet, 'a person nothing renewed', '/overview')
+  await seenBy(world, world.first, 'person 1, whose ticket the old service made', '/overview')
+  await seenBy(world, world.renewer, 'a person whose session was renewed in settling', '/login')
+  await seenBy(world, world.signedInSettling, 'a person who signed in during settling', '/login')
+  const page = await world.signedInSettling.newPage()
+  await signIn(context, page, world.two)
+  report.ok(path(page) === '/overview', 'who was signed out signs in once more on the old one, with the same password')
+  report.ok((await renameOrg(context, world.page, 'Nile Bakery Back')) === 'true', 'the site works on the old one again: a write')
+  const name = psql(stacks.old, `select name from public.organizations where id = '${world.one.orgId}'`, { user: 'supabase_admin' })
+  report.ok(name === 'Nile Bakery Back', 'and it landed in the old database')
 }

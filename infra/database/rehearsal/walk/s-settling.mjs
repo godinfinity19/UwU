@@ -1,13 +1,14 @@
-// Settling: our database serves pages and sign-in, the clock and the machine doors are held. The visitor's checks, the
-// way back while nothing is written, and what one sign-in and one renewal write (and whether the way back then refuses).
+// Settling: our database serves pages and sign-in; the clock and the machine doors are held. The visitor's checks, then
+// what the site itself lets a person do there, after which the way back must still be open.
 import { join } from 'node:path'
 
 import { path, runOut, signIn, visit } from '../lib/browser.mjs'
-import { copy, copyAndGoLive, turn } from '../lib/server.mjs'
+import { copy } from '../lib/server.mjs'
 import { ask } from '../lib/shell.mjs'
 import { startSite } from '../lib/site.mjs'
+import { psql } from '../lib/stacks.mjs'
 import { digest } from './compare.mjs'
-import { authRows, namedBy, writtenBetween } from './rows.mjs'
+import { authRows, writtenBetween } from './rows.mjs'
 
 async function visitorChecks(world) {
   const { context, stacks, report } = world
@@ -18,28 +19,49 @@ async function visitorChecks(world) {
   report.ok(digest(stacks.new) === before, 'the visitor checks wrote nothing in the new database')
 }
 
-/** `back` while nothing is written here must be accepted; then the stack is marked as serving again. */
-function backAndAgain(world, when) {
-  const back = turn(world, 'back')
-  world.report.ok(back.code === 0, `back is accepted ${when} (${back.code === 0 ? 'nothing lost' : namedBy(back.said).join(', ')})`)
-  if (back.code !== 0) return
-  const again = copy(world, 'compare')
-  const live = turn(world, 'live')
-  world.report.ok(again.code === 0 && live.code === 0, 'compared and marked as serving again')
+/** The comparison `switch.sh back` makes before `open`, without turning anything. */
+function stillOpen(world, after) {
+  const said = copy(world, 'settled')
+  world.report.ok(said.code === 0, `the way back is still open after ${after}`)
+  if (said.code !== 0) for (const line of said.said.split('\n')) world.report.note(line)
 }
 
-/** One act by a person, what it wrote in `auth`, what `back` says of it; then the copy is laid afresh. */
+/** One act through the site, and what it wrote in the sign-in tables. */
 async function act(world, name, work) {
-  const { stacks, report } = world
-  const before = authRows(stacks.new)
+  const before = authRows(world.stacks.new)
   await work()
-  const written = writtenBetween(before, authRows(stacks.new))
-  report.note(`one ${name} wrote: ${written.join(' | ') || 'nothing'}`)
-  const back = turn(world, 'back')
-  report.ok(true, `after one ${name}, back ${back.code === 0 ? 'is accepted' : `refuses, naming ${namedBy(back.said).join(', ')}`}`)
-  if (back.code !== 0) turn(world, 'back', '--lose')
-  const relaid = copyAndGoLive(world)
-  report.ok(relaid.code === 0, 'the copy is laid afresh and marked as serving')
+  world.report.note(`one ${name} wrote: ${writtenBetween(before, authRows(world.stacks.new)).join(' | ') || 'nothing'}`)
+}
+
+async function passwordSignIn(world) {
+  const { context, report } = world
+  world.signedInSettling = await world.browser.newContext()
+  const page = await world.signedInSettling.newPage()
+  await signIn(context, page, world.two)
+  report.ok(path(page) === '/overview', 'a password sign-in works in settling')
+}
+
+async function renewal(world) {
+  const { context, report } = world
+  await runOut(world.renewer)
+  const page = await world.renewer.newPage()
+  await visit(context, page, '/overview')
+  report.ok(path(page) === '/overview', 'a session made on the old service is renewed in settling')
+  await page.close()
+}
+
+async function askForLink(world) {
+  const { context, stacks, report } = world
+  const visitor = await world.browser.newContext()
+  const page = await visitor.newPage()
+  await visit(context, page, '/login')
+  await page.locator('[aria-label] > button').nth(1).click()
+  await page.locator('input[name=email]').fill(world.one.email)
+  await page.locator('form:has(input[name=email]) button[type=submit]').click()
+  const link = await context.mail.linkTo(world.one.email)
+  report.ok(link.startsWith(`${context.siteUrl}/auth/verify?`), 'a sign-in link is asked for and its mail leads to our own door')
+  report.ok(psql(stacks.new, 'select count(*) from auth.users') !== '0', 'and the database that answered is ours')
+  return { visitor, page, link }
 }
 
 export async function walkSettling(world) {
@@ -47,22 +69,20 @@ export async function walkSettling(world) {
   await world.site.stop()
   world.site = await startSite(context, { ...world.secrets, DATABASE_PHASE: 'settling' })
   await visitorChecks(world)
-  backAndAgain(world, 'in settling before any write')
+  stillOpen(world, 'the visitor checks')
   await visit(context, world.page, '/overview')
   report.ok(path(world.page) === '/overview', 'person 1’s page opens in settling without signing in again')
   const held = await world.first.request.post(world.action.url, { headers: world.action.headers, data: world.action.again('Nile Bakery Settling') })
   report.ok(held.status() === 503, `a server action is held in settling (${held.status()})`)
-  backAndAgain(world, 'after a signed-in page was read and an action held')
-  await act(world, 'sign-in (password)', async () => {
-    const visitor = await world.browser.newContext()
-    await signIn(context, await visitor.newPage(), world.two)
-    await visitor.close()
+  await act(world, 'password sign-in', () => passwordSignIn(world))
+  await act(world, 'session renewal', () => renewal(world))
+  let linked
+  await act(world, 'link asked for', async () => (linked = await askForLink(world)))
+  stillOpen(world, 'a password sign-in, a renewal and a link asked for')
+  await act(world, 'link opened', async () => {
+    await linked.page.goto(linked.link, { waitUntil: 'domcontentloaded' })
+    await linked.page.waitForURL(`${context.siteUrl}/overview`)
   })
-  await act(world, 'session renewal', async () => {
-    await runOut(world.renewer)
-    const page = await world.renewer.newPage()
-    await visit(context, page, '/overview')
-    report.ok(path(page) === '/overview', 'a session made on the old service is renewed in settling')
-    await page.close()
-  })
+  await linked.visitor.close()
+  stillOpen(world, 'the link was opened too')
 }

@@ -9,7 +9,6 @@ import { health, startSite } from '../lib/site.mjs'
 import { psql } from '../lib/stacks.mjs'
 import { JPEG } from './a-before.mjs'
 import { tables } from './compare.mjs'
-import { namedBy } from './rows.mjs'
 
 const restart = async (world, secrets = world.secrets) => {
   await world.site.stop()
@@ -35,11 +34,13 @@ async function firstWrites(world) {
   const { context, stacks, report } = world
   const began = Date.now()
   await restart(world)
+  const opened = turn(world, 'open')
+  report.ok(opened.code === 0, `switch.sh open: ${opened.said}`)
   const stop = minuteHand(context)
   const before = unattended(stacks.new)
   report.ok((await renameOrg(context, world.page, 'Nile Bakery Ours')) === 'true', 'a write by person 1 lands in our database')
   const back = turn(world, 'back')
-  report.ok(back.code !== 0 && namedBy(back.said).join() === 'public.organizations', `after one real write back refuses, naming ${namedBy(back.said).join(', ')}`)
+  report.ok(back.code !== 0 && back.said.includes('public.organizations') && back.said.includes('open since'), `after open, back refuses: ${back.said.split('\n').map((line) => line.trim()).join('; ')}`)
   const changed = await until('the first unattended write', () => {
     const now = unattended(stacks.new)
     const differ = now.filter((line) => !before.includes(line)).map((line) => line.split(' ')[0])
@@ -148,6 +149,10 @@ export async function walkD(world) {
   await firstWrites(world)
   // the person with a page open since before the move presses again (walk F)
   const form = world.open.locator('form:has(input[name=slug])')
+  if ((await form.count()) === 0) {
+    world.report.note('the open page lost its form in moving: the person loads it again')
+    await visit(world.context, world.open, '/settings')
+  }
   await form.locator('[name=name]').fill('Pressed while ours')
   await form.locator('button[type=submit]').click()
   await pause(5000)

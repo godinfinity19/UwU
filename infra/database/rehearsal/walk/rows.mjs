@@ -27,6 +27,3 @@ export function writtenBetween(before, after) {
     return [`auth.${name}: ${added} added, ${gone} gone${columns.size ? `, changed ${[...columns].join(', ')}` : ''}`]
   })
 }
-
-/** The tables `switch.sh back` names when it refuses. */
-export const namedBy = (said) => [...new Set([...said.matchAll(/^ {2}(?:here|there) rows (\S+)|^ {2}(?:here|there) (\S+) \d+ rows/gm)].map((m) => m[1] ?? m[2]))]
