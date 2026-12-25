@@ -2,6 +2,8 @@ import 'server-only'
 
 import { getCloudflareContext } from '@opennextjs/cloudflare'
 
+import { remoteRoom } from '@/lib/edge/remote'
+import { servedBy } from '@/lib/env'
 import type { RateLimitPolicy } from '@/lib/guardrails/window'
 import { reportServerTrouble } from '@/lib/observability/server'
 
@@ -28,10 +30,11 @@ const isRoomNamespace = (value: unknown): value is RoomNamespace =>
   typeof Reflect.get(value, 'get') === 'function'
 
 /**
- * The organisation's room, or `undefined` off the Worker: `next dev`, `next start` and the tests have no Cloudflare
- * context. On the Worker a missing binding is a deployment mistake, and is told.
+ * The organisation's room, asked through the Worker's edge door on our own server, or `undefined` elsewhere off the
+ * Worker: `next dev`, `next start` and the tests have no Cloudflare context. On the Worker a missing binding is a deployment mistake, and is told.
  */
 export function roomOf(orgId: string): OrganisationRoom | undefined {
+  if (servedBy() === 'ovh') return remoteRoom(orgId)
   let env: object
   try {
     env = getCloudflareContext().env
