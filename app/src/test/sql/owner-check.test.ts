@@ -1412,6 +1412,60 @@ describe('the owner’s check after 0053, what a managed server is to run (W-221
   }, 60_000)
 })
 
+describe('the owner’s check after 0054, a release its host will not apply (W-321)', () => {
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0054.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const CLOSED = '0054 why, written by nobody and read by the server'
+  const WHY = 'a release may end refused, and never without why'
+  const IN = 'a host being turned away is waited for, then not heard'
+  const PRESENT = 'only what was kept for the present generation is refused'
+  const FIRST = 'the first word on how a release ended stands'
+  const DOOR = 'its door runs as its owner, for the server alone'
+  const applied = { [CLOSED]: true, [WHY]: true, [IN]: true, [PRESENT]: true, [FIRST]: true, [DOOR]: true }
+  const missing = (...columns: string[]) => ({ ...applied, ...Object.fromEntries(columns.map((column) => [column, false])) })
+  const body = /create or replace function public\.ops_release_refuse\([\s\S]*?\n\$\$;/.exec(readMigration('0054_ops_releases_refused.sql'))?.[0] ?? ''
+  const without = (text: string, by = ''): string => (body.includes(text) ? body.replaceAll(text, by) : '')
+  const ruled = (name: string, rule: string): string =>
+    `alter table public.ops_releases drop constraint ${name}, add constraint ${name} check (${rule})`
+
+  it('reads true in every column once 0054 has run', async () => {
+    expect(await verdictOf(async () => undefined)).toEqual(applied)
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0054 has run', async () => {
+    expect(await verdictOf(async () => undefined, '0053_ops_releases.sql')).toEqual(missing(...Object.keys(applied)))
+    expect(await verdictOf(async () => undefined, '0031_covers.sql')).toEqual(missing(...Object.keys(applied)))
+  }, 120_000)
+
+  it.each([
+    ['grant update (refusal) on public.ops_releases to service_role', [CLOSED]],
+    ['grant select (refusal) on public.ops_releases to authenticated', [CLOSED]],
+    ['revoke select on public.ops_releases from service_role', [CLOSED]],
+    ['alter table public.ops_releases drop constraint ops_releases_refused_why', [WHY]],
+    [ruled('ops_releases_ended_check', `ended in ('healthy', 'rolled_back', 'stuck')`), [WHY]],
+    // a check passes on null, so this one lets a refusal through that says nothing
+    [ruled('ops_releases_refused_why', `case when ended = 'refused' then refusal in ('unsigned', 'unexplained_journal') else refusal is null end`), [WHY]],
+    [without('for no key update'), [IN]],
+    [without(' and g.ended_at is null'), [IN]],
+    [without(' and r.generation = v_generation'), [PRESENT]],
+    [without(' and r.kept_at is not null'), [PRESENT]],
+    [without('if v_ended is null then', 'if true then'), [FIRST]],
+    ['alter function public.ops_release_refuse(text, bigint, text) security invoker', [DOOR]],
+    ['alter function public.ops_release_refuse(text, bigint, text) reset search_path', [DOOR]],
+    ['grant execute on function public.ops_release_refuse(text, bigint, text) to uwu_ops', [DOOR]],
+    ['revoke execute on function public.ops_release_refuse(text, bigint, text) from service_role', [DOOR]],
+  ])('names what is not so after: %.90s', async (statement, columns) => {
+    expect(statement).not.toBe('')
+    expect(await verdictOf((db) => db.exec(statement))).toEqual(missing(...columns))
+  }, 60_000)
+})
+
 describe('every owner’s check', () => {
   // production holds 0031 and below; a migration whose check was never written was never asked of the owner either (ME-312)
   it('is there for each migration production does not hold yet', () => {

@@ -1,6 +1,7 @@
 //! What each managed server is to run, at its port (`Releases`), the same as `app/src/test/sql/ops-releases.test.ts`
-//! holds for the doors of migration 0053. Each rule is one function over a `ReleasesBench`, and `releases_contract!` runs
-//! every one on an adapter: `tests/journal.rs` on the memory journal, `tests/postgres_journal.rs` on Postgres.
+//! holds for the doors of migrations 0053 and 0054. Each rule is one function over a `ReleasesBench`, and
+//! `releases_contract!` runs every one on an adapter: `tests/journal.rs` on the memory journal,
+//! `tests/postgres_journal.rs` on Postgres.
 
 use uwu_ops::{
     AllocationId, AuthorityMoved, Event, Generation, HostSeen, ReleaseEnded, ReleaseKept, ReleaseReserved, Releases,
@@ -111,12 +112,14 @@ pub fn names_the_last_healthy_release_to_go_back_to<B: ReleasesBench>(mut bench:
     let first = Generation(1);
     let healthy = issued(&mut bench, &server, first);
     bench.release_ends(&server, healthy, ReleaseEnded::Healthy);
-    let failed = issued(&mut bench, &server, first);
-    bench.release_ends(&server, failed, ReleaseEnded::RolledBack);
+    for ended in [ReleaseEnded::RolledBack, ReleaseEnded::Stuck, ReleaseEnded::Refused] {
+        let failed = issued(&mut bench, &server, first);
+        bench.release_ends(&server, failed, ended);
+    }
     issued(&mut bench, &server, first);
-    assert_eq!(reserved(&mut bench, &server, first), number(4, Some(healthy)));
+    assert_eq!(reserved(&mut bench, &server, first), number(6, Some(healthy)));
     let next = retire(bench.store(), &server).generation;
-    assert_eq!(reserved(&mut bench, &server, next), number(5, None));
+    assert_eq!(reserved(&mut bench, &server, next), number(7, None));
 }
 
 pub fn keeps_what_was_signed_once_under_its_number<B: ReleasesBench>(mut bench: B) {
@@ -168,10 +171,12 @@ pub fn restores_a_server_only_once_its_newest_release_is_healthy<B: ReleasesBenc
     let verifying = walked_from(&mut bench, &server, begun, &[Event::ReinstallVerified]);
     assert_eq!(bench.host_asks(&server), HostSeen::LetIn);
     let restored = |bench: &mut B| moved(bench, &server, verifying.revision, Event::Restored);
-    let failed = issued(&mut bench, &server, verifying.generation);
-    assert_eq!(restored(&mut bench), AuthorityMoved::Unapplied);
-    bench.release_ends(&server, failed, ReleaseEnded::RolledBack);
-    assert_eq!(restored(&mut bench), AuthorityMoved::Unapplied);
+    for ended in [ReleaseEnded::RolledBack, ReleaseEnded::Stuck, ReleaseEnded::Refused] {
+        let failed = issued(&mut bench, &server, verifying.generation);
+        assert_eq!(restored(&mut bench), AuthorityMoved::Unapplied);
+        bench.release_ends(&server, failed, ended);
+        assert_eq!(restored(&mut bench), AuthorityMoved::Unapplied);
+    }
     let newest = issued(&mut bench, &server, verifying.generation);
     assert_eq!(restored(&mut bench), AuthorityMoved::Unapplied);
     bench.release_ends(&server, newest, ReleaseEnded::Healthy);

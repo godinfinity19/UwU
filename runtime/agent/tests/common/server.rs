@@ -65,9 +65,10 @@ impl Product for Door {
             .as_ref()
             .filter(|(sequence, _)| name == "newest" && !office.reports.contains_key(sequence));
         Ok(match unreported {
-            Some((_, issued)) => Answer::Release(
+            Some((sequence, issued)) => Answer::Release(
                 generation,
                 Envelope {
+                    release: Sequence(*sequence),
                     manifest: issued.manifest.clone(),
                     signature: issued.signature.clone(),
                     artifact: issued.artifact.clone(),

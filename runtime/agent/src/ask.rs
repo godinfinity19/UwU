@@ -5,10 +5,11 @@
 use std::fmt;
 use std::num::NonZeroU64;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 use crate::release::{bytes_of, Generation, Malformed, Sequence, ServerId, Signature, MANIFEST_MAX};
 use crate::stack::STACK_MAX;
+use crate::verify::Refusal;
 
 const VERSION: u8 = 1;
 const TOKEN_LEN: usize = 64;
@@ -51,13 +52,88 @@ pub enum Ask<'a> {
 
 /// How a release ended on its host. The product hears nothing of one that has not ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(tag = "ended", content = "why", rename_all = "snake_case")]
 pub enum Ended {
     Healthy,
     /// It was unhealthy, and the healthy one before it was put back.
     RolledBack,
     /// It was unhealthy, and nothing could be put back.
     Stuck,
+    /// It is not one this host applies: nothing ran for it.
+    Refused(Reason),
+}
+
+/// Why a release is not one this host applies. The product keeps no other (migration 0054).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reason {
+    /// Its signature is not that of the signer this host was brought.
+    Unsigned,
+    /// Not a manifest in the one spelling this agent reads.
+    Malformed,
+    OtherServer,
+    OtherGeneration,
+    /// It is not for an agent of this version.
+    Incompatible,
+    /// What came with it is not the artifact it names.
+    OtherArtifact,
+    /// The host has begun a newer one.
+    Superseded,
+    Expired,
+    ValidTooLong,
+    /// It goes back to another release than the healthy one this host runs.
+    NoWayBack,
+    /// The journal of this host holds what no agent writes: every release is refused until a person looks.
+    UnexplainedJournal,
+}
+
+impl Reason {
+    pub const ALL: [Reason; 11] = [
+        Reason::Unsigned,
+        Reason::Malformed,
+        Reason::OtherServer,
+        Reason::OtherGeneration,
+        Reason::Incompatible,
+        Reason::OtherArtifact,
+        Reason::Superseded,
+        Reason::Expired,
+        Reason::ValidTooLong,
+        Reason::NoWayBack,
+        Reason::UnexplainedJournal,
+    ];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Reason::Unsigned => "unsigned",
+            Reason::Malformed => "malformed",
+            Reason::OtherServer => "other_server",
+            Reason::OtherGeneration => "other_generation",
+            Reason::Incompatible => "incompatible",
+            Reason::OtherArtifact => "other_artifact",
+            Reason::Superseded => "superseded",
+            Reason::Expired => "expired",
+            Reason::ValidTooLong => "valid_too_long",
+            Reason::NoWayBack => "no_way_back",
+            Reason::UnexplainedJournal => "unexplained_journal",
+        }
+    }
+}
+
+impl Serialize for Reason {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.word())
+    }
+}
+
+impl From<Refusal> for Reason {
+    fn from(refusal: Refusal) -> Self {
+        match refusal {
+            Refusal::Unsigned => Reason::Unsigned,
+            Refusal::Malformed => Reason::Malformed,
+            Refusal::OtherServer => Reason::OtherServer,
+            Refusal::OtherGeneration { .. } => Reason::OtherGeneration,
+            Refusal::Incompatible => Reason::Incompatible,
+        }
+    }
 }
 
 /// An ask's body: serde writes the fields in their declared order, which is the fixtures' order.
@@ -80,6 +156,7 @@ enum Body<'a> {
         v: u8,
         ask: &'static str,
         release: u64,
+        #[serde(flatten)]
         ended: Ended,
         key: &'a str,
     },
@@ -137,6 +214,8 @@ pub enum Answer {
 /// A release as it travels: the bytes its signer signed, the signature over them, and the artifact they name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Envelope {
+    /// The number the product offers it by: the only one there is to say of a release nothing in which is believed.
+    pub release: Sequence,
     pub manifest: Vec<u8>,
     pub signature: Signature,
     pub artifact: Vec<u8>,
@@ -152,6 +231,7 @@ enum Said {
     Release {
         v: u8,
         generation: NonZeroU64,
+        release: NonZeroU64,
         manifest: String,
         signature: String,
         artifact: String,
@@ -171,6 +251,7 @@ pub fn read_answer(body: &[u8]) -> Option<Answer> {
         Said::Release {
             v,
             generation,
+            release,
             manifest,
             signature,
             artifact,
@@ -179,6 +260,7 @@ pub fn read_answer(body: &[u8]) -> Option<Answer> {
                 return None;
             }
             let envelope = Envelope {
+                release: Sequence(release.get()),
                 manifest: manifest.into_bytes(),
                 signature: Signature(bytes_of::<SIGNATURE_LEN>(&signature).ok()?.to_vec()),
                 artifact: artifact.into_bytes(),

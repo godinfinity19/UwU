@@ -43,7 +43,7 @@ pub struct Program<P, H, W> {
     held: Option<Generation>,
     /// How a release ended, until the product heard it.
     untold: Option<(Sequence, Ended)>,
-    /// What was last said of a release: a release refused at every ask is said once.
+    /// What was last said of a release: one that halts at every ask is said once.
     said: Settled,
     /// Asks in a row that settled nothing.
     unsettled: u32,
@@ -122,7 +122,7 @@ impl<P: Product, H: Host, W: Write> Program<P, H, W> {
             Settled::TakenBack(..) => AT_ONCE_MS,
             // it has not asked for a release yet
             Settled::Nothing if was_let_in_now => AT_ONCE_MS,
-            Settled::Nothing | Settled::Refused(_) => self.settled(),
+            Settled::Nothing => self.settled(),
         })
     }
 

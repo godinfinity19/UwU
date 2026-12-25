@@ -459,7 +459,7 @@ export type OpsStartRow = {
 /** What the product reports of its part of a server's handover (migration 0042), a person's word at its review (0045), and the journal's word for each (0043). */
 export type OpsFact = 'intake_frozen' | 'drained' | 'reviewed'
 export type OpsReportVerdict = 'written' | 'starting' | 'stale' | 'unadopted'
-/** What the journal says to a host's word on how a release ended — see 0053. */
+/** What the journal says to a host's word on how a release ended — see 0053 and 0054. */
 export type OpsReleaseReportVerdict = 'written' | 'settled' | 'unknown' | 'refused'
 export type OpsReviewVerdict = Exclude<OpsReportVerdict, 'starting'>
 /** The journal's word for an operator's on a step that failed, or on a reinstall nobody answered for (migration 0051, ADR-221) */
@@ -644,6 +644,11 @@ export type Database = {
       /** how a release ended, in the word of the host that is in — see 0053 */
       ops_release_report: {
         Args: { p_key: string; p_sequence: number; p_ended: 'healthy' | 'rolled_back' | 'stuck' }
+        Returns: { verdict: OpsReleaseReportVerdict; generation: number | null }[]
+      }
+      /** a release the host that is in would not apply, and why, a word of the agent's list — see 0054 */
+      ops_release_refuse: {
+        Args: { p_key: string; p_sequence: number; p_refusal: string }
         Returns: { verdict: OpsReleaseReportVerdict; generation: number | null }[]
       }
       /** one product installed under a grant, while the installs are at the version it was decided from — see 0052 */

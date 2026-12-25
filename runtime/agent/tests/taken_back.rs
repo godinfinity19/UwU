@@ -48,6 +48,13 @@ fn taken_back(server: &Server, release: u64, to: &str) -> usize {
     ))
 }
 
+fn halted(server: &Server, why: &str) -> usize {
+    server.said(&format!(
+        r#""event":"release_halted","at":{},"why":"{why}""#,
+        common::NOW
+    ))
+}
+
 #[test]
 fn it_goes_back_to_the_healthy_one_before_then_the_new_one_is_taken() {
     for step in 1..=STEPS {
@@ -141,7 +148,9 @@ fn it_is_left_alone_while_the_product_names_an_older_generation() {
     server.run(4);
 
     assert_eq!(server.asked_of_the_machine(), asked);
-    assert_eq!(server.said(r#""event":"release_refused""#), 1, "{:?}", server.said);
+    assert_eq!(halted(&server, "other_generation"), 1, "{:?}", server.said);
+    // it was begun, so it is not said to have been refused: it may still end
+    assert_eq!(server.reports(), [(1, Ended::Healthy)]);
 }
 
 /// What is kept on the disk under its number is not the release the journal says was begun: a person looks, and
@@ -159,5 +168,6 @@ fn it_is_taken_back_only_by_the_manifest_that_began_it() {
     server.run(4);
 
     assert_eq!(server.asked_of_the_machine(), asked);
-    assert_eq!(server.said(r#""why":"unexplained_journal""#), 1, "{:?}", server.said);
+    assert_eq!(halted(&server, "unexplained_journal"), 1, "{:?}", server.said);
+    assert_eq!(server.reports(), [(1, Ended::Healthy)]);
 }

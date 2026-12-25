@@ -6,6 +6,7 @@ mod common;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::fs;
 use std::io;
 use std::rc::Rc;
 
@@ -15,7 +16,7 @@ use common::program::Recorded;
 use common::server::{Door, Office, Server, BOTH};
 use common::{release, NOW};
 use uwu_agent::{
-    now_ms, Action, Component, Ended, Generation, Manifest, Prepared, Program, ServerId, Systemd, Turn, Version,
+    now_ms, Action, Component, Ended, Generation, Manifest, Prepared, Program, Reason, ServerId, Systemd, Turn, Version,
 };
 
 #[test]
@@ -226,10 +227,10 @@ fn a_step_that_fails_is_tried_again_after_a_wait() {
     assert_eq!(server.said(r#""event":"release_halted""#), 1, "{:?}", server.said);
 }
 
-/// What is not this host's to apply, and the word its log says for it. Nothing is asked of the machine and nothing is
-/// kept, however often it is offered.
+/// What is not this host's to apply. Nothing is asked of the machine and nothing is kept; the product is told why, under
+/// the number it offered the release by, and the next one is taken.
 #[test]
-fn a_release_that_is_not_this_host_s_runs_nothing() {
+fn a_release_that_is_not_this_host_s_runs_nothing_and_the_product_is_told_why() {
     let artifact = stack('2', &BOTH);
     let second = || manifest(2, Some(release("2026.12.24-1")), &artifact);
     let another_server =
@@ -243,25 +244,25 @@ fn a_release_that_is_not_this_host_s_runs_nothing() {
     };
     let mut other_signature = issue(&second(), &artifact);
     other_signature.signature.0[7] ^= 1;
-    let cases: Vec<(&str, Issued)> = vec![
-        ("unsigned", other_signature),
-        ("unsigned", forged("restart engine", "restart media")),
+    let cases: Vec<(Reason, Issued)> = vec![
+        (Reason::Unsigned, other_signature),
+        (Reason::Unsigned, forged("restart engine", "restart media")),
         (
-            "other_artifact",
+            Reason::OtherArtifact,
             Issued {
                 artifact: stack('6', &BOTH),
                 ..issue(&second(), &artifact)
             },
         ),
         (
-            "other_artifact",
+            Reason::OtherArtifact,
             Issued {
                 artifact: Vec::new(),
                 ..issue(&second(), &artifact)
             },
         ),
         (
-            "other_server",
+            Reason::OtherServer,
             issue(
                 &Manifest {
                     target: another_server(),
@@ -271,7 +272,7 @@ fn a_release_that_is_not_this_host_s_runs_nothing() {
             ),
         ),
         (
-            "other_generation",
+            Reason::OtherGeneration,
             issue(
                 &Manifest {
                     generation: Generation(2),
@@ -281,7 +282,7 @@ fn a_release_that_is_not_this_host_s_runs_nothing() {
             ),
         ),
         (
-            "other_generation",
+            Reason::OtherGeneration,
             issue(
                 &Manifest {
                     generation: Generation(4),
@@ -290,9 +291,9 @@ fn a_release_that_is_not_this_host_s_runs_nothing() {
                 &artifact,
             ),
         ),
-        ("superseded", issue(&manifest(0, None, &artifact), &artifact)),
+        (Reason::Superseded, issue(&manifest(0, None, &artifact), &artifact)),
         (
-            "expired",
+            Reason::Expired,
             issue(
                 &Manifest {
                     expires_at_ms: NOW,
@@ -302,7 +303,7 @@ fn a_release_that_is_not_this_host_s_runs_nothing() {
             ),
         ),
         (
-            "valid_too_long",
+            Reason::ValidTooLong,
             issue(
                 &Manifest {
                     expires_at_ms: NOW + 86_400_001,
@@ -312,11 +313,11 @@ fn a_release_that_is_not_this_host_s_runs_nothing() {
             ),
         ),
         (
-            "no_way_back",
+            Reason::NoWayBack,
             issue(&manifest(2, Some(release("2026.12.24-0")), &artifact), &artifact),
         ),
         (
-            "incompatible",
+            Reason::Incompatible,
             issue(
                 &Manifest {
                     agent: uwu_agent::Compat {
@@ -338,17 +339,47 @@ fn a_release_that_is_not_this_host_s_runs_nothing() {
 
         server.run(4);
 
-        assert_eq!(server.asked_of_the_machine(), asked, "{why}");
-        assert!(server.runs('1'), "{why}");
-        assert_eq!(server.disk.kept(), ["1"], "{why}");
-        assert_eq!(server.reports(), [(1, Ended::Healthy)], "{why}");
-        // said once a start, not at every ask
-        assert_eq!(
-            server.said(&format!(r#""event":"release_refused","at":{NOW},"why":"{why}""#)),
-            1,
-            "{why}: {:?}",
-            server.said
+        assert_eq!(server.asked_of_the_machine(), asked, "{why:?}");
+        assert!(server.runs('1'), "{why:?}");
+        assert_eq!(server.disk.kept(), ["1"], "{why:?}");
+        assert_eq!(server.reports(), [(1, Ended::Healthy), (2, Ended::Refused(why))]);
+        let line = format!(
+            r#"{{"event":"release","at":{NOW},"release":2,"ended":"refused","why":"{}"}}"#,
+            why.word()
         );
+        assert_eq!(server.said(&line), 1, "{why:?}: {:?}", server.said);
+
+        server.issue(3, '3', Some(1));
+        server.run(3);
+
+        assert!(server.runs('3'), "{why:?}");
+    }
+}
+
+/// A release this program cannot read is most of all one a newer signer issued: it has no number of its own to be told
+/// by. And a journal nobody can explain keeps every release out until a person looks.
+#[test]
+fn a_release_that_cannot_be_read_or_begun_is_told_by_the_number_it_was_offered_by() {
+    let artifact = stack('2', &BOTH);
+    let unreadable = sign(b"uwu-release 2\n".to_vec(), &artifact);
+    let good = issue(&manifest(2, Some(release("2026.12.24-1")), &artifact), &artifact);
+    for (why, journal, issued) in [
+        (Reason::Malformed, "", unreadable),
+        (Reason::UnexplainedJournal, "healthy r9\n", good),
+    ] {
+        let mut server = Server::new();
+        server.issue(1, '1', None);
+        server.run(3);
+        let asked = server.asked_of_the_machine();
+        let path = server.disk.home.join("journal");
+        let kept = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{e}"));
+        fs::write(&path, kept + journal).unwrap_or_else(|e| panic!("{e}"));
+        server.office.borrow_mut().newest = Some((2, issued));
+
+        server.run(4);
+
+        assert_eq!(server.asked_of_the_machine(), asked, "{why:?}");
+        assert_eq!(server.reports(), [(1, Ended::Healthy), (2, Ended::Refused(why))]);
     }
 }
 
@@ -421,14 +452,14 @@ fn the_agent_runs_nothing_but_the_fixed_units_whatever_the_release_says() {
     let mut program = Program::new(prepared, Door(office.clone()), home.open(), host, io::sink());
     let expires = now_ms() + 3_600_000;
     let mut asked = Vec::new();
-    for mut issued in offered {
+    for (number, mut issued) in (1..).zip(offered) {
         // this host reads a clock of its own
         let text = String::from_utf8_lossy(&issued.manifest).replace(
             &format!("expires {}", whole.expires_at_ms),
             &format!("expires {expires}"),
         );
         issued = sign(text.into_bytes(), &issued.artifact);
-        office.borrow_mut().newest = Some((1, issued));
+        office.borrow_mut().newest = Some((number, issued));
         for _ in 0..3 {
             program.turn(|| NOW).unwrap_or_else(|e| panic!("{e}"));
         }
@@ -437,6 +468,8 @@ fn the_agent_runs_nothing_but_the_fixed_units_whatever_the_release_says() {
 
     let ran = asked.pop().unwrap_or_default();
     assert!(asked.iter().all(Vec::is_empty), "{asked:?}");
+    let refused = [1, 2, 3, 4, 5].map(|number| (number, Ended::Refused(Reason::Malformed)));
+    assert_eq!(office.borrow().reports, BTreeMap::from(refused));
     let mut fixed: Vec<String> = Vec::new();
     for component in Component::ALL {
         fixed.push(format!(

@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -12,7 +14,7 @@ import { retire } from './ops-retire'
 /**
  * The record of what a managed server is to run (migration 0053, W-221): a release's number given once, before it is
  * signed; what was signed kept under the generation it was signed for; the newest of them offered to that server's own
- * host; and how it ended there, in that host's word.
+ * host; and how it ended there, in that host's word, or why that host would not apply it (migration 0054, W-321).
  */
 
 const CHECK_VIOLATION = '23514'
@@ -20,6 +22,14 @@ const PERMISSION_DENIED = '42501'
 const INVALID_PARAMETER = '22023'
 const NOT_IN_PREREQUISITE_STATE = '55000'
 const MIGRATION = '0053_ops_releases.sql'
+const REFUSED = '0054_ops_releases_refused.sql'
+
+/** Each reason an agent gives, from the reports the agent itself signs (`runtime/agent/tests/enrollment.rs`). */
+const REASONS = (
+  JSON.parse(
+    readFileSync(fileURLToPath(new URL('../../../../runtime/agent/tests/contract/enrollment/requests.json', import.meta.url)), 'utf8'),
+  ) as { valid: { body: string }[] }
+).valid.flatMap(({ body }) => (JSON.parse(body) as { why?: string }).why ?? [])
 
 let db: PGlite
 let user: TestUser
@@ -78,6 +88,10 @@ const newest = async (key: string): Promise<Offered[]> =>
 const REPORT = `select * from public.ops_release_report($1, $2, $3)`
 const report = async (key: string, sequence: number, ended: string): Promise<{ verdict: string; generation: number | null } | undefined> =>
   (await asServiceRole(db, () => db.query<{ verdict: string; generation: number | null }>(REPORT, [key, sequence, ended]))).rows[0]
+
+const REFUSE = `select * from public.ops_release_refuse($1, $2, $3)`
+const refuse = async (key: string, sequence: number, why: string): Promise<{ verdict: string; generation: number | null } | undefined> =>
+  (await asServiceRole(db, () => db.query<{ verdict: string; generation: number | null }>(REFUSE, [key, sequence, why]))).rows[0]
 
 const endedOf = async (server: string): Promise<(string | null)[]> =>
   (await db.query<{ ended: string | null }>(`select ended from public.ops_releases where server_id = $1 order by sequence`, [server])).rows.map((row) => row.ended)
@@ -275,6 +289,68 @@ describe('a host’s report', () => {
   })
 })
 
+describe('a release its host will not apply', () => {
+  const saidOf = async (server: string): Promise<unknown> =>
+    (await db.query(`select ended, refusal, reported_at is not null as reported from public.ops_releases where server_id = $1`, [server])).rows
+
+  it('is kept as refused with each reason an agent gives, and is offered no more', async () => {
+    expect(REASONS.length).toBeGreaterThan(0)
+    for (const why of REASONS) {
+      const server = await newServer()
+      const key = await letIn(server)
+      const sequence = await issueRelease(db, server)
+      expect({ why, said: await refuse(key, sequence, why) }).toEqual({ why, said: { verdict: 'written', generation: 1 } })
+      expect(await saidOf(server)).toEqual([{ ended: 'refused', refusal: why, reported: true }])
+      expect(await newest(key)).toEqual([{ generation: 1, manifest: null, signature: null, artifact: null }])
+    }
+  })
+
+  it('is said once: the same again is the same report, and no other word takes its place, nor it another’s', async () => {
+    const server = await newServer()
+    const key = await letIn(server)
+    const first = await issueRelease(db, server)
+    expect(await refuse(key, first, 'expired')).toEqual({ verdict: 'written', generation: 1 })
+    expect(await refuse(key, first, 'expired')).toEqual({ verdict: 'written', generation: 1 })
+    expect(await refuse(key, first, 'unsigned')).toEqual({ verdict: 'settled', generation: 1 })
+    expect(await report(key, first, 'healthy')).toEqual({ verdict: 'settled', generation: 1 })
+    const second = await issueRelease(db, server)
+    await report(key, second, 'stuck')
+    expect(await refuse(key, second, 'expired')).toEqual({ verdict: 'settled', generation: 1 })
+    expect(await endedOf(server)).toEqual(['refused', 'stuck'])
+  })
+
+  it('is heard from the host that is in, of a release kept for its own server under the present generation', async () => {
+    const server = await newServer()
+    const key = await letIn(server)
+    const passed = await issueRelease(db, server)
+    const next = await letIn(server)
+    expect(await refuse(key, passed, 'expired')).toEqual({ verdict: 'refused', generation: null })
+    expect(await refuse(newKey(), passed, 'expired')).toEqual({ verdict: 'refused', generation: null })
+    const generation = await retire(db, server)
+    await reserve(server, generation)
+    for (const sequence of [passed, passed + 1, 99]) {
+      expect(await refuse(next, sequence, 'expired')).toEqual({ verdict: 'unknown', generation })
+    }
+    expect(await endedOf(server)).toEqual([null, null])
+  })
+
+  it('is refused for a reason of the list and no other, and no other word has one', async () => {
+    const server = await newServer()
+    const key = await letIn(server)
+    const sequence = await issueRelease(db, server)
+    for (const why of ['busy', 'because', '', null]) {
+      expect(await asServiceRole(db, () => attempt(db, REFUSE, [key, sequence, why]))).toMatchObject({ ok: false, code: CHECK_VIOLATION })
+    }
+    // said at the other door it would have no reason
+    expect(await asServiceRole(db, () => attempt(db, REPORT, [key, sequence, 'refused']))).toMatchObject({ ok: false, code: INVALID_PARAMETER })
+    const byHand = `update public.ops_releases set ended = $2, refusal = $3, reported_at = case when $2::text is null then null else now() end where server_id = $1`
+    for (const [ended, why] of [['refused', null], ['healthy', 'expired'], [null, 'expired']]) {
+      expect(await attempt(db, byHand, [server, ended, why])).toMatchObject({ ok: false, code: CHECK_VIOLATION })
+    }
+    expect(await endedOf(server)).toEqual([null])
+  })
+})
+
 describe('who holds the releases', () => {
   const RESERVE = `select * from public.ops_release_reserve($1, 1)`
   const NEWEST = `select * from public.ops_release_newest($1)`
@@ -288,6 +364,7 @@ describe('who holds the releases', () => {
       [KEEP, [server, 1, 1, manifest, signature, artifact]],
       [NEWEST, [key]],
       [REPORT, [key, 1, 'healthy']],
+      [REFUSE, [key, 1, 'expired']],
     ]
     const asks = async (run: (sql: string, params: unknown[]) => Promise<Attempt>): Promise<(string | boolean | null)[]> => {
       const heard = []
@@ -298,10 +375,10 @@ describe('who holds the releases', () => {
       return heard
     }
     const no = PERMISSION_DENIED
-    expect(await asks((sql, params) => ops(() => attempt(db, sql, params)))).toEqual([true, true, no, no])
-    expect(await asks((sql, params) => asServiceRole(db, () => attempt(db, sql, params)))).toEqual([no, no, true, true])
-    expect(await asks((sql, params) => asUser(db, user, () => attempt(db, sql, params)))).toEqual([no, no, no, no])
-    expect(await asks((sql, params) => asAnon(db, () => attempt(db, sql, params)))).toEqual([no, no, no, no])
+    expect(await asks((sql, params) => ops(() => attempt(db, sql, params)))).toEqual([true, true, no, no, no])
+    expect(await asks((sql, params) => asServiceRole(db, () => attempt(db, sql, params)))).toEqual([no, no, true, true, true])
+    expect(await asks((sql, params) => asUser(db, user, () => attempt(db, sql, params)))).toEqual([no, no, no, no, no])
+    expect(await asks((sql, params) => asAnon(db, () => attempt(db, sql, params)))).toEqual([no, no, no, no, no])
   })
 
   it('keeps the table from everyone but the server, which only reads it', async () => {
@@ -354,6 +431,8 @@ describe('a server that comes back', () => {
     expect(await restored(server)).toBe('unapplied')
     await report(key, failed, 'rolled_back')
     expect(await restored(server)).toBe('unapplied')
+    await refuse(key, await issueRelease(db, server), 'expired')
+    expect(await restored(server)).toBe('unapplied')
     const next = await issueRelease(db, server)
     expect(await restored(server)).toBe('unapplied')
     await report(key, next, 'healthy')
@@ -399,5 +478,18 @@ describe('migration 0053 itself', () => {
     await db.exec(readMigration(MIGRATION))
     expect((await db.query(`select * from public.ops_releases order by server_id, sequence`)).rows).toEqual(before.rows)
     expect(await reserve(server)).toEqual({ verdict: 'reserved', sequence: 2 })
+  })
+})
+
+describe('migration 0054 itself', () => {
+  it('runs twice, over a journal in use, and keeps every release', async () => {
+    const server = await newServer()
+    const key = await letIn(server)
+    await report(key, await issueRelease(db, server), 'healthy')
+    await refuse(key, await issueRelease(db, server), 'expired')
+    await issueRelease(db, server)
+    const before = await db.query(`select * from public.ops_releases order by server_id, sequence`)
+    await db.exec(readMigration(REFUSED))
+    expect((await db.query(`select * from public.ops_releases order by server_id, sequence`)).rows).toEqual(before.rows)
   })
 })

@@ -56,7 +56,7 @@ mod systemd;
 mod updates;
 mod verify;
 
-pub use ask::{read_answer, Answer, Ask, Ended, EnrollmentToken, Envelope};
+pub use ask::{read_answer, Answer, Ask, Ended, EnrollmentToken, Envelope, Reason};
 pub use crypto::{Ed25519Verifier, KeyRejected, Sha256Hasher};
 pub use disk::{Durable, Fsync};
 pub use file_journal::JournalError;
