@@ -132,6 +132,11 @@ runs_as_released() {
   [ "${image##*@}" = "$1" ] && [ "$port" = '5678/tcp -> 127.0.0.1:5678' ]
 }
 
+# With a key of its own it would make another once a power cut took its settings, and open nothing it had sealed.
+seals_with_the_key_it_was_given() {
+  docker exec "$ENGINE" cat /home/node/.n8n/config | grep --quiet --fixed-strings --file /var/lib/uwu-stacks/keys/engine.key
+}
+
 started_at() { docker inspect --format '{{.State.StartedAt}}' "$ENGINE"; }
 is_untouched_since() { [ "$(started_at)" = "$1" ]; }
 
@@ -144,6 +149,7 @@ releases() {
   shows 'it brings the engine, and the product hears it is well' heard '"release": 1, "ended": "healthy"' 1500
   shows 'the engine runs as released, at the loopback alone' runs_as_released "$digest"
   shows 'its database is ready' engine_answers
+  shows 'it seals with the key its host made for it' seals_with_the_key_it_was_given
   touch "$HERE/registry-down"
   shows 'a release is issued while the registry is down' issues 2 "$nobodys"
   shows 'it is taken back without it, and the product hears of it' heard '"release": 2, "ended": "rolled_back"' 600
@@ -160,6 +166,7 @@ releases() {
 
 still_runs() {
   shows 'what was installed runs again' engine_answers
+  shows 'the engine seals with the same key' seals_with_the_key_it_was_given
 }
 
 for part in "$@"; do "$part"; done

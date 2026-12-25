@@ -3,6 +3,7 @@
 
 mod common;
 
+use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -14,6 +15,9 @@ use common::root::Root;
 use common::server::{Server, BOTH};
 use common::NOW;
 use uwu_agent::{Component, Durable, Ended, Fsync, NotInstalled};
+
+const ENGINE: &str = include_str!("../deploy/stacks/engine.yaml");
+const MEDIA: &str = include_str!("../deploy/stacks/media.yaml");
 
 const NONE: Reached = |_| false;
 const ALL: Reached = |_| true;
@@ -224,18 +228,25 @@ fn a_component_is_installed_whole_or_not_at_all_and_its_number_is_never_behind_i
     }
 }
 
-/// The key of the media service, once the service can be started: it is told of its images last, and by then it has the
-/// rest of what it runs by.
-fn key_it_starts_with(root: &Root, at: &str) -> Option<String> {
+/// The key a component starts with, once it can be started: it is told of its images last, and by then it has the rest of
+/// what it runs by.
+fn key_it_starts_with(root: &Root, component: Component, at: &str) -> Option<String> {
     if root.files().is_empty() {
         return None;
     }
     let read = |path: PathBuf| fs::read_to_string(&path).unwrap_or_else(|e| panic!("{at}: {}: {e}", path.display()));
-    let shape = read(root.shapes().join("media.yaml"));
-    assert_eq!(shape, include_str!("../deploy/stacks/media.yaml"), "{at}");
-    let key = read(root.stacks().join("keys/media.key"));
+    let name = component.name();
+    let shape = read(root.shapes().join(format!("{name}.yaml")));
+    let whole = if component == Component::Engine { ENGINE } else { MEDIA };
+    assert_eq!(shape, whole, "{at}");
+    let key = read(root.stacks().join(format!("keys/{name}.key")));
     assert_eq!(key.trim_end().len(), 64, "{at}");
     Some(key)
+}
+
+/// Whether this is what a file of that kind is called in the end.
+fn is_a(name: &OsStr, kind: &str) -> bool {
+    Path::new(name).extension().is_some_and(|ending| ending == kind)
 }
 
 /// On a host the component was never on, where nothing of an older release makes up for what the power took.
@@ -244,38 +255,35 @@ fn a_component_can_be_started_only_once_it_has_all_it_runs_by_and_its_key_is_the
     let each: [Reached; 6] = [
         NONE,
         ALL,
-        |name| name == "media.env",
-        |name| name == "media.yaml",
+        |name| is_a(name, "env"),
+        |name| is_a(name, "yaml"),
         |name| name == "keys",
-        |name| name == "media.key",
+        |name| is_a(name, "key"),
     ];
-    for (which, reached) in each.into_iter().enumerate() {
-        for stopped in [
-            None,
-            Some(0),
-            Some(1),
-            Some(2),
-            Some(3),
-            Some(4),
-            Some(5),
-            Some(6),
-            Some(7),
-        ] {
-            for syncs in 0.. {
-                let root = prepared();
-                root.disk.platter.reached.set(Some(reached));
-                let is_done = is_installed(&root, (Component::Media, 1), stopped, syncs);
-
-                let at = format!("names {which}, stopped {stopped:?}, sync {syncs}");
-                let key = key_it_starts_with(&root, &at);
-                assert!(key.is_some() || !is_done, "{at}");
-                install(&root, Component::Media, 1).unwrap_or_else(|e| panic!("{at}: {e:?}"));
-                let now = key_it_starts_with(&root, &at);
-                assert!(key.is_none() || key == now, "{at}: another key");
-                if is_done {
-                    break;
+    for component in BOTH {
+        for (which, reached) in each.into_iter().enumerate() {
+            for stopped in std::iter::once(None).chain((0..=7).map(Some)) {
+                for syncs in 0.. {
+                    let at = format!("{component:?}, names {which}, stopped {stopped:?}, sync {syncs}");
+                    if is_started_right(component, reached, stopped, syncs, &at) {
+                        break;
+                    }
                 }
             }
         }
     }
+}
+
+/// Whether the first install of the component stood to its end.
+fn is_started_right(component: Component, reached: Reached, stopped: Option<u32>, syncs: u32, at: &str) -> bool {
+    let root = prepared();
+    root.disk.platter.reached.set(Some(reached));
+    let is_done = is_installed(&root, (component, 1), stopped, syncs);
+
+    let key = key_it_starts_with(&root, component, at);
+    assert!(key.is_some() || !is_done, "{at}");
+    install(&root, component, 1).unwrap_or_else(|e| panic!("{at}: {e:?}"));
+    let now = key_it_starts_with(&root, component, at);
+    assert!(key.is_none() || key == now, "{at}: another key");
+    is_done
 }

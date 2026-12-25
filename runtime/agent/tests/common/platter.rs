@@ -1,5 +1,7 @@
 //! The disk under a host, and what a power cut leaves of it: a file holds the bytes it was last synced with, and a
-//! folder the names. Of the names changed since, the kernel may have written any, so a test says which.
+//! folder the names. Of the names changed since, the kernel may have written any, so a test says which. With a name it has
+//! written how long the file had become and not its bytes, which are zeros until then (seen on ext4, in a copy of a disk
+//! taken as a host ran).
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
@@ -110,7 +112,10 @@ impl Platter {
         }
         let left = |(name, named): (OsString, Named)| {
             let left = match named {
-                Named::File(at) => Left::File(self.bytes.borrow().get(&at).cloned().unwrap_or_default()),
+                Named::File(file) => {
+                    let now = at.filter(|_| reached(&name)).map(|at| at.join(&name));
+                    Left::File(self.bytes_left(file, now.as_deref()))
+                }
                 Named::Folder(of) => {
                     let at = at.map(|at| at.join(&name)).filter(|at| at.exists() && number(at) == of);
                     Left::Folder(self.left(of, at.as_deref()))
@@ -120,6 +125,14 @@ impl Platter {
             (name, left)
         };
         names.into_iter().map(left).collect()
+    }
+
+    /// What a file holds, which is still at this path when its length was written.
+    fn bytes_left(&self, file: u64, at: Option<&Path>) -> Vec<u8> {
+        let mut bytes = self.bytes.borrow().get(&file).cloned().unwrap_or_default();
+        let grown = at.and_then(|at| at.metadata().ok()).map_or(0, |now| now.len() as usize);
+        bytes.resize(grown.max(bytes.len()), 0);
+        bytes
     }
 
     fn write(&self, folder: &Path, left: BTreeMap<OsString, Left>) -> io::Result<()> {

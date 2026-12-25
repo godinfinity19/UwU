@@ -59,7 +59,8 @@ LOG=$(on_host sed -n '/^\(ok\|FAILED\)/,$p' /var/log/cloud-init-output.log)
 echo "$LOG"
 [ "$(grep --count '^all of it holds' <<<"$LOG")" = 2 ] || { on_host head -n 60 /var/log/cloud-init-output.log; exit 1; }
 
-echo 'after a reboot, which runs no first boot again'
+echo 'after a reboot, which runs no first boot again, the settings of the engine all zeros as a power cut may leave them'
+on_host docker exec uwu-engine-n8n-1 sh -c 'head -c 88 /dev/zero > /home/node/.n8n/config'
 docker restart "$HOST" >/dev/null
 until_so systemctl is-active multi-user.target
 on_host journalctl --boot --output cat --unit uwu-rehearsal-look.service --identifier bash

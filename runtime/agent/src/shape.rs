@@ -7,33 +7,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::release::Component;
 use crate::stack::Stack;
 
-/// How a component is run, whatever its images.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Shape {
-    /// Its Compose file.
-    pub file: &'static str,
-    /// The file the key it is spoken to with is kept in. Its host makes that key.
-    pub key: Option<&'static str>,
-}
-
-/// What a component is run by: its shape, and the variables that say which image fills each of its containers.
+/// What a component is run by.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Run {
-    pub shape: Shape,
+    /// Its Compose file, the same whatever its images.
+    pub shape: &'static str,
+    /// The variables that say which image fills each of its containers.
     pub images: String,
 }
 
 /// None for a component there is nothing to run as yet.
-fn shape_of(component: Component) -> Option<Shape> {
+fn shape_of(component: Component) -> Option<&'static str> {
     match component {
-        Component::Engine => Some(Shape {
-            file: include_str!("../deploy/stacks/engine.yaml"),
-            key: None,
-        }),
-        Component::Media => Some(Shape {
-            file: include_str!("../deploy/stacks/media.yaml"),
-            key: Some("media.key"),
-        }),
+        Component::Engine => Some(include_str!("../deploy/stacks/engine.yaml")),
+        Component::Media => Some(include_str!("../deploy/stacks/media.yaml")),
         Component::VaultRuntime => None,
     }
 }
@@ -54,7 +41,7 @@ impl Stack {
                 .lines()
                 .filter_map(|line| Some(line.split_once('=')?.0))
                 .collect();
-            if named != variables_in(shape.file) {
+            if named != variables_in(shape) {
                 return Err("a stack with the images its components run, each of them and no other");
             }
             runs.insert(component, Run { shape, images });
@@ -63,7 +50,7 @@ impl Stack {
     }
 }
 
-fn variables_in(file: &str) -> BTreeSet<&str> {
-    let after = file.split("${").skip(1);
+fn variables_in(shape: &str) -> BTreeSet<&str> {
+    let after = shape.split("${").skip(1);
     after.filter_map(|rest| rest.split([':', '}']).next()).collect()
 }

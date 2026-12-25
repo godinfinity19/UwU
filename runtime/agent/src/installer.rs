@@ -52,7 +52,7 @@ pub struct Installer<'a> {
     pub credentials: &'a Path,
     /// Where the stack files are, which say what images each component runs. Only Root writes there.
     pub stacks: &'a Path,
-    /// Where the files are that say how each component runs them (`Shape`). Only Root writes there too.
+    /// Where the files are that say how each component runs them (`Run`). Only Root writes there too.
     pub shapes: &'a Path,
     pub docker: &'a Path,
     pub disk: &'a dyn Durable,
@@ -105,25 +105,24 @@ impl Installer<'_> {
 
     /// Bring the component's images by the files it will run by, each under a name nothing reads yet.
     fn prepare(&self, component: Component, run: &Run) -> Result<(), NotInstalled> {
-        if let Some(key) = run.shape.key {
-            self.keep_key(key)?;
-        }
+        self.keep_key(component)?;
         let shape = partial_of(&self.shape(component));
-        write_whole(self.disk, &shape, run.shape.file.as_bytes(), READABLE)?;
+        write_whole(self.disk, &shape, run.shape.as_bytes(), READABLE)?;
         let images = partial_of(&self.file(component, "env"));
         write_whole(self.disk, &images, run.images.as_bytes(), READABLE)?;
         self.bring_images(component, &shape, &images)
     }
 
-    /// Have a component's key on the disk. It is made once, since another would shut out whoever was given the first.
-    /// The component's own user is none of this host's, so the file is anybody's to read, in a folder that is Root's.
-    fn keep_key(&self, name: &str) -> io::Result<()> {
+    /// Have a component's key on the disk: what n8n seals its credentials with, and what the media service is spoken to
+    /// with. It is made once, since another would lose a customer what the first sealed, or shut out whoever was given
+    /// it. The component's own user is none of this host's, so the file is anybody's to read, in a folder that is Root's.
+    fn keep_key(&self, component: Component) -> io::Result<()> {
         let keys = self.stacks.join(KEYS);
         match DirBuilder::new().mode(0o700).create(&keys) {
             Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
             _ => {}
         }
-        let key = keys.join(name);
+        let key = keys.join(format!("{}.key", component.name()));
         if key.try_exists()? {
             // an install stopped as it was made left its name for a power cut to take
             return self.disk.sync_folder(&keys);

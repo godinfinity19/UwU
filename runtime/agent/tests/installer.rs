@@ -49,19 +49,24 @@ fn it_writes_what_the_component_it_was_started_for_runs_by_and_nothing_of_anothe
 
     root.install(Component::Engine).unwrap_or_else(|e| panic!("{e:?}"));
 
-    assert_eq!(names_in(&root.stacks()), ["engine.env", "engine.newest"]);
+    assert_eq!(names_in(&root.stacks()), ["engine.env", "engine.newest", "keys"]);
     assert_eq!(
         read(&root.stacks().join("engine.env")),
         format!("IMAGE_N8N=registry.example.test/uwu/n8n@sha256:{}\n", "1".repeat(64))
     );
     assert_eq!(names_in(&root.shapes()), ["engine.yaml"]);
     assert_eq!(read(&root.shapes().join("engine.yaml")), ENGINE);
+
+    root.install(Component::Media).unwrap_or_else(|e| panic!("{e:?}"));
+
+    assert_eq!(root.files(), ["engine.env 1", "media.env 1"]);
+    assert_eq!(read(&root.shapes().join("media.yaml")), MEDIA);
 }
 
 #[test]
 fn the_images_are_on_the_host_before_the_component_is_told_of_them() {
     let root = Root::handed(&prepared(), &first());
-    // what Docker sees at the moment it is asked: the whole of what the component will run by, none of it in its place
+    // what Docker sees at the moment it is asked: the whole of what the component will run by, only its key in its place
     root.docker
         .answers("for file in \"$5\" \"$7\"; do cat \"$file\"; ls \"${file%/*}\"; done > \"$0.saw\"");
 
@@ -80,7 +85,7 @@ fn the_images_are_on_the_host_before_the_component_is_told_of_them() {
     assert_eq!(
         read(&root.docker.program.with_extension("saw")),
         format!(
-            "IMAGE_N8N=registry.example.test/uwu/n8n@sha256:{}\nengine.env.partial\n{ENGINE}engine.yaml.partial\n",
+            "IMAGE_N8N=registry.example.test/uwu/n8n@sha256:{}\nengine.env.partial\nkeys\n{ENGINE}engine.yaml.partial\n",
             "1".repeat(64)
         )
     );
@@ -132,38 +137,35 @@ fn images_that_cannot_be_brought_leave_the_component_as_it_was() {
     assert_eq!(read(&shape), ENGINE);
 }
 
-/// What already holds it, the engine's credential, would be shut out by another.
+/// The media service is spoken to with its key, and n8n seals what a customer saved with its own: another would shut out
+/// whoever holds the first, and lose the customer all of the second.
 #[test]
-fn the_key_the_media_service_is_spoken_to_with_is_made_here_once_and_kept() {
-    let root = Root::handed(&prepared(), &first());
+fn a_component_s_key_is_made_here_once_and_kept() {
+    for component in BOTH {
+        let file = format!("{}.key", component.name());
+        let root = Root::handed(&prepared(), &first());
 
-    root.install(Component::Media).unwrap_or_else(|e| panic!("{e:?}"));
+        root.install(component).unwrap_or_else(|e| panic!("{e:?}"));
 
-    assert_eq!(names_in(&root.stacks()), ["keys", "media.env", "media.newest"]);
-    assert_eq!(read(&root.shapes().join("media.yaml")), MEDIA);
-    let folder = root.stacks().join("keys");
-    assert_eq!(names_in(&folder), ["media.key"]);
-    // the service is no user of this host, so its own file says anybody; the folder says nobody but Root gets that far
-    assert_eq!((mode_of(&folder), mode_of(&folder.join("media.key"))), (0o700, 0o644));
-    let key = read(&folder.join("media.key"));
-    let is_hex = key
-        .trim_end()
-        .bytes()
-        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
-    assert!(key.trim_end().len() == 64 && is_hex, "{} bytes", key.len());
+        let folder = root.stacks().join("keys");
+        assert_eq!(names_in(&folder), [file.as_str()]);
+        // a container's user is none of this host's, so the file says anybody; the folder lets nobody but Root get there
+        assert_eq!((mode_of(&folder), mode_of(&folder.join(&file))), (0o700, 0o644));
+        let key = read(&folder.join(&file));
+        let is_hex = key.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+        assert!(key.len() == 64 && is_hex, "{} bytes", key.len());
 
-    let artifact = stack('2', &BOTH);
-    root.hand(&issue(&manifest(2, None, &artifact), &artifact));
-    root.install(Component::Media).unwrap_or_else(|e| panic!("{e:?}"));
-    assert_eq!(root.files(), ["media.env 2"]);
-    assert!(read(&folder.join("media.key")) == key, "another key");
+        let artifact = stack('2', &BOTH);
+        root.hand(&issue(&manifest(2, None, &artifact), &artifact));
+        root.install(component).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(root.files(), [format!("{}.env 2", component.name())]);
+        assert!(read(&folder.join(&file)) == key, "another key");
 
-    let another = Root::handed(&prepared(), &first());
-    another.install(Component::Media).unwrap_or_else(|e| panic!("{e:?}"));
-    assert!(
-        read(&another.stacks().join("keys/media.key")) != key,
-        "two hosts, one key"
-    );
+        let another = Root::handed(&prepared(), &first());
+        another.install(component).unwrap_or_else(|e| panic!("{e:?}"));
+        let theirs = read(&another.stacks().join("keys").join(&file));
+        assert!(theirs != key, "two hosts, one key");
+    }
 }
 
 /// Checked for every component before the first of them is touched, so no host is left with half of such a release.

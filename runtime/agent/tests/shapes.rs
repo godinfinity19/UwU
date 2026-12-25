@@ -2,9 +2,14 @@
 //! that the media service runs as its add-on runs it. The files are read here as lines, in the plain form they keep to;
 //! that they are Compose files at all is what the rehearsal finds out, with Docker (`tests/rehearsal/`).
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+mod common;
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+
+use common::machine::Disk;
 use uwu_agent::{Component, Systemd};
 
 const ENGINE: &str = include_str!("../deploy/stacks/engine.yaml");
@@ -95,6 +100,7 @@ fn a_container_is_given_nothing_of_its_host_but_its_own_volumes_and_the_loopback
         "cap_drop",
         "command",
         "cpu_shares",
+        "entrypoint",
         "environment",
         "extra_hosts",
         "healthcheck",
@@ -208,11 +214,66 @@ fn the_media_service_is_run_as_its_add_on_runs_it() {
     assert_eq!(without(MEDIA, &ONLY_HERE), without(ADD_ON, &NOT_HERE));
 }
 
-/// The names one file has for what the other makes: the engine's network, and the key Root keeps in its own folder.
+/// The names one file has for what the other makes.
 #[test]
-fn the_media_service_finds_the_engine_and_the_key_where_they_are() {
+fn the_media_service_finds_the_engine_where_it_is() {
     assert!(ENGINE.contains("\nnetworks:\n  default:\n    name: n8n_default\n"));
     assert!(lines(MEDIA).ends_with(&["networks:", "  engine:", "    external: true", "    name: n8n_default"]));
     assert!(containers(ENGINE).contains_key("n8n"));
+}
+
+/// Root makes each component's key before the component is ever started, and keeps it under this name (`Installer`).
+#[test]
+fn each_component_is_handed_the_key_root_made_for_it() {
     assert!(INSTALL.contains("\nStateDirectory=uwu-stacks\n"));
+    for (name, file, container, setting) in [
+        ("engine", ENGINE, "n8n", "N8N_ENCRYPTION_KEY_FILE"),
+        ("media", MEDIA, "media", "UWU_MEDIA_KEY_FILE"),
+    ] {
+        let kept = format!("\nsecrets:\n  {name}-key:\n    file: /var/lib/uwu-stacks/keys/{name}.key\n");
+        assert!(file.contains(&kept), "{name}");
+        let container = &containers(file)[container];
+        let at = format!("/run/uwu/{name}.key");
+        assert_eq!(
+            under(container, "secrets"),
+            [format!("- source: {name}-key"), format!("target: {at}")]
+        );
+        let settings = under(container, "environment");
+        assert!(settings.contains(&format!("{setting}: {at}").as_str()), "{settings:?}");
+    }
+}
+
+/// n8n writes its settings on its first start and does not see them to the disk. A power cut soon after leaves them empty,
+/// or as long as they were and all zeros, and it never starts from either (2.47.3); with none it makes them again.
+#[test]
+fn settings_the_power_took_from_the_engine_are_made_again() {
+    let n8n = &containers(ENGINE)["n8n"];
+    let [tini, end, sh, c, look] = under(n8n, "entrypoint")[..] else {
+        panic!("another way to start: {:?}", under(n8n, "entrypoint"));
+    };
+    assert_eq!([tini, end, sh, c], ["- tini", "- '--'", "- sh", "- '-c'"]);
+    let disk = Disk::new();
+    let home = &disk.home;
+    let n8n_itself = home.join("start");
+    fs::write(&n8n_itself, format!("cat {}/config || echo none\n", home.display())).unwrap_or_else(|e| panic!("{e}"));
+    let look = look
+        .trim_start_matches("- '")
+        .trim_end_matches('\'')
+        .replace("/home/node/.n8n", &home.display().to_string())
+        .replace("/docker-entrypoint.sh", &format!("sh {}", n8n_itself.display()));
+    for (settings, found) in [
+        (None, "none\n"),
+        (Some(""), "none\n"),
+        (Some("\0\0\0\0"), "none\n"),
+        (Some(r#"{ "encryptionKey": "its" }"#), r#"{ "encryptionKey": "its" }"#),
+    ] {
+        if let Some(settings) = settings {
+            fs::write(home.join("config"), settings).unwrap_or_else(|e| panic!("{e}"));
+        }
+        let started = Command::new("sh")
+            .args(["-c", &look])
+            .output()
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(String::from_utf8_lossy(&started.stdout), found, "{settings:?}");
+    }
 }
