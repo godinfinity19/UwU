@@ -4,7 +4,7 @@ import { isFailure } from '@/lib/action-result'
 import { accountPictureOf } from '@/lib/publishing/accounts'
 import { fetchAccountPicture } from '@/lib/publishing/account-picture'
 
-import { session } from '@/app/(dashboard)/engines/access'
+import { session } from '@/lib/org/session'
 
 /**
  * The picture of a connected account (a YouTube channel's), for a member of the organisation that connected it. The

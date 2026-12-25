@@ -50,7 +50,8 @@ import { DURATION_TOLERANCE_MS, fileTitleKeys, matchKind, titleKey } from '@/lib
 import type { OwnerRecord } from '@/lib/youtube/ownership';
 import type { ChannelVideoRow, WorkflowInstallRow, WorkflowRunRow } from '@/types/db';
 
-import { engineFailure, reachConnection, session, type Session } from '../engines/access';
+import { engineFailure, reachConnection } from '@/lib/engines/access';
+import { session, type Session } from '@/lib/org/session';
 
 import { CLIPS_TEMPLATE, doorFailure, findBurns, findClipsRun, findVideoRuns, openDoor, readerSession, requireRunWorkflow, type Reader, type VideoRun } from './clips-access';
 import { keepRun, type InstallRef } from './keep-run';

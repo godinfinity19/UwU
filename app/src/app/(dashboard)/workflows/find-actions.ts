@@ -9,7 +9,7 @@ import type { RateLimitPolicy } from '@/lib/guardrails/rate-limit';
 import type { FindAnswer } from '@/lib/templates/content-repost/find';
 import { VIDEO_ID } from '@/lib/youtube/ids';
 
-import { session } from '../engines/access';
+import { session } from '@/lib/org/session';
 
 /**
  * ── The search for a file's video, from the pages ────────────────────────────

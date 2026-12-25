@@ -9,7 +9,7 @@ const state = vi.hoisted(() => ({
 vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined, set: (name: string) => state.cookiesSet.push(name), delete: vi.fn() }) }));
-vi.mock('../engines/access', () => ({ session: async () => ({ orgId: '11111111-1111-4111-8111-111111111111', userId: 'u-1' }) }));
+vi.mock('@/lib/org/session', () => ({ session: async () => ({ orgId: '11111111-1111-4111-8111-111111111111', userId: 'u-1' }) }));
 vi.mock('@/lib/env', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/env')>()),
   metaSettings: () => ({ ok: false, missing: ['META_APP_SECRET'] }),

@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 
-import { session } from '@/app/(dashboard)/engines/access';
+import { session } from '@/lib/org/session';
 import { isFailure } from '@/lib/action-result';
 import { finishExportConsent, isExportConsent } from '@/lib/google-way';
 import { SIGN_IN_COOKIE, SIGN_IN_PATH } from '@/lib/publishing/sign-in';

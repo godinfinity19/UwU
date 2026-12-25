@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 
-import { session } from '@/app/(dashboard)/engines/access';
+import { session } from '@/lib/org/session';
 import { isFailure } from '@/lib/action-result';
 import { isProduction, metaSettings } from '@/lib/env';
 import { exchangeCode, listPages, mayPublish } from '@/lib/meta/login';

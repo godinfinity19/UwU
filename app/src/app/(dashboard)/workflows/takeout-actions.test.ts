@@ -21,7 +21,7 @@ vi.mock('@opennextjs/cloudflare', () => ({
     return { env: host.env };
   },
 }));
-vi.mock('../engines/access', () => ({ session: async () => ({ orgId: ORG }) }));
+vi.mock('@/lib/org/session', () => ({ session: async () => ({ orgId: ORG }) }));
 vi.mock('@/lib/templates/content-repost/door-trials', () => ({ isDoorOpenFor: (orgId: string, door: string) => host.open && orgId === ORG && door === 'takeout' }));
 vi.mock('@/lib/automation/find-video', () => ({ walkVideos: host.walk }));
 vi.mock('./clips-actions', () => ({ startFromVideo: host.start }));

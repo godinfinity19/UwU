@@ -11,7 +11,7 @@ vi.mock('next/headers', () => ({
 vi.mock('server-only', () => ({}));
 const listed = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('@/lib/google-way', () => ({ readListed: listed.read }));
-vi.mock('../../engines/access', () => ({ session: async () => (request.orgId === null ? { ok: false, key: 'x' } : { orgId: request.orgId }) }));
+vi.mock('@/lib/org/session', () => ({ session: async () => (request.orgId === null ? { ok: false, key: 'x' } : { orgId: request.orgId }) }));
 vi.mock('@/lib/publishing/run-publishing', () => ({ readPublishedByRun: async () => ({}) }));
 vi.mock('./long-to-shorts-view', () => ({ LongToShortsView: () => null }));
 

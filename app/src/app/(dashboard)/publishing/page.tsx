@@ -7,7 +7,7 @@ import { listAccounts } from '@/lib/publishing/accounts';
 import { META_PICK_COOKIE, pendingChoice } from '@/lib/publishing/meta-flow';
 import { SIGN_IN_OUTCOMES, SIGN_IN_PLATFORMS, signInAvailability } from '@/lib/publishing/sign-in';
 
-import { session } from '../engines/access';
+import { session } from '@/lib/org/session';
 
 import type { Availability } from './platform-kinds';
 import { PublishingView, type MetaOutcome, type PublishingProps, type SignInReturn } from './publishing-view';

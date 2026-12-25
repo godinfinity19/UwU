@@ -6,7 +6,8 @@ import { askForClip, clipTypeOf, type ClipFile } from '@/lib/templates/content-r
 import { CLIP_NUMBER_PATTERN } from '@/lib/templates/content-repost/limits'
 import type { WorkflowRunRow } from '@/types/db'
 
-import { paced, pacedFiles, session } from '@/app/(dashboard)/engines/access'
+import { paced, pacedFiles } from '@/lib/engines/access'
+import { session } from '@/lib/org/session'
 import { filesRunOf, findClipsRun, openDoor } from '@/app/(dashboard)/workflows/clips-access'
 
 /**

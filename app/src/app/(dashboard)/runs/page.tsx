@@ -5,7 +5,7 @@ import { listAccounts } from '@/lib/publishing/accounts';
 import { shownAccountName } from '@/lib/publishing/platforms';
 import { recentPublications } from '@/lib/publishing/publications';
 
-import { session } from '../engines/access';
+import { session } from '@/lib/org/session';
 
 import type { PublishingFeed } from './publishing-feed';
 import { RunsView } from './runs-view';

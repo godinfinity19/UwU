@@ -4,7 +4,7 @@ import { isFailure } from '@/lib/action-result'
 import { channelVideoIdOf } from '@/lib/automation/channel-page'
 import { fetchVideoPicture } from '@/lib/templates/content-repost/video-picture'
 
-import { session } from '@/app/(dashboard)/engines/access'
+import { session } from '@/lib/org/session'
 
 /**
  * The picture of a video in a channel's list (the channel's videos tab), for a member of the organisation that keeps

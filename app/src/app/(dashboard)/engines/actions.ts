@@ -18,7 +18,8 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate';
 import type { EngineConnectionRow } from '@/types/db';
 
-import { engineFailure, locateConnection, paced, reachConnection, session, type Session } from './access';
+import { engineFailure, locateConnection, paced, reachConnection } from '@/lib/engines/access';
+import { session, type Session } from '@/lib/org/session';
 import { syncRuns } from './run-sync';
 
 /**

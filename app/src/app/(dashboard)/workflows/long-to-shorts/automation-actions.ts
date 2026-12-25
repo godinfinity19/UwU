@@ -15,7 +15,7 @@ import {
 import { readChannelPage, type ChannelPage } from '@/lib/automation/channel-page';
 import { readClipsSettings, readStoriesSettings } from '@/lib/automation/settings';
 
-import { session } from '../../engines/access';
+import { session } from '@/lib/org/session';
 
 /**
  * ── Full StoryX and the channel's videos from the page (ADR-139, ADR-141) ────
