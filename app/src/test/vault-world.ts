@@ -15,6 +15,7 @@ export const ANALYZE: VaultFunction = {
   input: z.strictObject({ excerpt: z.string().max(200) }),
   output: z.strictObject({ label: z.string() }),
   disabled: false,
+  effects: 'none',
 };
 
 export const GRANT: ConsumerGrant = {

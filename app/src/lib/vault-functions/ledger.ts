@@ -17,6 +17,12 @@ export type VaultFunction = {
   readonly input: z.ZodType;
   readonly output: z.ZodType;
   readonly disabled: boolean;
+  /** `none`: a lost call can have done nothing outside, and nobody was given its answer */
+  readonly effects: 'none' | 'outside';
+  /** the longest its input may be, written out, when the common bound is too small for it */
+  readonly maxInputLength?: number;
+  /** what a schema cannot say: whether an output answers this input */
+  readonly fits?: (input: unknown, output: unknown) => boolean;
 };
 
 /** A consumer's own right to one version of one function. */
@@ -34,6 +40,9 @@ export type ConsumerGrant = {
 
 export type Address = { readonly org: string; readonly consumer: string; readonly requestId: string };
 
+/** When a call ended, by the store's clock, and who said so when it did not end by itself. */
+export type Ended = { readonly endedAt: number; readonly resolvedBy: string | null };
+
 export type Invocation = Address & {
   /** the digest of what was asked, so that a request id means one body */
   readonly fingerprint: string;
@@ -44,11 +53,18 @@ export type Invocation = Address & {
   readonly expiresAt: number;
 } & (
     | { readonly state: 'running' | 'unresolved' }
-    | { readonly state: 'settled'; readonly output: unknown }
-    | { readonly state: 'released'; readonly why: 'failed' | 'bad-output' }
+    | ({ readonly state: 'settled'; readonly output: unknown } & Ended)
+    | ({ readonly state: 'released'; readonly why: 'failed' | 'bad-output' } & Ended)
+    /** settled, and its answer emptied since: charged as before */
+    | ({ readonly state: 'forgotten' } & Ended)
   );
 
+/** How long an answer is kept for a repeated request to read. */
+export const KEPT_ANSWER_MS = 7 * 24 * 60 * 60 * 1000;
+
 export type ExecuteAsk = {
+  /** whose call it is, for an executor that keeps its own allowance */
+  readonly org: string;
   /** stable for one request of one consumer, for an executor that can refuse to run a thing twice */
   readonly invocation: string;
   readonly fn: string;
@@ -130,12 +146,28 @@ export type Finding =
   | { readonly state: 'released'; readonly why: 'failed' | 'bad-output' }
   | { readonly state: 'unresolved' };
 
-/** A call that is settled or released is final: whatever arrives after changes nothing and reads what stands. */
-export function decideFinish(existing: Invocation, finding: Finding): Step<Invocation> {
-  if (existing.state === 'settled' || existing.state === 'released') return { result: existing };
-  const { org, consumer, requestId, fingerprint, grant, fn, version, units, expiresAt } = existing;
-  const invocation: Invocation = { org, consumer, requestId, fingerprint, grant, fn, version, units, expiresAt, ...finding };
+/** A call that ended is final: whatever arrives after changes nothing and reads what stands. */
+export function isFinal(invocation: Invocation): boolean {
+  return invocation.state !== 'running' && invocation.state !== 'unresolved';
+}
+
+function identityOf(invocation: Invocation) {
+  const { org, consumer, requestId, fingerprint, grant, fn, version, units, expiresAt } = invocation;
+  return { org, consumer, requestId, fingerprint, grant, fn, version, units, expiresAt };
+}
+
+export function decideFinish(existing: Invocation, finding: Finding, now: number, by: string | null = null): Step<Invocation> {
+  if (isFinal(existing)) return { result: existing };
+  const ended = finding.state === 'unresolved' ? {} : { endedAt: now, resolvedBy: by };
+  const invocation = { ...identityOf(existing), ...finding, ...ended } as Invocation;
   return { write: invocation, result: invocation };
+}
+
+/** A settled answer past its days is emptied. True when this step empties it. */
+export function decideForget(existing: Invocation | null, now: number): Step<boolean> {
+  if (existing?.state !== 'settled' || now < existing.endedAt + KEPT_ANSWER_MS) return { result: false };
+  const { endedAt, resolvedBy } = existing;
+  return { write: { ...identityOf(existing), state: 'forgotten', endedAt, resolvedBy }, result: true };
 }
 
 export function isOverdue(invocation: Invocation, now: number): boolean {
