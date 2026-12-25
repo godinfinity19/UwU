@@ -1,14 +1,19 @@
-import type { LookupAddress } from 'node:dns'
 import { readdirSync, readFileSync } from 'node:fs'
 import http, { type RequestListener } from 'node:http'
 import path from 'node:path'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { namesAt } from './names'
 import { outboundDispatcher, openOutbound, WAIT_MAX_MS, type OutboundOptions } from './outbound'
 import { listen, stopAll } from './stand-in'
+import { nameServer, type Told } from './stand-in-names'
 
-afterEach(stopAll)
+const stops: (() => void)[] = []
+afterEach(async () => {
+  stops.splice(0).forEach((stop) => stop())
+  await stopAll()
+})
 
 /** A server on this machine that counts who reached it. */
 async function inside(answer: RequestListener = (_, res) => void res.end('inside')) {
@@ -23,8 +28,12 @@ async function inside(answer: RequestListener = (_, res) => void res.end('inside
 }
 
 /** A request sent the way the app's are; its answer's words, or the code of what stopped it. */
-async function send(url: string, options: OutboundOptions): Promise<string> {
-  const init = { dispatcher: outboundDispatcher(options), signal: AbortSignal.timeout(3_000) }
+async function send(
+  url: string,
+  options: OutboundOptions,
+  signal = AbortSignal.timeout(3_000),
+): Promise<string> {
+  const init = { dispatcher: outboundDispatcher(options), signal }
   try {
     const response = await fetch(url, init as RequestInit)
     return await response.text()
@@ -34,10 +43,12 @@ async function send(url: string, options: OutboundOptions): Promise<string> {
   }
 }
 
-const resolvesTo =
-  (...addresses: LookupAddress[]): OutboundOptions['resolve'] =>
-  (_host, _options, done) =>
-    done(null, addresses)
+/** Names as one server says them, which may say another thing each time. */
+async function namesFrom(tell: (name: string, times: number) => Told) {
+  const { servers, asked, stop } = await nameServer(tell)
+  stops.push(stop)
+  return { addressesOf: namesAt({ servers }), asked }
+}
 
 describe('an address on the inside of a network', () => {
   it('is never opened, however it is written', async () => {
@@ -51,13 +62,26 @@ describe('an address on the inside of a network', () => {
     expect(seen).toEqual([])
   })
 
-  it('is refused for a name as soon as one of its addresses is one', async () => {
-    const resolve = resolvesTo(
-      { address: '93.184.216.34', family: 4 },
-      { address: '10.0.0.5', family: 4 },
+  it('is refused for a name as soon as one of its addresses is one, in either family', async () => {
+    for (const addresses of [['93.184.216.34', '10.0.0.5'], ['fd00::5'], ['::ffff:10.0.0.5']]) {
+      const { addressesOf } = await namesFrom(() => ({ addresses }))
+      const answer = await send('http://rebind.example/', { insideHosts: [], addressesOf })
+      expect(answer, addresses.join()).toBe('ERR_INSIDE_ADDRESS')
+    }
+  })
+
+  it('is not opened for a name that says another thing next time: what was judged is what is opened', async () => {
+    const { port, seen } = await inside()
+    const first = { addresses: ['198.51.100.1'] }
+    const { addressesOf, asked } = await namesFrom((_, times) =>
+      times === 1 ? first : { addresses: ['127.0.0.1'] },
     )
-    const answer = await send('http://rebind.example/', { insideHosts: [], resolve })
-    expect(answer).toBe('ERR_INSIDE_ADDRESS')
+    const options = { insideHosts: [], addressesOf }
+    const signal = AbortSignal.timeout(300)
+    await send(`http://rebind.example:${port}/`, options, signal)
+    expect([seen, asked]).toEqual([[], ['rebind.example']])
+    expect(await send(`http://rebind.example:${port}/`, options)).toBe('ERR_INSIDE_ADDRESS')
+    expect(seen).toEqual([])
   })
 
   it('is opened for a host the installation names, and for that one alone', async () => {
@@ -69,9 +93,29 @@ describe('an address on the inside of a network', () => {
   })
 
   it('says so of a public one by trying it', async () => {
-    const resolve = resolvesTo({ address: '203.0.113.1', family: 4 })
-    const answer = await send('http://public.example/', { insideHosts: [], resolve })
+    const { addressesOf } = await namesFrom(() => ({ addresses: ['203.0.113.1'] }))
+    const answer = await send('http://public.example/', { insideHosts: [], addressesOf })
     expect(answer).not.toBe('ERR_INSIDE_ADDRESS')
+  })
+})
+
+describe('names whose server stays silent', () => {
+  it('hold up nobody else, however many there are: the database is reached at once', async () => {
+    const { port } = await inside()
+    const { addressesOf } = await namesFrom((name) =>
+      name === 'gateway' ? { addresses: ['127.0.0.1'] } : 'silence',
+    )
+    const options = { insideHosts: ['gateway'], addressesOf }
+    const leaving = new AbortController()
+    const silent = Array.from({ length: 40 }, (_, i) =>
+      send(`http://engine-${i}.example/`, options, leaving.signal),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const started = performance.now()
+    expect(await send(`http://gateway:${port}/`, options)).toBe('inside')
+    expect(performance.now() - started).toBeLessThan(1_000)
+    leaving.abort()
+    await Promise.all(silent)
   })
 })
 
