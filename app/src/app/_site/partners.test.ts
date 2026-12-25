@@ -16,7 +16,7 @@ import { BAND_LOGO_AREA, FEATURED_PARTNERS, PARTNERS, WALL_LOGO_AREA, bandSize, 
  */
 
 const APP = fileURLToPath(new URL('../../..', import.meta.url))
-const PRIVACY = readFileSync(join(APP, 'src/app/(site)/privacy/page.tsx'), 'utf8')
+const PRIVACY = ['page.tsx', 'data-home.ts'].map((file) => readFileSync(join(APP, 'src/app/(site)/privacy', file), 'utf8')).join('\n')
 const fileOf = (src: string): string => join(APP, 'public', src)
 
 /** A logo file's own proportions: an SVG's viewBox, a PNG's header. */
