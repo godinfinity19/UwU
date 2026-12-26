@@ -33,6 +33,7 @@ function whereRuns(command) {
 const build = whereRuns('npm run cf:build')
 const share = whereRuns('npm run ui:check:worker')
 const deploy = whereRuns('npm run cf:deploy')
+const units = whereRuns('npm test --')
 const needsOf = (name) => [jobs[name].needs ?? []].flat()
 
 /** A job's `if`, answered as GitHub answers it: these conditions use only what the two languages share. */
@@ -75,6 +76,15 @@ test('the shares together are every group in every language, each once', () => {
     planOf(Object.fromEntries(Object.entries(settings).map(([name, value]) => [name, value.replace(/\$\{\{ matrix\.(\w+) \}\}/g, (_, axis) => matrix[axis])]))),
   )
   assert.deepEqual(shared.sort(), whole.sort())
+})
+
+test('the unit tests are shared out whole, a part a runner', () => {
+  // the last number is the matrix's own size, so a runner more or less can leave no part out
+  assert.equal(units.step.run, 'npm test -- --shard=${{ matrix.part }}/${{ strategy.job-total }}')
+  assert.equal(units.step.if, undefined, 'every part runs')
+  const parts = matrixJobs(jobs[units.name].strategy.matrix).map(({ part }) => part)
+  assert.deepEqual(parts, parts.map((_, at) => at + 1))
+  assert.equal(jobs[units.name].strategy['fail-fast'], false, 'a part that fails lets the other say what it found')
 })
 
 test('a group or a language that does not exist is refused, never left out in silence', () => {
