@@ -68,10 +68,10 @@ printf '127.0.0.1 localhost %s\n' "$HOST" > /etc/hosts
 # host was said to be ready by then. Each fails as often as a case says, or is where the power goes. dpkg and apt take
 # what a cut left half done as Ubuntu's own do, which `rehearsal/packages.sh` asks: a package unpacked `ahead` of what it
 # needs waits until apt mends that, and one to come `again` until apt is told so by its name. dpkg says 1 for such a
-# package and 2 for a lock that another holds.
+# package and 2 for a lock that another holds. apt keeps no list in an update that is told of no source.
 STAND_INS=(mount dpkg apt-get systemctl systemd-sysusers sync)
 mkdir "$WORK/bin"
-for name in curl install rm sed sha256sum touch; do ln -s "$(PATH=/usr/bin:/bin command -v "$name")" "$WORK/bin/$name"; done
+for name in curl install sed sha256sum touch; do ln -s "$(PATH=/usr/bin:/bin command -v "$name")" "$WORK/bin/$name"; done
 for name in "${STAND_INS[@]}"; do
   cat > "$WORK/bin/$name" <<SH_IN
 #!/bin/sh
@@ -90,6 +90,7 @@ case "$name \$half: \$*" in
   apt-get*--fix-broken*) half=\${half#ahead}; echo \$half > "$WORK/half"; [ -z "\$half" ] || exit 100 ;;
   apt-get\ again:*'--reinstall docker.io '*) echo > "$WORK/half" ;;
   apt-get\ a*install*) exit 100 ;;
+  apt-get*SourceList=/dev/null*SourceParts=/dev/null\ update) /bin/rm -f "$SPOILED" ;;
 esac
 SH_IN
   chmod +x "$WORK/bin/$name"
@@ -167,6 +168,13 @@ is_ready_without_what_was_spoiled() {
   grep -qx 'apt-get clean' "$WORK/asked" || fail "$1: the packages it brought were kept"
 }
 
+# What another has apt fetch is as that one left it.
+is_ready_with_all_it_had() {
+  is_ready "$1"
+  [ -e "$SPOILED" ] || fail "$1: its lists were taken away"
+  if grep -qx 'apt-get clean' "$WORK/asked"; then fail "$1: so were its packages"; fi
+}
+
 # Every boot waits for the disk until the host is ready, and never after it.
 waits_for_the_disk_until_ready() {
   : > "$WORK/asked"
@@ -174,8 +182,8 @@ waits_for_the_disk_until_ready() {
   if [ -e "$READY" ]; then echo -n; else echo 'mount -o remount,sync /'; fi | diff - "$WORK/asked" || fail "$1"
 }
 
-# boot <what it shows> <is_ready|is_bare|is_ready_without_what_was_spoiled> <tries> [served=<folder>] [product=N]
-#      [half=<ahead|again>] [<stand-in>=N]
+# boot <what it shows> <is_ready|is_bare|is_ready_without_what_was_spoiled|is_ready_with_all_it_had> <tries>
+#      [served=<folder>] [product=N] [half=<ahead|again>] [<stand-in>=N]
 # where N is how often each fails before it works, or `cut` for the power that goes while it works
 boot() {
   local served=$SERVED product=0 half='' tries=0 name told
@@ -212,7 +220,7 @@ boot 'the packages come, then the program, known by its digest, and it is starte
 boot 'a product that is down, then does not serve it yet, then hangs up half way, is asked again' is_ready 4 product=3
 boot 'an archive that is down is asked again, with nothing kept that a cut may have spoiled' \
   is_ready_without_what_was_spoiled 2 apt-get=1
-boot 'its lists are not kept either when another holds its packages' is_ready_without_what_was_spoiled 2 apt-get=2
+boot 'a lock of apt that another holds is waited for, with nothing of its own taken away' is_ready_with_all_it_had 2 apt-get=2
 boot 'a lock of dpkg that another holds is waited for' is_ready 3 dpkg=2
 boot 'it is, whatever the other is in the middle of' is_ready 3 dpkg=2 half=ahead
 boot 'a package the power was cut in is brought again, by its name' is_ready 1 half=again

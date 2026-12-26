@@ -2,14 +2,14 @@
 # What a power cut leaves of the packages a first boot brings: each state made by hand in a container of Ubuntu's own,
 # and then the script's packages step, with the real dpkg and apt, tried as often as its unit would. `first-boot.sh`
 # plays both with stand-ins, and `run.sh` meets whichever of these its one cut happens to leave. By hand, after a change
-# to that step; it needs Docker, python3 and Ubuntu's archive, and about three minutes.
+# to that step; it needs Docker, python3 and Ubuntu's archive, and about four minutes.
 #
 # USAGE  bash runtime/agent/tests/rehearsal/packages.sh [<state>...]
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 HOST=uwu-agent-trial-packages
-STATES=(nothing ahead again both dependency begun over-itself library spoiled locked working)
+STATES=(nothing ahead again both dependency begun over-itself library spoiled locked working listing)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"; docker image rm "$HOST" >/dev/null 2>&1 || true' EXIT
 
@@ -38,8 +38,13 @@ unpack() { dpkg --unpack "$@" >/dev/null 2>&1 || true; }
 # dpkg's own word for a package at the moment of the cut
 says() { sed -i "/^Package: $1\$/,/^\$/ s/^Status: .*/Status: install $2/" /var/lib/dpkg/status; }
 zeros() { local file; for file in "$@"; do head -c "$(stat -c %s "$file")" /dev/zero > /tmp/zeros; cp /tmp/zeros "$file"; done; }
-hold_the_lock() { perl -e 'use Fcntl; my $all = pack "s s l! l! i", F_WRLCK, 0, 0, 0, 0; for (qw(lock-frontend lock)) {
-  open my $lock, ">", "/var/lib/dpkg/$_"; fcntl $lock, F_SETLK, $all or die; push @held, $lock } sleep 6' & sleep 1; }
+# hold <a lock>... as another program does for as long as it works, which is until it is killed
+hold() {
+  perl -e 'use Fcntl; my $all = pack "s s l! l! i", F_WRLCK, 0, 0, 0, 0; for (@ARGV) {
+    open my $lock, ">", $_; fcntl $lock, F_SETLK, $all or die; push @held, $lock } open my $told, ">", "/tmp/held"; sleep' "$@" &
+  until [ -e /tmp/held ]; do sleep 0.1; done
+}
+hold_dpkg() { hold /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock; }
 case $1 in
   nothing) ;;
   # a package on the disk before what it needs, in the order apt gives them to dpkg
@@ -57,12 +62,15 @@ case $1 in
   library) apt-get --yes --no-install-recommends install curl=8.5.0-2ubuntu10 libcurl4t64=8.5.0-2ubuntu10 >/dev/null 2>&1
     apt-get download curl >/dev/null 2>&1; unpack curl_*.deb ;;
   spoiled) unpack docker.io_*.deb; zeros containerd_*.deb /var/lib/apt/lists/*Packages* ;;
-  # another's work, about to begin or in the middle of a package, which is waited for with nothing of its own taken away
-  locked) hold_the_lock ;;
-  working) unpack docker.io_*.deb; hold_the_lock ;;
+  # another's work, about to begin, in the middle of a package or of the lists, as Ubuntu's own is in a server's first
+  # minutes: it is waited for with nothing of its own taken away
+  locked) hold_dpkg ;;
+  working) unpack docker.io_*.deb; hold_dpkg ;;
+  listing) echo half > /var/lib/apt/lists/partial/another_Packages; hold /var/lib/apt/lists/lock ;;
   *) echo "packages.sh: $1 is no state of it" >&2; exit 2 ;;
 esac
-lists() { find /var/lib/apt/lists -name '*Packages*' | wc -l; }
+# each by its name and the very file it is, the lock among them
+lists() { find /var/lib/apt/lists -printf '%P %i\n' | sort; }
 had=$(lists)
 for try in 1 2 3; do
   if sh -s < /step > /tmp/said 2>&1; then
@@ -70,7 +78,8 @@ for try in 1 2 3; do
       echo "ok  $1, at try $try" && exit
     break
   fi
-  case $1 in locked | working) [ "$(lists)" = "$had" ] || break; sleep 4 ;; esac
+  # the other works through two tries, and has ended before the third
+  case $1 in locked | working | listing) [ "$(lists)" = "$had" ] || break; [ "$try" = 1 ] || kill $! ;; esac
 done
 tail -n 5 /tmp/said; dpkg --audit; echo "FAILED: $1"; exit 1
 SH

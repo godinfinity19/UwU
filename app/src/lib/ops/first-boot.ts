@@ -154,16 +154,19 @@ function readerIn(text: string): Reader | null {
  * other answers are no work for apt: 2 is a lock that another program holds, as Ubuntu's own upgrade does in a server's
  * first minutes, and going on would take away what that one is unpacking.
  *
- * A download that a cut spoiled, which apt would find bad at every try and never bring again, goes with the try that failed.
+ * A download that a cut spoiled, which apt would find bad at every try and never bring again, goes with the try that
+ * failed: an update that is told of no source keeps no list. apt does it behind its own lock, so the lists that another
+ * is fetching just then, as Ubuntu's own update does in those minutes too, are let be.
  */
 function bringPackages(): string[] {
   const install = 'apt-get --quiet --yes --option Dpkg::Options::=--force-confold --no-install-recommends install';
+  const noSource = '--option Dir::Etc::SourceList=/dev/null --option Dir::Etc::SourceParts=/dev/null';
   const flagged = "dpkg-query --show --showformat '${db:Status-Eflag} ${binary:Package}\\n'";
   return [
     'export DEBIAN_FRONTEND=noninteractive',
     'dpkg --force-confold --configure -a || [ $? -eq 1 ]',
     `again=$(${flagged} | sed -n 's/^reinstreq /--reinstall /p')`,
-    `apt-get --quiet update && ( ${install} --fix-broken; ${install} $again ${PACKAGES} ) || { rm -rf /var/lib/apt/lists/*; apt-get clean; exit 1; }`,
+    `apt-get --quiet update && ( ${install} --fix-broken; ${install} $again ${PACKAGES} ) || { apt-get --quiet ${noSource} update && apt-get clean; exit 1; }`,
   ];
 }
 
