@@ -5,9 +5,9 @@
 
 mod common;
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
-use std::path::Path;
 use std::time::Duration;
 
 use common::issued::{enrollment, issue, manifest, signer_hex, stack_of, Issued};
@@ -16,10 +16,15 @@ use common::program::Recorded;
 use common::root::Root;
 use common::server::Server;
 use common::{release, NOW};
-use uwu_agent::{Action, Component, Ended, Generation, Host, Manifest, NotInstalled, Reason, Systemd};
+use uwu_agent::{Action, Component, Ended, Generation, Host, Manifest, NotInstalled, NotTaken, Reason, Systemd};
 use Component::{Engine, Media};
 
 const ENGINE_STAYS: &str = "engine runs on in this release: its data is past the one before it";
+
+/// A Docker that makes an engine's container of these images and cannot start it.
+fn starts_no(engine: char) -> String {
+    format!(r#"case "$*" in *--detach*) case "$IMAGE_N8N" in *{engine}) exit 1;; esac;; *' ps '*) echo created;; esac"#)
+}
 
 /// Both components, the engine of one version and the media service of another.
 fn images(engine: char, media: char) -> Vec<u8> {
@@ -35,12 +40,12 @@ fn issued(number: u64, back: Option<u64>, artifact: &[u8]) -> (Manifest, Issued)
 
 // ── Root's half ─────────────────────────────────────────────────────────────
 
-/// A host whose engine was installed from each of these in turn, each release naming the one before it as its way back.
+/// A host whose engine was started on each of these in turn, each release naming the one before it as its way back.
 fn after(engines: &[char]) -> Root {
     let root = Root::prepared(&enrollment(Some(&signer_hex())));
     for (number, engine) in (1..).zip(engines) {
         hand(&root, number, &[(Engine, *engine)]);
-        root.install(Engine).unwrap_or_else(|e| panic!("{e:?}"));
+        root.install_and_start(Engine);
     }
     root.docker.asked();
     root
@@ -65,9 +70,9 @@ fn is_refused(root: &Root, component: Component) {
     assert_eq!(root.docker.asked(), Vec::<String>::new());
 }
 
-fn is_installed(root: &Root, component: Component, file: &str) {
+fn is_started_on(root: &Root, component: Component, file: &str) {
     root.fetch(component).unwrap_or_else(|e| panic!("{e:?}"));
-    root.install(component).unwrap_or_else(|e| panic!("{e:?}"));
+    root.install_and_start(component);
     assert_eq!(root.files(), [file]);
 }
 
@@ -82,9 +87,9 @@ fn an_engine_is_not_given_the_images_it_was_moved_on_from() {
     }
 
     hand(&root, 3, &[(Engine, '2')]);
-    is_installed(&root, Engine, "engine.env 2");
+    is_started_on(&root, Engine, "engine.env 2");
     hand(&root, 4, &[(Engine, '3')]);
-    is_installed(&root, Engine, "engine.env 3");
+    is_started_on(&root, Engine, "engine.env 3");
     for (number, left) in [(5, '1'), (5, '2')] {
         root.docker.asked();
         hand(&root, number, &[(Engine, left)]);
@@ -99,7 +104,7 @@ fn an_engine_goes_back_to_a_release_of_the_images_it_runs() {
 
     hand(&root, 1, &[(Engine, '1')]);
 
-    is_installed(&root, Engine, "engine.env 1");
+    is_started_on(&root, Engine, "engine.env 1");
 }
 
 /// What it keeps on the disk outlives a component that leaves the host.
@@ -113,7 +118,7 @@ fn an_engine_that_left_the_host_comes_back_as_it_was_and_not_as_before() {
 
         hand(&root, 4, &[(Engine, comes_back_as)]);
         if may {
-            is_installed(&root, Engine, &format!("engine.env {comes_back_as}"));
+            is_started_on(&root, Engine, &format!("engine.env {comes_back_as}"));
         } else {
             is_refused(&root, Engine);
         }
@@ -126,22 +131,26 @@ fn the_media_service_goes_back_to_any_images() {
     let root = Root::prepared(&enrollment(Some(&signer_hex())));
     for (number, version) in [(1, '1'), (2, '2'), (3, '1')] {
         hand(&root, number, &[(Media, version)]);
-        is_installed(&root, Media, &format!("media.env {version}"));
+        is_started_on(&root, Media, &format!("media.env {version}"));
     }
 }
 
-/// A host whose program did not write down yet what its engine has run says it by what it runs.
+/// It was only told of them, and Docker could not start it on them, or was not asked to yet: nothing moved its data on.
 #[test]
-fn an_engine_installed_before_this_was_kept_is_not_given_older_images_either() {
-    let root = after(&['1']);
-    fs::remove_file(root.stacks().join("engine.ran")).unwrap_or_else(|e| panic!("{e}"));
-    hand(&root, 2, &[(Engine, '2')]);
-    is_installed(&root, Engine, "engine.env 2");
-    root.docker.asked();
+fn an_engine_goes_back_from_images_it_never_ran() {
+    for is_tried in [true, false] {
+        let root = after(&['1']);
+        hand(&root, 2, &[(Engine, '2')]);
+        root.install(Engine).unwrap_or_else(|e| panic!("{e:?}"));
+        if is_tried {
+            root.docker.answers(&starts_no('2'));
+            assert!(matches!(root.take(Engine), Err(NotTaken::NotStarted)));
+        }
 
-    hand(&root, 1, &[(Engine, '1')]);
+        hand(&root, 1, &[(Engine, '1')]);
 
-    is_refused(&root, Engine);
+        is_started_on(&root, Engine, "engine.env 1");
+    }
 }
 
 // ── a whole server ──────────────────────────────────────────────────────────
@@ -241,8 +250,82 @@ fn the_line_that_says_it_is_stuck_says_what_stopped_its_way_back() {
     assert_eq!(server.said.last(), Some(&line), "{:?}", server.said);
 }
 
-/// It fell while it took the next release: what its unit starts by then is the stack file as Root left it, and that
-/// names the images the engine was moved on to.
+/// A server that runs release 1 and is offered release 2, whose engine and media service are both newer and both well.
+fn offered_a_newer_engine() -> Server {
+    let mut server = Server::new();
+    offer(&server, 1, None, &images('1', '1'));
+    assert!(server.run(4));
+    offer(&server, 2, Some(1), &images('2', '2'));
+    server
+}
+
+/// Nothing moved the engine's data on, so nothing keeps it from the images it runs: not the way back, not a release of
+/// them later, and not the next boot. Nor was the engine left behind by those it never came to run.
+#[test]
+fn a_release_that_fails_before_its_engine_was_started_anew_goes_back_whole() {
+    for step in ["install media", "restart engine"] {
+        let mut server = offered_a_newer_engine();
+        server.machine.borrow_mut().fails = BTreeMap::from([(step, 3)]);
+
+        server.run(9);
+
+        assert_eq!(files(&server), ["engine.env 1", "media.env 1"], "{step}");
+        assert_eq!(server.reports().last(), Some(&(2, Ended::RolledBack)), "{step}");
+        for (number, back, engine) in [(3, 1, '1'), (4, 3, '2')] {
+            offer(&server, number, Some(back), &images(engine, '3'));
+            server.run(5);
+            assert_eq!(server.reports().last(), Some(&(number, Ended::Healthy)), "{step}");
+        }
+    }
+}
+
+/// The same where it is Docker that cannot start it on them, whatever the service manager says of its unit: that is up
+/// again with the engine of before.
+#[test]
+fn a_release_whose_engine_cannot_be_started_goes_back_whole() {
+    let mut server = offered_a_newer_engine();
+    if let Some(root) = &server.machine.borrow().root {
+        root.docker.answers(&starts_no('2'));
+    }
+
+    server.run(9);
+
+    assert_eq!(files(&server), ["engine.env 1", "media.env 1"], "{:?}", server.said);
+    assert_eq!(server.reports().last(), Some(&(2, Ended::RolledBack)));
+}
+
+/// What a boot starts was seen well here, until the engine is to be started on the next: whoever is there to look at how
+/// that one does is there only then.
+#[test]
+fn a_boot_starts_the_engine_of_before_until_its_restart_was_asked_for() {
+    let mut whole = offered_a_newer_engine();
+    let begun = whole.asked_of_the_machine() as u32;
+    whole.run(6);
+    assert_eq!(whole.reports(), [(1, Ended::Healthy), (2, Ended::Healthy)]);
+
+    for step in begun + 1..=whole.asked_of_the_machine() as u32 {
+        for cut in [Cut::Before(step), Cut::After(step)] {
+            let mut server = offered_a_newer_engine();
+            server.machine.borrow_mut().cuts.push(cut);
+
+            assert!(!server.run(6), "{cut:?}");
+
+            let asked = server.machine.borrow().asked[begun as usize..].to_vec();
+            let was_to_start_anew = asked.iter().any(|asked| asked == "restart engine");
+            assert!(
+                was_to_start_anew || files(&server)[0] == "engine.env 1",
+                "{cut:?}: {:?}",
+                files(&server)
+            );
+            server.run_until_it_stands(6);
+            assert_eq!(files(&server), ["engine.env 2", "media.env 2"], "{cut:?}");
+            assert_eq!(server.reports().last(), Some(&(2, Ended::Healthy)), "{cut:?}");
+        }
+    }
+}
+
+/// It fell while it took the next release: what its unit starts by then is its stack file, and that names the images the
+/// engine was moved on to.
 #[test]
 fn an_engine_that_falls_after_that_is_started_on_the_images_it_was_moved_on_to() {
     let mut server = offered_a_newer_engine_and_a_sick_media_service();
@@ -255,6 +338,8 @@ fn an_engine_that_falls_after_that_is_started_on_the_images_it_was_moved_on_to()
         .map(Root::stacks)
         .unwrap_or_default();
     let asked = Disk::new();
+    let next = asked.home.join("artifact");
+    fs::write(&next, images('2', '3')).unwrap_or_else(|e| panic!("{e}"));
     let started = asked.home.join("started");
     let manager = Recorded::new(
         &asked.home,
@@ -273,7 +358,7 @@ fn an_engine_that_falls_after_that_is_started_on_the_images_it_was_moved_on_to()
         ..Systemd::new(asked.home.clone(), Duration::ZERO)
     };
 
-    host.run(Action::Restart(Engine), Path::new("the artifact a start does not read"))
+    host.run(Action::Restart(Engine), &next)
         .unwrap_or_else(|e| panic!("{e}"));
 
     let started = fs::read_to_string(&started).unwrap_or_else(|e| panic!("nothing was started: {e}"));
@@ -328,8 +413,8 @@ fn the_stack_of_before_issued_anew_is_refused_at_once_and_nothing_is_brought_for
 #[test]
 fn a_release_whose_generation_is_over_leaves_an_engine_it_moved_on_too() {
     let mut server = offered_a_newer_engine_and_a_sick_media_service();
-    let install_of_the_engine = server.asked_of_the_machine() as u32 + 3;
-    server.machine.borrow_mut().cuts.push(Cut::After(install_of_the_engine));
+    let start_of_the_engine = server.asked_of_the_machine() as u32 + 5;
+    server.machine.borrow_mut().cuts.push(Cut::After(start_of_the_engine));
     assert!(!server.run(4));
     let third = images('2', '3');
     server.office.borrow_mut().generation = 4;

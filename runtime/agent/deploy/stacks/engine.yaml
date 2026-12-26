@@ -1,8 +1,9 @@
 # The engine of a managed server: n8n, closed (ADR-080), with its SQLite in a volume of its own as every engine of the
 # product runs today.
 #
-# A part of the agent's program and never of a release, which names the image and nothing else (`src/shape.rs`). Root's
-# one-shot writes it to /etc/uwu-stacks/engine.yaml when it installs the component: a change made there is lost.
+# A part of the agent's program and never of a release, which names the image and nothing else (`src/shape.rs`). The
+# engine's own unit writes it to /etc/uwu-stacks/engine.yaml as it is started on a release (`src/take.rs`): a change made
+# there is lost.
 name: uwu-engine
 
 services:

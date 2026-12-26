@@ -11,13 +11,13 @@ use crate::stack::Stack;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Run {
     /// Its Compose file, the same whatever its images.
-    pub shape: &'static str,
+    pub shape: String,
     /// The variables that say which image fills each of its containers.
     pub images: String,
 }
 
 /// None for a component there is nothing to run as yet.
-fn shape_of(component: Component) -> Option<&'static str> {
+pub(crate) fn shape_of(component: Component) -> Option<&'static str> {
     match component {
         Component::Engine => Some(include_str!("../deploy/stacks/engine.yaml")),
         Component::Media => Some(include_str!("../deploy/stacks/media.yaml")),
@@ -44,6 +44,7 @@ impl Stack {
             if named != variables_in(shape) {
                 return Err("a stack with the images its components run, each of them and no other");
             }
+            let shape = shape.to_owned();
             runs.insert(component, Run { shape, images });
         }
         Ok(runs)

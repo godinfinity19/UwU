@@ -1,6 +1,6 @@
-//! Root's half of an install: what it is handed it checks again by itself, before it brings an image and before it writes
-//! what the one component it was started for runs by, and nothing of another's. Docker is a recorded stand-in here; no
-//! image is brought.
+//! Root's half of an install: what it is handed it checks again by itself, before it brings an image and before it tells
+//! the one component it was started for of it, and no other. What that one runs by changes as it is started (`take.rs`).
+//! Docker is a recorded stand-in here; no image is brought.
 
 mod common;
 
@@ -15,7 +15,6 @@ use uwu_agent::{Component, NotInstalled};
 
 const BOTH: [Component; 2] = [Component::Engine, Component::Media];
 const ENGINE: &str = include_str!("../deploy/stacks/engine.yaml");
-const MEDIA: &str = include_str!("../deploy/stacks/media.yaml");
 
 fn first() -> Issued {
     let artifact = stack('1', &BOTH);
@@ -46,30 +45,45 @@ fn mode_of(path: &Path) -> u32 {
 }
 
 #[test]
-fn it_writes_what_the_component_it_was_started_for_runs_by_and_nothing_of_another() {
+fn it_tells_the_component_it_was_started_for_of_its_images_and_no_other() {
     let root = Root::handed(&prepared(), &first());
 
     root.install(Component::Engine).unwrap_or_else(|e| panic!("{e:?}"));
 
+    assert_eq!(names_in(&root.told()), ["engine.env"]);
+    let told = root.told().join("engine.env");
     assert_eq!(
-        names_in(&root.stacks()),
-        ["engine.env", "engine.newest", "engine.ran", "keys"]
-    );
-    assert_eq!(
-        read(&root.stacks().join("engine.env")),
+        read(&told),
         format!("IMAGE_N8N=registry.example.test/uwu/n8n@sha256:{}\n", "1".repeat(64))
     );
-    // the agent asks both, by its own user, before it has an image brought
-    for asked in ["engine.env", "engine.ran"] {
-        assert_eq!(mode_of(&root.stacks().join(asked)), 0o644, "{asked}");
-    }
-    assert_eq!(names_in(&root.shapes()), ["engine.yaml"]);
-    assert_eq!(read(&root.shapes().join("engine.yaml")), ENGINE);
+    // the agent asks it, by its own user, whether the component is still told
+    assert_eq!(mode_of(&told), 0o644);
 
     root.install(Component::Media).unwrap_or_else(|e| panic!("{e:?}"));
 
-    assert_eq!(root.files(), ["engine.env 1", "media.env 1"]);
-    assert_eq!(read(&root.shapes().join("media.yaml")), MEDIA);
+    assert_eq!(root.told_files(), ["engine.env 1", "media.env 1"]);
+}
+
+/// What the host starts after a power cut is what it ran: the component is not named by the images of a release yet, on
+/// a host that has it and on one that never had.
+#[test]
+fn a_component_that_was_told_of_a_release_still_runs_by_the_one_before() {
+    let root = Root::handed(&prepared(), &first());
+    root.install(Component::Engine).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(names_in(&root.stacks()), ["engine.newest", "keys"]);
+    root.take(Component::Engine).unwrap_or_else(|e| panic!("{e:?}"));
+    let shape = root.shapes().join("engine.yaml");
+    fs::write(&shape, "an older program's").unwrap_or_else(|e| panic!("{e}"));
+    let artifact = stack('2', &BOTH);
+    root.hand(&issue(&manifest(2, None, &artifact), &artifact));
+
+    root.install(Component::Engine).unwrap_or_else(|e| panic!("{e:?}"));
+
+    assert_eq!(names_in(&root.stacks()), ["engine.env", "engine.newest", "keys"]);
+    assert_eq!(root.files(), ["engine.env 1"]);
+    assert_eq!(read(&shape), "an older program's");
+    root.cut();
+    assert_eq!(root.told_files(), Vec::<String>::new());
 }
 
 /// What Root is started for, by the agent's word: `uwu-fetch@.service` and `uwu-install@.service`.
@@ -81,7 +95,8 @@ const FETCH_AND_INSTALL: [OneShot; 2] = [Root::fetch, Root::install];
 fn the_images_are_on_the_host_before_a_word_of_the_component_is() {
     for one_shot in FETCH_AND_INSTALL {
         let root = Root::handed(&prepared(), &first());
-        let folders = format!("{} {}", root.stacks().display(), root.shapes().display());
+        let folders = [root.stacks(), root.shapes(), root.told()].map(|folder| folder.display().to_string());
+        let folders = folders.join(" ");
         root.docker
             .answers(&format!("cat > \"$0.read\"; find {folders} -mindepth 1 > \"$0.stood\""));
 
@@ -123,9 +138,9 @@ fn docker_is_pointed_at_the_sign_in_root_was_handed_and_told_nothing_but_the_ima
 #[test]
 fn a_fetch_leaves_the_host_as_it_was_whether_the_images_came_or_not() {
     let root = Root::handed(&prepared(), &first());
-    root.install(Component::Engine).unwrap_or_else(|e| panic!("{e:?}"));
+    root.install_and_start(Component::Engine);
     let as_it_was = || {
-        ["engine.env", "engine.newest", "engine.ran", "keys/engine.key"]
+        ["engine.env", "engine.newest", "keys/engine.key"]
             .map(|name| read(&root.stacks().join(name)))
             .to_vec()
     };
@@ -144,35 +159,24 @@ fn a_fetch_leaves_the_host_as_it_was_whether_the_images_came_or_not() {
                 "{component:?}: {ended:?}"
             );
         }
-        assert_eq!(
-            names_in(&root.stacks()),
-            ["engine.env", "engine.newest", "engine.ran", "keys"]
-        );
+        assert_eq!(names_in(&root.stacks()), ["engine.env", "engine.newest", "keys"]);
         assert_eq!(names_in(&root.shapes()), ["engine.yaml"]);
+        assert_eq!(names_in(&root.told()), Vec::<String>::new());
         assert_eq!(as_it_was(), before);
     }
 }
 
-/// The shape is the program's, so another program may bring another, and a component told of one and not the other may
-/// not start at the next boot.
 #[test]
-fn images_that_cannot_be_brought_leave_the_component_as_it_was() {
+fn a_component_is_told_nothing_of_images_that_cannot_be_brought() {
     let root = Root::handed(&prepared(), &first());
-    root.install(Component::Engine).unwrap_or_else(|e| panic!("{e:?}"));
-    let shape = root.shapes().join("engine.yaml");
-    fs::write(&shape, "an older program's").unwrap_or_else(|e| panic!("{e}"));
-    let artifact = stack('2', &BOTH);
-    root.hand(&issue(&manifest(2, None, &artifact), &artifact));
     root.docker.answers("exit 1");
 
     assert!(matches!(root.install(Component::Engine), Err(NotInstalled::NoImages)));
 
-    assert_eq!(root.files(), ["engine.env 1"]);
-    assert_eq!(read(&shape), "an older program's");
+    assert_eq!(root.told_files(), Vec::<String>::new());
     root.docker.answers("exit 0");
     root.install(Component::Engine).unwrap_or_else(|e| panic!("{e:?}"));
-    assert_eq!(root.files(), ["engine.env 2"]);
-    assert_eq!(read(&shape), ENGINE);
+    assert_eq!(root.told_files(), ["engine.env 1"]);
 }
 
 /// The media service is spoken to with its key, and n8n seals what a customer saved with its own: another would shut out
@@ -196,7 +200,7 @@ fn a_component_s_key_is_made_here_once_and_kept() {
         let artifact = stack('2', &BOTH);
         root.hand(&issue(&manifest(2, None, &artifact), &artifact));
         root.install(component).unwrap_or_else(|e| panic!("{e:?}"));
-        assert_eq!(root.files(), [format!("{}.env 2", component.name())]);
+        assert_eq!(root.told_files(), [format!("{}.env 2", component.name())]);
         assert!(read(&folder.join(&file)) == key, "another key");
 
         let another = Root::handed(&prepared(), &first());
@@ -238,15 +242,17 @@ fn a_stack_nothing_here_runs_whole_is_refused_before_anything_changes() {
         }
 
         assert_eq!(names_in(&root.stacks()), Vec::<String>::new());
-        assert_eq!(names_in(&root.shapes()), Vec::<String>::new());
+        assert_eq!(names_in(&root.told()), Vec::<String>::new());
         assert_eq!(root.docker.asked(), Vec::<String>::new());
     }
 }
 
+/// What it was told of and never took goes too, or its next start would bring it back.
 #[test]
 fn a_component_the_release_does_not_name_leaves_the_host() {
     let root = Root::handed(&prepared(), &first());
-    root.install(Component::Engine).unwrap_or_else(|e| panic!("{e:?}"));
+    root.install_and_start(Component::Engine);
+    root.install_and_start(Component::Media);
     root.install(Component::Media).unwrap_or_else(|e| panic!("{e:?}"));
     root.docker.asked();
     let artifact = stack('2', &[Component::Engine]);
@@ -260,12 +266,13 @@ fn a_component_the_release_does_not_name_leaves_the_host() {
         .unwrap_or_else(|e| panic!("{e:?}"));
 
     assert_eq!(root.files(), ["engine.env 1"]);
+    assert_eq!(root.told_files(), Vec::<String>::new());
     assert_eq!(root.docker.asked(), Vec::<String>::new());
 }
 
 /// Whoever holds the agent can start both as often as it likes, with whatever it likes in the folder it hands over.
 #[test]
-fn what_the_agent_hands_it_is_checked_again_and_nothing_is_brought_or_written_from_anything_else() {
+fn what_the_agent_hands_it_is_checked_again_and_nothing_is_brought_or_told_from_anything_else() {
     let good = first();
     let other = stack('6', &BOTH);
     let forged = {
@@ -309,7 +316,7 @@ fn what_the_agent_hands_it_is_checked_again_and_nothing_is_brought_or_written_fr
             assert!(matches!(ended, Err(NotInstalled::Refused(_))), "{name}: {ended:?}");
         }
 
-        assert_eq!(root.files(), Vec::<String>::new(), "{name}");
+        assert_eq!(root.told_files(), Vec::<String>::new(), "{name}");
         assert_eq!(root.docker.asked(), Vec::<String>::new(), "{name}");
     }
 }
@@ -334,7 +341,7 @@ fn a_host_that_was_brought_no_signer_s_key_brings_and_installs_nothing() {
             );
         }
 
-        assert_eq!(root.files(), Vec::<String>::new());
+        assert_eq!(root.told_files(), Vec::<String>::new());
         assert_eq!(root.docker.asked(), Vec::<String>::new());
     }
 }

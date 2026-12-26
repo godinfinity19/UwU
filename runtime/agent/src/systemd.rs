@@ -16,6 +16,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::disk::kept;
 use crate::home::Host;
 use crate::product::now_ms;
 use crate::ran::Ran;
@@ -42,6 +43,8 @@ pub struct Systemd {
     pub home: PathBuf,
     /// Where Root keeps the stack file of each installed component.
     pub stacks: PathBuf,
+    /// Where Root tells a component of the images it is to run by next (`Installer`).
+    pub told: PathBuf,
     pub doors: Vec<(Component, SocketAddr)>,
     /// How long the components have to answer.
     pub patience: Duration,
@@ -58,6 +61,7 @@ impl Systemd {
             systemctl: PathBuf::from("/usr/bin/systemctl"),
             home,
             stacks: PathBuf::from("/var/lib/uwu-stacks"),
+            told: PathBuf::from("/run/uwu-stacks"),
             doors: Component::ALL.map(|component| (component, door(component))).to_vec(),
             patience,
             root_within: ROOT_WITHIN,
@@ -113,7 +117,31 @@ impl Systemd {
         Ok(jobs.is_empty())
     }
 
-    /// Have the component run what Root's one-shot wrote. One that is up takes only what differs from what it runs
+    fn install(&self, component: Component, artifact: &Path) -> io::Result<()> {
+        self.hand(artifact)?;
+        self.ask(&["start", installer(component)]).map(drop)
+    }
+
+    /// Have the component run by what the release says. What Root told it of stands in the host's memory, so it is told
+    /// once more where the power went since. Whether it took that is read from its stack file, which its unit writes
+    /// only as it starts it on them (`Taker`): the unit itself is up all the same, with what the component ran before.
+    fn start_anew(&self, component: Component, artifact: &Path) -> io::Result<()> {
+        let images = images_in(artifact, component)?;
+        let is_told = images.is_some() && said_in(&self.told, component)? == images;
+        if !is_told && said_in(&self.stacks, component)? != images {
+            self.install(component, artifact)?;
+        }
+        self.renew(component)?;
+        if said_in(&self.stacks, component)? == images {
+            return Ok(());
+        }
+        Err(io::Error::other(format!(
+            "{} was not started by what the release says: see the journal of its unit",
+            component.name()
+        )))
+    }
+
+    /// Have the component take what Root told it of. One that is up takes only what differs from what it runs
     /// (`ExecReload=`), so a customer's work is not stopped for a release that changes nothing of it. One that did not
     /// answer before and does not after was sick and differs in nothing: it is started anew. It has the time to come up
     /// first, since one that is busy, or was only just started, does not answer either.
@@ -182,8 +210,7 @@ impl Host for Systemd {
 
     /// One the release does not name leaves the host, whatever it has run.
     fn can_take(&self, component: Component, artifact: &Path) -> io::Result<bool> {
-        let stack = Stack::read(&fs::read(artifact)?).map_err(|_| io::Error::other("no stack document"))?;
-        let Some(images) = stack.file_of(component) else {
+        let Some(images) = images_in(artifact, component)? else {
             return Ok(true);
         };
         Ok(Ran::of(component, &self.stacks)?.admits(&images))
@@ -198,17 +225,25 @@ impl Host for Systemd {
     /// As above, a step ends once it is done or failed.
     fn run(&mut self, action: Action, artifact: &Path) -> io::Result<()> {
         match action {
-            Action::Install(component) => {
-                self.hand(artifact)?;
-                self.ask(&["start", installer(component)]).map(drop)
-            }
-            Action::Restart(component) => self.renew(component),
+            Action::Install(component) => self.install(component, artifact),
+            Action::Restart(component) => self.start_anew(component, artifact),
         }
     }
 
     fn is_healthy(&mut self) -> bool {
         self.comes_to(self.patience, || Ok(self.are_well())).unwrap_or(false)
     }
+}
+
+/// The images a release has the component run by, as its stack file would say them; none when it does not name it.
+fn images_in(artifact: &Path, component: Component) -> io::Result<Option<String>> {
+    let stack = Stack::read(&fs::read(artifact)?).map_err(|_| io::Error::other("no stack document"))?;
+    Ok(stack.file_of(component))
+}
+
+/// The images a file of the component's in this folder of Root's says.
+fn said_in(folder: &Path, component: Component) -> io::Result<Option<String>> {
+    kept(&folder.join(format!("{}.env", component.name())))
 }
 
 /// The unit a component runs as.

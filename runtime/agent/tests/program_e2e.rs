@@ -169,6 +169,8 @@ fn ends_as_its_service_file_counts_on() {
         &["install"],
         &["install", "../engine"],
         &["install", "engine", "media"],
+        &["take"],
+        &["take", "../engine"],
     ] {
         let output = Command::new(PROGRAM)
             .args(arguments)
@@ -177,7 +179,7 @@ fn ends_as_its_service_file_counts_on() {
         assert_eq!(output.status.code(), Some(64), "{arguments:?}");
         assert_eq!(
             String::from_utf8_lossy(&output.stderr),
-            "usage: uwu-agent run|setup|fetch|install engine|media|vault-runtime\n"
+            "usage: uwu-agent run|setup|fetch|install|take engine|media|vault-runtime\n"
         );
     }
 }
@@ -185,7 +187,7 @@ fn ends_as_its_service_file_counts_on() {
 /// Root's one-shots, started with nothing to bring or install from: each says what it lacks and ends as a unit that failed.
 #[test]
 fn brings_and_installs_nothing_it_was_not_handed() {
-    let folders = ["CREDENTIALS_DIRECTORY", "STATE_DIRECTORY", "CONFIGURATION_DIRECTORY"];
+    let folders = ["CREDENTIALS_DIRECTORY", "STATE_DIRECTORY", "RUNTIME_DIRECTORY"];
     let (enrolled, _home) = prepared(&closed_origin());
     for word in ["fetch", "install"] {
         let one_shot = |credentials: &Disk, without: &str| {
@@ -208,4 +210,57 @@ fn brings_and_installs_nothing_it_was_not_handed() {
             assert!(one_shot(&enrolled, folder).starts_with("the folders the service manager names"));
         }
     }
+}
+
+/// Before a component's unit starts it, at every start: where nothing was told there is nothing to do and nothing to say.
+#[test]
+fn a_component_that_was_told_of_nothing_takes_nothing() {
+    let folders = ["RUNTIME_DIRECTORY", "STATE_DIRECTORY", "CONFIGURATION_DIRECTORY"];
+    let host = Disk::new();
+    let take = |without: &str| {
+        let mut command = Command::new(PROGRAM);
+        command.args(["take", "engine"]).env_clear();
+        for folder in folders.into_iter().filter(|folder| *folder != without) {
+            command.env(folder, &host.home);
+        }
+        ended(&mut command)
+    };
+
+    assert_eq!(take(""), (Some(0), Vec::new()));
+    for folder in folders {
+        let (code, said) = take(folder);
+        assert_eq!(code, Some(78));
+        assert_eq!(
+            (&said[0]["event"], &said[0]["what"]),
+            (&"refused".into(), &"take".into())
+        );
+    }
+}
+
+/// Whoever looks for why a release did not take finds it where the unit writes.
+#[test]
+fn a_component_that_does_not_take_what_it_was_told_of_says_why() {
+    let (told, host) = (Disk::new(), Disk::new());
+    for (folder, name, images) in [
+        (&host, "engine.ran", "of before\nof now\n"),
+        (&host, "engine.env", "of now\n"),
+        (&told, "engine.env", "of before\n"),
+    ] {
+        fs::write(folder.home.join(name), images).unwrap_or_else(|e| panic!("{name}: {e}"));
+    }
+
+    let (code, said) = ended(
+        Command::new(PROGRAM)
+            .args(["take", "engine"])
+            .env_clear()
+            .env("RUNTIME_DIRECTORY", &told.home)
+            .env("STATE_DIRECTORY", &host.home)
+            .env("CONFIGURATION_DIRECTORY", &host.home),
+    );
+
+    assert_eq!(code, Some(78));
+    assert_eq!(
+        (&said[0]["event"], &said[0]["why"]),
+        (&"refused".into(), &"images its data was not moved on from".into())
+    );
 }
