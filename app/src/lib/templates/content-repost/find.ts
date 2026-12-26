@@ -84,3 +84,15 @@ export const REFUSAL_WORDS = {
   length: 'lts.refuse.length',
   many: 'lts.refuse.many',
 } satisfies Record<FindRefusal, MessageKey>;
+
+/** The sentence a person reads when the video a link names is not taken. */
+export const LINK_WORDS = {
+  'not-yours': 'lts.link.notYours',
+  'not-found': 'lts.link.notFound',
+  'not-public': 'lts.link.notPublic',
+  'not-ready': 'lts.link.notReady',
+  'no-length': 'lts.link.noLength',
+  short: 'lts.link.short',
+  live: 'lts.link.live',
+  gone: 'lts.link.gone',
+} satisfies Record<LinkRefusal, MessageKey>;

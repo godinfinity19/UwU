@@ -24,6 +24,8 @@ const ROUTE_OF: Readonly<Record<string, string>> = {
   readChannelVideos: 'app/api/channel-videos/route.ts',
   findOwnVideo: 'app/api/channel-videos/find/route.ts',
   walkChannels: 'app/api/channel-videos/walk/route.ts',
+  readVideoLink: 'app/api/channel-videos/link/route.ts',
+  checkOwnFile: 'app/api/channel-videos/check/route.ts',
   readGoogleWay: 'app/api/google-way/route.ts',
   writeWords: 'app/api/clips/[run]/editor/[ask]/route.ts',
   writeHook: 'app/api/clips/[run]/editor/[ask]/route.ts',

@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { fail, isFailure, readFailed, type Failure } from '@/lib/action-result';
+import { askableChannels } from '@/lib/automation/channels';
 import { listAccounts } from '@/lib/publishing/accounts';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { DURATION_TOLERANCE_MS, fileTitleKeys, matchKind, titleKey } from '@/lib/youtube/match';
@@ -41,8 +42,7 @@ export async function provenVideo(orgId: string, { videoId, accountId, file }: N
   if (kind === 'studio') {
     const accounts = await listAccounts(orgId);
     if (isFailure(accounts)) return accounts;
-    const channels = accounts.filter((account) => account.platform === 'youtube' && account.status === 'connected').map((account) => account.id);
-    const twin = await refuseTwin(orgId, channels, videoId, file);
+    const twin = await refuseTwin(orgId, askableChannels(accounts), videoId, file);
     if (twin) return twin;
   }
   return { record, facts: { title, channel } };
