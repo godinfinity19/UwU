@@ -169,12 +169,11 @@ export async function loadWorkspace(supabase: SupabaseClient<Database>, orgId: s
   const read = () => readCollections(supabase, orgId);
   let isShedding = false;
   const collections = kept
-    ? kept.cache.remember({ orgId, role: kept.role }, summaryCodec(orgId, { degraded: [], failed: [] }), async () => {
-        const found = await read();
+    ? kept.cache.remember({ orgId, role: kept.role }, summaryCodec(orgId, { degraded: [], failed: [] }), read, {
         /* asked after the rows: someone put out of the organization meanwhile reads it as empty, which is not it */
-        const holds = found.isWhole && ((await countMembers(supabase, orgId)).count ?? 0) > 0;
-        return { ...found, isWhole: holds };
-      }, () => { isShedding = true; })
+        mayKeep: async () => ((await countMembers(supabase, orgId)).count ?? 0) > 0,
+        onDown: () => { isShedding = true; },
+      })
     : read();
   const [{ data: found, dropped, degraded, failed, readAt }, members] = await Promise.all([collections, countMembers(supabase, orgId)]);
 

@@ -116,6 +116,8 @@ export async function measureSummary(options: MeasureOptions): Promise<string[]>
       // moves the organization's revision, as a write does: the next ask finds nothing
       cache.drop([orgId])
       const miss = await timedAs('miss')
+      // the summary is kept once its asker has it, and one who asks meanwhile waits for that: untimed, the next is a hit
+      await timed(true)
       const hit = await timedAs('hit')
       if (round < 0) continue
       runs = off.runs

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { createStatusCache, type Codec } from './cache'
 import type { Found, StatusStore } from './port'
@@ -47,6 +47,7 @@ function held() {
   return { read: () => promise, answer, fail }
 }
 
+/** Lets what nobody waits for come to its end: a value is kept only after its asker has it. */
 const settle = () => new Promise((done) => setImmediate(done))
 
 function setup(options: { fallbacks?: number; random?: () => number } = {}) {
@@ -79,6 +80,7 @@ describe('the status cache', () => {
   it('reads again when what was kept is lost', async () => {
     const { cache, counting, store } = setup()
     await cache.remember(owner, codec, counting('first'))
+    await settle()
     store.kept.clear()
     expect(await cache.remember(owner, codec, counting('second'))).toBe('second')
   })
@@ -86,6 +88,7 @@ describe('the status cache', () => {
   it('never answers one organization or role with another’s', async () => {
     const { cache, counting } = setup()
     await cache.remember(owner, codec, counting('mine'))
+    await settle()
     expect(await cache.remember({ orgId: OTHER, role: 'owner' }, codec, counting('theirs'))).toBe('theirs')
     expect(await cache.remember({ orgId: ORG, role: 'viewer' }, codec, counting('a viewer’s'))).toBe('a viewer’s')
   })
@@ -95,6 +98,7 @@ describe('the status cache', () => {
     const other = { orgId: OTHER, role: 'owner' }
     await cache.remember(owner, codec, counting('old'))
     await cache.remember(other, codec, counting('theirs'))
+    await settle()
     cache.drop([ORG.toUpperCase()])
     expect(await cache.remember(owner, codec, counting('new'))).toBe('new')
     expect(await cache.remember(other, codec, counting('reread'))).toBe('theirs')
@@ -103,6 +107,7 @@ describe('the status cache', () => {
   it('forgets every organization when a write cannot say whose it was', async () => {
     const { cache, counting } = setup()
     await cache.remember(owner, codec, counting('old'))
+    await settle()
     cache.drop('all')
     expect(await cache.remember(owner, codec, counting('new'))).toBe('new')
   })
@@ -171,15 +176,18 @@ describe('the status cache', () => {
     let next = 0
     const { cache, counting, store } = setup({ random: () => next })
     await cache.remember(owner, codec, counting('a'))
+    await settle()
     next = 0.999
     cache.drop('all')
     await cache.remember(owner, codec, counting('b'))
+    await settle()
     expect(store.lives).toEqual([15_000, 19_995])
   })
 
   it('answers from the database with the store down, so many at once and no more, and never an error', async () => {
     const { cache, store } = setup({ fallbacks: 2 })
     store.isDown = true
+    const put = vi.spyOn(store, 'put')
     const reads = [held(), held(), held(), held()]
     let started = 0
     const asks = reads.map((one, i) =>
@@ -200,6 +208,8 @@ describe('the status cache', () => {
     reads[2]?.answer('2')
     reads[3]?.answer('3')
     expect(await Promise.all([asks[0], asks[2], asks[3]])).toEqual(['0', '2', '3'])
+    await settle()
+    expect(put).not.toHaveBeenCalled()
   })
 
   it('lets nobody who arrives later take the turn of one who was waiting', async () => {
@@ -226,15 +236,84 @@ describe('the status cache', () => {
     expect(await Promise.all([first, second, third])).toEqual(['0', '1', '2'])
   })
 
+  it('hands over what it read before it asks whether that may be kept, and keeps it only then', async () => {
+    const { cache, counting, store } = setup()
+    const check = held()
+    const mayKeep = async () => (await check.read()) === 'yes'
+    expect(await cache.remember(owner, codec, counting('mine'), { mayKeep })).toBe('mine')
+    await settle()
+    expect(store.kept.size).toBe(0)
+    check.answer('yes')
+    await settle()
+    expect([...store.kept.values()]).toEqual(['mine'])
+  })
+
+  it('reads once for one who asks between the reading and the keeping, who has it once it may be shared', async () => {
+    const { cache, counting, reads } = setup()
+    const check = held()
+    const mayKeep = async () => (await check.read()) === 'yes'
+    await cache.remember(owner, codec, counting('one'), { mayKeep })
+    await settle()
+    let joined = ''
+    const second = cache.remember(owner, codec, counting('two')).then((value) => (joined = value))
+    await settle()
+    expect(joined).toBe('')
+    check.answer('yes')
+    expect(await second).toBe('one')
+    expect(reads()).toBe(1)
+  })
+
+  it.each([
+    ['may not be kept', async () => false],
+    ['nobody could say of whether it may be kept', () => Promise.reject(new Error('the database is away'))],
+  ])('neither keeps nor shares a value that %s, and its asker has it all the same', async (_what, mayKeep) => {
+    const { cache, counting, store } = setup()
+    const slow = held()
+    const first = cache.remember(owner, codec, slow.read, { mayKeep })
+    const second = cache.remember(owner, codec, counting('own'), { mayKeep })
+    await settle()
+    slow.answer('theirs')
+    expect(await first).toBe('theirs')
+    expect(await second).toBe('own')
+    await settle()
+    expect(store.kept.size).toBe(0)
+  })
+
+  it('asks nothing about a value its codec refuses, and counts one that cannot be encoded as trouble', async () => {
+    const { cache, counting, store } = setup()
+    let asked = 0
+    const mayKeep = async () => {
+      asked += 1
+      return true
+    }
+    await cache.remember(owner, codec, counting('do not keep'), { mayKeep })
+    await settle()
+    expect(asked).toBe(0)
+    const throwing: Codec<string> = {
+      ...codec,
+      encode: () => {
+        throw new Error('it holds an address')
+      },
+    }
+    expect(await cache.remember(owner, throwing, counting('b'), { mayKeep })).toBe('b')
+    await settle()
+    expect(store.kept.size).toBe(0)
+    const line = cache.report()
+    expect(line).toMatch(/ troubles=1 \(what was read could not be kept\)$/)
+    expect(line).not.toContain('address')
+  })
+
   it('tells everyone it could not help that it could not, and nobody it could', async () => {
     const { cache, counting, store } = setup()
     const heard: string[] = []
-    await cache.remember(owner, codec, counting('a'), () => heard.push('miss'))
-    await cache.remember(owner, codec, counting('b'), () => heard.push('hit'))
+    const hearing = (who: string) => ({ onDown: () => heard.push(who) })
+    await cache.remember(owner, codec, counting('a'), hearing('miss'))
+    await settle()
+    await cache.remember(owner, codec, counting('b'), hearing('hit'))
     store.isDown = true
     const slow = held()
-    const first = cache.remember(owner, codec, slow.read, () => heard.push('first'))
-    const joined = cache.remember(owner, codec, slow.read, () => heard.push('joined'))
+    const first = cache.remember(owner, codec, slow.read, hearing('first'))
+    const joined = cache.remember(owner, codec, slow.read, hearing('joined'))
     await settle()
     slow.answer('c')
     await Promise.all([first, joined])

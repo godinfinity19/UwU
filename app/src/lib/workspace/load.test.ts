@@ -133,8 +133,14 @@ describe('loadWorkspace with a cache', () => {
 
   let kept: Map<string, string>
   let cache: StatusCache
-  const through = (role = 'owner') =>
+  const ask = (role = 'owner') =>
     loadWorkspace(fakeClient(db, 'user') as unknown as Parameters<typeof loadWorkspace>[0], ORG, { role, cache })
+  /** The page's answer, once the cache has done with it too: it keeps what was read after the page has it. */
+  const through = async (role?: string) => {
+    const answer = await ask(role)
+    await new Promise((done) => setImmediate(done))
+    return answer
+  }
   const readsOf = (table: string) => db.queries.filter((query) => query.table === table).length
 
   beforeEach(() => {
@@ -163,7 +169,7 @@ describe('loadWorkspace with a cache', () => {
   })
 
   it('tells when the rows it kept were read, not when they were asked for again', async () => {
-    vi.useFakeTimers({ now: new Date('2026-10-23T08:00:00.000Z') })
+    vi.useFakeTimers({ now: new Date('2026-10-23T08:00:00.000Z'), toFake: ['Date'] })
     expect((await through()).loadedAt).toBe('2026-10-23T08:00:00.000Z')
     vi.setSystemTime(new Date('2026-10-23T08:00:10.000Z'))
     expect((await through()).loadedAt).toBe('2026-10-23T08:00:00.000Z')
@@ -175,6 +181,15 @@ describe('loadWorkspace with a cache', () => {
     db.failures.workflow_installs = { code: '57014', message: 'canceling statement due to statement timeout' }
     expect((await through()).failed).toHaveLength(1)
     expect(kept.size).toBe(0)
+  })
+
+  it('answers the page before the cache asks, after the rows, whether they may be kept', async () => {
+    await ask()
+    expect(readsOf('memberships')).toBe(1)
+    await new Promise((done) => setImmediate(done))
+    expect(readsOf('memberships')).toBe(2)
+    expect(db.queries.at(-1)?.table).toBe('memberships')
+    expect(kept.size).toBe(1)
   })
 
   it('keeps nothing for someone the organization no longer holds: their read is empty, not the truth', async () => {
