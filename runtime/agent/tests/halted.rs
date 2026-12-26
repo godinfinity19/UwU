@@ -67,7 +67,7 @@ fn systemd(home: &Path, systemctl: &Recorded) -> Systemd {
 fn a_unit_that_fails_is_named_with_how_it_did() {
     for (unit, why) in [
         ("uwu-fetch@engine.service", "images"),
-        ("uwu-install@media.service", "step"),
+        ("uwu-install@engine.service", "step"),
     ] {
         let server = Server::new();
         let artifact = with_media('1');

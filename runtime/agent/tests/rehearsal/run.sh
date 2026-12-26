@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# A server's first boot, stopped twice in the middle, seven releases, a reboot and one more without the agent, with a
-# Docker that fails its first start at both, on a real systemd with cloud-init, polkit, Docker and the packages of
-# Ubuntu's archive, in a container made for it: `first-boot.sh` shows what the first boot asks for, this shows what comes
-# of it. By hand, after a change to the document, the program, a unit or a component's file; it needs Docker, python3,
-# Ubuntu's archive and ghcr.io, five gigabytes of disk and about twenty minutes.
+# A server's first boot, stopped twice in the middle, nine releases, the last with the power cut as it fails, a reboot
+# and one more without the agent, with a Docker that fails its first start at both, on a real systemd with cloud-init,
+# polkit, Docker and the packages of Ubuntu's archive, in a container made for it: `first-boot.sh` shows what the first
+# boot asks for, this shows what comes of it. By hand, after a change to the document, the program, a unit or a
+# component's file; it needs Docker, python3, Ubuntu's archive and ghcr.io, five gigabytes of disk and about twenty
+# minutes.
 #
 # Everything it makes is named uwu-agent-trial-* and is taken away at the end, unless KEEP=1 leaves it to be looked at.
 # What a container cannot show: AppArmor, which the kernel may lack, what a power cut takes with it that was not on the
@@ -75,6 +76,11 @@ echo 'stopped while dpkg is at work, with so many notes of it left:'
 stop_and_start leaves_dpkg_at_work
 until_so test -s /run/uwu-agent.new
 echo 'stopped again while the program is half brought'
+stop_and_start true
+found
+
+echo 'a release whose engine cannot be started, with the power cut before the agent has tried it to its end'
+on_host bash /opt/uwu-rehearsal/look.sh is_cut_short
 stop_and_start true
 found
 

@@ -1,7 +1,9 @@
 # Installs one component of a managed server from the release its agent kept: `uwu-install@engine.service` and its two
-# siblings, read against systemd 255. Installed as /etc/systemd/system/uwu-install@.service. The agent may start these
-# three and hand them nothing but files in its own home (`50-uwu-agent.rules`); what is in them is checked here, against
-# the signer's key Root was brought at the server's first boot (`src/installer.rs`).
+# siblings, read against systemd 255. Installed as /etc/systemd/system/uwu-install@.service. It only tells the component
+# of its images: the agent starts it right before the component's own unit, which starts it on them
+# (`uwu-component@.service`). The agent may start these three and hand them nothing but files in its own home
+# (`50-uwu-agent.rules`); what is in them is checked here, against the signer's key Root was brought at the server's
+# first boot (`src/installer.rs`).
 
 [Unit]
 Description=UwUMat9 installs %i

@@ -38,7 +38,7 @@ pub struct Machine {
     /// Asked of the machine, it takes the whole host down, every time.
     pub deadly: Option<&'static str>,
     pub cuts: Vec<Cut>,
-    /// Root's half of each fetch, install and start, where the releases are really signed.
+    /// Root's half of each step, as `Systemd` has it done, where the releases are really signed.
     pub root: Option<Root>,
 }
 
@@ -120,7 +120,7 @@ impl Host for Machine {
         let nth = self.begun(&what)?;
         let is_start = matches!(action, Action::Restart(_));
         if let (Some(root), Some(folder)) = (&self.root, artifact.parent()) {
-            let step = if is_start { Root::start_from } else { Root::install_from };
+            let step = if is_start { Root::start_from } else { Root::fetch_from };
             step(root, folder, component)?;
         }
         if is_start {

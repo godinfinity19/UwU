@@ -3,9 +3,10 @@
 # machine nobody can sign in to says it on its console, and in `journalctl --unit uwu-rehearsal-look`.
 #
 # USAGE  bash look.sh [<part>...]   first_boot: what the first boot left, once it has come to its end; releases: what
-#                                   seven releases do, which it issues; still_runs: what an earlier boot installed;
-#                                   outlives_the_agent: the same with the agent taken away, where it asks for nothing.
-#                                   With none, what this boot is for
+#                                   eight releases do, which it issues; is_cut_short: what a ninth does up to where
+#                                   `run.sh` cuts the power, and goes_on_after_the_cut; still_runs: what an earlier
+#                                   boot installed; outlives_the_agent: the same with the agent taken away, where it
+#                                   asks for nothing. With none, what this boot is for
 set -uo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -144,7 +145,7 @@ ends() {
 
 is_no_longer_waited_for() { ! findmnt --noheadings --output OPTIONS / | tr ',' '\n' | grep --line-regexp sync; }
 
-first_boot() {
+part_first_boot() {
   shows 'the first boot comes to its end' ends
   shows 'the disk is no longer waited for' is_no_longer_waited_for
   shows 'Docker answers, and Compose is there' docker compose ls
@@ -213,7 +214,7 @@ does_work() {
   run=$(python3 "$HERE/work.py" begin 1) && waits 60 stands "$run" success
 }
 
-bring_images() { shows 'the images its releases run are kept for the registry' sh "$HERE/images.sh" "$HERE/images"; }
+part_bring_images() { shows 'the images its releases run are kept for the registry' sh "$HERE/images.sh" "$HERE/images"; }
 
 # A release that changes what the engine runs, at a moment when a customer's work is under way: its images come, and
 # nothing of it is begun before that work has ended.
@@ -285,7 +286,38 @@ a_release_is_taken_back() {
   shows 'the engine was not stopped for any of it' is_untouched_since "$since"
 }
 
-releases() {
+# As when somebody clears away what no container runs.
+loses_the_image_of() {
+  local image
+  image=$(docker inspect --format '{{.Config.Image}}' "${CONTAINER[media]}") || return 1
+  docker image rm "${image%@*}@$(image_that_is "$1")"
+}
+
+# Of a release that ended a unit would take it, whenever it starts by itself.
+is_told_of_nothing() { ! compgen -G '/run/uwu-stacks/*.env'; }
+
+# A release that fails for good before its engine is started on it: while it waits for work, the image of its media
+# service is lost again, and the registry goes down.
+a_release_that_never_came_to_its_engine_is_taken_back() {
+  local since
+  since=$(running)
+  touch "$HERE/busy"
+  shows 'a release of another engine and another media service is issued' issues 7 broken mute
+  shows 'its images are brought' says uwu-agent '"event":"release_brought"' "$(release_ends_within)"
+  touch "$HERE/registry-down"
+  shows 'that of its media service is lost while it waits' loses_the_image_of mute
+  rm "$HERE/busy"
+  shows 'it is begun, and the images of its media service do not come' \
+    says uwu-agent '"why":"step","answer":"Job for uwu-fetch@media.service failed' 300
+  shows 'its engine has not been told of it, nor has any other' is_told_of_nothing
+  shows 'the product hears that it is taken back' \
+    heard '"release": 7, "ended": "rolled_back"' $((300 + $(patience) + $(release_ends_within)))
+  rm "$HERE/registry-down"
+  shows 'the engine was not stopped for any of it' is_untouched_since "$since"
+  shows 'the media service is what it was before it' runs media media
+}
+
+part_releases() {
   local since
   shows 'a release is issued' issues 1 first
   shows 'it brings the engine, and the product hears it is well' \
@@ -298,12 +330,37 @@ releases() {
   an_engine_that_moved_on_stays
   an_engine_that_hangs_is_started_anew
   a_release_is_taken_back
+  a_release_that_never_came_to_its_engine_is_taken_back
   since=$(running)
-  shows 'a release of another signer is issued' issues 7 later media --seed "$(printf '%064d' 0)"
-  shows 'it is refused, and the product hears why' heard '"release": 7, "ended": "refused", "why": "unsigned"' 60
+  shows 'a release of another signer is issued' issues 8 later media --seed "$(printf '%064d' 0)"
+  shows 'it is refused, and the product hears why' heard '"release": 8, "ended": "refused", "why": "unsigned"' 60
   shows 'nothing ran for it' is_untouched_since "$since"
   echo "facts  AppArmor: $(docker inspect --format '{{.AppArmorProfile}}' "$ENGINE"); cgroup $(docker info --format '{{.CgroupVersion}}')"
   echo "facts  $(docker stats --no-stream --format '{{.Name}}: {{.MemUsage}}, {{.PIDs}} processes' "$ENGINE")"
+}
+
+# A release whose engine Docker cannot start, after its first try and with more of them to come. The agent is kept from
+# the next boot, so that what that starts by itself can be seen.
+part_is_cut_short() {
+  python3 "$HERE/work.py" begin 0 > "$HERE/cut-short"
+  shows 'a release whose engine cannot be started is issued' issues 9 broken media
+  shows 'Docker does not start it, as the log of its unit says' \
+    says uwu-component@engine '"event":"not_started"' "$(release_ends_within)"
+  shows 'the agent hears of it, and will try again' says uwu-agent 'engine was not started by what the release says' 60
+  systemctl disable --quiet uwu-agent.service
+}
+
+part_goes_on_after_the_cut() {
+  shows 'the boot starts an engine by itself' runs_by_itself engine
+  shows 'in the version that ran before that release' runs engine later
+  systemctl enable --quiet --now uwu-agent.service
+  shows 'the agent goes on with it, and the product hears that it is taken back' \
+    heard '"release": 9, "ended": "rolled_back"' $(($(patience) + $(release_ends_within)))
+  shows 'the engine still runs in the version before' runs engine later
+  shows 'it answers' answers engine
+  shows 'what was done before is still known to it' stands "$(cat "$HERE/cut-short")" success
+  shows 'and new work is done' does_work
+  rm "$HERE/cut-short"
 }
 
 is_not_done_again() { [ "$(systemctl show --value --property ConditionResult uwu-first-boot.service)" = no ]; }
@@ -352,7 +409,7 @@ is_kept_from_its_port() {
   shows 'one that Docker started without its port is cured by a new start' is_cured_by_a_new_start
 }
 
-still_runs() {
+part_still_runs() {
   shows 'nothing of the first boot is done again' is_not_done_again
   shows 'what was installed runs again' answers engine
   shows 'and the media service beside it' answers media
@@ -365,7 +422,7 @@ still_runs() {
 
 # What is left to start them once a server is its customer's, who took the agent away. Nothing is asked of a unit
 # here, or this look would have started what it looks for.
-outlives_the_agent() {
+part_outlives_the_agent() {
   shows 'the agent is gone' is_gone
   shows 'what was installed runs again without it' runs_by_itself engine
   shows 'and the media service beside it' runs_by_itself media
@@ -387,12 +444,14 @@ if [ $# = 0 ]; then
   # the images are Docker's to bring, so not before the first boot has
   if [ ! -e "$HERE/releases/1.json" ]; then set -- first_boot bring_images releases
   elif is_gone; then set -- outlives_the_agent
+  elif [ -e "$HERE/cut-short" ]; then set -- goes_on_after_the_cut
   else set -- first_boot still_runs; fi
 fi
-# Before any of them is looked at: a name typed wrong would be passed over, and said to hold.
+# Before any of them is looked at: a name typed wrong would be passed over, one of what only helps a part would be run
+# with nothing said of what it found, and either would be said to hold.
 for part in "$@"; do
-  declare -F "$part" >/dev/null || { echo "look.sh has no part named $part" >&2; exit 2; }
+  declare -F "part_$part" >/dev/null || { echo "look.sh has no part named $part" >&2; exit 2; }
 done
-for part in "$@"; do "$part"; done
+for part in "$@"; do "part_$part"; done
 [ "$missing" = 0 ] && echo "all of it holds: $*"
 exit "$missing"

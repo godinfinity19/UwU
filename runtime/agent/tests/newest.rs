@@ -109,8 +109,8 @@ fn what_one_component_was_installed_from_says_nothing_of_another() {
 #[test]
 fn the_number_is_kept_before_the_component_is_told_of_its_images() {
     let root = after(&[release(1, None)]);
-    let told = root.told().join("media.env");
-    // no file takes the place of a folder, so what comes after the number fails
+    let told = root.told().join("media.env.partial");
+    // no file is written where a folder stands, so what comes after the number fails
     fs::create_dir(&told).unwrap_or_else(|e| panic!("{e}"));
     root.hand(&release(2, None));
     assert!(matches!(root.install(Media), Err(NotInstalled::Disk(_))));

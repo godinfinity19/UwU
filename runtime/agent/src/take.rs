@@ -1,15 +1,19 @@
 //! How a component comes to run by the images Root told it of (`Installer::install`): in its own unit, right before that
 //! starts it or as it is told to take what differs (`deploy/uwu-component@.service`), and nowhere else.
 //!
-//! Between the two a release may fail on another component, the agent may stop and the power may go. None of that may
-//! leave a component named by images it was never started on: its unit would start it on them at the next boot, when
-//! nobody looks at how it does, and that first start moves an engine's data on (`Ran`). So Root tells it in the host's
-//! memory, which no boot finds again, and its two files are written here, once its new containers are made and the ones
-//! of before are gone, and before one of the new is started.
+//! The one follows the other at once, and between them the agent may stop and the power may go. Neither may leave a
+//! component named by images it was never started on: its unit would start it on them later, at a boot or with Docker,
+//! when nobody looks at how it does, and that first start moves an engine's data on (`Ran`). So Root tells it in the
+//! host's memory, which no boot finds again, and takes the word back with whatever it is asked of the component next. Its
+//! two files are written here, once its new containers are made and the ones of before are gone, and before one of the
+//! new is started.
 //!
 //! Where Docker could start none of them the component never ran by what it was told of, and its files say again what
 //! they said before. A host that goes down in the moments between starts it on the new ones: from there nobody can say
 //! whether they ran, and a component that may have run by them is not put back.
+//!
+//! One word may outlive its release: the agent was stopped right after Root gave it, and the way back never came to ask
+//! Root of that component. It stands until the next boot or the next release, for a unit that starts by itself.
 
 use std::io;
 use std::path::{Path, PathBuf};

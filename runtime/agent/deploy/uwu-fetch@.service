@@ -2,6 +2,8 @@
 # what it runs: `uwu-fetch@engine.service` and its two siblings, read against systemd 255. Installed as
 # /etc/systemd/system/uwu-fetch@.service. The agent starts it before it begins a release, and again for an hour from its
 # first try while the images do not come; then the release ends, refused, and the host is as it was (`src/updates.rs`).
+# A release may wait for hours to be begun, so its first steps are these once more, one for each of its components,
+# before any of them is touched (`src/systemd.rs`).
 #
 # All below is `uwu-install@.service`'s, word for word, and a test holds the two together: the release is checked here as
 # it is there, before Docker is asked for anything, so nobody who holds the agent has an image brought that this

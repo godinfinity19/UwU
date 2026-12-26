@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""What the registry of a rehearsal holds (`images.sh`), by what each image is there for, and three more made of the
+"""What the registry of a rehearsal holds (`images.sh`), by what each image is there for, and four more made of the
 layers of the first under other settings, so each has a digest of its own and nothing more is brought from outside:
 
   first     n8n, as its makers published it
   another   runs as the first does, as a version would that leaves the engine's data as it was
   later     n8n in a version that moves the engine's data on, as its makers published it
+  broken    runs as a user it does not have: it is brought as the others are, and Docker cannot start it
   media     answers where the agent asks the media service whether it is well, which is all a rehearsal asks of one
   mute      the same at another port: it comes up, and never answers where the agent asks
 
@@ -19,7 +20,12 @@ import sys
 ANSWERS = "require('http').createServer((_, answer) => answer.end('well')).listen(process.env.PORT)"
 # as an image of its own would be: what its file has the voice cleaner run comes after this, and is not looked at
 SERVICE = {"Entrypoint": ["tini", "--", "node", "-e", ANSWERS]}
-VARIANTS = {"another": ({}, "UWU_REHEARSAL=another"), "media": (SERVICE, "PORT=8080"), "mute": (SERVICE, "PORT=8081")}
+VARIANTS = {
+    "another": ({}, "UWU_REHEARSAL=another"),
+    "broken": ({"User": "nobody-here"}, "UWU_REHEARSAL=broken"),
+    "media": (SERVICE, "PORT=8080"),
+    "mute": (SERVICE, "PORT=8081"),
+}
 
 
 def keep(blobs: pathlib.Path, said: dict) -> dict:
