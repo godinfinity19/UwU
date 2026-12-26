@@ -213,7 +213,7 @@ class RunsTest(unittest.TestCase):
             # forgotten in mind, its folder kept: the id may be taken again, a remembered one may not
             self.assertFalse(runs.accept(ask('3'))[1])
             self.assertTrue(runs.accept(ask('0'))[1])
-            self.finish(1)
+            self.finish(5)  # that one too: it writes in the folder this test removes
 
     def test_a_name_that_cannot_be_written_is_left_out_and_an_id_that_cannot_is_refused(self) -> None:
         runs = self.service()
