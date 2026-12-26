@@ -92,6 +92,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > `6637b48a` went on answering 200 to every read and write of its minute after them.
 
 ### Added
+- **A video can be named before its file: by its YouTube link in the one field, or by a button on the channel's list
+  (`PRD-58`, 2026-12-26).** Built on the branch `claude/link-and-button`: not merged, not live, waiting for the owner's
+  look. A pasted link only names a video. YouTube is asked whose it is, with the sign-in of a channel the workspace
+  connected, and one on no connected channel is refused with the reason. Each listed video that can be made has a button
+  that takes it to the same field. Either way the video then waits there for its own file, which is held to that one
+  video; nothing is downloaded from YouTube. Before it goes live, the privacy page's "nor the videos of a channel you did
+  not connect" has to change with the owner's word, since YouTube is asked about a link to someone else's video.
 - **A managed engine keeps its workflows' steps closed (ADR-080, `W-263`).** On a server the company holds, a customer
   sees settings, status and insights, never the inside of a workflow; on an engine of their own, and once the server is
   handed to them, they open the steps as before (`app/src/lib/ops/closed-engine.ts`). Nothing changes for anybody today:
