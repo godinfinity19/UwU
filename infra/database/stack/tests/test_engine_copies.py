@@ -94,6 +94,19 @@ class EngineCopies(unittest.TestCase):
         empty = self.laid('one')[0]
         self.assertEqual(sorted(one.name for one in empty.iterdir()), ['config', 'database.sqlite'])
 
+    def test_a_copy_holds_nothing_the_engine_has_deleted(self):
+        # SQLite leaves a deleted row's bytes in the file, and n8n lets a run's record go by deleting its row
+        said = 'what a customer said'
+        self.one.execute('create table execution_data (id integer primary key, data text)')
+        self.one.executemany('insert into execution_data (data) values (?)', [(f'{said} ' * 2000,)] * 20)
+        self.one.commit()
+        self.one.execute('delete from execution_data')
+        self.one.commit()
+        self.one.execute('pragma wal_checkpoint(truncate)')
+        self.assertIn(said.encode(), (self.at / 'one' / 'database.sqlite').read_bytes())
+        self.copies('hourly')
+        self.assertFalse(said.encode() in (self.laid('one')[0] / 'database.sqlite').read_bytes(), 'the copy still holds it')
+
     def test_an_engine_that_is_stopped_goes_along_too(self):
         engine(self.at / 'stopped', 2).close()
         self.assertEqual(self.copies('take', engines='one stopped').returncode, 0)

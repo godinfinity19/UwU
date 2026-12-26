@@ -159,12 +159,13 @@ def engine_folder(container):
 
 
 def snapshot(folder, runs, into):
-    """The engine's database at one moment, while it goes on writing. One that is stopped left no journal to read beside."""
+    """The engine's database at one moment, while it goes on writing. One that is stopped left no journal to read beside.
+    `vacuum into` writes what is there and nothing else: SQLite leaves a deleted row's bytes in the file, and n8n lets a
+    run's record go, with a customer's words in it, by deleting its row."""
     source = sqlite3.connect(f'file:{quoted(str(folder)).replace("%2F", "/")}/database.sqlite?mode=ro{"" if runs else "&immutable=1"}', uri=True, timeout=30)
-    copy = sqlite3.connect(into)
-    with contextlib.closing(source), contextlib.closing(copy):
-        source.backup(copy)
-        copy.execute('pragma journal_mode=delete')
+    with contextlib.closing(source):
+        source.execute('vacuum into ?', (str(into),))
+    with contextlib.closing(sqlite3.connect(into)) as copy:
         if (found := copy.execute('pragma quick_check').fetchone()[0]) != 'ok':
             raise ValueError(f'its database reads {found[:80]}')
 
