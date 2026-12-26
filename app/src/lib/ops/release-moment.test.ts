@@ -34,7 +34,7 @@ vi.mock('@/lib/engines', async (importOriginal) => ({
   engineFor: () => ({ isIdle: state.isIdle }),
 }));
 
-const { momentOf, HELD_FOR_MS, SILENT_FOR_MS } = await import('./release-moment');
+const { momentOf, HELD_FOR_MS, SILENT_FOR_MS, SILENT_AFTER_STUCK_MS } = await import('./release-moment');
 const { OWN_RUN_SILENT_MS } = await import('./work');
 
 const NOW = Date.UTC(2026, 11, 25, 12, 0, 0);
@@ -325,7 +325,7 @@ describe('a release whose server’s engine does not answer', () => {
   });
 });
 
-describe('a silence that the journal explains', () => {
+describe('a silence that the journal says something of', () => {
   /** The releases before release 7, and an engine the minute's own check does not reach either. */
   function after(...before: Row[]): void {
     kept();
@@ -351,9 +351,23 @@ describe('a silence that the journal explains', () => {
     expect(await askedAfter(0)).toBe('now');
   });
 
-  it('holds nothing after a release that left the host stuck', async () => {
+  it('holds for five minutes, and no longer, after a release that left the host stuck: its engine may be down for good', async () => {
     after(releaseOf(5), releaseOf(6, { ended: 'stuck' }));
-    expect(await askedAfter(0)).toBe('now');
+    expect(await askedAtEach([0, 1, 4])).toEqual([0, 1, 4].map((minute) => [minute, 'later']));
+    expect(await askedAfter(SILENT_AFTER_STUCK_MS / MINUTE)).toBe('now');
+  });
+
+  it('is none while a stuck host’s engine, left at work as it was, only misses an answer now and then', async () => {
+    after(releaseOf(6, { ended: 'stuck' }));
+    for (const minute of [0, 4, 8, 12]) {
+      state.isIdle.mockResolvedValue(SILENT);
+      expect(await askedAtEach([minute, minute + 2])).toEqual([
+        [minute, 'later'],
+        [minute + 2, 'later'],
+      ]);
+      state.isIdle.mockResolvedValue(BUSY);
+      expect(await askedAfter(minute + 3)).toBe('later');
+    }
   });
 
   it.each([
@@ -364,7 +378,8 @@ describe('a silence that the journal explains', () => {
     ['stuck', 'customer_busy', 'now'],
   ])('is read from the last release that ran there: %s, then one %s that did not', async (ran, didNot, moment) => {
     after(releaseOf(4), releaseOf(5, { ended: ran }), releaseOf(6, { ended: didNot }));
-    expect(await askedAfter(0)).toBe(moment);
+    expect(await askedAfter(0)).toBe('later');
+    expect(await askedAfter(SILENT_AFTER_STUCK_MS / MINUTE)).toBe(moment);
   });
 
   it('is read from the last time its disk was emptied, of several', async () => {
@@ -396,13 +411,15 @@ describe('a silence that the journal explains', () => {
     expect(await askedAfter(0)).toBe('later');
     expect(await askedAfter(5)).toBe('later');
     checked('error', -6);
-    expect(await askedAfter(6)).toBe('now');
+    expect(await askedAfter(6)).toBe('later');
+    expect(await askedAfter(11)).toBe('now');
   });
 
   it('stands when that check has not run for half an hour, and so says nothing', async () => {
     after(releaseOf(6, { ended: 'stuck' }));
     checked('connected', 30);
-    expect(await askedAfter(0)).toBe('now');
+    expect(await askedAfter(0)).toBe('later');
+    expect(await askedAfter(5)).toBe('now');
   });
 });
 
