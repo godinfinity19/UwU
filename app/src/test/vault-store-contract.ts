@@ -61,10 +61,16 @@ export function storeContract(name: string, make: () => Promise<Rig>): void {
       expect(rig.ran).toBe(3)
     })
 
-    it('two asks of one request at once: it runs once', async () => {
+    it('two asks of one request at once: it runs once, and the other is told so', async () => {
       const rig = on(await make())
-      const both = await Promise.all([ask(rig, 'request-1'), ask(rig, 'request-1')])
-      expect(both.filter((answer) => answer.ok)).toHaveLength(1)
+      let answer = () => {}
+      const waiting = new Promise<ExecuteOutcome>((resolve) => (answer = () => resolve(DONE)))
+      // the run lasts until the other ask was answered: left to end by itself it may be over before the other arrives
+      rig.behave = async () => (rig.ran === 1 ? waiting : DONE)
+      const both = [ask(rig, 'request-1'), ask(rig, 'request-1')]
+      expect(await Promise.race(both)).toEqual({ ok: false, why: 'in-progress' })
+      answer()
+      expect((await Promise.all(both)).filter(({ ok }) => ok)).toHaveLength(1)
       expect(rig.ran).toBe(1)
     })
 
