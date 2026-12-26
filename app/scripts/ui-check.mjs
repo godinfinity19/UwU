@@ -30,6 +30,8 @@
  *            answered and another page comes, behind a read and behind a form.
  *   forms    every form a person types into, refused by the server, still holds
  *            what was typed.
+ *   oldtab   a sign-in page left open over a release opens itself again, once,
+ *            says so and works; one that keeps failing ends on its own screen.
  *   contrast every page again at the first and last width, in both languages: each
  *            text run's colour against the real pixels behind the middle of its
  *            line box, where the glyphs stand — glass included, where axe can only
@@ -67,7 +69,7 @@
  *   UI_CHECK_URL     where the app answers (default http://localhost:3100)
  *   UI_CHECK_CHROME  a Chrome/Chromium executable; without it the installed
  *                    Google Chrome is used (`channel: 'chrome'`, as on GitHub's runners)
- *   UI_CHECK_ONLY    pages | contrast | motion | wide | dialogs | menus | sheets | waits | forms — run these groups only,
+ *   UI_CHECK_ONLY    pages | contrast | motion | wide | dialogs | menus | sheets | waits | forms | oldtab — run these groups only,
  *                    comma-separated
  *   UI_CHECK_LOCALES en | ar — look in these languages only, comma-separated. With UI_CHECK_ONLY it is one share of
  *                    the Deploy's checks (the matrix in `.github/workflows/deploy.yml`):
@@ -98,6 +100,7 @@ import { videoBytes, zipOf } from '../src/test/zip-builder.ts';
 import { SITE_PAGES } from '../src/lib/site-paths.ts';
 
 import { brokenIds } from './ui-check-ids.mjs';
+import { oldTabFindings } from './ui-check-old-tab.mjs';
 import { REST_LOOKS, comesToRest, standing } from './ui-check-rest.mjs';
 import { firstLine, measuredOnceMore } from './ui-check-tries.mjs';
 import { answered } from './ui-check-waits.mjs';
@@ -2151,7 +2154,7 @@ async function checkWaits(browser) {
 
 /**
  * Every form a person types into, with what is typed: words its own rules take, so the press reaches the server. The
- * preview has nobody signed in and no database behind it (`supabaseFetch` lets nothing out of it, `BUG-98`), so each
+ * preview has nobody signed in and no database behind it (`databaseFetch` lets nothing out of it, `BUG-98`), so each
  * is refused.
  *
  * @type {readonly { name: string, path: string, opener?: string, typed: Readonly<Record<string, string>>, tick?: string, asksEngine?: true }[]}
@@ -2274,6 +2277,32 @@ async function checkForms(browser) {
   return { name: 'forms', count: FORMS.length, failures };
 }
 
+/** A tab left open over a release (`ui-check-old-tab.mjs`), at a desktop's width and a phone's. @param {import('playwright-core').Browser} browser */
+async function checkOldTab(browser) {
+  /** @type {string[]} */
+  const failures = [];
+  const widths = [WIDTHS[0], SHEET_WIDTH];
+  const look = async (/** @type {import('playwright-core').Page} */ page) => {
+    await settle(page);
+    return [...(await axeFindings(page)), ...(await overflow(page))];
+  };
+  for (const locale of LOCALES) {
+    for (const width of widths) {
+      const where = `an old tab [${locale} ${width}]`;
+      const context = await newContext(browser, locale, width);
+      try {
+        const words = (/** @type {string} */ key) => label(locale, key);
+        for (const finding of await oldTabFindings(context, { base: BASE, locale, timeout: NAVIGATION_TIMEOUT_MS, words, look })) failures.push(`${where}: ${finding}`);
+      } catch (error) {
+        failures.push(`${where}: ${String(error).split('\n')[0]}`);
+      } finally {
+        await context.close();
+      }
+    }
+  }
+  return { name: 'oldtab', count: LOCALES.length * widths.length, failures };
+}
+
 // ── run ─────────────────────────────────────────────────────────────────────
 
 /** Longest first (pages about 990 s on a runner, contrast 730, dialogs 475, motion about 250 on the owner's PC, the rest under 110), so the lanes end together. */
@@ -2287,6 +2316,7 @@ const GROUPS = {
   sheets: checkSheets,
   waits: checkWaits,
   forms: checkForms,
+  oldtab: checkOldTab,
 };
 
 /**
