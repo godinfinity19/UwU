@@ -89,3 +89,71 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+
+  # Our own server's services (infra/database/stack/compose.yaml): each image is
+  # pinned by digest too. They are tried together on a copy of the stack before
+  # any reaches the server, so they come as one pull request. A new major of the
+  # database is a migration of its data and a new major of Redis a decision,
+  # neither of them an update.
+  - package-ecosystem: docker-compose
+    directory: /infra/database/stack
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    labels: [dependencies]
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      stack:
+        patterns: ['*']
+    ignore:
+      - dependency-name: supabase/postgres
+        update-types: [version-update:semver-major]
+      - dependency-name: redis
+        update-types: [version-update:semver-major]
+
+  # The image the app runs in on that server (infra/api/Dockerfile). Its Node is
+  # the one `.nvmrc` names, so a new major is moved in both by hand.
+  - package-ecosystem: docker
+    directory: /infra/api
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    labels: [dependencies]
+    commit-message:
+      prefix: chore
+      include: scope
+    ignore:
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+
+  # Vault Runtime's image (runtime/vault/Dockerfile): the compiler it is built with and the base it runs on.
+  - package-ecosystem: docker
+    directory: /runtime/vault
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    labels: [dependencies]
+    commit-message:
+      prefix: chore
+      include: scope
+
+  # The Rust workspace's crates (runtime/Cargo.lock): newer versions of the ones it names, together, so that its suite
+  # and `cargo deny` judge them once.
+  - package-ecosystem: cargo
+    directory: /runtime
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    labels: [dependencies]
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      crates:
+        patterns: ['*']

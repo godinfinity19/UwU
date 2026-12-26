@@ -6,10 +6,12 @@ import { isFailure, readFailed, type Failure } from '@/lib/action-result';
 import { isStartFenceOn } from '@/lib/env';
 import { inLanes, LANE_WIDTH } from '@/lib/net/lanes';
 import { reportServerTrouble } from '@/lib/observability/server';
+import { CUT_OFF_AFTER_MS } from '@/lib/publishing/cut-off';
 import { shownAccountName } from '@/lib/publishing/platforms';
+import { CUT_OFF } from '@/lib/publishing/reclaim';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { IDEMPOTENT } from '@/lib/supabase/fetch';
-import type { OpsAllocationRow, OpsStartRow, PublishingPlatform } from '@/types/db';
+import type { OpsAllocationRow, OpsStartRow, PublicationRow, PublishingPlatform } from '@/types/db';
 
 import { organizationNames } from './organization-names';
 
@@ -51,6 +53,9 @@ const POSTS_SHOWN = 100;
 
 type Waiting = Pick<OpsAllocationRow, 'server_id' | 'org_id' | 'revision' | 'moved_at'>;
 type Start = Pick<OpsStartRow, 'id' | 'server_id' | 'kind' | 'opened_at' | 'expires_at' | 'unknown_at'>;
+/** The time a lease was open, in milliseconds. */
+type Span = { readonly from: number; readonly to: number };
+type LeftPost = Pick<PublicationRow, 'id' | 'account_id' | 'run_id' | 'clip_number' | 'error' | 'updated_at'>;
 
 /** The servers that wait for a person, the longest waiting first; none while the fence is off. */
 export async function reviewsWaiting(): Promise<readonly Review[] | Failure> {
@@ -112,28 +117,64 @@ async function atReview(): Promise<readonly Waiting[] | Failure> {
   return error ? readFailed('ops', 'ops_allocations', error) : data;
 }
 
+const iso = (ms: number): string => new Date(ms).toISOString();
+
 /**
- * The publications of the server's own engine whose last touch falls within one of these leases and that never ended
- * well: a send that failed unanswered, or one cut off in the middle. A lease names no publication, so this is where to
- * look, and the word lets go of the leases themselves.
+ * The organisation's sends that never ended well and may have been left within these spans: touched within them, or
+ * ended by the minute since, as cut off half way.
+ */
+async function leftPosts(orgId: string, spans: readonly Span[]): Promise<readonly LeftPost[] | Failure> {
+  const admin = createSupabaseAdminClient();
+  const first = Math.min(...spans.map((span) => span.from));
+  const last = Math.max(...spans.map((span) => span.to));
+  const unfinished = () =>
+    admin
+      .from('publications')
+      .select('id, account_id, run_id, clip_number, error, updated_at')
+      .eq('org_id', orgId)
+      .in('status', ['failed', 'uploading'])
+      .order('updated_at')
+      .limit(POSTS_SHOWN);
+  const [touched, endedSince] = await Promise.all([
+    unfinished().gt('updated_at', iso(first)).lte('updated_at', iso(last)),
+    unfinished().eq('error', CUT_OFF).gt('updated_at', iso(first + CUT_OFF_AFTER_MS)),
+  ]);
+  if (touched.error) return readFailed('ops', 'publications', touched.error);
+  if (endedSince.error) return readFailed('ops', 'publications', endedSince.error);
+  // the minute may end one while a later lease is open: both reads find it, and it is one post
+  return [...new Map([...touched.data, ...endedSince.data].map((row) => [row.id, row])).values()];
+}
+
+/**
+ * When a send was left under one of these leases, or null when it was under none. Its row's last touch says so, but for
+ * one the minute ended as cut off: that touch came an hour or more after the send was left (`cut-off.ts`), so it was
+ * left by then under the last lease open before it, and by that lease's end.
+ */
+function leftAt(row: LeftPost, spans: readonly Span[]): number | null {
+  const touched = Date.parse(row.updated_at);
+  if (row.error !== CUT_OFF) return spans.some(({ from, to }) => touched >= from && touched <= to) ? touched : null;
+  const latest = touched - CUT_OFF_AFTER_MS;
+  const lease = [...spans].sort((a, b) => b.from - a.from).find(({ from }) => from <= latest);
+  return lease ? Math.min(latest, lease.to) : null;
+}
+
+/**
+ * The publications of the server's own engine left under one of these leases and never ended well: a send that failed
+ * unanswered, or one cut off in the middle. A lease names no publication, so this is where to look, and the word lets
+ * go of the leases themselves.
  */
 async function postsUnder(orgId: string, connectionId: string | null, leases: readonly Start[]): Promise<readonly ReviewPost[] | Failure> {
   const spans = leases.map((lease) => ({ from: Date.parse(lease.opened_at), to: Date.parse(lease.unknown_at ?? lease.expires_at) }));
   if (!connectionId || spans.length === 0) return [];
-  const admin = createSupabaseAdminClient();
-  const { data: touched, error } = await admin
-    .from('publications')
-    .select('account_id, run_id, clip_number, updated_at')
-    .eq('org_id', orgId)
-    .in('status', ['failed', 'uploading'])
-    .gt('updated_at', new Date(Math.min(...spans.map((span) => span.from))).toISOString())
-    .lte('updated_at', new Date(Math.max(...spans.map((span) => span.to))).toISOString())
-    .order('updated_at')
-    .limit(POSTS_SHOWN);
-  if (error) return readFailed('ops', 'publications', error);
-  const under = touched.filter((row) => spans.some(({ from, to }) => Date.parse(row.updated_at) >= from && Date.parse(row.updated_at) <= to));
+  const rows = await leftPosts(orgId, spans);
+  if (isFailure(rows)) return rows;
+  const under = rows.flatMap((row) => {
+    const at = leftAt(row, spans);
+    return at === null ? [] : [{ ...row, at: iso(at) }];
+  });
   if (under.length === 0) return [];
 
+  const admin = createSupabaseAdminClient();
   const [runs, accounts] = await Promise.all([
     admin.from('workflow_runs').select('id').eq('org_id', orgId).eq('connection_id', connectionId).in('id', [...new Set(under.map((row) => row.run_id))]),
     admin.from('publishing_accounts').select('id, platform, name, handle').eq('org_id', orgId).in('id', [...new Set(under.map((row) => row.account_id))]),
@@ -145,7 +186,7 @@ async function postsUnder(orgId: string, connectionId: string | null, leases: re
   return under.flatMap((row) => {
     const account = accountOf.get(row.account_id);
     if (!account || !ofServer.has(row.run_id)) return [];
-    return [{ platform: account.platform, account: shownAccountName(account), clip: row.clip_number, at: row.updated_at }];
+    return [{ platform: account.platform, account: shownAccountName(account), clip: row.clip_number, at: row.at }];
   });
 }
 

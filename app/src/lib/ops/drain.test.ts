@@ -103,7 +103,8 @@ describe('a server with nothing under way', () => {
 
     expect(reports()).toHaveLength(2);
     expect(reports()).toEqual(expect.arrayContaining([drained(FIRST, 0, { p_seen: 7 }), drained(SECOND, 0, { p_org: OTHER_ORG })]));
-    expect(state.isIdle).toHaveBeenCalledWith({ baseUrl: 'https://1.example.com', apiKey: 'key-1' });
+    // a run that only waits is lost with the server, so it is work here
+    expect(state.isIdle).toHaveBeenCalledWith({ baseUrl: 'https://1.example.com', apiKey: 'key-1' }, { waitsAside: false });
     expect(state.troubles).toEqual([]);
   });
 
@@ -156,6 +157,7 @@ describe('work under way on a server', () => {
 
   it.each([
     ['does not answer', () => state.isIdle.mockResolvedValue(SILENT)],
+    ['answers that the key is not its own any more', () => state.isIdle.mockResolvedValue({ ok: false, error: { kind: 'unauthorized' } })],
     ['has an address the key may not go to', () => state.refused.add('https://1.example.com')],
     ['is not one the product still holds', () => (state.db.tables.engine_connections = [])],
     ['was never connected', () => (state.db.tables.managed_servers = [{ id: FIRST, org_id: ORG, connection_id: null, status: 'ready' }])],

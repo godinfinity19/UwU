@@ -5,7 +5,10 @@ name: Switch
 # it is manual, from `main` only, with a typed word.
 #
 # What may follow what is in `app/scripts/switch-setting.mjs`, which asks production first and then waits until both
-# hosts say the new value. `npm run deploy:test` reads this file (`app/scripts/switch-workflow.test.mjs`).
+# hosts say the new value. API_HOME goes to ovh only after our server answers a request the Worker signed, and a switch
+# that does not arrive is put back by the script. A drill tries that way back on purpose: somebody takes our server away
+# once it answers, and the run is green only when the Worker came back by itself (`infra/api/README.md`).
+# `npm run deploy:test` reads this file (`app/scripts/switch-workflow.test.mjs`).
 on:
   workflow_dispatch:
     inputs:
@@ -19,6 +22,11 @@ on:
         required: true
         type: choice
         options: [supabase, moving, settling, own, worker, ovh]
+      drill:
+        description: 'API_HOME=ovh as a drill: our server is taken away meanwhile, and it ends with the Worker back'
+        required: false
+        type: boolean
+        default: false
       confirm:
         description: 'Type "switch" to change production'
         required: true
@@ -36,7 +44,8 @@ jobs:
   switch:
     if: github.ref == 'refs/heads/main' && inputs.confirm == 'switch'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    # room for two four-minute waits: a switch that does not arrive, and the way back
+    timeout-minutes: 15
     environment:
       name: production
       url: https://uwumat9.com
@@ -62,4 +71,5 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           SWITCH_SETTING: ${{ inputs.setting }}
           SWITCH_VALUE: ${{ inputs.value }}
+          SWITCH_DRILL: ${{ inputs.drill }}
         run: node scripts/switch-setting.mjs

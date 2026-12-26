@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 
 import { deployVerdict, routesOf } from './deploy-verdict.mjs'
 import { CONFIG_FILES } from './environments.mjs'
+import { withoutGit } from './git-env.mjs'
 
 const APEX = { pattern: 'example.com/*', zone_name: 'example.com' }
 const DASHBOARD = { pattern: 'dashboard.example.com/*', zone_name: 'example.com' }
@@ -208,8 +209,6 @@ test('never tolerates an exit other than 1', () => {
 // The command itself, in a repository of its own: two commits whose routes differ, the second one checked out.
 const CLI = fileURLToPath(new URL('./deploy-verdict.mjs', import.meta.url))
 const FIXTURE = fileURLToPath(new URL('../.deploy-verdict-fixture-', import.meta.url))
-// a hook (pre-push) sets these, and they would point every git call below at the project's own repository
-const GIT_OVERRIDES = /^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY)$/i
 
 const configText = (routes) => `// a synthetic production configuration
 {
@@ -224,7 +223,7 @@ function inFixtureRepository(run) {
   try {
     const app = join(root, 'app')
     mkdirSync(app)
-    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !GIT_OVERRIDES.test(name)))
+    const env = withoutGit(process.env)
     const identity = ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false']
     const git = (...args) => execFileSync('git', [...identity, ...args], { cwd: root, env, encoding: 'utf8', stdio: 'pipe' }).trim()
     git('init', '--quiet')

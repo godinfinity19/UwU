@@ -1,20 +1,20 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { ClipAccount, ClipsAutomationView } from '@/lib/automation/automations';
-import { defaultClipsSettings, type ClipsSettings } from '@/lib/automation/settings';
+import { defaultClipsSettings } from '@/lib/automation/defaults';
+import type { ClipsSettings } from '@/lib/automation/settings';
 import type { MessageKey } from '@/lib/messages';
 import { YOUTUBE_PRIVACY } from '@/lib/publishing/options/limits';
 import type { PinterestBoard } from '@/lib/publishing/options/types';
 import { PLATFORM_REGISTRY } from '@/lib/publishing/platforms';
 import { useT } from '@/lib/prefs';
+import { useWorkspace } from '@/lib/workspace/provider';
 import { useSteadyId } from '@/lib/steady-id';
 import { automationStanding } from '@/lib/templates/content-repost/automatic';
 import { CLIPS_COUNTS } from '@/lib/templates/content-repost/options';
-import { STORY_GAP } from '@/lib/templates/content-repost/stories';
 import { isolate } from '@/lib/text';
-import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { channelOptions } from '@/components/ui/ChannelIdentity';
 import { PlatformLogo } from '@/components/ui/PlatformLogo';
@@ -24,12 +24,8 @@ import { Switch } from '@/components/ui/Switch';
 
 import { useClipsSource } from '../clips-source';
 import { factOf, readOf, type FactsAnswer } from '../publish/account-reads';
-import { fromLocalInput, toLocalInput } from '../publish/draft';
-import { GapField } from '../publish/gap-field';
-import { ScheduleWheel } from '../publish/schedule-wheel';
-import { gapMinutesOf } from '../publish/story-model';
-import { AutomationHead, Note } from './automation-head';
-import { Field, gapDraftOf, QualityField, useTellHeard, type AutomationHeard } from './full-storyx';
+import { AutomationHead, Note, ReadFailed } from './automation-head';
+import { AutomationFooter, Field, PublishTime, QualityField, useAutomation, type AutomationDraft, type AutomationHeard } from './automation-shared';
 
 /**
  * ── Full automation of clips, working (ADR-143) ──────────────────────────────
@@ -42,7 +38,7 @@ import { Field, gapDraftOf, QualityField, useTellHeard, type AutomationHeard } f
  * statement once. Every word the server says comes back as it said it.
  */
 
-type Draft = { readonly accountId: string; readonly settings: ClipsSettings; readonly rights: boolean };
+type Draft = AutomationDraft<ClipsSettings>;
 
 const platformName = (account: ClipAccount): string => PLATFORM_REGISTRY[account.platform].name;
 
@@ -57,60 +53,19 @@ export function FullClipsControls({
   onHeard?: (heard: AutomationHeard) => void;
 }) {
   const t = useT();
+  const { installsUnread } = useWorkspace();
   const { clipsAutomation: source } = useClipsSource();
-  const [view, setView] = useState<ClipsAutomationView | null>(null);
-  const [problem, setProblem] = useState<MessageKey | null>(null);
-  const [windowFor, setWindowFor] = useState<'edit' | 'turn-on' | null>(null);
-  const [busy, setBusy] = useState(false);
-  useTellHeard(view, problem, onHeard);
+  const { view, problem, busy, windowFor, setWindowFor, save, readAgain, on, channel, current, toggle } = useAutomation({
+    installId,
+    source,
+    defaults: defaultClipsSettings,
+    onHeard,
+  });
 
-  useEffect(() => {
-    if (!installId) return;
-    let live = true;
-    void source.read(installId).then((answer) => {
-      if (!live) return;
-      if (answer.ok) setView(answer.value);
-      else setProblem(answer.key);
-    });
-    return () => {
-      live = false;
-    };
-  }, [installId, source]);
+  // with the installs unread it may well be set up already
+  if (!installId) return <Note words={t(installsUnread ? 'state.incomplete.title' : 'auto.fsx.notSetUp')} />;
+  if (!view) return problem ? <ReadFailed words={t(problem)} onRetry={readAgain} /> : <div className="skeleton h-24 rounded-in" aria-busy="true" />;
 
-  const save = useCallback(
-    async (draft: Draft, enabled: boolean): Promise<boolean> => {
-      if (!installId) return false;
-      setBusy(true);
-      const answer = await source.save({ installId, accountId: draft.accountId, settings: draft.settings, enabled, rights: draft.rights });
-      setBusy(false);
-      if (!answer.ok) {
-        setProblem(answer.key);
-        return false;
-      }
-      setProblem(null);
-      setView(answer.value);
-      return true;
-    },
-    [installId, source],
-  );
-
-  if (!installId) return <Note words={t('auto.fsx.notSetUp')} />;
-  if (!view) return problem ? <Note words={t(problem)} tone="bad" /> : <div className="skeleton h-24 rounded-in" aria-busy="true" />;
-
-  const automation = view.automation;
-  const on = automation?.enabled ?? false;
-  const channel = view.sources.find((candidate) => candidate.id === automation?.sourceAccountId) ?? null;
-  const current: Draft = {
-    accountId: automation?.sourceAccountId ?? view.sources[0]?.id ?? '',
-    settings: automation?.settings ?? defaultClipsSettings(),
-    rights: false,
-  };
-  const ready = automation?.rightsAt != null && Boolean(channel) && current.settings.destinations.length > 0;
-  const toggle = (next: boolean): void => {
-    if (!next) void save(current, false);
-    else if (ready) void save(current, true);
-    else setWindowFor('turn-on');
-  };
   const standing = automationStanding(on);
 
   return (
@@ -162,7 +117,6 @@ export function ClipsSettingsWindow({
   const [draft, setDraft] = useState<Draft>(initial);
   const [nowMs] = useState(() => Date.now());
   const rightsId = useSteadyId();
-  const firstId = useSteadyId();
   // a window opened again starts from what is saved
   useEffect(() => {
     if (open) setDraft(initial);
@@ -171,7 +125,6 @@ export function ClipsSettingsWindow({
   const set = (settings: Partial<ClipsSettings>): void => setDraft((before) => ({ ...before, settings: { ...before.settings, ...settings } }));
   const { settings } = draft;
   const publish = settings.publish;
-  const firstLocal = publish.mode === 'timeline' ? toLocalInput(Date.parse(publish.firstAt)) : toLocalInput(nowMs + 3600_000);
   const chosen = view.accounts.filter((account) => settings.destinations.includes(account.id));
   const toggleAccount = (id: string, on: boolean): void =>
     set({ destinations: on ? [...settings.destinations, id] : settings.destinations.filter((other) => other !== id) });
@@ -183,17 +136,7 @@ export function ClipsSettingsWindow({
       title={t('auto.clips.window')}
       sub={t('auto.clips.window.sub')}
       fit
-      footer={
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="outline" onClick={onClose}>
-            {t('action.cancel')}
-          </Button>
-          {/* a window turns the automation on or keeps it on; only the switch turns it off */}
-          <Button onClick={() => void onSave(draft, true)} disabled={busy || (turningOn && !draft.rights)}>
-            {t(turningOn ? 'auto.fsx.saveOn' : 'auto.fsx.save')}
-          </Button>
-        </div>
-      }
+      footer={<AutomationFooter turningOn={turningOn} busy={busy} agreed={draft.rights} onClose={onClose} onSave={() => void onSave(draft, true)} />}
     >
       <div className="flex flex-col gap-5">
         <Field title={t('auto.fsx.source')}>
@@ -257,46 +200,7 @@ export function ClipsSettingsWindow({
           .map((account) => (
             <PinBoard key={account.id} account={account} board={settings.pinterestBoards[account.id] ?? null} onBoard={(board) => set({ pinterestBoards: { ...settings.pinterestBoards, [account.id]: board } })} />
           ))}
-        <Field title={t('auto.fsx.publish')}>
-          <Segmented
-            label={t('auto.fsx.publish')}
-            value={publish.mode}
-            onChange={(mode) =>
-              set({ publish: mode === 'drafts' ? { mode } : { mode, firstAt: new Date(fromLocalInput(firstLocal)).toISOString(), gapMinutes: STORY_GAP.defaultMinutes } })
-            }
-            items={[
-              { key: 'timeline', label: t('auto.fsx.timeline') },
-              { key: 'drafts', label: t('auto.clips.drafts') },
-            ]}
-            grow
-          />
-          {publish.mode === 'drafts' ? (
-            <p className="mt-2 text-xs text-ink-600">{t('auto.clips.drafts.why')}</p>
-          ) : (
-            <div className="mt-3 flex flex-col gap-3">
-              <p className="text-xs text-ink-600">{t('auto.clips.timeline.why')}</p>
-              <span id={firstId} className="text-sm font-semibold text-ink-900">
-                {t('auto.clips.first')}
-              </span>
-              <ScheduleWheel
-                local={firstLocal}
-                fallback={toLocalInput(nowMs + 3600_000)}
-                nowMs={nowMs}
-                labelledBy={firstId}
-                describedBy={firstId}
-                onChange={(local) => set({ publish: { ...publish, firstAt: new Date(fromLocalInput(local)).toISOString() } })}
-              />
-              <span className="text-sm font-semibold text-ink-900">{t('auto.fsx.gap')}</span>
-              <GapField
-                value={gapDraftOf(publish.gapMinutes)}
-                onChange={(gap) => {
-                  const minutes = gapMinutesOf(gap);
-                  if (minutes !== null && minutes >= STORY_GAP.minMinutes) set({ publish: { ...publish, gapMinutes: minutes } });
-                }}
-              />
-            </div>
-          )}
-        </Field>
+        <PublishTime publish={publish} nowMs={nowMs} onChange={(next) => set({ publish: next })} words={{ drafts: 'auto.clips.drafts', draftsWhy: 'auto.clips.drafts.why', first: 'auto.clips.first', timelineWhy: 'auto.clips.timeline.why' }} />
         {turningOn ? (
           <label htmlFor={rightsId} className="sheet-note flex items-start gap-3 rounded-in p-3.5">
             <input

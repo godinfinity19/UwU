@@ -5,7 +5,8 @@ import { useState, type JSX } from 'react';
 import { fail, ok, type Found } from '@/lib/action-result';
 import type { ClipsAutomationView, SourceChoice, StoryAutomationView } from '@/lib/automation/automations';
 import type { SourceVideo } from '@/lib/automation/sources';
-import { defaultClipsSettings, defaultStoriesSettings, type ClipsSettings, type StoriesSettings } from '@/lib/automation/settings';
+import { defaultClipsSettings, defaultStoriesSettings } from '@/lib/automation/defaults';
+import type { ClipsSettings, StoriesSettings } from '@/lib/automation/settings';
 import type { WrittenWords } from '@/lib/editor/words';
 import type { GoogleView } from '@/lib/google-way/view';
 import { hasFacts, type AccountFacts, type AccountFactsById, type FactPlatform, type FactsFor } from '@/lib/publishing/account-facts';
@@ -134,7 +135,7 @@ const INSTAGRAM_ACCOUNT = FIXTURE_INSTAGRAM_ACCOUNT;
  */
 const PUBLISHING: RunPublishing = {
   accounts: [
-    { id: PAGE_ACCOUNT, platform: 'facebook', name: 'Corner Shop', handle: null, parentId: null, status: 'connected', connectedAt: '2026-11-13T09:00:00.000Z', picture: null, link: null },
+    { id: PAGE_ACCOUNT, platform: 'facebook', name: 'Corner Shop', handle: null, parentId: null, status: 'connected', connectedAt: '2026-11-13T09:00:00.000Z', picture: null, link: null, unlinked: false },
     {
       id: INSTAGRAM_ACCOUNT,
       platform: 'instagram',
@@ -145,6 +146,7 @@ const PUBLISHING: RunPublishing = {
       connectedAt: '2026-11-13T09:00:00.000Z',
       picture: null,
       link: null,
+      unlinked: false,
     },
     {
       id: FIXTURE_YOUTUBE_ACCOUNT,
@@ -156,6 +158,7 @@ const PUBLISHING: RunPublishing = {
       connectedAt: '2026-11-18T09:00:00.000Z',
       picture: null,
       link: null,
+      unlinked: false,
     },
     {
       id: FIXTURE_TIKTOK_ACCOUNT,
@@ -167,6 +170,7 @@ const PUBLISHING: RunPublishing = {
       connectedAt: '2026-11-18T09:00:00.000Z',
       picture: null,
       link: null,
+      unlinked: false,
     },
     {
       id: FIXTURE_SNAPCHAT_ACCOUNT,
@@ -178,6 +182,7 @@ const PUBLISHING: RunPublishing = {
       connectedAt: '2026-11-18T09:00:00.000Z',
       picture: null,
       link: null,
+      unlinked: false,
     },
     {
       id: FIXTURE_X_ACCOUNT,
@@ -189,6 +194,7 @@ const PUBLISHING: RunPublishing = {
       connectedAt: '2026-11-18T09:00:00.000Z',
       picture: null,
       link: null,
+      unlinked: false,
     },
     {
       id: FIXTURE_PINTEREST_ACCOUNT,
@@ -200,6 +206,7 @@ const PUBLISHING: RunPublishing = {
       connectedAt: '2026-11-18T09:00:00.000Z',
       picture: null,
       link: null,
+      unlinked: false,
     },
     {
       id: FIXTURE_VIMEO_ACCOUNT,
@@ -211,6 +218,7 @@ const PUBLISHING: RunPublishing = {
       connectedAt: '2026-11-25T09:00:00.000Z',
       picture: null,
       link: null,
+      unlinked: false,
     },
   ],
   publications: [

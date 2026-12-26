@@ -6,7 +6,7 @@ import type { ActionResult } from '@/lib/action-result';
 import type { MessageKey } from '@/lib/messages';
 import { FACTS_ACCOUNTS_MAX, hasFacts, type AccountFacts, type AccountFactsById, type FactPlatform, type FactsFor } from '@/lib/publishing/account-facts';
 
-import type { DraftAccount } from './draft';
+import type { DraftAccount } from '@/lib/publishing/draft';
 
 /**
  * ── What the window reads of its accounts as it opens (ADR-118, ADR-121, ADR-155) ──

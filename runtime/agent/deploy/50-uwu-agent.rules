@@ -3,14 +3,20 @@
 // /etc/polkit-1/rules.d/50-uwu-agent.rules. The agent's user is a fixed one (`uwu-agent.sysusers`) since polkit knows
 // who asks by the name its user has, which one made at each start may not have for it.
 //
-// The one-shots run as Root, but take no word from whoever starts them: each installs the component it is named for,
-// from a release it checks again by itself.
+// The one-shots run as Root, but take no word from whoever starts them: each brings the images of the component it is
+// named for, or installs it, from a release it checks again by itself.
 polkit.addRule(function (action, subject) {
   if (subject.user !== "uwu-agent") return polkit.Result.NOT_HANDLED;
   var granted = [
+    "start uwu-fetch@engine.service",
+    "start uwu-fetch@media.service",
+    "start uwu-fetch@vault-runtime.service",
     "start uwu-install@engine.service",
     "start uwu-install@media.service",
     "start uwu-install@vault-runtime.service",
+    "reload-or-restart uwu-component@engine.service",
+    "reload-or-restart uwu-component@media.service",
+    "reload-or-restart uwu-component@vault-runtime.service",
     "restart uwu-component@engine.service",
     "restart uwu-component@media.service",
     "restart uwu-component@vault-runtime.service",

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useActionState, useEffect, useState } from 'react';
+import { useActionState, useState } from 'react';
 
 import {
   AuthDivider,
@@ -11,9 +11,9 @@ import {
   GoogleOAuthButton,
   PasswordField,
 } from '../_components/AuthBits';
+import { AuthAnswer, useAuthMascot } from '../_components/auth-answer';
 import { loginAction, type LoginState } from './actions';
 import { Icon } from '@/components/ui/Icon';
-import { useMascot } from '@/components/uwu/useMascot';
 import { cn } from '@/lib/cn';
 import { keepTyped } from '@/lib/keep-typed';
 import type { MessageKey } from '@/lib/messages';
@@ -38,21 +38,10 @@ export function LoginCard({
 }) {
   const [mode, setMode] = useState<Mode>('password');
   const [state, formAction] = useActionState<LoginState, FormData>(loginAction, null);
-  const { flash, setRestState } = useMascot();
   const t = useT();
   const magic = mode === 'magic';
 
-  useEffect(() => {
-    if (!state) return;
-    if (state.mascotState === 'email') {
-      setRestState('email');
-      flash('email', 12000);
-    } else if (state.ok) {
-      flash('login', 3000);
-    } else {
-      flash('problem', 5000);
-    }
-  }, [state, flash, setRestState]);
+  useAuthMascot(state);
 
   return (
     <div>
@@ -163,25 +152,7 @@ export function LoginCard({
             />
           </div>
 
-          {state ? (
-            <div
-              role="status"
-              aria-live="polite"
-              className={cn(
-                'flex items-start gap-2.5 rounded-in border p-3 text-body leading-relaxed',
-                state.ok
-                  ? 'border-success-line bg-success-wash text-success-ink'
-                  : 'border-critical-line bg-critical-wash text-critical-ink',
-              )}
-            >
-              <Icon
-                name={state.ok ? 'check-circle' : 'alert'}
-                size={17}
-                className="mt-0.5 shrink-0"
-              />
-              <span>{t(state.key, state.params)}</span>
-            </div>
-          ) : null}
+          <AuthAnswer state={state} />
         </form>
       </div>
 

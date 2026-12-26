@@ -322,6 +322,14 @@ export function isAgentDoorOpen(): boolean {
 }
 
 /**
+ * Whether the door a consumer calls a Vault function at is open, `VAULT_CALL_DOOR`: a 404 unless it is `1`, since the
+ * consumers, their grants and their calls live in migration 0055.
+ */
+export function isVaultDoorOpen(): boolean {
+  return process.env.VAULT_CALL_DOOR === '1'
+}
+
+/**
  * The release signer's public key, `OPS_RELEASE_KEY`: Ed25519's 32 bytes in base64url, as `uwu-ops public-key` prints
  * it. A server's first boot carries it to its host, which applies no release signed by another; the signing half never
  * comes near the Worker. Null while it is unset or empty: a host prepared then applies no release until it is prepared
@@ -329,6 +337,16 @@ export function isAgentDoorOpen(): boolean {
  */
 export function opsReleaseKey(): string | null {
   return process.env.OPS_RELEASE_KEY?.trim() || null
+}
+
+/**
+ * Who may read the company's private images, `OPS_REGISTRY_READER` (ISSUES `W-221`): a registry, a user of it and a
+ * token that can read and nothing else, one space between them; a Worker secret the owner sets. A server's first boot
+ * carries it to its host, for Root alone. Null while it is unset or empty: a host prepared then brings public images
+ * only, until it is prepared again. `lib/ops/first-boot.ts` reads the text.
+ */
+export function opsRegistryReader(): string | null {
+  return process.env.OPS_REGISTRY_READER?.trim() || null
 }
 
 /**
@@ -450,9 +468,21 @@ export function editorModelKey(): string | null {
   return EDITOR_KEY_SHAPE.test(key) ? key : null
 }
 
-/* ── the one-time hand-over to our own server (goes with `platform/handover/`) ── */
+/* ── the cache of the dashboard's summary (our own server only) ───────────── */
 
-/** What the named settings hold, exactly as they were set: nothing is trimmed, parsed or filled in. */
-export function settingValues<Name extends string>(names: readonly Name[]): Partial<Record<Name, string>> {
-  return Object.fromEntries(names.map((name) => [name, process.env[name]])) as Partial<Record<Name, string>>
+export type StatusCacheSettings = { host: string; port: number; username: string; password: string }
+
+/**
+ * Redis, when this installation keeps the dashboard's summary there: `STATUS_CACHE_URL`, `redis://<user>@<host>:<port>`,
+ * and `REDIS_PASSWORD`. Null when either is unset or the address says anything more: then there is no cache. The
+ * adapter opens its connection outside the outbound guard, so the address is this setting and nothing else.
+ */
+export function statusCacheSettings(): StatusCacheSettings | null {
+  const address = process.env.STATUS_CACHE_URL?.trim() ?? ''
+  const password = process.env.REDIS_PASSWORD ?? ''
+  if (!password || !URL.canParse(address)) return null
+  const url = new URL(address)
+  const isBare = url.password === '' && url.pathname === '' && url.search === '' && url.hash === ''
+  if (url.protocol !== 'redis:' || !url.username || !url.hostname || !url.port || !isBare) return null
+  return { host: url.hostname, port: Number(url.port), username: decodeURIComponent(url.username), password }
 }

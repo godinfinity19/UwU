@@ -84,9 +84,10 @@ fn begins_a_release_only_when_the_one_it_goes_back_to_is_the_healthy_one_the_hos
     );
 }
 
-/// Going back to it was tried three times and never ended, so the host does not run it either.
+/// Going back was tried three times and never ended, so the host runs neither. The product hears that a release was
+/// healthy and names the last one that was, and what stopped the way back may have passed.
 #[test]
-fn does_not_go_back_to_a_release_the_host_could_not_be_put_back_to() {
+fn begins_the_release_after_one_it_was_left_in_with_the_way_back_that_one_had() {
     let failed = [tried(THIS, 0), Entry::Unhealthy(release(THIS))];
     let stuck = and(
         &and(&begun_after_earlier(), &failed),
@@ -98,9 +99,10 @@ fn does_not_go_back_to_a_release_the_host_could_not_be_put_back_to() {
         rollback: rollback.map(release),
         ..manifest()
     };
-    let no_way_back = Next::Rest(Verdict::NoWayBack(release(EARLIER)));
-    assert_eq!(next(&newer(Some(EARLIER)), &stuck), no_way_back);
+    assert_eq!(next(&newer(Some(EARLIER)), &stuck), Next::Do(Work::Begin));
     assert_eq!(next(&newer(None), &stuck), Next::Do(Work::Begin));
+    let no_way_back = Next::Rest(Verdict::NoWayBack(release(THIS)));
+    assert_eq!(next(&newer(Some(THIS)), &stuck), no_way_back, "the one it was left in");
 }
 
 #[test]
@@ -291,6 +293,18 @@ fn does_nothing_on_a_journal_nothing_here_would_write() {
         (
             "going back from a healthy one",
             and(&finished, std::slice::from_ref(&going)),
+        ),
+        (
+            "a healthy one withdrawn",
+            and(&finished, &[Entry::Withdrawn(release(THIS))]),
+        ),
+        (
+            "another withdrawn",
+            and(&begun_this, &[Entry::Withdrawn(release(EARLIER))]),
+        ),
+        (
+            "withdrawn twice",
+            and(&begun_this, &vec![Entry::Withdrawn(release(THIS)); 2]),
         ),
         ("a fourth way back", and(&unhealthy, &four(going.clone()))),
         (

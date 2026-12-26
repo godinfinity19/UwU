@@ -22,7 +22,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 from .. import ffmpeg  # the final encode, which says how far it is
 from ..runs import Failed
-from .edl import Interval, cut_times, select_expression, total_length
+from .edl import OUT_FPS, Interval, cut_times, select_expression, total_length
 from .framing import OUT_H, OUT_W
 from .media import FFMPEG, TIMEOUT_SECONDS, limit, run  # every other call: to its end, with a time limit
 
@@ -30,7 +30,7 @@ LAYOUTS = ('follow', 'dynamic', 'stack', 'panel')
 PANEL_H = OUT_H // 2
 TOP_BAR = 0.14  # of the clip's height, the platforms' own top bar: the `panel` layout's picture starts under it,
 CAPTIONS_FROM = 0.53  # and one that is short sits lower, its foot here, where the captions' rows begin
-BACKDROP = f'scale={OUT_W // 10}:{OUT_H // 10}:flags=area,gblur=sigma=7,scale={OUT_W}:{OUT_H}:flags=bicubic,eq=brightness=-0.08:saturation=0.85'
+BACKDROP = f'scale={OUT_W // 10}:{OUT_H // 10}:flags=area,gblur=sigma=7,scale={OUT_W}:{OUT_H}:flags=bicubic,setsar=1,eq=brightness=-0.08:saturation=0.85'
 """What the `panel` layout shows above and below its picture: the same picture, too soft to read and a little darker.
 It is blurred at a tenth of the clip's size, where the blur costs a render nothing that can be measured."""
 FFMPEG_INFO = ['ffmpeg', '-nostdin', '-hide_banner']
@@ -77,6 +77,10 @@ sharpened with `unsharp=5:5:0.45`, which on customer zero took 26 ms of every fr
 the strengths tried, a fifth gives the picture nearest the first clips' (SSIM 0.9989 against it, where no
 sharpening at all gives 0.9970; 150 frames of the owner's own section, 2026-11-15)."""
 LOOK = f'{SHARPEN},eq=contrast=1.04:saturation=1.07'
+SQUARE = 'scale=trunc(iw*sar/2)*2:ih,setsar=1'
+"""The picture as it is shown, before anything is cropped from it: an older camcorder's pixels are wider than tall, and
+a crop counted on them is a third too narrow and shown a third too wide. A picture of square pixels passes through
+untouched. The crops are planned on this size (`media.probe`)."""
 
 
 def tone_map(transfer: str) -> str:
@@ -99,7 +103,6 @@ def tone_map(transfer: str) -> str:
             'tonemap=tonemap=mobius:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p')
 
 
-OUT_FPS = 30
 # Quality-targeted with a ceiling. `faster` at 19, where the first clips had `medium` at 20: measured on customer
 # zero (2026-11-15, 15 s of the owner's own 4K section, best of three) the whole picture chain took 23.4 s against
 # 39.0 s, and against one lossless reference the picture read the same (SSIM 0.98066 against 0.98059) for 8% more
@@ -184,7 +187,7 @@ def _crop_toned(rect: Sequence[int], hdr: str | None) -> str:
 
 
 def _full(rect: Sequence[int], hdr: str | None = None) -> str:
-    return f'{_crop_toned(rect, hdr)},scale={OUT_W}:{OUT_H}:flags=lanczos'
+    return f'{_crop_toned(rect, hdr)},scale={OUT_W}:{OUT_H}:flags=lanczos,setsar=1'
 
 
 def panel_rows(panel: Sequence[int]) -> tuple[int, int]:
@@ -199,6 +202,7 @@ def _framed(layout: str, framing: Mapping[str, Any], source: str, tight: Sequenc
     """A layout's crop, scale and grade. `source` is the chain so far, ending in a label or a comma.
     `tight` are the output-time stretches the `dynamic` layout shows in its closer shot. `hdr`, the section's HDR
     transfer, tone-maps each crop."""
+    source = f'{source}{SQUARE},'
     if layout == 'follow':
         return f'{source}{_full(framing["follow"], hdr)},{LOOK}'
     if layout == 'dynamic':
@@ -211,8 +215,8 @@ def _framed(layout: str, framing: Mapping[str, Any], source: str, tight: Sequenc
         top, bottom = framing['stack']['top'], framing['stack']['bottom']
         return (
             f'{source}split=2[upper][lower];'
-            f'[upper]{_crop_toned(top, hdr)},scale={OUT_W}:{PANEL_H}:flags=lanczos[top];'
-            f'[lower]{_crop_toned(bottom, hdr)},scale={OUT_W}:{PANEL_H}:flags=lanczos[bottom];'
+            f'[upper]{_crop_toned(top, hdr)},scale={OUT_W}:{PANEL_H}:flags=lanczos,setsar=1[top];'
+            f'[lower]{_crop_toned(bottom, hdr)},scale={OUT_W}:{PANEL_H}:flags=lanczos,setsar=1[bottom];'
             f'[top][bottom]vstack=inputs=2,{LOOK}'
         )
     if layout == 'panel':
@@ -220,7 +224,7 @@ def _framed(layout: str, framing: Mapping[str, Any], source: str, tight: Sequenc
         return (
             f'{source}split=2[behind][front];'
             f'[behind]{_crop_toned(framing["follow"], hdr)},{BACKDROP}[backdrop];'
-            f'[front]{_crop_toned(framing["panel"], hdr)},scale={OUT_W}:{height}:flags=lanczos[panel];'
+            f'[front]{_crop_toned(framing["panel"], hdr)},scale={OUT_W}:{height}:flags=lanczos,setsar=1[panel];'
             f'[backdrop][panel]overlay=0:{first},{LOOK}'
         )
     raise Failed('unknown-layout')
@@ -333,9 +337,11 @@ def graph(layout: str, framing: Mapping[str, Any], intervals: list[Interval], ca
     each crop is tone-mapped. `hook` is the clip's hook line as a subtitle file (`hook.hook_ass`), drawn after
     the captions in the same pass, so a clip handed its line is encoded once (ADR-166)."""
     burn = ''.join(f',ass={filter_path(drawn)}' for drawn in (captions, hook) if drawn)
-    # The clip is 30 frames a second. A 50 or 60 frame source is brought down to that before the crop, the scale
-    # and the look, not after them by the encoder: half of that work was done on frames nobody sees.
-    kept = f"[0:v]select='{select_expression(intervals)}',setpts=N/FRAME_RATE/TB,fps={OUT_FPS},"
+    # The clip is 30 frames a second, and the source is put on that first. A phone in poor light and a screen recorder
+    # write an uneven rate, so only on an even grid does a kept frame's number say its time: numbered as they came,
+    # the picture left the sound by seconds. It also brings a 50 or 60 frame source down before the crop, the scale
+    # and the look, not after them by the encoder, where half of that work was done on frames nobody sees.
+    kept = f"[0:v]fps={OUT_FPS},select='{select_expression(intervals)}',setpts=N,"  # fps counts time in frames: N is the place itself
     whole = _framed(layout, framing, kept, tight, hdr) + burn
     if not small:
         return f'{whole}[vout]\n'

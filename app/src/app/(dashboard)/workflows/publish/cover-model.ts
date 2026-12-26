@@ -70,9 +70,6 @@ export function coverTaking(platform: PublishingPlatform): CoverTaking {
   return PUBLISH_FIELDS[platform].some((field) => field.id === 'cover' && field.state === 'soon') ? 'soon' : 'none';
 }
 
-/** Whether a platform's API takes a picture as its cover. */
-export const takesPicture = (platform: CoverPlatform): boolean => TAKES_PICTURE[platform];
-
 /** The latest moment a platform takes, in seconds, within the clip's own length. */
 export function latestSeconds(platform: CoverPlatform, seconds: number | null): number {
   return Math.max(0, Math.min(seconds ?? 0, LATEST_MS[platform] / 1000));

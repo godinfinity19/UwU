@@ -12,11 +12,11 @@ import type { WorkflowRun, WorkspaceData } from '@/lib/workspace/types';
 import { platformCopy } from '@/lib/platform/copy';
 import { DashboardShell } from '@/components/shell/DashboardShell';
 import { PlatformView } from '@/app/(dashboard)/platform/platform-view';
-import type { UploadsInitial } from '@/app/(dashboard)/workflows/upload/upload-provider';
+import type { UploadsInitial } from '@/components/uploads/upload-provider';
 
 import type { PreviewField } from './clips-preview';
 import { isPreviewPage } from './pages';
-import { previewErasure, previewReviews, previewStops } from './platform-preview';
+import { previewErasure, previewReviews, previewStops, previewVault } from './platform-preview';
 import { PreviewPageBody } from './preview-pages';
 import type { PreviewPull } from './takeout-preview';
 
@@ -156,6 +156,7 @@ export default async function DesignPreviewPage(props: {
             reviews={searchParams.state === 'empty' ? [] : previewReviews(locale)}
             stops={searchParams.state === 'empty' ? [] : previewStops(locale)}
             erasure={searchParams.state === 'empty' ? null : previewErasure(locale)}
+            vault={previewVault(locale, searchParams.state === 'empty')}
           />
         ) : (
           <PreviewPageBody

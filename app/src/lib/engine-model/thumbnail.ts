@@ -9,6 +9,7 @@ import { tellWriterRefused } from '@/lib/editor/telling';
 import { conceiveThumbnail, THUMBNAIL_WORDS, type ThumbnailConcept } from '@/lib/editor/thumbnail/concept';
 import { paintThumbnailScene } from '@/lib/editor/thumbnail/paint';
 import { isThumbnailStyle, PALETTES, THUMBNAIL_STYLES, type Palette, type ThumbnailStyleId } from '@/lib/editor/thumbnail/styles';
+import { CLIPS_PER_RUN_MAX } from '@/lib/templates/content-repost/limits';
 
 import { craftOf, refused, soundOf, type GatewayAnswer } from './answer';
 import type { ModelPass } from './pass';
@@ -34,7 +35,7 @@ export const FRAME_MAX_BYTES = 4 * 1024 * 1024;
 /** Far longer than a sealed idea, which is about a kilobyte. */
 const SEALED_MAX = 6000;
 
-const clipNumber = z.coerce.number().int().min(1).max(9);
+const clipNumber = z.coerce.number().int().min(1).max(CLIPS_PER_RUN_MAX);
 const PALETTE_IDS = Object.keys(PALETTES) as [Palette, ...Palette[]];
 const conceptShape = z.object({
   idea: z.string().min(1).max(400),

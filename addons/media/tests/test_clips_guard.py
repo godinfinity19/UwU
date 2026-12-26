@@ -11,14 +11,18 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Callable
 from unittest import mock
 
 from uwu_media.clips import guard, youtube
-from uwu_media.runs import Failed
+from uwu_media.kinds import clips as clips_kind
+from uwu_media.progress import Plan
+from uwu_media.runs import Failed, Run, Work
 
 VIDEO = 'Ab3_dE-6hJk'
 WATCH = f'https://www.youtube.com/watch?v={VIDEO}'
@@ -106,6 +110,10 @@ class DoorTest(FolderTest):
         started = mock.patch.object(youtube.subprocess, 'Popen', side_effect=AssertionError('yt-dlp was started'))
         self.popen = started.start()
         self.addCleanup(started.stop)
+        # a section asks for certifi's bundle before it reaches the door, and not every machine's Python has certifi
+        bundle = mock.patch.dict(sys.modules, {'certifi': SimpleNamespace(where=lambda: '/opt/venv/certifi/cacert.pem')})
+        bundle.start()
+        self.addCleanup(bundle.stop)
 
     def test_the_door_starts_no_call_that_reaches_youtube(self) -> None:
         self.assertEqual(self.failure(lambda: youtube.run_ytdlp(['yt-dlp', WATCH], env={}, folder=self.folder, timeout=10)),
@@ -120,6 +128,30 @@ class DoorTest(FolderTest):
                      lambda: youtube.fetch_section(VIDEO, 30.0, 100.0, target, PROXY, facts=facts)):
             self.assertEqual(self.failure(call), REFUSED)
         self.popen.assert_not_called()
+
+
+class RunTest(FolderTest):
+    """A whole clips run given a link, as the service runs it, with the real modules under it."""
+
+    def refused(self, link: str) -> str:
+        clips = clips_kind.Clips(PROXY)
+        given = {'link': link}
+        run = Run(id='r1', kind='clips', workflow_id='w', workflow_name=None, resume_url=None, given=given,
+                  plan=Plan(clips.plan(given, {})), accepted_at=0.0)
+        folder = self.folder / 'runs' / 'r1'
+        folder.mkdir(parents=True, exist_ok=True)
+        return self.failure(lambda: clips.do(Work(run, folder, self.folder, lambda: None)))
+
+    def test_a_youtube_link_is_refused_before_anything_leaves_for_it(self) -> None:
+        # no program started, no connection made: not to YouTube and not to the address bought for this server
+        with mock.patch.object(youtube.subprocess, 'Popen', side_effect=AssertionError('yt-dlp was started')) as started, \
+                mock.patch('socket.socket.connect', side_effect=AssertionError('a connection was made')) as connected:
+            for link, word in ((WATCH, REFUSED), (f'https://youtu.be/{VIDEO}', REFUSED), (f'https://m.youtube.com/shorts/{VIDEO}', REFUSED),
+                               ('https://rr3---sn-4g5e6nsz.googlevideo.com/videoplayback?expire=1&itag=18', 'bad-link')):
+                with self.subTest(link=link):
+                    self.assertEqual(self.refused(link), word)
+        started.assert_not_called()
+        connected.assert_not_called()
 
 
 class ExtractorsTest(unittest.TestCase):

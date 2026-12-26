@@ -91,7 +91,8 @@ export const FETCH_MAIN = 'git fetch origin +refs/heads/main:refs/remotes/origin
 export function readBranch(run) {
   const base = attempt(run, ['rev-parse', '--verify', '--quiet', 'origin/main'])
   if ('error' in base) return baseUnread(base.error)
-  const log = attempt(run, ['log', '--no-merges', '--name-only', LOG_FORMAT, 'origin/main..HEAD'])
+  // a file moved is named under the path it left too: a gate that judges by path would miss what is gone from there
+  const log = attempt(run, ['log', '--no-merges', '--no-renames', '--name-only', LOG_FORMAT, 'origin/main..HEAD'])
   if ('error' in log) {
     return { unread: `git log failed: ${reasonOf(log.error)}`, fix: 'git log --oneline origin/main..HEAD' }
   }

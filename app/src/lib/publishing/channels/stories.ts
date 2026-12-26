@@ -30,7 +30,7 @@ type Send = (step: SendStep, options: StoryOptions) => Promise<PublishOutcome>;
 function storyChannel(
   chosen: (stories: StoryDelivery) => StoryOptions | null,
   send: Send,
-  asking: Pick<PublishingChannel, 'readyToAsk' | 'advance'>,
+  asking: Pick<PublishingChannel, 'readyToAsk' | 'advance' | 'isUp'>,
 ): PublishingChannel {
   const prepared = (options: StoryOptions): Prepared => ({ words: '', keep: { [STORY_KEPT]: options }, send: (step) => send(step, options) });
   return {
@@ -48,6 +48,7 @@ function storyChannel(
     },
     readyToAsk: asking.readyToAsk,
     advance: asking.advance,
+    isUp: asking.isUp,
   };
 }
 

@@ -5,7 +5,7 @@ import type { MessageKey } from '@/lib/messages';
 import { useLocale, useT } from '@/lib/prefs';
 import { Button, ButtonLink } from '@/components/ui/Button';
 
-import { sentShare, type Upload } from '../../upload/upload-model';
+import { sentShare, type Upload } from '@/lib/uploads/upload-model';
 import type { Row } from './prepare';
 import { isLeft, type Sending } from './use-takeout';
 
@@ -48,12 +48,15 @@ export function Progress({ sending, rows, uploadOf }: { sending: Sending; rows: 
   );
 }
 
-/** Why sending stopped, and the two ways on: again, or past this video. */
-export function Paused({ sending, rows, onGoOn, onSkip }: { sending: Sending; rows: readonly Row[]; onGoOn: () => void; onSkip: (key: string) => void }) {
+type PausedProps = { sending: Sending; rows: readonly Row[]; onGoOn: () => void; onAnyway: (key: string) => void; onSkip: (key: string) => void };
+
+/** Why sending stopped, and the two ways on: again (anyway, for a video that waits for Google), or past this video. */
+export function Paused({ sending, rows, onGoOn, onAnyway, onSkip }: PausedProps) {
   const t = useT();
   const { pause } = sending;
   if (!pause) return null;
   const why = 'failure' in pause ? t(pause.failure.key, pause.failure.params) : t(`source.why.${pause.stop}`);
+  const waits = 'failure' in pause && pause.failure.key === 'takeout.err.waits';
   return (
     <div className="flex flex-col gap-3">
       <Title row={rows.find((row) => row.key === pause.key)} />
@@ -61,8 +64,8 @@ export function Paused({ sending, rows, onGoOn, onSkip }: { sending: Sending; ro
         {why}
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button variant="solid" size="sm" onClick={onGoOn}>
-          {t('action.retry')}
+        <Button variant="solid" size="sm" onClick={waits ? () => onAnyway(pause.key) : onGoOn}>
+          {t(waits ? 'lts.already.start' : 'action.retry')}
         </Button>
         <Button variant="outline" size="sm" onClick={() => onSkip(pause.key)}>
           {t('takeout.skip')}

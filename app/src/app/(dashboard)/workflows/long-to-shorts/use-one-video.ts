@@ -10,7 +10,7 @@ import type { EngineConnection } from '@/lib/workspace/types';
 
 import { useClipsSource } from '../clips-source';
 import { pressGate } from '../publish/send-model';
-import { useUploads } from '../upload/upload-provider';
+import { useUploads } from '@/components/uploads/upload-provider';
 import { canProcess, hasNoChannel, targetOf } from './add-model';
 import { useChoices, videoChoices } from './customise-model';
 import type { AccountsState } from './setup-parts';
@@ -149,7 +149,7 @@ export function useOneVideo({
       retry();
       setFieldTurn((turn) => turn + 1);
     } catch (error) {
-      setFailure(fail(isFromEarlierBuild(error) ? 'err.stale.body' : 'clips.err.engine'));
+      setFailure(fail(isFromEarlierBuild(error) ? 'err.stale.body' : 'err.unanswered'));
       // said on the page; thrown on so the error tracker hears of it
       throw error;
     } finally {

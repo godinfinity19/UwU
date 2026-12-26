@@ -1,5 +1,6 @@
 import 'server-only'
 
+import { invitationProblem, senderMayStill } from '@/lib/org/invitations'
 import { asRole, can, canInviteAs, type MemberRole } from '@/lib/org/types'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 
@@ -36,6 +37,9 @@ export type RosterMember = {
   joinedAt: string | null
 }
 
+/** The parts of a roster that could not be read. */
+export type RosterUnread = { readonly names: boolean; readonly invites: boolean }
+
 export type PendingInvite = {
   id: string
   email: string
@@ -55,12 +59,14 @@ export type PendingInvite = {
  * The roster as `viewerRole` may see it. Everyone sees the members; only a role
  * that can invite sees the pending invitations (an invitee's address is not a
  * viewer's business), and even then a link only where `canInviteAs` says so.
- * `pendingCount` is the number every role may know.
+ * `pendingCount` is the number every role may know, null where it was not read.
+ * A read that failed after the members' own is marked in `unread`, so the page
+ * never draws nameless people, or no invitations, as if that were so.
  */
 export async function loadRoster(
   orgId: string,
   viewerRole: MemberRole,
-): Promise<{ members: RosterMember[]; invites: PendingInvite[]; pendingCount: number }> {
+): Promise<{ members: RosterMember[]; invites: PendingInvite[]; pendingCount: number | null; unread: RosterUnread }> {
   const db = createSupabaseAdminClient()
 
   const [mRes, iRes] = await Promise.all([
@@ -71,7 +77,7 @@ export async function loadRoster(
       .order('created_at', { ascending: true }),
     db
       .from('invitations')
-      .select('id, email, role, token, expires_at, created_at')
+      .select('id, email, role, token, invited_by, expires_at, created_at')
       .eq('org_id', orgId)
       .is('accepted_at', null)
       .is('revoked_at', null)
@@ -91,6 +97,9 @@ export async function loadRoster(
           rows.map((r) => r.user_id),
         )
     : { data: [], error: null }
+  for (const [what, error] of [['profiles', profiles.error], ['invitations', iRes.error]] as const) {
+    if (error) console.warn(`[team] reading ${what} failed: ${error.code ?? ''} ${error.message}`)
+  }
 
   type P = {
     user_id: string
@@ -119,23 +128,38 @@ export async function loadRoster(
     }
   })
 
+  const now = new Date()
+  const roleOf = new Map<string | null, string | null>(rows.map((r) => [r.user_id, r.role]))
   const invites: PendingInvite[] = (
     (iRes.data ?? []) as {
       id: string
       email: string
       role: string | null
       token: string
+      invited_by: string | null
       expires_at: string
       created_at: string
     }[]
-  ).map((i) => ({
-    id: i.id,
-    email: i.email,
-    role: asRole(i.role),
-    token: canInviteAs(viewerRole, asRole(i.role)) ? i.token : null,
-    expiresAt: i.expires_at,
-    createdAt: i.created_at,
-  }))
+  )
+    // the door's own rule (`checkInvitation`): a link it would refuse is not offered
+    .filter(
+      (i) =>
+        !invitationProblem({ accepted_at: null, revoked_at: null, expires_at: i.expires_at }, now) &&
+        senderMayStill(roleOf.get(i.invited_by), i.role ?? 'member'),
+    )
+    .map((i) => ({
+      id: i.id,
+      email: i.email,
+      role: asRole(i.role),
+      token: canInviteAs(viewerRole, asRole(i.role)) ? i.token : null,
+      expiresAt: i.expires_at,
+      createdAt: i.created_at,
+    }))
 
-  return { members, invites: can(viewerRole, 'org.invite') ? invites : [], pendingCount: invites.length }
+  return {
+    members,
+    invites: can(viewerRole, 'org.invite') ? invites : [],
+    pendingCount: iRes.error ? null : invites.length,
+    unread: { names: profiles.error !== null, invites: iRes.error !== null },
+  }
 }

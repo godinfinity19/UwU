@@ -110,6 +110,17 @@ test('a clone that does not know origin/main is not read as a branch with no com
   }
 })
 
+test('a file moved is read under both its names, the one it left and the one it took', () => {
+  const r = branchOffMain()
+  try {
+    r.git('mv', 'README.md', 'ABOUT.md')
+    r.commit('docs: a better name', {})
+    assert.deepEqual(readBranch(r.run).commits.map(({ files }) => files), [['ABOUT.md', 'README.md']])
+  } finally {
+    r.done()
+  }
+})
+
 test('the fetch the gate names gives a single-branch clone its main, and the branch is read after it (W-226)', () => {
   const r = branchOffMain()
   r.git('checkout', '-q', '-b', 'feature')

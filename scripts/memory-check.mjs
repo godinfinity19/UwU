@@ -13,7 +13,7 @@
  *
  *     Do the memory files still describe the code that exists right now?
  *
- * It checks seven kinds of lie:
+ * It checks eight kinds of lie:
  *   1. SILENCE    — code moved, the memory files did not.
  *   2. BAD MATH   — the header claims counts that do not match the rows below it.
  *   3. STALE MAP  — the Graphify graph was built from code that has changed since
@@ -24,6 +24,8 @@
  *                   (scripts/session-log-lint.mjs, ISSUES W-26).
  *   7. UNSKILLED  — a commit on the branch that does not name the skills its kind of
  *                   change needs (scripts/skill-gate.mjs, ADR-179).
+ *   8. UNMAPPED   — a folder no area's document claims, or a path one claims that is
+ *                   not in the tree (scripts/area-map.mjs, ADR-240).
  *
  * USAGE
  *   node scripts/memory-check.mjs            report only, always exit 0
@@ -37,7 +39,8 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { gitIn } from './git-run.mjs'
+import { judgeAreas } from './area-map.mjs'
+import { attempt, gitIn, unreadVerdict } from './git-run.mjs'
 import { judgeGraph } from './graph-stamp.mjs'
 import { judgeDirtyTree, judgeSilence } from './memory-silence.mjs'
 import { lintSessionLog } from './session-log-lint.mjs'
@@ -203,6 +206,16 @@ function checkSkills() {
 }
 
 // ─────────────────────────────────────────────────────────────
+// 8. UNMAPPED — the areas' documents and the tree disagree (ADR-240)
+// ─────────────────────────────────────────────────────────────
+function checkAreas() {
+  // quotepath off: git writes a path with an Arabic letter in it as escapes otherwise
+  const { out, error } = attempt(gitOrThrow, ['-c', 'core.quotepath=off', 'ls-files'])
+  if (error) return addVerdict(unreadVerdict('خريطة المناطق — git ماقالش إيه اللي في الريبو', error))
+  judgeAreas({ tracked: out.split('\n'), read }).forEach(addVerdict)
+}
+
+// ─────────────────────────────────────────────────────────────
 // run
 // ─────────────────────────────────────────────────────────────
 const counts = checkIssueCounts()
@@ -213,6 +226,7 @@ checkDate()
 checkWorkingTree()
 checkSessionLog()
 checkSkills()
+checkAreas()
 
 const fails = findings.filter((f) => f.level === 'FAIL')
 const warns = findings.filter((f) => f.level === 'WARN')

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { MESSAGES, type MessageKey } from '@/lib/messages';
+
 import { failureWords, stateWords, waitingWords } from './publication-words';
 
 /**
@@ -38,14 +40,17 @@ describe('why a waiting publication has its time (ADR-158)', () => {
 });
 
 describe('why a publication failed, in our words', () => {
-  it('says what its row kept, a server being handed over with it (ADR-199)', () => {
-    expect(failureWords('pub.err.limit')).toBe('pub.err.limit');
-    expect(failureWords('err.handover')).toBe('err.handover');
-    for (const ours of ['pub.err.xDay', 'pub.err.xMonth', 'pub.err.xPaused']) expect(failureWords(ours)).toBe(ours);
+  const reasons = [...Object.keys(MESSAGES.en).filter((key) => key.startsWith('pub.err.')), 'err.handover', 'err.notFound'] as MessageKey[];
+
+  it('says the reason its row kept, whichever it is: a refusal of ours is never put on the platform', () => {
+    for (const reason of reasons) expect(failureWords(reason)).toBe(reason);
   });
 
-  it('reads anything else as the platform’s plain refusal', () => {
-    expect(failureWords('a word of an older version')).toBe('pub.err.rejected');
-    expect(failureWords(null)).toBe('pub.err.rejected');
+  it('says it with nothing filled in, so no reason has a gap to show', () => {
+    for (const reason of reasons) for (const table of Object.values(MESSAGES)) expect(table[reason], reason).not.toMatch(/\{\w+\}/);
+  });
+
+  it('reads a word it does not know, or none at all, as the platform’s plain refusal', () => {
+    for (const unknown of ['a word of an older version', 'constructor', '', null]) expect(failureWords(unknown)).toBe('pub.err.rejected');
   });
 });

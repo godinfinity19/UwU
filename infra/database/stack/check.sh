@@ -23,9 +23,11 @@ code() { curl -s -m 5 -o /dev/null -w '%{http_code}' "$@" || true; }
 echo "== shut in"
 is "the outer door is shut to one without its key" 403 "$(code "$OUTER/rest/v1/")"
 is "and to a wrong key, whatever else it holds" 403 "$(code -H 'x-uwu-door: wrong' -H "apikey: $SERVICE_ROLE_KEY" "$OUTER/rest/v1/")"
+OUTSIDE=$(docker inspect "$STACK-gateway-1" --format '{{(index .NetworkSettings.Networks "'"$NETS"'_door").IPAddress}}')
+is "the doors without a key give the outer network no answer" "000 000" "$(code "http://$OUTSIDE:8000/healthz") $(code "http://$OUTSIDE:8002/confirmation.html")"
 is "it opens for its own key" ok "$(printf 'header = "x-uwu-door: %s"' "$DOOR_KEY" | curl -s -m 5 -K - "$OUTER/healthz")"
 is "no port is open on the host" 0 "$(docker ps --filter "label=com.docker.compose.project=$STACK" --format '{{.Ports}}' | grep -c -- '->' || true)"
-is "its networks have no way out" "true true" "$(docker network inspect uwu_data uwu_door --format '{{.Internal}}' | paste -sd' ')"
+is "its networks have no way out" "true true" "$(docker network inspect "${NETS}_data" "${NETS}_door" --format '{{.Internal}}' | paste -sd' ')"
 is "asked from inside, there is none" shut "$(docker exec "$STACK-storage-1" sh -c 'wget -q -T 4 -O /dev/null https://1.1.1.1 2>/dev/null && echo open || echo shut')"
 sql <<'SQL'
 create table public.proof_notes (id bigint generated always as identity primary key, owner uuid not null default auth.uid(), body text not null);

@@ -10,11 +10,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
-> **What is live (2026-12-25, 02:00 UTC).** Production runs `29ade220` (PR 151), and its database, sign-in and files
-> are on our own PostgreSQL at OVH since 01:58 UTC (ADR-229): seven minutes closed, three of them the pause itself, every
+> **What is live (2026-12-26, 06:20 UTC).** Production still runs `29ade220` (PR 151) until this release is deployed.
+> Beside it, on our own server: the database's stack 17 since 21:25 UTC on 25 December, installed after a whole trial on
+> an isolated copy, with the site answering 60 of 60 meanwhile; every migration to `0060`, each after a fresh copy and a
+> try on an isolated copy of the real rows, with no row more or less (`0056` at 11:51 UTC on 25 December, `0058`, `0055`
+> and `0046` between 22:28 and 22:33, `0054`, `0057` and `0059` between 02:38 and 02:40 and `0060` at 03:17 on
+> 26 December); media 0.20.0 on both engines, whose kept runs stand as they were; the engines' own data in the encrypted
+> hourly and nightly copies since 10:27 UTC on 25 December. The API's release stands there and serves nobody, Vault
+> Runtime runs beside customer zero's engine without a key, Redis has passed its measure and is asked by nobody yet, and
+> no door of Rust Ops, Rust Agent or Vault is open. Not checked: a real video on media 0.20.0, a person's fresh sign-in,
+> and a signed-in page after `0046` and `0056`.
+>
+> **Before it (2026-12-25, 02:00 UTC).** Production ran `29ade220` (PR 151), and its database, sign-in and files
+> moved to our own PostgreSQL at OVH at 01:58 UTC (ADR-229): seven minutes closed, three of them the pause itself, every
 > table compared before the site opened. The first encrypted copy of it was restored whole, and the server came back by
-> itself from a restart at 02:31 UTC in two minutes. The API still answers from Cloudflare, Redis stands on the server and
-> nothing uses it, and Rust Agent and Vault Runtime are installed nowhere. Not checked: a real person's fresh sign-in.
+> itself from a restart at 02:31 UTC in two minutes. The API answered from Cloudflare, Redis stood on the server and
+> nothing used it, and Rust Agent and Vault Runtime were installed nowhere. Not checked: a real person's fresh sign-in.
 >
 > **Before it (2026-12-24, 22:35 UTC).** Production ran `2768c40c` (Deploy `51677159826`, all ten jobs green; PRs 149
 > and 150), with the fixes of `BUG-99` and `BUG-100`, whatever "not deployed" beside an older entry still says. Both
@@ -41,6 +52,73 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > `6637b48a` went on answering 200 to every read and write of its minute after them.
 
 ### Fixed
+- **One caller can no longer spend the service's sign-in mails, or guess at one account after another (`BUG-104` →
+  `CL-318`).** The doors of sign-in counted "this address from here", so a new address each time met no limit. The network
+  has a count of its own now, the sign-in service may send 40 mails an hour instead of 30, and the limiter's memory has
+  a ceiling, kept door by door, so a flood at one door cannot empty another's counts.
+- **Nobody is refused at sign-up because of the workspace made for them (`BUG-105` → `CL-319`; `0058`).**
+  Four shapes of an address or a name broke the workspace's own rule and ended in "Database error saving new user".
+- **An invitation ends with its sender's right to send it (`BUG-106` → `CL-320`).** Removing somebody, or lowering their
+  role, closes the invitations they had sent; a link the door would refuse is not offered, and its address can be invited
+  again. The invitation is kept when a Google sign-in is called off or cannot be used.
+- **A failed or called-off clip is taken over once, however many ask at one moment (`BUG-107` → `CL-321`).** Two presses
+  could post one clip twice. A clip whose Instagram account was unlinked in its last step is asked about at Instagram
+  before it is sent again, and an answer that is neither yes nor no is not read as "it never went up".
+- **Turning the vault's key never loses a sign-in (`BUG-108` → `CL-322`).** A row is sealed again only while it still
+  holds what was read, a row that keeps changing is named, and the settings row handed to our server no longer fails it.
+- **What could not be read is said, never shown as nothing there (`BUG-109` → `CL-323`).** The overview, Processing, Long
+  to Shorts, the workflows, the account page and Publishing each told an unread part as "none".
+- **"Keep it" keeps it, and a request that never came back says so (`BUG-110` → `CL-324`).** Two buttons did the thing
+  they back out of; a removal that was refused or lost gives its button back; a lost start says it may have been made; a
+  lost read is not told as something to check; the Vault card keeps what was typed after a refusal.
+- **A finished run never goes back to running, and a late probe never covers a new key (`BUG-111` → `CL-325`).** A failed
+  run keeps its reason after a later sync, and a video that waits for Google is said to wait, with "start anyway".
+- **The database's stack, versions 14 to 17 (`BUG-112` → `CL-326`; 17 is live).** A copy that cannot be written ends at
+  once and leaves no key and no half copy; a copy laid on a new server leaves every service able to sign in; a stopped
+  copy is said every day; files a copy lacks are named, and it can be laid back without them when told to; the doors
+  without a key answer on the inside network alone; the first start writes no password into its log.
+- **The database refuses a link between two organizations (`W-333` → `CL-327`; `0056`, live).** Twenty-one links ask for
+  the row and its organization together, and five links that had no index have one.
+- **Clips from phones and screen recordings keep sound, picture and captions together (`BUG-113` → `CL-328`; media
+  0.20.0, on both engines).** An uneven frame rate parted sound and picture by up to 5.33 seconds and now by 0.06 at the
+  most; a file whose clock does not start at zero, a video filmed upright, wide pixels, and a word said across a
+  ten-minute cut are each right; a highlight is chosen for how much is said in it. No kept run is removed for how many
+  there are, and a run handed a YouTube link ends before anything leaves for it.
+- **The push's check writes only in its own copy and reads all that the commit holds (`BUG-114` → `CL-331`).** Git hands a
+  hook the repository's own address, and a test that makes commits made them there.
+- **The API's second home holds a crowd, a large file and a slow sender (`BUG-101` → `CL-315`; not switched to).** Pages,
+  large bodies and long sounds wait for room at the front instead of ending the process; a large body says its length or
+  is refused with 411; a slow connection finishes its upload; a costly form is judged before it is taken apart; a name
+  that nobody answers for holds up only its own request; a new release stands at the door once it is accepted.
+- **A managed server's releases, first boot and engine survive what a real machine does to them (`BUG-102` → `CL-316`).**
+  A power cut in the first start, a cut half way through a release, a signer that is not ours, and a release the host will
+  not apply were each walked on a whole Ubuntu 24.04 machine and mended.
+- **The Deploy builds the agent's program, and three things nobody ran are run (`BUG-103` → `CL-317`).**
+- **A migration gives up on a busy lock after five seconds, both ways, and leaves nothing after its commit.** Each new
+  one is undone whole in a test, on a real PostgreSQL.
+- **An update that fails no longer puts n8n back on data a newer one has moved (`BUG-115` → `CL-333`).** The engine that
+  came up runs on and everything else goes back beside it, also after a power cut, and a failed update leaves nothing
+  that a restart of Docker could start.
+- **An update waits for a customer's work (`BUG-116` → `CL-334`).** One missed answer from n8n counted as quiet; one that
+  refuses our key counts as at work.
+- **An update whose files a disk damaged is taken back and blocks no other (`BUG-117` → `CL-335`),** and none is given up
+  for slow images while its server was busy.
+- **A managed server's engine comes back by itself (`BUG-118` → `CL-336`)** when Docker fails at boot or dies, when its
+  port was once taken, and when it falls while it takes an update. An update that leaves its server stuck is told at once.
+- **A new server's first boot leaves other programs' package work whole, and finishes after a power cut (`BUG-119` →
+  `CL-337`).**
+- **One workflow stands once on a connection (`BUG-120` → `CL-339`; `0059`).** A connection with a removed twin takes run
+  reports again.
+- **The installers say only what is applied (`CL-340`).** The database's applies a changed access or gateway file, starts
+  on a host with many Docker networks and refuses a Google sign-in setting that would fail for everybody. The media
+  service's shuts no door when nothing changed, and waits for them when something did. A Vault consumer's id is always
+  shown, so it can be revoked.
+- **Engines or servers that could not be read are no longer shown as none (`CL-341`).**
+- **A server that is there already is never bought a second time (`BUG-121` → `CL-342`).**
+- **A clip whose sending died half way is told as that, and one that did not go up says its true reason (`W-90` →
+  `CL-345`).** It stood at "uploading" for ever, and the page said "The platform did not accept this clip" for reasons
+  that were ours. After an hour without a sign the site ends it, says that nobody could see whether it arrived, and an
+  automation never sends it a second time by itself.
 - **One word without its time no longer throws away ten minutes of sound and ends the run (`BUG-100` → `CL-308`; live
   since 22:35 UTC, `2768c40c`).** One of the evening's seven runs on OVH failed at 21:49 UTC with two of its five pieces unheard. Sentry
   shows the speech model had answered: our reader took its answer as one shape and refused it whole, and an answer
@@ -72,6 +150,26 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   reached production.
 
 ### Changed
+- **`/faq` says what passes through us (`PRD-74` → `CL-329`; the owner's yes of 2026-12-25, 10:18 UTC).** The answer
+  about workflow data said that a clip leaves only when you ask, with a key of your own.
+- **An Instagram account its Page no longer has linked is kept (`PRD-75` → `CL-321`, the owner's yes).** It stands as "not
+  linked" with its history, sends nothing, and comes back when it is linked and connected again. n8n's own record of ended
+  runs stays at its default of 14 days (`PRD-76` → `CL-330`, the owner's word).
+- **The dashboard's error page no longer says that nothing was changed.** It asks to look before doing it again, since a
+  request can be done and its answer lost.
+- **One copy of what several pages did each their own way (`CL-332`).** One ceiling for a run's clips, one order of the
+  platforms, one reader of a kept request; the two automation windows no longer carry the schema library.
+- **`CLAUDE.md`'s areas have a document each (ADR-240).** Ten in `docs/areas/`, with `docs/PRODUCT.md` as their map: what
+  an area is for, its borders, its rules with the decision behind each, and the folders it owns. `memory-check` fails on a
+  folder no area claims, a path claimed twice and a path that left the tree. Nothing a customer sees changed.
+- **The overview, API, product and security documents match the code in this release,** and say what turns each part on
+  rather than whether it is on; which are on today is in `REMASTER-PLAN/HANDOFF.md`. `supabase/README.md` says how a
+  migration is run on our own database, and that nothing is written to the hosted project; `infra/database/README.md` no
+  longer lists the move as steps to run, and says nothing left over is deleted without the owner's agreement.
+- **The pages' long files are in smaller ones, and a test holds the layers (`CL-343`).** What nobody calls is gone.
+  Nothing a customer sees changed: 540 pictures of the pages and their windows, before and after.
+- **The Deploy's checks and the branch scan have the time the grown suites need (`W-364`),** and a test holds the slowest way
+  through a deploy to the 75 minutes allowed for it.
 - **The product, design and security principles live in the repository, and a request is completed before it is carried
   out (ADR-232).** `docs/PRODUCT.md`, `docs/DESIGN.md` and `docs/SECURITY.md` say how to choose where the rules are
   silent; `CLAUDE.md` §16 says when each is read; an order to a thread or a helper states the goal, the limits and the
@@ -88,8 +186,50 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   `supabase/checks/after-0049.sql`. Found on the way and closed below: `W-310`, `W-311`.
 
 ### Added
-- **The product's database can live on our own server, and moves there and back by a setting (ADR-229; on the branch
-  `claude/own-database`, nothing moved yet).** `infra/database/` holds the services, the copy and its comparison, the
+- **The API can run on our own server behind Cloudflare, and one setting sends it there or back (ADR-233; not switched
+  to).** `API_HOME` is read at every request; the site signs what it hands on, and the server's door refuses anything
+  else. The same build leaves the Deploy twice, once for the Worker and once as one archive for the server, tried before
+  it is handed on. Before a visitor is sent there the Switch run asks five times from both hosts, sends a body of 70,000
+  bytes and stops if it does not arrive whole; if the site does not answer afterwards it goes back by itself. The release
+  carries `ask-door.sh`, which asks the same door eleven things from outside. `infra/api/` is its folder on the server.
+- **The dashboard's summary can be kept in Redis (ADR-235; turned on as the last step of the API's move).** Every write
+  of the database is heard at the one fetch it leaves through, a kept summary says when it was read, and a store that
+  cannot start is no cache. Measured on our own server beside the live database, three times of three: a kept summary is
+  read 56 % faster and one that is not kept costs nothing more. `measure-summary.sh` is that measure. With 64
+  organizations asking in one moment, on a copy of the same services, the gain is four times: 153 ms against 37.
+- **The vault's functions have their tables, their door and their reconciler (ADR-234; `0055` is live, the door is
+  closed).**
+  A kept answer is emptied after seven days, a call nobody answered is asked about by the minute, and `/platform` issues,
+  grants, revokes and answers for a waiting call. Vault Runtime is the customer server's side of it.
+- **Rust Agent was run whole: a first boot, signed releases, the way back without a registry, a refused release and
+  power cuts (ADR-236).** On a real Ubuntu 24.04 machine and twice at OVH, the second time
+  twelve proofs of twelve. Its components are run by files its
+  own program brings, a host reads the company's private images by a sign-in only Root holds, and a host says when it will
+  not apply a release, and why (`0054`).
+- **A managed server's row is drawn from the journal (`0057`).** The provider's address is kept on the
+  server's record, and a page shows what the journal says instead of what a person typed.
+- **Sign-in with Google can be switched on by the stack's own settings** (`GOOGLE_SIGN_IN`, off; `INF-30`).
+- **Every pinned image of ours is watched for a new version, and the stack's own suite runs in the Deploy** (`CL-317`).
+- **We hear once of a managed server that has asked nothing for six hours, and of an update that has not ended after a
+  day (`CL-338`, `0060`).**
+- **The way back from our own server can be tried on purpose.** The Switch workflow has a box, `drill`. Somebody takes the
+  server away once it answers, and the run is green only when it was gone and the Worker came back by itself
+  (`infra/api/README.md`).
+- **Vault Runtime (`runtime/vault`), the program that runs the vault's functions on a customer's own server (since
+  25 December beside customer zero's engine, with no key yet).** One image with three functions: `captions/lines` works alone, `media/moments` asks the company's side
+  for the choice, and `media/analyze` reads only what stands on that server. It comes with its installer, an example
+  flow for n8n and a rehearsal, and it answers nobody without the server's inner key.
+- **The company's side of the vault (`0055`, live since 25 December; its door is shut).** A consumer and its grant are kept with a digest of the
+  secret and never the secret; `POST /api/vault/calls` reserves, runs and settles a call once and stays closed until
+  `VAULT_CALL_DOOR=1`; a tool on `/platform` issues and withdraws them. `supabase/checks/after-0055.sql` is its check.
+- **The move of the database and the way back are rehearsed whole on one machine (`infra/database/rehearsal/`).** Two
+  stacks, the server's own scripts, the Worker's bundle and a real browser: people sign up by mail, a publication waits
+  for its hour, the site pauses, the copy is compared (87 tables, 92 policies, 1,428 grants), the site settles, goes back,
+  moves again and opens. What blocks a free way back is walked too: a closed session, a changed password, one new row.
+  Green on 25 December in ten minutes, on the code that was then deployed. `visitor.mjs` looks at a live site while it
+  settles, with no account, and writes nothing. The folder's README holds the order both halves follow.
+- **The product's database can live on our own server, and moves there and back by a setting (ADR-229; live
+  since 01:58 UTC on 25 December).** `infra/database/` holds the services, the copy and its comparison, the
   server's half of the switch, sealed copies outside the server with a trial restore every night, and the three sign-in
   mails in both languages. On the site: the address and keys in `OWN_DATABASE`, the four phases of `DATABASE_PHASE`, a
   door key on every request, a calm page while it moves, `/auth/verify` for a mail's link, and an address of our own for

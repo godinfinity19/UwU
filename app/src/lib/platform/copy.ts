@@ -6,6 +6,8 @@ import type { StopStep } from '@/lib/ops/stops'
 import type { Connected, ErasureStep, ErasureStop, NoPlan } from '@/lib/org/erasure'
 import type { ErasureFate } from '@/types/db'
 
+import { vaultCopy, type VaultCopy } from './vault-copy'
+
 /**
  * The words of the platform page (`/platform`): tools that act on the whole
  * installation, for its platform administrators only (ADR-087).
@@ -30,6 +32,8 @@ type ToolCopy = {
 }
 
 export type PlatformCopy = {
+  /** the Vault cards, in a file of their own */
+  vault: VaultCopy
   title: string
   lede: string
   signIn: string
@@ -37,6 +41,8 @@ export type PlatformCopy = {
   rotate: ToolCopy & {
     crashed: string
     partial: string
+    moved: string
+    passedOver: string
     nothing: string
     done: string
     donePrevious: string
@@ -47,22 +53,6 @@ export type PlatformCopy = {
     unauthorized: string
     unreachable: string
     other: string
-  }
-  /** the one-time hand-over to our own server; goes with `platform/handover/` */
-  handover: {
-    eyebrow: string
-    title: string
-    body: string
-    hold: string
-    working: string
-    done: string
-    already: string
-    stale: string
-    noVaultKey: string
-    tooLong: string
-    failed: string
-    /** a request that never answered: it may have been done */
-    unanswered: string
   }
   erasure: ToolCopy & {
     field: string
@@ -120,6 +110,7 @@ export type PlatformCopy = {
 }
 
 const en: PlatformCopy = {
+  vault: vaultCopy('en'),
   title: 'Platform',
   lede: 'Tools that act on the whole installation, not on one organization. Only platform administrators can open this page.',
   signIn: 'Sign in again to use this tool.',
@@ -132,6 +123,8 @@ const en: PlatformCopy = {
     working: 'Re-sealing…',
     crashed: 'It stopped before it finished. Values already re-sealed are fine and the rest are untouched. Run it again to finish.',
     partial: 'Re-sealed {rewritten}. {failed} could not be opened and were left as they were, most likely because the previous key is not set. Set it and run this again.',
+    moved: '{moved} changed every time they were written and were left as they were. Run this again, and keep the previous key until nothing is left over.',
+    passedOver: 'Passed over, sealed to the new server and not to this key: {count}.',
     nothing: 'Nothing to re-seal: all {current} values already use key “{key}”.',
     done: 'Re-sealed {rewritten} of {scanned} values with key “{key}”.',
     donePrevious: 'Re-sealed {rewritten} of {scanned} values with key “{key}”. Remove the previous key now: until you do, it still opens everything.',
@@ -150,20 +143,6 @@ const en: PlatformCopy = {
     unauthorized: 'Contabo refused the credentials. The API password is the one set on Contabo’s API page, not the account’s password.',
     unreachable: 'Could not reach Contabo: {detail}',
     other: 'Contabo did not confirm the connection. It said: {detail}',
-  },
-  handover: {
-    eyebrow: 'Move',
-    title: 'Hand the settings to the new server',
-    body: 'Seals a copy of the site’s own keys so that only the new server can open them. Nothing is shown or downloaded, the site keeps working as it is, and this can be done once.',
-    hold: 'Seal and hand over',
-    working: 'Sealing…',
-    done: 'Done. {handed} of {known} settings were sealed for the new server.',
-    already: 'This was already done. It happens once, and nothing was changed.',
-    stale: 'This needs a sign-in from the last ten minutes. Sign out, sign in again, then press within ten minutes.',
-    noVaultKey: 'Nothing was handed over: the key that opens the stored secrets is not set here.',
-    tooLong: 'Nothing was handed over: one setting is too long to be sealed.',
-    failed: 'It could not be saved. Sign in again and press once more: if it was saved after all, the answer will say so.',
-    unanswered: 'No answer came back, so it may have been done. Reload the page and press again: the answer will say so.',
   },
   erasure: {
     eyebrow: 'Accounts',
@@ -271,6 +250,7 @@ const en: PlatformCopy = {
 }
 
 const ar: PlatformCopy = {
+  vault: vaultCopy('ar'),
   title: 'المنصّة',
   lede: 'أدوات تعمل على المنصّة كلها، لا على مؤسسة واحدة. لا يفتح هذه الصفحة إلا مديرو المنصّة.',
   signIn: 'سجّل الدخول مرة أخرى لتستخدم هذه الأداة.',
@@ -283,6 +263,8 @@ const ar: PlatformCopy = {
     working: 'جارٍ إعادة الختم…',
     crashed: 'توقّف قبل أن يكتمل. القيم التي أُعيد ختمها سليمة والباقي لم يُمَس. شغّله مرة أخرى ليكتمل.',
     partial: 'القيم المُعاد ختمها: {rewritten}. وتعذّر فتح {failed} فتُركت كما هي، والأرجح أن المفتاح السابق غير مضبوط. اضبطه وشغّل هذا مرة أخرى.',
+    moved: 'قيم تغيّرت عند كل محاولة كتابة فتُركت كما هي، وعددها {moved}. شغّل هذا مرة أخرى، ولا تحذف المفتاح السابق حتى لا يبقى شيء.',
+    passedOver: 'صفوف مختومة للخادم الجديد لا بهذا المفتاح، فتُركت كما هي، وعددها {count}.',
     nothing: 'لا شيء لإعادة ختمه: كل القيم ({current}) تستخدم المفتاح «{key}» أصلًا.',
     done: 'القيم المُعاد ختمها بالمفتاح «{key}»: {rewritten} من {scanned}.',
     donePrevious: 'القيم المُعاد ختمها بالمفتاح «{key}»: {rewritten} من {scanned}. احذف المفتاح السابق الآن، فحتى تحذفه يظل يفتح كل شيء.',
@@ -305,20 +287,6 @@ const ar: PlatformCopy = {
     unauthorized: 'رفضت Contabo بيانات الدخول. كلمة مرور الواجهة البرمجية هي التي عيّنتها في صفحتها لدى Contabo، لا كلمة مرور الحساب.',
     unreachable: 'تعذّر الوصول إلى Contabo: {detail}',
     other: 'لم تؤكّد Contabo الاتصال. قالت: {detail}',
-  },
-  handover: {
-    eyebrow: 'الانتقال',
-    title: 'تسليم الإعدادات للخادم الجديد',
-    body: 'يختم نسخة من مفاتيح الموقع فلا يفتحها إلا الخادم الجديد. لا يُعرض شيء ولا يُنزَّل، ويظل الموقع يعمل كما هو، ولا يحدث هذا إلا مرة واحدة.',
-    hold: 'اختم وسلّم',
-    working: 'جارٍ الختم…',
-    done: 'تمّ. خُتم للخادم الجديد {handed} من {known} من الإعدادات.',
-    already: 'تمّ هذا من قبل. يحدث مرة واحدة، ولم يتغيّر شيء.',
-    stale: 'يلزم لهذا تسجيل دخول خلال آخر عشر دقائق. سجّل الخروج، ثم سجّل الدخول، واضغط خلال عشر دقائق.',
-    noVaultKey: 'لم يُسلَّم شيء: المفتاح الذي يفتح الأسرار المحفوظة غير مضبوط هنا.',
-    tooLong: 'لم يُسلَّم شيء: أحد الإعدادات أطول من أن يُختم.',
-    failed: 'تعذّر الحفظ. سجّل الدخول من جديد واضغط مرة أخرى: إن كان قد حُفظ فسيقول الردّ ذلك.',
-    unanswered: 'لم يصل ردّ، فربما تمّ. أعِد تحميل الصفحة واضغط مرة أخرى: سيقول الردّ ذلك.',
   },
   erasure: {
     eyebrow: 'الحسابات',

@@ -20,8 +20,10 @@
 		respond 404
 	}
 }
-# from inside the server
+# from inside the server: on the data network's address alone (uwu-data-inside, compose.yaml), and on the container's own
+# loopback for its health check
 :8000 {
+	bind uwu-data-inside 127.0.0.1
 	import services
 }
 # from outside, through whatever carries its name: the door key first, on top of each service's own keys
@@ -35,6 +37,7 @@
 }
 # the mail templates, for the sign-in service alone: it reads them over HTTP and in no other way
 :8002 {
+	bind uwu-data-inside 127.0.0.1
 	root * /mail
 	file_server
 }

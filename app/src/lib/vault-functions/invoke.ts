@@ -51,10 +51,11 @@ export type Answer =
         | 'in-progress'
         | 'unresolved'
         | 'failed'
-        | 'bad-output';
+        | 'bad-output'
+        | 'forgotten';
     };
 
-const callSchema = z.strictObject({
+export const callSchema = z.strictObject({
   requestId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
   fn: z.string().min(1).max(64),
   version: z.number().int().positive(),
@@ -72,7 +73,7 @@ function admit(deps: VaultDeps, caller: Caller, body: unknown): Admitted | Extra
   if (fn === undefined) return { ok: false, why: 'unknown-function' };
   if (fn.disabled) return { ok: false, why: 'disabled' };
   const input = fn.input.safeParse(call.data.input);
-  if (!input.success || canonicalJson(input.data).length > MOST_INPUT_LENGTH) return { ok: false, why: 'bad-input' };
+  if (!input.success || canonicalJson(input.data).length > (fn.maxInputLength ?? MOST_INPUT_LENGTH)) return { ok: false, why: 'bad-input' };
   const address = { org: caller.org, consumer: caller.consumer, requestId: call.data.requestId };
   return { address, fn, input: input.data };
 }
@@ -81,20 +82,23 @@ function admit(deps: VaultDeps, caller: Caller, body: unknown): Admitted | Extra
 function answerOf(invocation: Invocation, now: number, replayed: boolean): Answer {
   if (invocation.state === 'settled') return { ok: true, output: invocation.output, charged: invocation.units, replayed };
   if (invocation.state === 'released') return { ok: false, why: invocation.why };
+  if (invocation.state === 'forgotten') return { ok: false, why: 'forgotten' };
   return { ok: false, why: isOverdue(invocation, now) ? 'unresolved' : 'in-progress' };
 }
 
-export function findingOf(fn: VaultFunction, outcome: ExecuteOutcome): Finding {
+/** `input` is what was asked, when the one who says the outcome still has it. */
+export function findingOf(fn: VaultFunction, outcome: ExecuteOutcome, input?: unknown): Finding {
   if (outcome.kind === 'unknown') return { state: 'unresolved' };
   if (outcome.kind === 'failed') return { state: 'released', why: 'failed' };
   const output = fn.output.safeParse(outcome.output);
-  return output.success ? { state: 'settled', output: output.data } : { state: 'released', why: 'bad-output' };
+  const answers = output.success && (input === undefined || (fn.fits?.(input, output.data) ?? true));
+  return answers ? { state: 'settled', output: output.data } : { state: 'released', why: 'bad-output' };
 }
 
 async function execute(deps: VaultDeps, { address, fn, input }: Admitted): Promise<ExecuteOutcome> {
   const invocation = await digestOf([address.org, address.consumer, address.requestId]);
   try {
-    return await deps.executor.execute({ invocation, fn: fn.id, version: fn.version, input });
+    return await deps.executor.execute({ org: address.org, invocation, fn: fn.id, version: fn.version, input });
   } catch {
     // a broken connection says nothing of whether the function ran
     return { kind: 'unknown' };
@@ -110,8 +114,8 @@ export async function invokeFunction(deps: VaultDeps, caller: Caller, body: unkn
   const reservation = await deps.store.transact(address, (view) => decideReserve(view, wanted));
   if (reservation.kind === 'refused') return { ok: false, why: reservation.why };
   if (reservation.kind === 'known') return answerOf(reservation.invocation, reservation.now, true);
-  const finding = findingOf(fn, await execute(deps, admitted));
+  const finding = findingOf(fn, await execute(deps, admitted), input);
   // the record reserved above is still there, and it is running no longer, so no moment changes what it answers
-  const final = await deps.store.transact(address, (view) => decideFinish(view.existing!, finding));
+  const final = await deps.store.transact(address, (view) => decideFinish(view.existing!, finding, view.now));
   return answerOf(final, Number.POSITIVE_INFINITY, false);
 }

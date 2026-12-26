@@ -1,0 +1,48 @@
+# The API on our own server (README.md): one container of Node, with a release of the app mounted read-only beside it.
+#
+# It publishes no port. Three networks reach it or are reached by it:
+#   data   the database stack's own, without a way out: `gateway` (the database's one door) and `redis`
+#   out    the only one with a way out: Google, Meta, the engines, the error tracker. The app itself refuses every address
+#          that is not a public one (app/origin/outbound.ts), so none of its own neighbours can be reached through it
+#   door   not here: install.sh makes it, without a way out, and puts a container on it once it has answered for itself.
+#          The tunnel's connector stands there and nothing else, and finds the app as http://uwu-app:8080
+#
+# Set by install.sh:
+#   UWU_RELEASE        the release's folder, named by its commit
+# What the install goes by, set by lib.sh (names.env, when a second one stands on the same server):
+#   UWU_OPENED_DIR     the folder in memory with a file for each sealed setting, readable by uid 10002 alone
+#   UWU_CGROUP_PARENT  a ceiling it shares with other containers, or nothing
+#   UWU_PROJECT, UWU_DATA_NETWORK, UWU_OUT_NETWORK
+name: ${UWU_PROJECT:?set by lib.sh}
+
+services:
+  uwu-app:
+    build: .
+    image: uwu-app-node:22.24.0-3  # Node's version, and a number that rises with the Dockerfile and what it copies
+    # Measured (README.md, "What it takes"): what is alive in the heap never passed 121 MiB, however many ask. The rest is
+    # for what is not heap: the stretches of files and the clips on their way through, and Node itself.
+    command: [uwu-run, node, --max-old-space-size=384, front.cjs]
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    restart: unless-stopped
+    # asked to stop, it lets what runs finish for five minutes, a publication above all (app/origin/main.ts)
+    stop_grace_period: 330s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 256
+    cpu_shares: 768
+    cgroup_parent: ${UWU_CGROUP_PARENT?set by lib.sh}
+    tmpfs: ['/tmp:size=32m,mode=1777']
+    logging: {driver: local, options: {max-size: 10m, max-file: '5'}}
+    # production's plain settings come with the release, so both homes read the same ones; then this server's own
+    env_file: ['${UWU_RELEASE:?set by install.sh}/app.env', ./settings.env]
+    volumes:
+      - ${UWU_RELEASE}:/release:ro
+      - ${UWU_OPENED_DIR:?set by lib.sh}:/run/uwu-settings:ro
+    networks: [data, out]
+    healthcheck: {test: [CMD, uwu-health], interval: 5s, timeout: 10s, retries: 3, start_period: 60s}
+
+networks:
+  data: {external: true, name: '${UWU_DATA_NETWORK:?set by lib.sh}'}
+  out: {name: '${UWU_OUT_NETWORK:?set by lib.sh}'}

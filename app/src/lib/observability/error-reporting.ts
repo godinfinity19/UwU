@@ -161,6 +161,23 @@ export function serverReportingOptions(settings: { dsn?: unknown; environment?: 
   return dsn ? common(dsn, settings.environment) : undefined
 }
 
+/**
+ * What the app sends with on our own server (`node-reporting.ts`), and its middleware there, which runs in a sandbox
+ * with a client of its own (`edge-reporting.ts`); or null without a usable DSN. The same as the Worker, whose build
+ * writes the release in; and both halves of the SDK are told to make no spans and to send no counts of what they
+ * dropped, which leave every minute while nothing breaks.
+ */
+export function ownServerReportingOptions(settings: { dsn?: unknown; environment?: unknown; release?: unknown }) {
+  const dsn = readDsn(settings.dsn)
+  if (!dsn) return null
+  return {
+    ...common(dsn, settings.environment),
+    release: releaseOf(settings.release),
+    enableOpenTelemetrySetup: false,
+    sendClientReports: false,
+  }
+}
+
 /** The browser's options, or null when the page carries no usable DSN. */
 export function browserReportingOptions(settings: { dsn?: unknown; environment?: unknown; release?: unknown }): BrowserOptions | null {
   const dsn = readDsn(settings.dsn)

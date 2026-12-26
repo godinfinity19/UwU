@@ -12,22 +12,23 @@ use uwu_agent::{
     Signature, Version,
 };
 use uwu_ops::{
-    issue, AllocationId, At, Event, Generation, JournalFault, ManualClock, MemoryJournal, NotIssued, OnController,
-    Order, ReleaseEnded, ReleaseKept, ReleaseKey, ReleaseReserved, Releases, SignedRelease, Signer, Unanswered,
-    Unsigned,
+    issue, AllocationId, At, Event, Generation, JournalFault, ManualClock, MemoryJournal, NotIssued, Offered,
+    OnController, Order, ReleaseEnded, ReleaseKept, ReleaseKey, ReleaseReserved, Releases, SignedRelease, Signer,
+    Unanswered, Unsigned,
 };
 
 const NOW: At<OnController> = At::from_ms(1_766_300_000_000);
 const SERVER: &str = "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13";
 const STACK: &str = "uwu-stack 1\n\
     engine n8n docker.io/n8nio/n8n@sha256:4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a\n\
-    media app ghcr.io/uwu/media@sha256:5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b\n";
+    media media ghcr.io/uwu/media@sha256:5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b\n";
 
 /// A journal that remembers each release it was handed, and may lose the answer to the next keep or see its server's
-/// generation move right after a number was given.
+/// generation move right after a number was given; and the word its operator issues the next one with.
 struct Books {
     journal: MemoryJournal,
     server: AllocationId,
+    offered: Offered,
     handed: Vec<SignedRelease>,
     loses: bool,
     moves: bool,
@@ -41,6 +42,7 @@ impl Books {
         Books {
             journal,
             server,
+            offered: Offered::OnceQuiet,
             handed: Vec::new(),
             loses: false,
             moves: false,
@@ -62,6 +64,7 @@ impl Books {
             allocation: &AllocationId(server.into()),
             generation,
             stack: stack.as_bytes(),
+            offered: self.offered,
         };
         issue(&order, NOW, self, signer)
     }
@@ -82,12 +85,13 @@ impl Releases for Books {
         seen: Generation,
         sequence: u64,
         release: &SignedRelease,
+        offered: Offered,
     ) -> Result<ReleaseKept, JournalFault> {
         if std::mem::take(&mut self.loses) {
             return Err(JournalFault::Unavailable(Unanswered::Lost));
         }
         self.handed.push(release.clone());
-        self.journal.keep_release(server, seen, sequence, release)
+        self.journal.keep_release(server, seen, sequence, release, offered)
     }
 }
 
@@ -205,6 +209,19 @@ fn goes_back_to_the_last_release_its_host_said_is_healthy() {
     assert_eq!((&named[1].1, &named[2].1), (&healthy, &healthy));
 }
 
+/// What a host is handed says nothing of it: the product, which knows the customer's work, reads it in the journal.
+#[test]
+fn runs_over_its_customers_work_only_when_its_operator_said_so_of_this_very_release() {
+    let mut books = Books::new();
+    let said = [Offered::OnceQuiet, Offered::OverWork, Offered::OnceQuiet];
+    for (offered, release) in said.into_iter().zip(1..) {
+        books.offered = offered;
+        assert_eq!(books.issue(&mut key()), Ok(release));
+    }
+    let kept = [1, 2, 3].map(|release| books.journal.offers(&books.server, release));
+    assert_eq!(kept, said.map(Some));
+}
+
 #[test]
 fn burns_the_number_of_a_release_that_was_not_signed_or_not_kept_and_signs_under_another() {
     let mut books = Books::new();
@@ -230,6 +247,17 @@ fn takes_no_number_for_an_order_no_host_would_take() {
         assert_eq!(
             books.issue_for(SERVER, first, stack, &mut Unasked),
             wrong_stack,
+            "{stack}"
+        );
+    }
+    // a stack its host reads and runs nothing of: signed, it would cost the host a release and a way back
+    for stack in [
+        STACK.replace("engine n8n", "engine app"),
+        STACK.replace("media media", "vault-runtime vault"),
+    ] {
+        assert_eq!(
+            books.issue_for(SERVER, first, &stack, &mut Unasked),
+            Err(NotIssued::NotRunnable),
             "{stack}"
         );
     }

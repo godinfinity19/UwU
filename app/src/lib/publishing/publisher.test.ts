@@ -500,6 +500,26 @@ describe('a clip on YouTube', () => {
     expect(Object.keys(state.db.objects)).toEqual([]);
   });
 
+  it.each([
+    ['waits for its time', { status: 'scheduled', external_id: null, scheduled_for: IN_AN_HOUR }, (now: number) => startScheduled(PUBLICATION, now)],
+    ['Instagram still processes', { status: 'processing', external_id: null, container_id: '17900000000000001' }, (now: number) => advancePublication(ORG, held(rows()[0] as Row), now)],
+  ])('ends a clip that %s, unsent and with the reason, when its Instagram account is no longer linked to its Page', async (_state, kept, move) => {
+    const sent = vi.fn();
+    vi.stubGlobal('fetch', sent);
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const account = { ...youtubeAccount, platform: 'instagram' as const, parentId: 'a0000000-0000-4000-8000-000000000019' };
+    state.db.tables.publishing_accounts = [accountRow(account, { status: 'error', last_error: 'pub.err.unlinked', parent_id: account.parentId })];
+    state.db.tables.publications = [publication({ ...kept, options: {} })];
+
+    await move(NOW + 61 * 60_000);
+
+    expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.unlinked' });
+    expect(sent).not.toHaveBeenCalled();
+    expect(state.told).toEqual([]);
+  });
+
   it('lets a held video’s cover go when YouTube refuses its upload at its time', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const withThumbnail = { when: { mode: 'schedule' as const, at: IN_AN_HOUR }, covers: { main: null, versions: [], pinterest: null, youtube: COVER } };
@@ -1311,5 +1331,28 @@ describe('a clip on Vimeo', () => {
     state.vimeo.vimeoProgress.mockResolvedValueOnce({ ok: true, value: { state: 'quota', link: null, reason: 'quota_exceeded' } });
     await advancePublication(ORG, held(vimeoPublication()), NOW);
     expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.quota' });
+  });
+});
+
+describe('a clip whose last send was cut off half way (W-90)', () => {
+  beforeEach(() => {
+    state.db.tables.publications = [publication({ status: 'failed', error: 'pub.err.cutOff', external_id: null })];
+  });
+
+  it('goes again for a person, in its own row', async () => {
+    expect(await publishTo(who, youtubeAccount, clip, delivery(), NOW)).toMatchObject({ status: 'processing', key: null });
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toMatchObject({ id: PUBLICATION, status: 'processing', error: null });
+  });
+
+  it('is left by an automation’s timeline: it may be up, and nobody has looked', async () => {
+    expect(await publishTo(who, youtubeAccount, clip, delivery({ alone: true }), NOW)).toEqual({ accountId: CHANNEL, status: 'failed', key: 'pub.err.already' });
+    expect(state.youtube.uploadYouTubeVideo).not.toHaveBeenCalled();
+    expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.cutOff' });
+  });
+
+  it('goes again on that timeline when it failed any other way', async () => {
+    Object.assign(rows()[0] ?? {}, { error: 'pub.err.unreachable' });
+    expect(await publishTo(who, youtubeAccount, clip, delivery({ alone: true }), NOW)).toMatchObject({ status: 'processing', key: null });
   });
 });

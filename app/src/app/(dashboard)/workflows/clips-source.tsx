@@ -3,6 +3,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 
 import type { ActionResult } from '@/lib/action-result';
+import { answered, answeredRead } from '@/lib/answered';
 import type { ClipsAutomationView, StoryAutomationView } from '@/lib/automation/automations';
 import type { ChannelAsk, ChannelPage } from '@/lib/automation/channel-page';
 import type { GoogleView } from '@/lib/google-way/view';
@@ -33,8 +34,8 @@ import { cancelPublication, publishClip, readDestinations, readMentions, setAsid
 import { advanceOverHttp, askReadyOverHttp, readFactsOverHttp, readPublishingOverHttp } from './publishing-read';
 import { readSample, type SampleView } from './sample-actions';
 import { startFromArchive } from './takeout-actions';
-import { neededFrom } from './upload/upload-model';
-import { wayTo } from './upload/way';
+import { neededFrom } from '@/lib/uploads/upload-model';
+import { wayTo } from '@/lib/uploads/way';
 
 /**
  * Where a run's publishing is read, a clip is published with each platform's own fields (its covers as image files
@@ -202,9 +203,9 @@ const LIVE: ClipsSource = {
   publishing: {
     read: (runId, signal) => readPublishingOverHttp(fetch, runId, signal),
     publish: publishClip,
-    setAside: setAsideDraft,
+    setAside: answered('publishing.setAside', setAsideDraft),
     advance: (runId) => advanceOverHttp(fetch, runId),
-    cancel: cancelPublication,
+    cancel: answered('publishing.cancel', cancelPublication),
     facts: readFacts,
     mentions: readMentions,
   },
@@ -218,10 +219,10 @@ const LIVE: ClipsSource = {
   sample: readSample,
   destinations: readDestinations,
   picture: videoPicture,
-  editor: { read: readEditor, write: EDITOR.write, pick: EDITOR.pick, paint: EDITOR.paint },
-  hooks: { write: EDITOR.hook, burn: (runId, lines) => burnHooks(runId, lines) },
-  automation: { read: readFullStoryX, save: saveFullStoryX },
-  clipsAutomation: { read: readFullClips, save: saveFullClips },
+  editor: { read: answeredRead('editor.read', readEditor), write: EDITOR.write, pick: EDITOR.pick, paint: EDITOR.paint },
+  hooks: { write: EDITOR.hook, burn: answered('hooks.burn', burnHooks) },
+  automation: { read: answeredRead('storyx.read', readFullStoryX), save: answered('storyx.save', saveFullStoryX) },
+  clipsAutomation: { read: answeredRead('clips-automation.read', readFullClips), save: answered('clips-automation.save', saveFullClips) },
   google: { read: (signal) => readGoogleWayOverHttp(fetch, signal), start: startFromChannel, agree: agreeWithGoogle, stop: stopGoogle },
   channel: { read: readChannel, picture: (videoRowId) => `/api/channel-videos/${encodeURIComponent(videoRowId)}/picture` },
 };

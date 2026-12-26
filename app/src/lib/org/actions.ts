@@ -9,7 +9,14 @@ import { z } from 'zod'
 import { fail, readFailed, saveFailed, succeed, type ActionResult } from '@/lib/action-result'
 import { zoneCookieOptions } from '@/lib/env'
 import { ORG_COOKIE, getActiveOrg, listMemberships, type ActiveOrg } from '@/lib/org/active'
-import { checkInvitation, invitationProblem, newInvitationToken, type InvitationRecord } from '@/lib/org/invitations'
+import {
+  checkInvitation,
+  endDeadInvitationTo,
+  endInvitationsFrom,
+  invitationProblem,
+  newInvitationToken,
+  type InvitationRecord,
+} from '@/lib/org/invitations'
 import { asRole, can, canInviteAs, canRemoveMember, type Capability, type MemberRole } from '@/lib/org/types'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { IDEMPOTENT } from '@/lib/supabase/fetch'
@@ -246,6 +253,9 @@ export async function inviteMember(formData: FormData): Promise<ActionResult> {
     if (already) return fail('team.err.alreadyMember')
   }
 
+  const inTheWay = await endDeadInvitationTo(a.orgId, email.data)
+  if (inTheWay) return inTheWay
+
   const token = newInvitationToken()
   const { error } = await db.from('invitations').insert({
     org_id: a.orgId,
@@ -415,8 +425,9 @@ export async function removeMember(userId: string): Promise<ActionResult> {
   if (error) return writeFailed(error)
   if (!count) return fail('err.notFound')
 
+  const ended = await endInvitationsFrom(a.orgId, userId, null)
   revalidatePath('/team')
-  return succeed('team.removed')
+  return succeed(ended > 0 ? 'team.removedAndInvites' : 'team.removed')
 }
 
 export async function changeRole(userId: string, role: MemberRole): Promise<ActionResult> {
@@ -438,6 +449,7 @@ export async function changeRole(userId: string, role: MemberRole): Promise<Acti
   if (error) return writeFailed(error)
   if (!count) return fail('err.notFound')
 
+  const ended = await endInvitationsFrom(a.orgId, userId, next.data)
   revalidatePath('/team')
-  return succeed('team.roleChanged')
+  return succeed(ended > 0 ? 'team.roleChangedAndInvites' : 'team.roleChanged')
 }

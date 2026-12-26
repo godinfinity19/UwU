@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { AGENT_ANSWERS, AGENT_WIRE, parseAsk, type OfferedRelease } from './agent-ask';
+import { AGENT_ANSWERS, AGENT_WIRE, parseAsk, REFUSALS, type OfferedRelease } from './agent-ask';
 import { checkSigned, openPublicKey } from './signature';
 
 /**
@@ -35,14 +35,15 @@ async function stepOf(c: SignedCase): Promise<string> {
 
 describe('an agent’s ask, as the agent signs it', () => {
   it('reads every valid ask as it was written, signed by the key it names within a minute either way', async () => {
-    expect(requests.valid.map((c) => c.name)).toEqual(['enroll', 'standing', 'newest', 'report-healthy', 'report-rolled_back', 'report-stuck']);
+    const refusals = REFUSALS.map((why) => `report-refused-${why}`);
+    expect(requests.valid.map((c) => c.name)).toEqual(['enroll', 'standing', 'newest', 'report-healthy', 'report-rolled_back', 'report-stuck', ...refusals]);
     for (const c of requests.valid) {
       expect({ name: c.name, step: await stepOf(c), ask: parseAsk(bytesOf(c)) }).toEqual({ name: c.name, step: 'read', ask: JSON.parse(c.body) });
     }
   });
 
   it('refuses every refused ask at the step it names: its reading, its key, unsigned, its signature or its moment', async () => {
-    expect(requests.refused).toHaveLength(27);
+    expect(requests.refused).toHaveLength(30);
     for (const c of requests.refused) expect({ name: c.name, step: await stepOf(c) }).toEqual({ name: c.name, step: c.why });
   });
 });

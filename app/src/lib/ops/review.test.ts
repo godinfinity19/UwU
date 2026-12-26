@@ -131,6 +131,40 @@ describe('the handovers a person is shown', () => {
     expect(await reviewsWaiting()).toMatchObject([{ posts: [{ clip: 7 }] }]);
   });
 
+  it('shows a post the minute has ended since as cut off half way, at the time it was left (W-90)', async () => {
+    waiting(SERVER, 1);
+    left(TICKET);
+    // left at 13:04, and ended once an hour had passed: the row was last touched long after its lease
+    post('ended-since', { error: 'pub.err.cutOff', updated_at: at('14:04:30') });
+    expect(await reviewsWaiting()).toMatchObject([{ posts: [{ platform: 'facebook', account: 'Nora Shop', clip: 3, at: at('13:04:30') }] }]);
+  });
+
+  it('shows it once, and no later than its lease ended, however late the minute came to it', async () => {
+    waiting(SERVER, 2);
+    left(TICKET);
+    // a second lease, open while the row was ended: both looks find the row
+    left('a0000000-0000-4000-8000-000000000002', { opened_at: at('17:00:00'), unknown_at: at('17:10:00') });
+    post('ended-late', { error: 'pub.err.cutOff', updated_at: at('17:05:00') });
+    expect(await reviewsWaiting()).toMatchObject([{ posts: [{ at: at('13:05:00') }] }]);
+  });
+
+  it('takes it to have been left under the last lease open by then', async () => {
+    waiting(SERVER, 2);
+    left(TICKET);
+    left('a0000000-0000-4000-8000-000000000002', { opened_at: at('15:00:00'), unknown_at: at('15:05:00') });
+    post('of-the-second', { error: 'pub.err.cutOff', updated_at: at('16:04:30') });
+    expect(await reviewsWaiting()).toMatchObject([{ posts: [{ at: at('15:04:30') }] }]);
+  });
+
+  it('looks for none cut off before any of these leases, and for no other failure of that hour', async () => {
+    waiting(SERVER, 1);
+    left(TICKET);
+    post('left-before', { error: 'pub.err.cutOff', updated_at: at('13:59:59') });
+    post('failed-later', { error: 'pub.err.unreachable', updated_at: at('14:04:30') });
+    post('of-another-organisation', { error: 'pub.err.cutOff', updated_at: at('14:04:30'), org_id: OTHER_ORG });
+    expect(await reviewsWaiting()).toMatchObject([{ posts: [] }]);
+  });
+
   it('looks within each lease, not between two of them', async () => {
     waiting(SERVER, 2);
     left(TICKET);

@@ -43,7 +43,8 @@ export function reportClientError(error: unknown): void {
  * erasure, the plan before it, or a review's end that got none (`platform.unanswered`, on the platform page: what was
  * asked may have been done), a search for a file's video, or a video of an archive, that got no answer (`source.find`,
  * `source.takeout`), what waits for Google that could not be read (`google.read`, a warning, since it is read again)
- * and an end of Google's permission that got no answer (`google.stop`).
+ * an end of Google's permission that got no answer (`google.stop`), and any other server action of a workflow page
+ * whose request never came back (`action.unanswered`).
  */
 const TROUBLE_LEVEL = {
   'clips.follow': 'warning',
@@ -59,6 +60,7 @@ const TROUBLE_LEVEL = {
   'source.takeout': 'error',
   'google.read': 'warning',
   'google.stop': 'error',
+  'action.unanswered': 'error',
 } as const
 
 export type TroubleSite = keyof typeof TROUBLE_LEVEL

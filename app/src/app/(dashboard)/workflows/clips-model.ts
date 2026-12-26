@@ -1,5 +1,5 @@
 import type { ActionResult, Failure } from '@/lib/action-result';
-import type { MessageKey, Translator } from '@/lib/i18n';
+import type { Translator } from '@/lib/i18n';
 import { holdsClip } from '@/lib/publishing/reclaim';
 import { keepProgress, STAGE_STATES, type ProgressReport, type RunProgress, type Stage, type StageState } from '@/lib/progress/model';
 import { stageName } from '@/lib/progress/words';
@@ -336,61 +336,7 @@ export function runSteps(status: WorkflowRun['status'], progress: RunProgress | 
   return CLIPS_STAGES.map((id, i) => ({ id, state: at < 0 || i > at ? 'pending' : i < at ? 'done' : 'failed' }));
 }
 
-/* ── a run that waits for its video's file ──────────────────────────────── */
-
-/**
- * Whether a run may still need its video's file, from what the page holds of it: one that waits or works, was asked
- * for on a file or on an owner's video (`owner` beside `file`: the older window kept no file), and whose server holds
- * it neither already (`ready`) nor since (`fileWhole`). One that works, only while its first stage, receiving the file,
- * has not begun. A waiting run is not told apart by its stages alone.
- */
-export function mayNeedFile(run: WorkflowRun): boolean {
-  if (run.status !== 'queued' && run.status !== 'running') return false;
-  const request = run.request;
-  if (!request || !(request.file || request.owner) || request.ready === true || request.fromGoogle === true || request.fileWhole === true) return false;
-  return run.status === 'queued' || isBeforeItsFile(run);
-}
-
-/** Whether a run at work has yet to be let at its file. */
-function isBeforeItsFile(run: WorkflowRun): boolean {
-  const first = run.progress?.stages[0];
-  return first?.id === 'receive' && first.state === 'pending';
-}
-
-/**
- * The word for how a run stands, wherever its status is printed. While a run waits or works, this tab's upload says
- * more than the run does: a file on its way is uploading, and once it is in the run is never said to wait for it.
- */
-export function statusKey(run: WorkflowRun, upload?: 'sending' | 'stopped' | 'done'): MessageKey {
-  if (run.status !== 'queued' && run.status !== 'running') return `runs.status.${run.status}`;
-  if (upload === 'sending') return 'runs.status.uploading';
-  if (upload === 'done') return `runs.status.${run.status}`;
-  if (run.status !== 'running') return `runs.status.${run.status}`;
-  if (run.request?.fromGoogle && isBeforeItsFile(run)) return 'runs.status.fromGoogle';
-  return mayNeedFile(run) ? 'runs.status.waitingFile' : 'runs.status.running';
-}
-
-/** Whether a run works on nothing yet because its file is not in, as its status says. */
-export function waitsForFile(run: Parameters<typeof statusKey>[0], upload?: Parameters<typeof statusKey>[1]): boolean {
-  const key = statusKey(run, upload);
-  return key === 'runs.status.uploading' || key === 'runs.status.waitingFile';
-}
-
-/**
- * Whether nothing can be made of a run yet because its file is not in: it is on its way from this tab, or the run may
- * still need it. Wider than `waitsForFile`, which is about the run's own line, where one that waits its turn says that:
- * a count of what is at work takes neither.
- */
-export function lacksItsFile(run: WorkflowRun, upload?: 'sending' | 'stopped' | 'done'): boolean {
-  return upload !== 'done' && (upload === 'sending' || mayNeedFile(run));
-}
-
 /* ── where the browser finds a finished clip ────────────────────────────── */
-
-/** The numbers the clips route serves (`clip-1` to `clip-9`). */
-export function isClipNumber(n: number): boolean {
-  return Number.isInteger(n) && n >= 1 && n <= 9;
-}
 
 export type ClipFiles = { readonly poster: string; readonly watch: string; readonly download: string; readonly preview: string };
 

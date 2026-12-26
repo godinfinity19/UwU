@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { editorFor } from '@/lib/editor/router';
 import { writeStoryHook } from '@/lib/editor/story-hook';
 import { tellWriterRefused } from '@/lib/editor/telling';
+import { CLIPS_PER_RUN_MAX } from '@/lib/templates/content-repost/limits';
 
 import { craftOf, refused, soundOf, type GatewayAnswer } from './answer';
 import type { ModelPass } from './pass';
@@ -23,7 +24,7 @@ const LINES_MAX = 600;
 const LINE_TEXT_MAX = 400;
 
 const linesShape = z.object({
-  n: z.number().int().min(1).max(9),
+  n: z.number().int().min(1).max(CLIPS_PER_RUN_MAX),
   seconds: z.number().positive().max(600),
   lines: z
     .array(z.object({ i: z.number().int().min(1), from: z.number().min(0), to: z.number().min(0), text: z.string().max(LINE_TEXT_MAX) }))

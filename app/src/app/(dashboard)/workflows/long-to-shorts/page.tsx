@@ -12,7 +12,7 @@ import { isDoorOpenFor, trialDoorsOf } from '@/lib/templates/content-repost/door
 import type { DoorId } from '@/lib/templates/content-repost/doors';
 import { OpenDoors } from '@/lib/templates/content-repost/open-doors';
 
-import { session } from '../../engines/access';
+import { session } from '@/lib/org/session';
 import { LongToShortsView, type BackFromGoogle } from './long-to-shorts-view';
 
 export const metadata: Metadata = { title: 'Long to Shorts — UwUMat9' };

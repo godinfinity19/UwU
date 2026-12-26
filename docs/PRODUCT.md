@@ -16,6 +16,52 @@ This file holds the principles and their reasons. Every other fact has its own h
 
 A principle changes by the owner's word and an ADR, and this file changes in the same commit.
 
+## The areas
+
+The product is divided into areas, and each has one document: what it is for, its borders, its rules, where its code
+lives and how a change is proven. **Open the area's document before you work in it.** One video crosses them so:
+
+```text
+Sources  >  Workflows  >  Engines  >  Media service  >  AI         >  Publishing
+its owner   what they     n8n, on     cuts the clips,   writes the    one clip,
+proven      asked for     a server    on that server    words         one account
+
+under all of it:   Customer servers · Products and rights · Accounts and data · Infrastructure
+in front of it:    The public site · the dashboard's look
+```
+
+| Area | Go there for | Why it stands alone |
+| --- | --- | --- |
+| [Workflows](areas/WORKFLOWS.md) | A template, its page, its n8n file, a run, an automation | Everything we sell is one, so the next has to fit without touching the rest |
+| [Sources](areas/SOURCES.md) | A video coming in, and the proof that it is theirs | Google's rules and a person's ownership decide the design here |
+| [Engines](areas/ENGINES.md) | n8n and Make: a key, a health look, a list, a switch | An engine is replaceable, and each call carries a customer's key |
+| [AI](areas/AI.md) | A prompt, a model, what is sent to one, what comes back | It writes in the customer's name, on our bill |
+| [Publishing](areas/PUBLISHING.md) | A platform, its sign-in, its options, a schedule | What it does cannot be taken back, and each platform changes its rules alone |
+| [Customer servers](areas/CUSTOMER-SERVERS.md) | Ordering, handing over, taking back, the Rust programs | A second order is money, and a wipe is a customer's data |
+| [Products and rights](areas/PRODUCTS.md) | A package, a grant, a release, a Vault function | It decides what is sold and what never leaves the company |
+| [Accounts and data](areas/DATA.md) | Sign-in, roles, a table, a secret, an erasure | Every customer shares one database |
+| [Infrastructure](areas/INFRASTRUCTURE.md) | The Worker, our server, requests, the minute, a deploy | The product runs in two homes, and each forgives different mistakes |
+| [The public site](areas/SITE.md) | A public or a legal page, a partner, search engines | A sentence there is a commitment |
+
+Two more areas had a home before this map, and keep it:
+
+| Area | Its document | Its code |
+| --- | --- | --- |
+| The media service | `addons/media/README.md` | `addons/media` |
+| The dashboard's look, and the pages every area shares | `docs/DESIGN.md`, `docs/PRD.md` | `app/src/components`, `app/src/app/(dashboard)/overview`, `app/src/app/(dashboard)/help`, `app/src/app/design-preview`, `app/public/uwu`, `app/scripts/lts-art`, `app/src/app/globals.css`, `app/tailwind.config.ts` |
+
+**Splitting work.** One area is one task, in one thread, on one branch. A task that crosses a border belongs to the area
+whose rule decides it, and reads the other's document first. Whatever the area, these take one writer at a time:
+
+- the memory files, and every new ADR, issue and migration number (ADR-047);
+- `app/src/lib/messages.ts`, `app/src/types/db.ts` and the two Wrangler files;
+- a template's one n8n file;
+- `app/src/app/(dashboard)/workflows`, which four areas share.
+
+**Keeping the map true.** A folder made under `app/src/lib`, the dashboard, the API, `runtime`, `infra` or `addons`
+joins one area's table in the commit that makes it. An area earns a document of its own when it has rules, code and a
+promise to the customer that no other area holds; until then it is a row in the nearest one.
+
 ## Platform
 
 web

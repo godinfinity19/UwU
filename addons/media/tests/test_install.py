@@ -62,6 +62,7 @@ case ${1:-} in
   n8n) shift; exec python3 "$UWU_TEST_DIR/n8n.py" "$@" ;;
   mktemp) exec mktemp "$UWU_TEST_DIR/in-engine.XXXXXXXXXXXX" ;;
   sh|rm) exec "$@" ;;
+  node) shift 2; exec python3 "$UWU_TEST_DIR/doors.py" "$@" ;;
   *) echo "the stand-in engine does not know: $1" >&2; exit 98 ;;
 esac
 ''',
@@ -75,6 +76,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 ''',
+    'sleep': '#!/bin/sh\n# the engine of a test takes no time: its doors count looks, not seconds\nexit 0\n',
     'chown': '#!/bin/sh\n# only root gives a file away: the test\'s files stay its own\nexit 0\n',
     'openssl': '#!/bin/sh\n# openssl rand -hex 32\nod -An -N32 -tx1 /dev/urandom | tr -d " \\n"\necho\n',
 }
@@ -89,9 +91,10 @@ from pathlib import Path
 HERE = Path(os.environ['UWU_TEST_DIR'])
 HELD = HERE / 'engine.json'
 WORKFLOWS = HERE / 'workflows.json'
-WORKFLOW_COMMANDS = ('import:workflow', 'publish:workflow', 'unpublish:workflow', 'list:workflow')
+WORKFLOW_COMMANDS = ('export:workflow', 'import:workflow', 'publish:workflow', 'unpublish:workflow', 'list:workflow')
 # n8n 2.47.3's own words (packages/cli/src/commands/cli-workflow-publisher.ts): what a publish or an unpublish ends with
 RESTART = 'Restart n8n to apply this change to a running instance.'
+APPLIES = 'A running n8n applies this change shortly. If n8n is stopped, it applies the change when it starts.'
 REPUBLISH = ('Republishing a published workflow from the CLI is not supported when the publication service is off. '
              'Unpublish it first, or use the public API on the running instance.')
 
@@ -102,10 +105,20 @@ def workflows(command, options):
         given = json.loads(Path(options['input']).read_text(encoding='utf-8'))
         for document in given:  # an import leaves what it imports unpublished (import.service.ts)
             paths = [node['parameters']['path'] for node in document['nodes'] if node.get('type') == 'n8n-nodes-base.webhook']
-            held[document['id']] = {'name': document['name'], 'paths': paths, 'published': False}
+            held[document['id']] = {'name': document['name'], 'paths': paths, 'published': False, 'document': document}
         with open(HERE / 'workflows.log', 'a', encoding='utf-8') as log:
             log.write(json.dumps([document['id'] for document in given]) + '\\n')
         print(f'Successfully imported {len(given)} workflow' + ('s' if len(given) != 1 else ''))
+    elif command == 'export:workflow':
+        workflow = held.get(options['id'])
+        if '--published' not in sys.argv or not workflow or not workflow['published']:
+            print('Error exporting workflows. See log messages for details.')
+            return 1
+        # what n8n 2.47.3 hands back: a line of its own first, then every member it was given among the ones it adds
+        added = {'updatedAt': '2026-12-25T22:33:43.511Z', 'versionId': 'b3b310d4', 'nodeGroups': [], 'pinData': None}
+        given = workflow.get('document', {})
+        print('Error tracking disabled because this release is older than 6 weeks.')
+        print(json.dumps([{**added, **dict(reversed(list(given.items()))), 'id': options['id'], 'active': True}]))
     elif command == 'list:workflow':
         for workflow_id, workflow in held.items():
             if options.get('active') is None or workflow['published'] == (options['active'] == 'true'):
@@ -124,7 +137,7 @@ def workflows(command, options):
             print('There is a conflict with one of the webhooks.')
             return 1
         held[wanted]['published'] = True
-        print(RESTART)
+        print(APPLIES if (HERE / 'engine.live').exists() else RESTART)
     else:
         wanted = options['id']
         print(f'Unpublishing workflow with ID: {wanted}')
@@ -171,13 +184,37 @@ sys.exit(main())
 ''' % SEALED
 
 
+DOORS_SEEN = '''"""A look at the engine's doors: a door answers once its workflow is published and the engine has had `deaf`
+looks to take it up, the first of them after `stale` looks that the doors from before still answer. What does
+not answer is printed, and the look ends with 1."""
+import json
+import os
+import sys
+from pathlib import Path
+
+HERE = Path(os.environ['UWU_TEST_DIR'])
+with open(HERE / 'looks.log', 'a', encoding='utf-8') as log:
+    log.write(' '.join(sys.argv[1:]) + '\\n')
+looks = len((HERE / 'looks.log').read_text(encoding='utf-8').splitlines())
+deaf = int((HERE / 'deaf').read_text()) if (HERE / 'deaf').exists() else 0
+stale = int((HERE / 'stale').read_text()) if (HERE / 'stale').exists() else 0
+held = json.loads((HERE / 'workflows.json').read_text(encoding='utf-8'))
+open_paths = {path for workflow in held.values() if workflow['published'] for path in workflow['paths']}
+closed = [path for path in sys.argv[2::2] if stale < looks <= stale + deaf or path not in open_paths]
+if closed:
+    print(', '.join(closed))
+    sys.exit(1)
+'''
+
+
 WORKFLOW_ID, OLD_FILES_WORKFLOW_ID = 'uwuContentRepost', 'uwuContentRepostClips'
 DOORS = ('uwu/content-repost', 'uwu/content-repost/run', 'uwu/content-repost/clip')
 
 
 def workflow(name: str, *paths: str) -> dict:
     """A workflow document whose only nodes are its doors: what the stand-in engine reads of one."""
-    return {'name': name, 'nodes': [{'type': 'n8n-nodes-base.webhook', 'parameters': {'path': path}} for path in paths]}
+    door = {'httpMethod': 'POST', 'authentication': 'jwtAuth'}
+    return {'name': name, 'nodes': [{'type': 'n8n-nodes-base.webhook', 'parameters': {'path': path, **door}} for path in paths]}
 
 
 def find_bash() -> str | None:
@@ -206,6 +243,7 @@ class InstallTest(unittest.TestCase):
         for name, text in {**SHIMS, 'python3': python}.items():
             self.write(self.shims / name, text).chmod(0o755)
         self.write(self.root / 'n8n.py', ENGINE)
+        self.write(self.root / 'doors.py', DOORS_SEEN)
         script = INSTALL.read_bytes().decode('utf-8')
         self.assertEqual(script.count(f'\n{HOME_LINE}\n'), 1, 'the install keeps its home on one line, which the test moves')
         self.write(self.root / 'install.sh', script.replace(f'\n{HOME_LINE}\n', f'\nHOME_DIR={shlex.quote(self.home.as_posix())}\n'))
@@ -290,10 +328,80 @@ class InstallTest(unittest.TestCase):
         self.assertIn(OLD_FILES_WORKFLOW_ID, held, 'unpublished and kept: deleting it waits for the owner\'s word')
         self.assertEqual([json.loads(line) for line in (self.root / 'workflows.log').read_text(encoding='utf-8').splitlines()], [[WORKFLOW_ID]])
 
-    def test_an_install_run_again_publishes_the_one_workflow_again(self) -> None:
+    def asked_of_the_engine(self, command: str) -> int:
+        return (self.root / 'docker.log').read_text(encoding='utf-8').count(f'n8n {command}')
+
+    def looks(self) -> list[str]:
+        log = self.root / 'looks.log'
+        return log.read_text(encoding='utf-8').splitlines() if log.exists() else []
+
+    def test_a_workflow_that_says_what_the_published_one_says_shuts_no_door(self) -> None:
         self.install()
+        said = self.install()
+        self.assertEqual(self.asked_of_the_engine('import:workflow'), 1, 'an import unpublishes what it replaces')
+        self.assertEqual(self.asked_of_the_engine('publish:workflow'), 1)
+        self.assertTrue(self.engine_workflows()[WORKFLOW_ID]['published'])
+        self.assertIn('not imported again', said)
+
+    def test_a_changed_workflow_is_imported_and_published_again(self) -> None:
         self.install()
+        self.write(self.workflow, json.dumps(workflow('Long to Shorts, changed', *DOORS)))
+        self.install()
+        self.assertEqual(self.engine_workflows()[WORKFLOW_ID]['name'], 'Long to Shorts, changed')
         self.assertTrue(self.engine_workflows()[WORKFLOW_ID]['published'], 'the import unpublishes it, so the publish is never a republish')
+
+    def test_a_change_to_one_step_alone_is_imported(self) -> None:
+        self.install()
+        document = workflow('Long to Shorts', *DOORS)
+        document['nodes'][0]['parameters']['options'] = {'timeout': 5}
+        self.write(self.workflow, json.dumps(document))
+        self.install()
+        self.assertEqual(self.asked_of_the_engine('import:workflow'), 2)
+
+    def test_a_workflow_someone_switched_off_is_imported_and_published(self) -> None:
+        self.install()
+        self.engine_runs({WORKFLOW_ID: (False, DOORS)})
+        self.install()
+        self.assertTrue(self.engine_workflows()[WORKFLOW_ID]['published'])
+
+    def test_after_a_change_the_install_ends_once_the_doors_have_stayed_answered(self) -> None:
+        (self.root / 'engine.live').touch()
+        (self.root / 'deaf').write_text('3')
+        said = self.install()
+        self.assertIn("the engine answers at the workflow's doors", said)
+        self.assertNotIn('does not answer yet', said)
+        self.assertEqual(len(self.looks()), 12)  # three looks find them shut, then nine in a row find them open
+        self.assertEqual(self.looks()[0], ' '.join(f'POST {path}' for path in DOORS))
+
+    def test_doors_from_before_the_change_are_not_believed(self) -> None:
+        (self.root / 'engine.live').touch()
+        # the engine reads what its command line left every 15 s: eight looks two seconds apart may all come before it
+        (self.root / 'stale').write_text('8')
+        (self.root / 'deaf').write_text('2')
+        self.install()
+        self.assertEqual(len(self.looks()), 19)  # 8 answered, 2 shut, then 9 in a row from the start of the count
+
+    def test_doors_that_stay_shut_are_named(self) -> None:
+        (self.root / 'engine.live').touch()
+        (self.root / 'deaf').write_text('1000')
+        said = self.install()
+        self.assertIn(f"does not answer yet at the workflow's doors: {', '.join(DOORS)}", said)
+        self.assertNotIn("the engine answers at", said)
+
+    def test_an_unchanged_workflow_is_looked_at_once(self) -> None:
+        (self.root / 'engine.live').touch()
+        self.install()
+        before = len(self.looks())
+        self.install()
+        self.assertEqual(len(self.looks()) - before, 1)
+
+    def test_a_door_that_asks_for_no_key_is_never_knocked_on(self) -> None:
+        (self.root / 'engine.live').touch()
+        document = workflow('Long to Shorts', *DOORS)
+        del document['nodes'][0]['parameters']['authentication']  # a call to this one would start a run
+        self.write(self.workflow, json.dumps(document))
+        self.install()
+        self.assertEqual(self.looks()[0], ' '.join(f'POST {path}' for path in DOORS[1:]))
 
     def test_a_publish_the_engine_refuses_stops_the_install_with_the_engines_words(self) -> None:
         self.engine_runs({'someoneElses': (True, DOORS[:1])})  # another workflow already answers at the start door

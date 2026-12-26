@@ -130,23 +130,3 @@ export function CardHead({
     </header>
   );
 }
-
-/** the small circular affordance in a KPI corner — echoes "this opens" */
-export function GoDot({ tone = 'paper' }: { tone?: Tone }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        'grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full border transition-colors duration-240 ease-brand',
-        tone === 'ink'
-          ? 'border-white/30 text-white/70 group-hover/card:border-white/60 group-hover/card:text-white'
-          : 'border-ink-200 text-ink-600 group-hover/card:border-brand-500 group-hover/card:text-brand-600',
-      )}
-    >
-      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M6.5 17.5 17.5 6.5" />
-        <path d="M9 6.5h8.5V15" />
-      </svg>
-    </span>
-  );
-}

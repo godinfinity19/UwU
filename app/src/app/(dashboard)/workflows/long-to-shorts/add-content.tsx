@@ -21,13 +21,13 @@ import { Button } from '@/components/ui/Button';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { Segmented } from '@/components/ui/Segmented';
 import { SpringSelect } from '@/components/ui/SpringSelect';
-import { Empty } from '@/components/ui/States';
 
 import { clipsInstallOf, isSetUp } from '../clips-model';
 import { ClipsSetUp, ClipsTarget } from '../clips-set-up';
 import { ScreenArt, StackArt } from './art';
 import { FullClipsControls } from './full-clips';
 import { FullStoryXControls } from './full-storyx';
+import { NoConnection } from './no-connection';
 import { FIELD_PARTS, focusField, SourceField, type SourceFieldProps } from './source-field';
 import { ModeSwap, StoryBars } from './storyx-bands';
 
@@ -340,7 +340,7 @@ function OneVideo({ connections, chosen, onChosen, mode, onMode, field, below, f
           </ModeSwap>
           <div className="mt-5 flex flex-col gap-3">
             {!connection ? (
-              <Empty icon="server" headline={t('clips.err.notInstalled')} action={{ label: t('nav.engines'), href: '/engines' }} compact />
+              <NoConnection />
             ) : (
               <div className="flex flex-col gap-3">
                 {connections.length > 1 ? (

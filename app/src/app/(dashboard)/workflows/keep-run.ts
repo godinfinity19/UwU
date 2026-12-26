@@ -6,7 +6,7 @@ import type { HooksRequest } from '@/lib/templates/content-repost/hooks';
 import type { RunRequest } from '@/lib/templates/content-repost/request';
 import type { WorkflowRunRow } from '@/types/db';
 
-import type { Session } from '../engines/access';
+import type { Session } from '@/lib/org/session';
 
 export type { InstallRef };
 

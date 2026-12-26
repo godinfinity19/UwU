@@ -5,7 +5,7 @@ import type { AccountFacts } from '@/lib/publishing/account-facts';
 import type { TikTokCreator } from '@/lib/publishing/options/types';
 
 import { factOf, type AccountRead } from './account-reads';
-import type { DraftAccount } from './draft';
+import type { DraftAccount } from '@/lib/publishing/draft';
 
 /**
  * ── A TikTok account's settings, read when the window opens (ADR-118) ────────

@@ -98,6 +98,7 @@ import { videoBytes, zipOf } from '../src/test/zip-builder.ts';
 import { SITE_PAGES } from '../src/lib/site-paths.ts';
 
 import { brokenIds } from './ui-check-ids.mjs';
+import { REST_LOOKS, comesToRest, standing } from './ui-check-rest.mjs';
 import { firstLine, measuredOnceMore } from './ui-check-tries.mjs';
 import { answered } from './ui-check-waits.mjs';
 
@@ -637,14 +638,9 @@ function collectErrors(page) {
   return errors;
 }
 
-/** Waits until no finite animation is running — an entrance half-faded reads as low contrast. @param {import('playwright-core').Page} page */
+/** Waits until the page is at rest (`comesToRest`): an entrance half-faded reads as low contrast. One that never is, is measured as it is. @param {import('playwright-core').Page} page */
 async function settle(page) {
-  await within(
-    page,
-    () => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity),
-    undefined,
-    SETTLE_TIMEOUT_MS,
-  );
+  await page.evaluate(comesToRest, { looks: REST_LOOKS, limitMs: SETTLE_TIMEOUT_MS });
   await page.waitForTimeout(SETTLE_MS);
 }
 
@@ -796,18 +792,9 @@ function runAxe(page, skip = /** @type {readonly string[]} */ ([]), underDialog 
   }, { tags: AXE_TAGS, off: [...skip], covered: underDialog });
 }
 
-/**
- * axe's findings that are still there on a second look. Something still moving
- * when the first run sampled it — a fade the clock had not finished — is gone a
- * moment later; a real defect is not.
- *
- * @param {import('playwright-core').Page} page
- */
-async function axeFindings(page, skip = /** @type {readonly string[]} */ ([]), underDialog = false) {
-  const first = await runAxe(page, skip, underDialog);
-  if (first.length === 0) return first;
-  await page.waitForTimeout(SECOND_LOOK_MS);
-  return runAxe(page, skip, underDialog);
+/** axe's findings, once two looks in a row have seen them (`standing`). @param {import('playwright-core').Page} page */
+function axeFindings(page, skip = /** @type {readonly string[]} */ ([]), underDialog = false) {
+  return standing(() => runAxe(page, skip, underDialog), () => page.waitForTimeout(SECOND_LOOK_MS));
 }
 
 /**

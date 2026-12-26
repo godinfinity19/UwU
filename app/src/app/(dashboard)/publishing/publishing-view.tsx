@@ -1,51 +1,42 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 
-import type { ActionResult } from '@/lib/action-result';
 import { cn } from '@/lib/cn';
 import type { MessageKey } from '@/lib/messages';
 import { useRole } from '@/lib/org/role-context';
 import { can } from '@/lib/org/types';
 import { useT } from '@/lib/prefs';
-import { leavingFrom, leavingWords, type Leaving } from '@/lib/publishing/leaving-words';
-import { PLATFORM_ORDER, PLATFORM_REGISTRY, shownAccountName, standingOf, type PlatformStanding, type SocialPlatformId } from '@/lib/publishing/platforms';
+import { PLATFORM_ORDER, PLATFORM_REGISTRY, standingOf, type PlatformStanding, type SocialPlatformId } from '@/lib/publishing/platforms';
 import type { SignInOutcome, SignInPlatform } from '@/lib/publishing/sign-in';
-import { useSteadyId } from '@/lib/steady-id';
 import { useWork } from '@/lib/use-work';
-import { useWorkspace } from '@/lib/workspace/provider';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { Button } from '@/components/ui/Button';
-import { UndoButton } from '@/components/ui/UndoButton';
 import { Callout } from '@/components/ui/Callout';
 import { Card, CardHead } from '@/components/ui/Card';
 import { ChannelIdentity } from '@/components/ui/ChannelIdentity';
 import { Icon, type IconName } from '@/components/ui/Icon';
-import { inputClass, Modal } from '@/components/ui/Modal';
+import { inputClass } from '@/components/ui/Modal';
 import { PlatformMark } from '@/components/ui/PlatformMark';
-import { StatusPill, type Tone } from '@/components/ui/Pill';
+import { StatusPill } from '@/components/ui/Pill';
 import { Segmented } from '@/components/ui/Segmented';
 import { PlatformSoonBadge } from '@/components/ui/SoonBadge';
 import type { PublishingAccountStatus, PublishingPlatform } from '@/types/db';
 
-import { chooseMetaPage, disconnectAccount, discardMetaChoice, readAccountLeaving, startMetaConnect, startPlatformConnect } from './actions';
+import { chooseMetaPage, discardMetaChoice } from './actions';
 import { justConnectedChannel } from './just-connected';
+import { ManageDialog } from './manage-dialog';
 import {
-  appOf,
   connectAppOf,
   isPublishingPlatform,
-  MANAGE_SUB,
   OPENING_WORDS,
-  RULE_LINES,
-  SCOPE_LINES,
-  SECURITY_LINES,
-  SIGN_IN_COMPANY,
+  STANDING_TONE,
+  STANDING_WORDS,
   UNAVAILABLE_WORDS,
   type Availability,
-  type ConnectApp,
 } from './platform-kinds';
+import { useAnswer, useConnect } from './publishing-hooks';
 
 /**
  * ── Publishing: the social accounts clips are published to (ADR-108, ADR-113) ──
@@ -54,8 +45,8 @@ import {
  * filter row, a grid of platforms (each with how it stands and the one thing to
  * do there), and a window to manage a connected one: its accounts, the
  * permissions the sign-in asks for, what publishing does, where the sign-in is
- * kept. Facebook and Instagram are built, through one Meta sign-in; TikTok and
- * YouTube are the roadmap's next two and say "Soon" (`lib/publishing/platforms`).
+ * kept. Which platforms work and which say "Soon" is the registry's word
+ * (`lib/publishing/platforms`); Facebook and Instagram share one Meta sign-in.
  *
  * Every control calls a server action that checks the role again; the page only
  * offers what `can()` allows. No token reaches this component: an account is
@@ -72,6 +63,7 @@ export type ShownAccount = {
   readonly handle: string | null;
   readonly parentId: string | null;
   readonly status: PublishingAccountStatus;
+  readonly unlinked: boolean;
   readonly connectedAt: string;
   readonly picture: string | null;
   readonly link: string | null;
@@ -84,7 +76,8 @@ export type ShownPage = { readonly id: string; readonly name: string; readonly i
 export type SignInReturn = { readonly platform: SignInPlatform; readonly outcome: SignInOutcome };
 
 export type PublishingProps = {
-  readonly accounts: readonly ShownAccount[];
+  /** null where they could not be read: an empty list is a workspace with none connected */
+  readonly accounts: readonly ShownAccount[] | null;
   readonly choice: readonly ShownPage[] | null;
   readonly outcome: MetaOutcome | null;
   readonly signIn: SignInReturn | null;
@@ -96,15 +89,9 @@ export type PublishingProps = {
 
 const SIGN_IN_TONE = { connected: 'ok', denied: 'info', nochannel: 'warn', scope: 'warn', failed: 'bad' } as const satisfies Record<SignInOutcome, 'ok' | 'info' | 'warn' | 'bad'>;
 
-/** Each app's way into its dialog: a server action that checks the role again and answers the dialog's address. */
-const connectThrough = (app: ConnectApp): Promise<ActionResult<{ url: string }>> => (app === 'meta' ? startMetaConnect() : startPlatformConnect(app));
-
 type Filter = 'all' | 'connected' | 'none';
 
 const OUTCOME_TONE = { connected: 'ok', choose: 'info', none: 'warn', denied: 'info', failed: 'bad' } as const satisfies Record<MetaOutcome, 'ok' | 'info' | 'warn' | 'bad'>;
-const STATUS_TONE = { connected: 'ok', error: 'bad' } as const satisfies Record<PublishingAccountStatus, Tone>;
-const STANDING_TONE = { connected: 'ok', attention: 'bad', none: 'muted' } as const satisfies Record<PlatformStanding, Tone>;
-const STANDING_WORDS = { connected: 'pubstate.connected', attention: 'pubstate.needsSignIn', none: 'pub.state.none' } as const satisfies Record<PlatformStanding, MessageKey>;
 const TILE_WORDS = {
   facebook: 'pub.tile.facebook',
   instagram: 'pub.tile.instagram',
@@ -121,11 +108,12 @@ const TILE_WORDS = {
   rumble: 'pub.tile.rumble',
 } as const satisfies Record<SocialPlatformId, MessageKey>;
 
-export function PublishingView({ accounts, choice, outcome, signIn, availability, problem }: PublishingProps) {
+export function PublishingView({ accounts: read, choice, outcome, signIn, availability, problem }: PublishingProps) {
   const t = useT();
   const [filter, setFilter] = useState<Filter>('all');
   const [text, setText] = useState('');
   const [managing, setManaging] = useState<PublishingPlatform | null>(null);
+  const accounts = useMemo(() => read ?? [], [read]);
 
   const standings = useMemo(() => new Map(PLATFORM_ORDER.map((id) => [id, standingOf(accounts, id)] as const)), [accounts]);
   const kept = justConnectedChannel(accounts, signIn);
@@ -141,7 +129,7 @@ export function PublishingView({ accounts, choice, outcome, signIn, availability
   return (
     <RevealGroup className="flex flex-col gap-5">
       <RevealItem>
-        <Hero available={availability.meta} connected={accounts.some((account) => account.platform === 'facebook')} />
+        <Hero available={availability.meta} read={read !== null} connected={accounts.some((account) => account.platform === 'facebook')} />
       </RevealItem>
       {outcome ? (
         <RevealItem>
@@ -170,97 +158,78 @@ export function PublishingView({ accounts, choice, outcome, signIn, availability
         </RevealItem>
       ) : null}
 
-      <RevealItem>
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <section aria-labelledby="platforms" className="flex min-w-0 flex-col gap-3">
-            <h2 id="platforms" className="sr-only">
-              {t('pub.grid.title')}
-            </h2>
-            <div className="flex flex-wrap items-center gap-3">
-              <Segmented
-                value={filter}
-                onChange={setFilter}
-                items={[
-                  { key: 'all', label: t('pub.filter.all') },
-                  { key: 'connected', label: t('pub.filter.connected', { n: linked }) },
-                  { key: 'none', label: t('pub.filter.notConnected', { n: PLATFORM_ORDER.length - linked }) },
-                ]}
-                label={t('pub.filter.label')}
-                size="sm"
-                grow={false}
-              />
-              <div className="relative min-w-[min(100%,12rem)] flex-1">
-                <Icon name="search" size={14} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-500" />
-                <input
-                  type="search"
-                  value={text}
-                  onChange={(event) => setText(event.target.value)}
-                  aria-label={t('pub.search.label')}
-                  placeholder={t('pub.search.label')}
-                  className={cn(inputClass, 'h-[32px] ps-8 text-sm')}
+      {read === null ? (
+        <RevealItem>
+          <Callout tone="warn" icon="alert">
+            {t('pub.unread')}
+          </Callout>
+        </RevealItem>
+      ) : (
+        <RevealItem>
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <section aria-labelledby="platforms" className="flex min-w-0 flex-col gap-3">
+              <h2 id="platforms" className="sr-only">
+                {t('pub.grid.title')}
+              </h2>
+              <div className="flex flex-wrap items-center gap-3">
+                <Segmented
+                  value={filter}
+                  onChange={setFilter}
+                  items={[
+                    { key: 'all', label: t('pub.filter.all') },
+                    { key: 'connected', label: t('pub.filter.connected', { n: linked }) },
+                    { key: 'none', label: t('pub.filter.notConnected', { n: PLATFORM_ORDER.length - linked }) },
+                  ]}
+                  label={t('pub.filter.label')}
+                  size="sm"
+                  grow={false}
                 />
+                <div className="relative min-w-[min(100%,12rem)] flex-1">
+                  <Icon name="search" size={14} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-500" />
+                  <input
+                    type="search"
+                    value={text}
+                    onChange={(event) => setText(event.target.value)}
+                    aria-label={t('pub.search.label')}
+                    placeholder={t('pub.search.label')}
+                    className={cn(inputClass, 'h-[32px] ps-8 text-sm')}
+                  />
+                </div>
               </div>
-            </div>
-            {shown.length === 0 ? (
-              <p className="py-8 text-center text-body text-ink-700">{t('pub.search.none')}</p>
-            ) : (
-              <ul className="grid gap-3 sm:grid-cols-2">
-                {shown.map((id) => (
-                  <PlatformTile key={id} id={id} {...(standings.get(id) ?? { standing: 'none', count: 0 })} availability={availability} onManage={setManaging} />
-                ))}
-              </ul>
-            )}
-          </section>
-          <aside aria-labelledby="pub-why" className="flex flex-col gap-3">
-            <WhyCard />
-            <Link href="/help" className="surface-card group flex items-center gap-3 rounded-card p-4 shadow-hair transition-shadow duration-150 ease-brand hover:shadow-card">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-in border border-ink-150 bg-white/70 text-ink-700">
-                <Icon name="help" size={18} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-body font-semibold text-ink-900">{t('pub.help.title')}</span>
-                <span className="block text-xs text-ink-600">{t('pub.help.body')}</span>
-              </span>
-              <Icon name="chevron-right" size={14} className="shrink-0 text-ink-500 rtl:rotate-180" />
-            </Link>
-          </aside>
-        </div>
-      </RevealItem>
+              {shown.length === 0 ? (
+                <p className="py-8 text-center text-body text-ink-700">{t('pub.search.none')}</p>
+              ) : (
+                <ul className="grid gap-3 sm:grid-cols-2">
+                  {shown.map((id) => (
+                    <PlatformTile key={id} id={id} {...(standings.get(id) ?? { standing: 'none', count: 0 })} availability={availability} onManage={setManaging} />
+                  ))}
+                </ul>
+              )}
+            </section>
+            <aside aria-labelledby="pub-why" className="flex flex-col gap-3">
+              <WhyCard />
+              <Link href="/help" className="surface-card group flex items-center gap-3 rounded-card p-4 shadow-hair transition-shadow duration-150 ease-brand hover:shadow-card">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-in border border-ink-150 bg-white/70 text-ink-700">
+                  <Icon name="help" size={18} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-body font-semibold text-ink-900">{t('pub.help.title')}</span>
+                  <span className="block text-xs text-ink-600">{t('pub.help.body')}</span>
+                </span>
+                <Icon name="chevron-right" size={14} className="shrink-0 text-ink-500 rtl:rotate-180" />
+              </Link>
+            </aside>
+          </div>
+        </RevealItem>
+      )}
 
       {managing ? <ManageDialog platform={managing} accounts={accounts} availability={availability} onClose={() => setManaging(null)} /> : null}
     </RevealGroup>
   );
 }
 
-/** An action's answer as a toast, and the page read again from the server. */
-function useAnswer(): (res: ActionResult) => void {
-  const t = useT();
-  const router = useRouter();
-  const { toast } = useWorkspace();
-  return (res) => {
-    toast(res.ok ? 'ok' : 'bad', t(res.key, res.params));
-    router.refresh();
-  };
-}
-
-/** An app's sign-in: how an account is connected, and again when its platform stopped accepting one. */
-function useConnect(app: ConnectApp | null): { readonly connect: () => void; readonly pending: boolean } {
-  const t = useT();
-  const { toast } = useWorkspace();
-  const [pending, start] = useWork();
-  const connect = () => {
-    if (!app) return;
-    start(async () => {
-      const res = await connectThrough(app);
-      if (res.ok) window.location.assign(res.value.url);
-      else toast('bad', t(res.key, res.params));
-    });
-  };
-  return { connect, pending };
-}
-
 /** The page's opening: what it is, and its one clear action. */
-function Hero({ available, connected }: { available: boolean; connected: boolean }) {
+function Hero({ available, read, connected }: { available: boolean; read: boolean; connected: boolean }) {
   const t = useT();
   const mayManage = can(useRole(), 'publishing.manage');
   const { connect, pending } = useConnect('meta');
@@ -274,7 +243,7 @@ function Hero({ available, connected }: { available: boolean; connected: boolean
           <div className="mt-4 flex flex-wrap items-center gap-3">
             {!available ? (
               <p className="text-body text-ink-700">{t('pub.meta.unavailable')}</p>
-            ) : mayManage ? (
+            ) : !read ? null : mayManage ? (
               <Button variant={connected ? 'outline' : 'solid'} icon="link" disabled={pending} onClick={connect}>
                 {pending ? t('pub.meta.opening') : connected ? t('pub.meta.reconnect') : t('pub.meta.connect')}
               </Button>
@@ -433,252 +402,5 @@ function ChoiceCard({ pages }: { pages: readonly ShownPage[] }) {
         </div>
       ) : null}
     </Card>
-  );
-}
-
-type Section = 'accounts' | 'permissions' | 'publishing' | 'security';
-
-const SECTIONS: readonly { id: Section; icon: IconName; title: MessageKey; sub: MessageKey }[] = [
-  { id: 'accounts', icon: 'user', title: 'pub.manage.accounts', sub: 'pub.manage.accounts.sub' },
-  { id: 'permissions', icon: 'key', title: 'pub.manage.permissions', sub: 'pub.manage.permissions.sub' },
-  { id: 'publishing', icon: 'send', title: 'pub.manage.publishing', sub: 'pub.manage.publishing.sub' },
-  { id: 'security', icon: 'shield', title: 'pub.manage.security', sub: 'pub.manage.security.sub' },
-];
-
-/**
- * A connected platform, managed in a window over the page (frame 01 B): its accounts, then what the sign-in may
- * do, what publishing does and where the sign-in is kept, one section open at a time. "Connect again" is Meta's
- * sign-in once more, the way back for an account Meta stopped accepting.
- */
-function ManageDialog({
-  platform,
-  accounts,
-  availability,
-  onClose,
-}: {
-  platform: PublishingPlatform;
-  accounts: readonly ShownAccount[];
-  availability: Availability;
-  onClose: () => void;
-}) {
-  const t = useT();
-  const mayManage = can(useRole(), 'publishing.manage');
-  const app = appOf(platform);
-  const available = availability[app];
-  const { connect, pending } = useConnect(app);
-  const [open, setOpen] = useState<Section | null>('accounts');
-  const mine = accounts.filter((account) => account.platform === platform);
-  const needsSignIn = mine.some((account) => account.status === 'error');
-  const name = PLATFORM_REGISTRY[platform].name;
-
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title={t('pub.manage.title', { platform: name })}
-      sub={t(MANAGE_SUB[app])}
-      width={720}
-      tall
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            {t('action.close')}
-          </Button>
-          {mayManage && available ? (
-            <Button variant={needsSignIn ? 'solid' : 'outline'} icon="refresh" disabled={pending} onClick={connect}>
-              {pending ? t(OPENING_WORDS[app]) : t('pub.meta.reconnect')}
-            </Button>
-          ) : null}
-        </>
-      }
-    >
-      <div className="flex flex-col gap-2">
-        {SECTIONS.map((section) => (
-          <Disclosure
-            key={section.id}
-            section={section}
-            company={SIGN_IN_COMPANY[app]}
-            open={open === section.id}
-            onToggle={() => setOpen(open === section.id ? null : section.id)}
-          >
-            {section.id === 'accounts' ? (
-              <AccountList accounts={mine} all={accounts} />
-            ) : section.id === 'permissions' ? (
-              <ul className="flex flex-col gap-1.5">
-                {SCOPE_LINES[app].map((words) => (
-                  <li key={words} className="flex items-start gap-2 text-body text-ink-800">
-                    <Icon name="check" size={13} className="mt-[4px] shrink-0 text-ink-600" />
-                    {t(words)}
-                  </li>
-                ))}
-              </ul>
-            ) : section.id === 'publishing' ? (
-              <Facts keys={RULE_LINES[app]} />
-            ) : (
-              <Facts keys={SECURITY_LINES[app]} />
-            )}
-          </Disclosure>
-        ))}
-      </div>
-    </Modal>
-  );
-}
-
-/** Plain lines, one fact each. */
-function Facts({ keys }: { keys: readonly MessageKey[] }) {
-  const t = useT();
-  return (
-    <ul className="flex flex-col gap-1.5">
-      {keys.map((key) => (
-        <li key={key} className="text-body leading-relaxed text-ink-800">
-          {t(key)}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/**
- * One section of the manage window: a heading whose button opens and closes it (the ARIA accordion pattern:
- * `aria-expanded`, `aria-controls`, and the panel a region named by its button). Four sections, so a region each.
- */
-function Disclosure({
-  section,
-  company,
-  open,
-  onToggle,
-  children,
-}: {
-  section: (typeof SECTIONS)[number];
-  /** whose sign-in the window is about, for a line that names it */
-  company: string;
-  open: boolean;
-  onToggle: () => void;
-  children: ReactNode;
-}) {
-  const t = useT();
-  const buttonId = useSteadyId();
-  const panelId = useSteadyId();
-  return (
-    <div className="glass-tile rounded-in">
-      <h3>
-        <button
-          id={buttonId}
-          type="button"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={onToggle}
-          className="flex w-full items-center gap-3 rounded-in p-3 text-start transition-colors duration-150 ease-brand hover:bg-white/50"
-        >
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-in border border-ink-150 bg-white/70 text-ink-700">
-            <Icon name={section.icon} size={15} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-body font-semibold text-ink-900">{t(section.title)}</span>
-            <span className="block text-xs text-ink-600">{t(section.sub, { company })}</span>
-          </span>
-          <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} className="shrink-0 text-ink-600" />
-        </button>
-      </h3>
-      {open ? (
-        <div id={panelId} role="region" aria-labelledby={buttonId} className="px-3 pb-3 pt-1">
-          {children}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/**
- * The platform's accounts, each with how it stands and, for a role that may, "Disconnect", asked again in place
- * (a second window over this one would be a dialog in a dialog for one yes). The question says what goes with the
- * account, read as it is asked (W-170): what waits here is cancelled, and a Reel Facebook holds still goes out.
- */
-function AccountList({ accounts, all }: { accounts: readonly ShownAccount[]; all: readonly ShownAccount[] }) {
-  const t = useT();
-  if (accounts.length === 0) return <p className="text-body text-ink-700">{t('pub.manage.none')}</p>;
-  return (
-    <ul className="flex flex-col">
-      {accounts.map((account) => (
-        <AccountRow key={account.id} account={account} pageName={all.find((page) => page.id === account.parentId)?.name ?? null} />
-      ))}
-    </ul>
-  );
-}
-
-function AccountRow({ account, pageName }: { account: ShownAccount; pageName: string | null }) {
-  const t = useT();
-  const answer = useAnswer();
-  const mayManage = can(useRole(), 'publishing.manage');
-  const [asking, setAsking] = useState(false);
-  const [leaving, setLeaving] = useState<Leaving | null>(null);
-  const [reading, startReading] = useWork();
-  const [pending, start] = useWork();
-  const shownName = shownAccountName(account);
-
-  const ask = () =>
-    startReading(async () => {
-      // unread, the question still says that anything waiting is cancelled
-      setLeaving(await leavingFrom(() => readAccountLeaving(account.id)));
-      setAsking(true);
-    });
-  const remove = () => start(async () => answer(await disconnectAccount(account.id)));
-
-  return (
-    <li className="rule-dotted flex flex-col gap-2 py-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="min-w-[min(100%,12rem)] flex-1">
-          {account.platform === 'youtube' ? (
-            // a channel as YouTube shows it, its face and name opening it on YouTube
-            <ChannelIdentity channel={account} className="w-fit max-w-full" />
-          ) : (
-            <>
-              {/* a Page is named as one; every other account by its platform, a brand the same in both languages */}
-              <p className="text-xs font-medium text-ink-600">{account.platform === 'facebook' ? t('pub.account.facebook') : PLATFORM_REGISTRY[account.platform].name}</p>
-              <p dir="auto" className="break-words text-body font-semibold text-ink-900 align-page">
-                {shownName}
-              </p>
-              {account.platform === 'instagram' && pageName ? <p className="text-sm text-ink-600">{t('pub.account.via', { page: pageName })}</p> : null}
-            </>
-          )}
-        </div>
-        <StatusPill tone={STATUS_TONE[account.status]}>{t(account.status === 'connected' ? 'pubstate.connected' : 'pubstate.needsSignIn')}</StatusPill>
-        {mayManage && !asking ? (
-          <Button size="sm" variant="ghost" aria-busy={reading} onClick={() => (reading ? undefined : ask())}>
-            {reading ? t('action.working') : t('pub.account.remove')}
-            <span className="sr-only"> — {shownName}</span>
-          </Button>
-        ) : null}
-      </div>
-      {account.status === 'error' ? (
-        <p role="status" className="rounded-in border border-critical-line bg-critical-wash/70 px-3 py-2 text-body text-critical-ink">
-          {t('pub.account.needsSignIn', { company: SIGN_IN_COMPANY[appOf(account.platform)] })}
-        </p>
-      ) : null}
-      {asking ? (
-        <div role="group" aria-label={t('pub.account.removeTitle', { name: shownName })} className="rounded-in border border-ink-150 bg-white/80 p-3">
-          <p className="text-body font-semibold text-ink-900">{t('pub.account.removeTitle', { name: shownName })}</p>
-          <p className="mt-1 text-sm text-ink-700">
-            {t('pub.account.removeBody')}
-            {account.platform === 'facebook' ? ` ${t('pub.account.removeWithPage')}` : null}
-            {leavingWords(t, leaving) ? ` ${leavingWords(t, leaving)}` : null}
-          </p>
-          <div className="mt-3 flex flex-wrap justify-end gap-2">
-            <Button size="sm" variant="ghost" disabled={pending} onClick={() => setAsking(false)}>
-              {t('action.cancel')}
-            </Button>
-            <UndoButton
-              label={pending ? t('action.working') : t('pub.account.remove')}
-              doneLabel={t('undo.disconnected')}
-              icon="unlink"
-              tone="danger"
-              context={shownName}
-              disabled={pending}
-              onCommit={remove}
-            />
-          </div>
-        </div>
-      ) : null}
-    </li>
   );
 }

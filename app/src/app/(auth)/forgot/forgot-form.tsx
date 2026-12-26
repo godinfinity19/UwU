@@ -1,30 +1,20 @@
 'use client';
 
 import Link from 'next/link';
-import { useActionState, useEffect } from 'react';
+import { useActionState } from 'react';
 
 import { AuthField, authInputClass, AuthMascotBadge, AuthSubmit } from '../_components/AuthBits';
+import { AuthAnswer, useAuthMascot } from '../_components/auth-answer';
 import { forgotPasswordAction, type LoginState } from '../login/actions';
-import { Icon } from '@/components/ui/Icon';
-import { useMascot } from '@/components/uwu/useMascot';
 import { cn } from '@/lib/cn';
 import { keepTyped } from '@/lib/keep-typed';
 import { useT } from '@/lib/prefs';
 
 export function ForgotPasswordForm() {
   const [state, formAction] = useActionState<LoginState, FormData>(forgotPasswordAction, null);
-  const { flash, setRestState } = useMascot();
   const t = useT();
 
-  useEffect(() => {
-    if (!state) return;
-    if (state.mascotState === 'email' || state.ok) {
-      setRestState('email');
-      flash('email', 15000);
-    } else {
-      flash('problem', 5000);
-    }
-  }, [state, flash, setRestState]);
+  useAuthMascot(state);
 
   return (
     <div>
@@ -52,25 +42,7 @@ export function ForgotPasswordForm() {
           <AuthSubmit label={t('auth.forgot.submit')} pending={t('auth.forgot.submitting')} />
         </div>
 
-        {state ? (
-          <div
-            role="status"
-            aria-live="polite"
-            className={cn(
-              'flex items-start gap-2.5 rounded-in border p-3 text-body leading-relaxed',
-              state.ok
-                ? 'border-success-line bg-success-wash text-success-ink'
-                : 'border-critical-line bg-critical-wash text-critical-ink',
-            )}
-          >
-            <Icon
-              name={state.ok ? 'check-circle' : 'alert'}
-              size={17}
-              className="mt-0.5 shrink-0"
-            />
-            <span>{t(state.key, state.params)}</span>
-          </div>
-        ) : null}
+        <AuthAnswer state={state} />
 
         <p className="text-xs leading-relaxed text-ink-600">{t('auth.forgot.note')}</p>
       </form>

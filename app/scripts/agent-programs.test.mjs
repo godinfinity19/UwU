@@ -36,10 +36,10 @@ async function deployment(t, paths) {
   return `http://127.0.0.1:${server.address().port}`
 }
 
-test('a program is fit for a host only when it runs on every Ubuntu we may be given', () => {
+test('a program is fit for a host only when it runs on the Ubuntu a server is ordered on', () => {
   assert.equal(unfitReason(program()), null)
-  assert.equal(unfitReason(program({ versions: ['GLIBC_2.35', 'GLIBC_2.4'] })), null)
-  assert.match(unfitReason(program({ versions: ['GLIBC_2.35', 'GLIBC_2.36'] })), /2\.36/)
+  assert.equal(unfitReason(program({ versions: ['GLIBC_2.39', 'GLIBC_2.4'] })), null)
+  assert.match(unfitReason(program({ versions: ['GLIBC_2.39', 'GLIBC_2.40'] })), /2\.40/)
   assert.match(unfitReason(program({ versions: ['GLIBC_3.0'] })), /3\.0/)
   assert.match(unfitReason(program({ machine: 0xb7 })), /x86-64/)
   assert.match(unfitReason(program({ magic: 'MZ' })), /x86-64/)

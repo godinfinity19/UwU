@@ -18,6 +18,8 @@ export const INTERNAL_PUBLISHING_PATH = '/api/internal/publishing'
 export const INTERNAL_AUTOMATION_PATH = '/api/internal/automation'
 /** the product's part of a server's handover (ADR-199): the intake of a server being handed over reported frozen */
 export const INTERNAL_HANDOVER_PATH = '/api/internal/handover'
+/** the Vault calls nobody answered, and the kept answers past their days (`lib/vault-functions/reconcile.ts`) */
+export const INTERNAL_VAULT_PATH = '/api/internal/vault'
 
 const INFO = 'uwumat9 internal calls v1'
 

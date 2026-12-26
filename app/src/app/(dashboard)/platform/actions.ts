@@ -6,18 +6,15 @@ import { contaboHosting } from '@/lib/contabo/adapter'
 import { rotateEncryptedColumns, type RotationReport } from '@/lib/crypto/rotate'
 import { contaboSettings } from '@/lib/env'
 import type { HostingError } from '@/lib/hosting/port'
-import type { Locale } from '@/lib/i18n'
-import { readLocale } from '@/lib/locale-server'
 import { reportServerTrouble } from '@/lib/observability/server'
 import { endReview, STARTS_MAX } from '@/lib/ops/review'
 import { tellStop, type StopWord } from '@/lib/ops/stops'
 import { eraseAccount, planErasure, type Erasure } from '@/lib/org/erasure'
-import { isPlatformAdmin } from '@/lib/platform/admins'
-import { platformCopy, say, sayCount, type PlatformCopy } from '@/lib/platform/copy'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { say, sayCount, type PlatformCopy } from '@/lib/platform/copy'
 import { isolate } from '@/lib/text'
 
 import { planView, type ErasurePlanView } from './erasure-plan'
+import { gate } from './gate'
 
 /**
  * What a platform tool answers with: the finished sentence, in the reader's
@@ -34,31 +31,6 @@ export type ErasurePlanAnswer =
   | { readonly kind: 'plan'; readonly view: ErasurePlanView }
 export type ErasurePlanState = ErasurePlanAnswer | null
 
-type Gate = { readonly copy: PlatformCopy; readonly locale: Locale } & (
-  | { readonly refusal: PlatformAnswer }
-  | { readonly refusal?: undefined; readonly admin: string }
-)
-
-/**
- * Who may press these buttons: a platform administrator, never a role. Every
- * signup owns an organization, so "owner" admits anyone with an account
- * (ISSUES `SEC-40`). `isPlatformAdmin` reads the allowlist of user ids the
- * operator sets as a Worker secret; unset admits nobody. The page is a 404 to
- * everyone else, and each action refuses on its own regardless, because hiding
- * a Server Action's button hides nothing.
- */
-async function gate(): Promise<Gate> {
-  const locale = await readLocale()
-  const copy = platformCopy(locale)
-  const supabase = await createSupabaseServerClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return { copy, locale, refusal: { ok: false, text: copy.signIn } }
-  if (!isPlatformAdmin(user.id)) return { copy, locale, refusal: { ok: false, text: copy.notAdmin } }
-  return { copy, locale, admin: user.id }
-}
-
 /** Re-seal every stored secret under the active encryption key. */
 export async function rotateEncryptionKeyAction(_prev: PlatformState, _formData: FormData): Promise<PlatformAnswer> {
   const { copy, refusal } = await gate()
@@ -74,12 +46,13 @@ export async function rotateEncryptionKeyAction(_prev: PlatformState, _formData:
 
 /** What the administrator who pressed the button needs to hear, and do next. */
 function rotationAnswer(copy: PlatformCopy, report: RotationReport): PlatformAnswer {
-  if (report.failures.length > 0) {
-    console.warn('[rotate] failures:', report.failures)
-    const tables = [...new Set(report.failures.map((failure) => failure.table))].join(', ')
-    reportServerTrouble('keys.rotation', `[rotate] ${report.failures.length} could not be sealed again, in ${tables}`, 'error', { why: 'partial' })
-    return { ok: false, text: say(copy.rotate.partial, { rewritten: report.rewritten, failed: report.failures.length }) }
-  }
+  const answer = sealingAnswer(copy, report)
+  if (report.passedOver === 0) return answer
+  return { ...answer, text: `${answer.text} ${say(copy.rotate.passedOver, { count: report.passedOver })}` }
+}
+
+function sealingAnswer(copy: PlatformCopy, report: RotationReport): PlatformAnswer {
+  if (report.failures.length > 0 || report.unsettled > 0) return leftOver(copy, report)
   if (report.rewritten === 0) {
     return { ok: true, text: say(copy.rotate.nothing, { current: report.alreadyCurrent, key: report.activeKeyId }) }
   }
@@ -88,6 +61,22 @@ function rotationAnswer(copy: PlatformCopy, report: RotationReport): PlatformAns
      to leave. */
   const params = { rewritten: report.rewritten, scanned: report.scanned, key: report.activeKeyId }
   return { ok: true, text: say(report.previousKeyConfigured ? copy.rotate.donePrevious : copy.rotate.done, params) }
+}
+
+/** A pass that left something on the old key: what, told to the tracker and to the administrator. */
+function leftOver(copy: PlatformCopy, report: RotationReport): PlatformAnswer {
+  const said: string[] = []
+  if (report.failures.length > 0) {
+    console.warn('[rotate] failures:', report.failures)
+    const tables = [...new Set(report.failures.map((failure) => failure.table))].join(', ')
+    reportServerTrouble('keys.rotation', `[rotate] ${report.failures.length} could not be sealed again, in ${tables}`, 'error', { why: 'partial' })
+    said.push(say(copy.rotate.partial, { rewritten: report.rewritten, failed: report.failures.length }))
+  }
+  if (report.unsettled > 0) {
+    reportServerTrouble('keys.rotation', `[rotate] ${report.unsettled} kept changing and were not sealed again`, 'warning', { why: 'moving' })
+    said.push(say(copy.rotate.moved, { moved: report.unsettled }))
+  }
+  return { ok: false, text: said.join(' ') }
 }
 
 /**

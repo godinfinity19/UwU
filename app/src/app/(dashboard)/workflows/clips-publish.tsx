@@ -20,12 +20,12 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { PlatformLogo, platformNameOf } from '@/components/ui/PlatformLogo';
 import { PlatformStack } from '@/components/ui/PlatformStack';
-import { UndoButton } from '@/components/ui/UndoButton';
+import { UndoButton, type UndoHandle } from '@/components/ui/UndoButton';
 
 import { useClipsSource } from './clips-source';
 import { followPublishingInBrowser } from './follow-in-browser';
 import type { DraftView, RunPublishing } from './publish-actions';
-import type { DraftAccount } from './publish/draft';
+import type { DraftAccount } from '@/lib/publishing/draft';
 import { failureWords, isMoving, stateWords, waitingWords } from './publish/publication-words';
 import type { PublishingFollow } from './publishing-follow';
 
@@ -111,7 +111,7 @@ export function draftAccountsOf(state: RunPublishing, seconds: number | null): D
 }
 
 /** A publication waiting for its time: when, in the reader's own clock, and "Call off" with its question. */
-function WaitingLine({ publication, name, mayCancel, onCalledOff }: { publication: Publication; name: string; mayCancel: boolean; onCalledOff: (publications: readonly Publication[]) => void }) {
+export function WaitingLine({ publication, name, mayCancel, onCalledOff }: { publication: Publication; name: string; mayCancel: boolean; onCalledOff: (publications: readonly Publication[]) => void }) {
   const t = useT();
   const { locale } = usePrefs();
   const { toast } = useWorkspace();
@@ -120,6 +120,7 @@ function WaitingLine({ publication, name, mayCancel, onCalledOff }: { publicatio
   const [pending, start] = useWork();
   const opener = useRef<HTMLButtonElement | null>(null);
   const keep = useRef<HTMLButtonElement | null>(null);
+  const yes = useRef<UndoHandle>(null);
   const wasAsking = useRef(false);
 
   // the question takes focus on its safe answer, and gives it back to "Call off" when it is answered "keep it"
@@ -133,16 +134,17 @@ function WaitingLine({ publication, name, mayCancel, onCalledOff }: { publicatio
   const at = t('pub.at', { time: inOwnClock(publication.scheduledFor, locale) });
   const why = waitingWords(publication.status, publication.error);
 
-  const callOff = (): void =>
+  const callOff = () =>
     start(async () => {
       const res = await publishing.cancel(publication.id);
       if (!res.ok) {
         toast('bad', t(res.key, res.params));
         setAsking(false);
-        return;
+        return false;
       }
       toast('ok', t('pub.cancelled'));
       onCalledOff(res.value.publications);
+      return true;
     });
 
   if (asking) {
@@ -150,8 +152,27 @@ function WaitingLine({ publication, name, mayCancel, onCalledOff }: { publicatio
       <div className="sheet-note flex w-full flex-col gap-1.5 p-2">
         <p className="text-ink-800">{t('pub.cancel.confirm')}</p>
         <div className="flex flex-wrap gap-1.5">
-          <UndoButton label={t('pub.cancel.yes')} doneLabel={t('undo.cancelled')} icon="close" tone="danger" context={name} disabled={pending} onCommit={callOff} />
-          <Button ref={keep} size="sm" variant="ghost" onClick={() => setAsking(false)}>
+          <UndoButton
+            ref={yes}
+            label={t('pub.cancel.yes')}
+            doneLabel={t('undo.cancelled')}
+            icon="close"
+            tone="danger"
+            context={name}
+            disabled={pending}
+            // closing the window that holds the question means "keep it", as on the other questions
+            dropsOnLeave
+            onCommit={callOff}
+          />
+          <Button
+            ref={keep}
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              yes.current?.undo();
+              setAsking(false);
+            }}
+          >
             {t('pub.cancel.no')}
           </Button>
         </div>
@@ -181,7 +202,7 @@ function WaitingLine({ publication, name, mayCancel, onCalledOff }: { publicatio
  * dropped with it after the five seconds every removal waits. Its send is the card's own button, which opens the
  * publish window filled from it.
  */
-export function DraftNote({ draft, context, onSetAside }: { draft: DraftView; context: string; onSetAside: () => void }) {
+export function DraftNote({ draft, context, onSetAside }: { draft: DraftView; context: string; onSetAside: () => Promise<boolean> }) {
   const t = useT();
   const sensitive = draft.sensitive.length > 0;
   const why = sensitive ? 'clips.draft.sensitive' : draft.written ? 'clips.draft.written' : 'clips.draft.plain';

@@ -2,10 +2,10 @@
 from YouTube (`youtube.fetch_section`).
 
 The section is cut without encoding, as yt-dlp cuts one: ffmpeg seeks the picture to the keyframe at or before the
-asked start and the sound to its own frame there, and is told to keep the file's timestamps, so the section's first
-timestamp says which second of the video it begins at (`clock.origin`). Every stage after it reads it as it reads a
-fetched section. It holds the first picture and the first sound and nothing else: an export may carry a second sound
-or subtitles, which a clip does not use.
+asked start and the sound to its own frame there, and is told to keep the file's timestamps, counted from the file's
+start, so the section's first timestamp says which second of the video it begins at (`clock.origin`). Every stage after
+it reads it as it reads a fetched section. It holds the first picture and the first sound and nothing else: an export
+may carry a second sound or subtitles, which a clip does not use.
 
 The small copy the presenter is found on is encoded, the picture alone at SMALL_LINES, on the same clock.
 """
@@ -29,8 +29,11 @@ def _checked(start: float, end: float, target: Path) -> None:
 
 
 def _from(file: Path, start: float, end: float) -> list[str]:
-    """The input, read from `start` to `end` of the file with its own timestamps kept."""
-    return ['-ss', f'{start:.3f}', '-to', f'{end:.3f}', '-copyts', '-i', str(file)]
+    """The input, read from `start` to `end` of the file, its timestamps kept and counted from the file's own start:
+    the clock the file's words are heard on (`hear.cut`). A camcorder's `.mts`, a recorded stream's `.ts` and a `.mpg`
+    start at a number of their own (`-start_at_zero`), and some of their packets carry no time, which Matroska does not
+    take (`+genpts`)."""
+    return ['-start_at_zero', '-fflags', '+genpts', '-ss', f'{start:.3f}', '-to', f'{end:.3f}', '-copyts', '-i', str(file)]
 
 
 def cut_section(file: Path, start: float, end: float, target: Path, *, log: Path) -> None:

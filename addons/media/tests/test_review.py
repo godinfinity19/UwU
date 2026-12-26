@@ -203,14 +203,17 @@ class RunsTest(unittest.TestCase):
             self.assertEqual(event['status'] in ('succeeded', 'failed'), event['finishedAt'] is not None, event)
 
     def test_finished_runs_are_forgotten_past_a_number_and_what_was_asked_is_dropped_at_the_end(self) -> None:
-        with mock.patch.object(runs_module, 'MAX_REMEMBERED', 2):
+        with mock.patch.object(runs_module, 'MAX_REMEMBERED', 2), contextlib.redirect_stdout(io.StringIO()):
             runs = self.service()
             runs.start()
             for n in range(4):
                 runs.accept(ask(str(n)))
             self.finish(4)
-        self.assertEqual([runs.view(str(n)) is not None for n in range(4)], [False, False, True, True])
-        self.assertTrue(all(run.given == {} for run in self.ended))
+            self.assertTrue(all(run.given == {} for run in self.ended))
+            # forgotten in mind, its folder kept: the id may be taken again, a remembered one may not
+            self.assertFalse(runs.accept(ask('3'))[1])
+            self.assertTrue(runs.accept(ask('0'))[1])
+            self.finish(5)  # that one too: it writes in the folder this test removes
 
     def test_a_name_that_cannot_be_written_is_left_out_and_an_id_that_cannot_is_refused(self) -> None:
         runs = self.service()

@@ -31,14 +31,6 @@ function memo<T>(build: (locale: Locale) => T): (locale: Locale) => T {
 }
 
 const numberFmt = memo((l) => new Intl.NumberFormat(tagOf(l), { numberingSystem: NUMERALS }));
-const compactFmt = memo(
-  (l) =>
-    new Intl.NumberFormat(tagOf(l), {
-      numberingSystem: NUMERALS,
-      notation: 'compact',
-      maximumFractionDigits: 1,
-    }),
-);
 const dayFmt = memo(
   (l) => new Intl.DateTimeFormat(tagOf(l), { month: 'short', day: 'numeric', timeZone: TZ, numberingSystem: NUMERALS }),
 );
@@ -51,15 +43,6 @@ const dayYearFmt = memo(
       timeZone: TZ,
       numberingSystem: NUMERALS,
     }),
-);
-const weekdayFmt = memo(
-  (l) => new Intl.DateTimeFormat(tagOf(l), { weekday: 'long', timeZone: TZ, numberingSystem: NUMERALS }),
-);
-const weekdayShortFmt = memo(
-  (l) => new Intl.DateTimeFormat(tagOf(l), { weekday: 'short', timeZone: TZ, numberingSystem: NUMERALS }),
-);
-const monthFmt = memo(
-  (l) => new Intl.DateTimeFormat(tagOf(l), { month: 'long', year: 'numeric', timeZone: TZ, numberingSystem: NUMERALS }),
 );
 const clockFmt = memo(
   (l) =>
@@ -77,11 +60,6 @@ const clockFmt = memo(
 const relFmt = memo((l) => new Intl.RelativeTimeFormat(`${tagOf(l)}-u-nu-${NUMERALS}`, { numeric: 'auto', style: 'short' }));
 
 /* ── numbers ───────────────────────────────────────────────────────────────── */
-
-/** 458_000 → "458K" · 1_000_000 → "1M" */
-export function compact(n: number, locale: Locale = DEFAULT_LOCALE): string {
-  return compactFmt(locale).format(n);
-}
 
 /** 457_900 → "457,900" */
 export function group(n: number, locale: Locale = DEFAULT_LOCALE): string {
@@ -129,16 +107,6 @@ export function pct(n: number, digits = 0): string {
   return `${n.toFixed(digits)}%`;
 }
 
-/** money, in the currency the user picked in the chrome */
-export function money(amount: number, currency: 'USD' | 'EGP', locale: Locale = DEFAULT_LOCALE): string {
-  return new Intl.NumberFormat(tagOf(locale), {
-    style: 'currency',
-    currency,
-    numberingSystem: NUMERALS,
-    maximumFractionDigits: amount % 1 === 0 ? 0 : 2,
-  }).format(amount);
-}
-
 /* ── durations ─────────────────────────────────────────────────────────────── */
 
 /**
@@ -154,15 +122,6 @@ export function duration(totalSec: number): string {
   const s = Math.floor(totalSec % 60);
   const mm = h > 0 ? String(m).padStart(2, '0') : String(m);
   return `${h > 0 ? `${h}:` : ''}${mm}:${String(s).padStart(2, '0')}`;
-}
-
-/** a span, as a timecode range — "12:04 → 14:09" */
-export function span(startSec: number, endSec: number): string {
-  return `${duration(startSec)} → ${duration(endSec)}`;
-}
-
-export function ms(n: number): string {
-  return n < 1_000 ? `${n}ms` : `${(n / 1_000).toFixed(n < 10_000 ? 1 : 0)}s`;
 }
 
 /* ── lengths and sizes, in words ───────────────────────────────────────────── */
@@ -219,20 +178,6 @@ export function since(iso: string, locale: Locale = DEFAULT_LOCALE): string {
   return relative(hoursSince(iso), locale);
 }
 
-/** ISO → "خلال ٣ ساعات" / "in 3 hr." */
-export function until(iso: string, locale: Locale = DEFAULT_LOCALE): string {
-  return relative(hoursSince(iso), locale);
-}
-
-/** a bare magnitude with no direction — for dense table cells */
-export function elapsedShort(hours: number): string {
-  const abs = Math.abs(hours);
-  if (abs < 1 / 60) return '—';
-  if (abs < 1) return `${Math.round(abs * 60)}m`;
-  if (abs < 48) return `${Math.round(abs)}h`;
-  return `${Math.round(abs / 24)}d`;
-}
-
 /* ── dates ─────────────────────────────────────────────────────────────────── */
 
 export function shortDate(iso: string, locale: Locale = DEFAULT_LOCALE): string {
@@ -243,12 +188,6 @@ export function fullDate(iso: string, locale: Locale = DEFAULT_LOCALE): string {
 }
 export function clock(iso: string, locale: Locale = DEFAULT_LOCALE): string {
   return clockFmt(locale).format(new Date(iso));
-}
-export function weekday(iso: string, locale: Locale = DEFAULT_LOCALE): string {
-  return weekdayFmt(locale).format(new Date(iso));
-}
-export function monthTitle(d: Date, locale: Locale = DEFAULT_LOCALE): string {
-  return monthFmt(locale).format(d);
 }
 
 /* No `timeZone`: the reader's own clock, built where it is read. */
@@ -287,20 +226,6 @@ export function inOwnDayTime(iso: string, locale: Locale = DEFAULT_LOCALE): stri
   return ownDayTimeFmt(locale).format(new Date(iso));
 }
 
-/** wall-clock hour 0–23 in the owner's timezone, for bucketing */
-export function hourIn(iso: string): number {
-  const parts = new Intl.DateTimeFormat('en-US', { hour: '2-digit', hour12: false, timeZone: TZ }).formatToParts(
-    new Date(iso),
-  );
-  return Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
-}
-
-/** weekday index in the owner's timezone, 0 = Sunday */
-export function weekdayIn(iso: string): number {
-  const name = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: TZ }).format(new Date(iso));
-  return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(name);
-}
-
 /** YYYY-MM-DD in the owner's timezone — the key a calendar cell is bucketed by */
 export function dayKeyIn(iso: string | Date): string {
   const d = typeof iso === 'string' ? new Date(iso) : iso;
@@ -311,22 +236,6 @@ export function dayKeyIn(iso: string | Date): string {
     timeZone: TZ,
   }).format(d);
   return p;
-}
-
-/**
- * Seven weekday labels starting Saturday — the Egyptian week.
- *
- * Built from Intl rather than typed out, so switching locale relabels the
- * calendar and the heat-map without touching either component.
- */
-export function weekdayLabels(locale: Locale = DEFAULT_LOCALE): string[] {
-  const f = weekdayShortFmt(locale);
-  // 2026-07-25 is a Saturday
-  return Array.from({ length: 7 }, (_, i) => f.format(new Date(Date.UTC(2026, 6, 25 + i, 12))));
-}
-
-export function currentMonth(locale: Locale = DEFAULT_LOCALE): string {
-  return monthTitle(nowInstant(), locale);
 }
 
 export { nowInstant, TZ };

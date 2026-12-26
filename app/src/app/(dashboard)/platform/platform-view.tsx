@@ -6,13 +6,17 @@ import { PageHeader } from '@/components/shell/PageHeader'
 import { checkHostingProviderAction, rotateEncryptionKeyAction } from './actions'
 import type { ErasurePlanView } from './erasure-plan'
 import { ErasureTool, type ErasureWords } from './erasure-tool'
-import { HandoverTool, type HandoverWords } from './handover/handover-tool'
 import { PlatformTool, type ToolWords } from './platform-tool'
 import { ReviewTool, type ReviewWords } from './review-tool'
 import type { ReviewView } from './review-view'
 import { StopTool, type StopWords } from './stop-tool'
 import type { StopView } from './stop-view'
 import type { Shown } from './waiting-card'
+import { VaultTool, type VaultStart, type VaultWords } from './vault-tool'
+import type { WaitingView } from './vault-view'
+import { VaultWaiting, type VaultWaitingWords } from './vault-waiting'
+
+export type VaultShown = { readonly waiting: Shown<WaitingView>; readonly functions: readonly string[]; readonly start?: VaultStart }
 
 /**
  * The platform page's body, given its words. A server component, so the words
@@ -27,29 +31,27 @@ export function PlatformView({
   reviews = null,
   stops = null,
   erasure = null,
+  vault = null,
 }: {
   copy: PlatformCopy
   reviews?: Shown<ReviewView> | null
   stops?: Shown<StopView> | null
   erasure?: ErasurePlanView | null
+  /** `null` while the Vault door is shut */
+  vault?: VaultShown | null
 }): JSX.Element {
   return (
     <>
       <PageHeader title={copy.title} lede={copy.lede} />
       {reviews ? <ReviewTool words={reviewWords(copy.review)} reviews={reviews} /> : null}
       {stops ? <StopTool words={stopWords(copy.stops)} stops={stops} /> : null}
-      <HandoverTool words={handoverWords(copy.handover)} />
+      {vault ? <VaultWaiting words={waitingWords(copy.vault)} calls={vault.waiting} /> : null}
       <PlatformTool words={wordsOf(copy.rotate)} action={rotateEncryptionKeyAction} />
       <PlatformTool words={wordsOf(copy.hosting)} action={checkHostingProviderAction} />
+      {vault ? <VaultTool words={vaultWords(copy.vault)} functions={vault.functions} initial={vault.start} /> : null}
       <ErasureTool words={erasureWords(copy.erasure)} initial={erasure ? { kind: 'plan', view: erasure } : null} />
     </>
   )
-}
-
-/** The hand-over card's own words; its sentences come with the answers. */
-function handoverWords(tool: PlatformCopy['handover']): HandoverWords {
-  const { eyebrow, title, body, hold, working, unanswered } = tool
-  return { eyebrow, title, body, hold, working, unanswered }
 }
 
 /** The erasure card's own words; its sentences come with the plan and the answers. */
@@ -74,4 +76,15 @@ function stopWords(tool: PlatformCopy['stops']): StopWords {
 function wordsOf(tool: PlatformCopy['rotate'] | PlatformCopy['hosting']): ToolWords {
   const { eyebrow, title, body, submit, working } = tool
   return { eyebrow, title, body, submit, working }
+}
+
+function waitingWords(tool: PlatformCopy['vault']): VaultWaitingWords {
+  const { eyebrow, title, body, none, ran, notRun } = tool.waiting
+  return { eyebrow, title, body, none, ran, notRun, working: tool.working, unanswered: tool.unanswered }
+}
+
+/** The consumers' card has no use for the sentences its actions answer with. */
+function vaultWords(tool: PlatformCopy['vault']): VaultWords {
+  const { waiting: _waiting, invalid: _invalid, failed: _failed, noOrg: _noOrg, unread: _unread, issued: _issued, given: _given, revokedNow: _revokedNow, usage: _usage, ...words } = tool
+  return words
 }

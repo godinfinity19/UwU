@@ -68,6 +68,11 @@ export function readMigration(name: string): string {
   return readFileSync(join(MIGRATIONS_DIR, name), 'utf8')
 }
 
+/** The statements a migration's header names under a bare `-- Undo:`, as whoever takes it back runs them. */
+export function undoOf(name: string): string {
+  return readMigration(name).match(/^-- Undo:\n((?:--   .*\n)+)/m)?.[1]?.replace(/^--   /gm, '') ?? ''
+}
+
 /**
  * The default Supabase announced on 2026-04-28 (github.com/orgs/supabase/discussions/45329): a new table
  * in `public` is no longer granted to the three API roles — for new projects from 2026-05-30, for

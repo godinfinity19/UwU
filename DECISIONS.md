@@ -2906,7 +2906,8 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - The library came before its tests, against the rule (`ME-314`). 64 tests in the crate; 56 guards broken one at a
     time: 54 red at once, one after a test it lacked was written, and one removed because nothing needed it.
   - Not built: the machine itself (systemd or Docker), and what stands in `W-221`.
-
+- Amended by ADR-237: a release that was half applied, and whose kept files are lost or damaged, is taken back by the
+  journal alone.
 
 ## ADR-184: Rights are a fold over grant events, and a grant never touches a server
 - Date: 2026-12-20
@@ -4856,6 +4857,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     missing agent; it was, since that cancel moves no generation.
   - Rejected: telling a person of every refusal, since anyone who knows a server's id can cause an `unknown` one; and
     telling them of the refused server alone, which leaves the server broken and a person to repair it by hand.
+- Amended by ADR-237: when a host last asked is kept, and its silence is told to a person once (`0060`).
 
 ## ADR-207: the agent is one service that brings its token and stays in, and what goes to the product's doors is sent by one client
 
@@ -4951,6 +4953,8 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - An agent already installed is not updated until R6, and going back to an older version of the Worker takes the newest
     program away from a server still on its first boot, which is then named after a day.
   - Rollback: leave `agent:build` out of the deploy, or `OPS_AGENT_DOOR` unset, and an order goes out as before ADR-206.
+- Amended by ADR-236: the program is compiled in the Deploy on `ubuntu-24.04`, the system its servers run, and the
+  host's own files come with it.
 
 ## ADR-209: a server that comes back is wiped by one command, sent once under its owner's approval, and never sent again on a guess
 
@@ -5429,6 +5433,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - A Rust Ops older than this one never made the five moves, so either may run first.
   - What an operator says is believed: a mistaken "It was reinstalled" leaves a server waiting for a host that will not
     come (`W-313`).
+- Applied: `0051` is on the live database since 2026-12-24.
 
 ## ADR-222: an install is written only against the installs it was decided from, and a test grant needs a setting
 
@@ -5456,6 +5461,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 - Consequences:
   - Remove changes the record alone. Nothing stops the workflow on its engine, nor starts it again (`W-222` (ح)).
   - Turning the setting off does not end test grants already recorded.
+- Applied: `0052` is on the live database since 2026-12-24.
 
 ## ADR-223: a release is known by its digest, and an install is placed by three answers
 
@@ -5530,6 +5536,8 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   **one key for a server's management and its functions**, since a refund of one would end the other.
 - Consequences: two tables and one database function are needed before a door opens; nothing reconciles, limits the pace
   of calls or records who resolved one (`W-318`).
+- Amended by ADR-234: its tables, its door and the minute's reconciler exist, and a call that was resolved by time
+  says who resolved it.
 
 ## ADR-226: the workflow builder's plan is data from a catalogue, and an approval holds for exactly what was shown
 
@@ -5591,6 +5599,10 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     `OPS_AGENT_DOOR`.
   - No systemd, polkit or Docker has run any of it: the units were read by `systemd-analyze verify`, the user by
     `systemd-sysusers --root`, and the host's programs are recorded stand-ins in the tests (`W-221`).
+- Amended by ADR-236 and ADR-237: a release may also end as `refused` or `customer_busy`; a host is heard on every
+  release kept since its present disk was let in; the polkit rule grants more than the six requests named here, each
+  still by its whole name (`runtime/agent/deploy/50-uwu-agent.rules` is the list); and systemd, polkit and Docker have
+  run it whole twice since, on machines at OVH.
 
 ## ADR-228: New Vision Rust is on production before the letter to Google, adds before it takes away, and leaves nothing of a trial behind
 
@@ -5709,6 +5721,8 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   a button on the dashboard, before the plans say what a customer may keep.
 - Consequences: a clip of a run older than thirty days, scheduled by hand, can still lose its file when the size asks for
   it (`W-128`).
+- Amended by `CL-328` (media 0.20.0): a run is never removed for how many there are, only for the share of the disk
+  and for its age.
 
 ## ADR-232: the principles live in the repository, and a request is completed before it is carried out
 
@@ -5740,3 +5754,213 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   register's rows into them, which is two homes for one fact; a general list of security advice, which says nothing about
   what we accept.
 - Consequences: the canonical docs are eleven. A change that breaks a principle is a decision and edits its line.
+
+## ADR-233: the signed-in product is served by our own server through the site's own front door, and the same build stays in the Worker as the way back
+
+- Date: 2026-12-25. Status: accepted, built, and rehearsed three times on the server itself beside the live database, where the last
+  release stands and serves nobody; the switch is approved (the owner, 01:07 Cairo, once its trial is green) and not made yet. The sealed press of ADR-230 was made at
+  12:13 Cairo: the server holds the twelve settings, and the code of that one-time hand-over is gone (`0e3e9347`).
+- Context: since ADR-229 the database is at OVH while the code that asks it runs at Cloudflare. A question takes about
+  93 ms from there and about 2 ms beside it, and a page asks several. The plan puts the TypeScript API on that server.
+- Decision:
+  1. **What moves:** sign-in, the dashboard and its actions, every `/api` and `/auth` door, publishing and its schedule,
+     the doors of Rust Ops, Rust Agent and Vault. **What stays at Cloudflare:** the name, TLS and protection; the public
+     site with its legal pages; `/_next/image`, `/api/monitoring` and the public site's own `/api/health`; the live
+     sockets and rooms; hearing on Workers AI; the minute's tick and the queue; the refusal of `/api/internal/*` from
+     outside.
+  2. **One build, two homes.** The Worker and the server run the same commit, and `API_HOME` says which of them answers.
+     It is read at every request, so going back is one setting and no deploy.
+  3. **The Worker is the only front door.** What belongs to the server goes there through the tunnel under a passage: an
+     HMAC over the method, the target and the time, held to a minute, with a key derived from `TOKEN_ENCRYPTION_KEY` for
+     that purpose alone. The server refuses anything without one, and says in its answer that it is ours, so a stranger's
+     answer or a tunnel's own page is never taken for the product's.
+  4. **The server asks the Worker for what stayed** (`/api/edge`: rooms, shared limits, hearing) under a second purpose
+     of the same key.
+  5. **Every `fetch` made on the server is judged by the address it is about to open,** after the name is resolved, and
+     an address inside is refused unless `UWU_INSIDE_HOSTS` names it. At Cloudflare nothing of ours stood next to the
+     code; here the database, Redis and the engines do.
+  6. **The switch proves the server first and undoes itself.** Five times in a row, from both hosts: a signed request
+     through the tunnel, the database, the edge door, and the vault key opening what production has sealed; the database's
+     phase must say `own`; and a body of 70,000 bytes goes from both hosts and must arrive whole. If the product does not
+     arrive after it, `worker` is put back without anyone's hand. Before that, a release asks its own door eleven things
+     from outside (`infra/api/ask-door.sh`), so nobody is sent to a door that was never tried.
+  7. **A release stands beside the one it replaces** and takes over when it answers; requests already on their way finish
+     where they began. An app that hangs is ended and started again, and one that dies says why in one line.
+  8. **A crowd waits at the front, before the app holds anything of it** (`app/origin/way-in.ts`, `rooms.ts`,
+     `take-in.ts`). At Cloudflare every visitor had memory of their own; here everybody shares one process of 1.5 GB, of
+     which 384 MB is its heap.
+     - **A room for each kind:** a page, a link fetched ahead, a sound, a stretch of a file, any other body over 64 KB. It
+       is counted at the door and again inside, with a smaller share for one address and one signed-in person, and a line
+       behind each. Who is past the line gets 503 with a time to come back, which the site shows as its calm page.
+     - **A large body says how long it is, or it gets 411.** It comes in whole at the front and is handed on once the app
+       has room for it, since a stretch stands in memory six times there and a sound seven and a half. A sender of at least
+       240 KB every fifteen seconds is waited for.
+     - **A form is bounded before it is taken apart:** its type by 128 letters, its parts and their heads by their number
+       and size, since whoever sends it chooses the words that stand between the parts.
+     - **A name is asked twice, each time by a resolver of its own,** so a silent name server holds up one request alone.
+       The gateway to the writer takes 120 asks a minute from one address.
+     - Publications, clips being played, the Worker's own calls and small actions wait for nobody. `container.test.ts` adds
+       the rooms up against the memory's limit, so a wider room is a red test before it is an outage.
+  9. **A page that was answered is let go of by us** (`app/origin/finished-renders.ts`), because React keeps every
+     finished render of a crowd reachable from the next (react/react#37288). Its test goes red the day React lets go, and
+     the file goes then.
+- Rejected: **the dashboard's name pointed straight at the server**, since its address would be a second door to guard and
+  the way back would wait on DNS; **moving the rooms and the hearing too**, a rewrite on other parts for nothing a
+  customer would see; **the API in Rust**, since the plan keeps the product in TypeScript and nothing measured asks for
+  it: a door moves to Rust when a load says so; **a bound by memory measured at run time**, which acts after the bytes
+  are already held.
+- Consequences: if the server stops, everything behind a sign-in stops with it: the public site stays, pages say calmly
+  that they come back, held posts and agents' reports wait, and the external copy loses an hour at most. The Worker must
+  be deployed with a commit before the server runs it. What is known and open is `W-332`.
+
+## ADR-234: a Vault function is reached by two programs of ours, and the customer's server holds only a consumer's key
+
+- Date: 2026-12-25. Status: accepted and built. Migration `0055` is live since 2026-12-26, 00:29 Cairo, and Vault
+  Runtime runs on our own server beside customer zero's engine since 01:37 that night, without a key; the door answers
+  404 until `VAULT_CALL_DOOR=1`. It gives ADR-225 its tables, its door and its first functions.
+- Decision:
+  1. **The company's side** keeps consumers, grants and calls on Postgres (`0055`), written only through doors that check
+     the consumer's revision first, so a revoked key's late write is refused. The tables keep the same contract as the
+     memory store of ADR-225, held by the same tests.
+  2. **`POST /api/vault/calls` knows a consumer by its own secret,** compared by its digest. A server's management
+     credentials are refused there with the same word as a wrong key, and leave no record.
+  3. **Vault Runtime is a program of its own** (`runtime/vault`, Rust): a small bounded listener beside n8n on the
+     customer's server. What can be done there is done there (`captions/lines`); what needs the company's judgement is
+     cut there and asked for with as little as it takes (`media/moments`); what is the company's alone is only passed on
+     (`media/analyze`).
+  4. **A repeat pays once.** The ids of the company's calls are made from the caller's own, so a restart in the middle
+     asks for the same call again.
+  5. **A minute's reconciler asks about calls nobody answered:** one that can have done nothing outside is released with
+     a note of who did it, any other waits for a person on `/platform`. Kept answers are emptied after seven days.
+  6. **Long to Shorts is not changed.** The functions are an optional door until Google's review ends, as the plan says.
+- Rejected: **the functions inside Rust Agent**, which would give the program that can restart the host a reason to read
+  a customer's words; **one key for both**, for ADR-225's reason.
+- Consequences: a model that is asked for the best moments sees the caption lines of a short excerpt, which the privacy
+  policy must say before the door opens. Where the image is kept for managed servers is open (`W-337`).
+
+## ADR-235: the dashboard's summary can be read through Redis on our own server, and it stays off until a measure on that server asks for it
+
+- Date: 2026-12-25. Status: accepted, built, and measured on our own server; it is turned on (`STATUS_CACHE_URL`) as
+  the last step of the API's move. The plan's own words: one repeated,
+  bounded, already authorized summary first; off by a flag if it adds cost at test volume.
+- Decision:
+  1. **Only the workspace summary is kept,** under the organization and the role it was read for, fifteen to twenty
+     seconds, and never a sealed key. What comes back is checked against the product's shapes and its organization before
+     it is believed. Postgres stays the only truth: a key that is missing, late or unreadable means the ordinary read.
+  2. **A write moves its organization's revision on,** and a kept summary of an older revision is never handed out.
+     Several readers at once after a write share one read of the database. The revisions are the process's own, so a write
+     from elsewhere shows when the copy's seconds end.
+  3. **Redis failing is not an event a person sees:** a short time limit, then no asking for a while.
+  4. **No lock, limit, bill or publication ever stands on Redis** (`docs/SECURITY.md`, the plan's §5).
+- Rejected: **PostgreSQL's own unlogged table or materialized view for it**, which costs the same connection the read is
+  meant to spare; **sign-in limits in Redis now**, since the shared limiter at Cloudflare works and stays.
+- Consequences: measured on our own server beside the live database, three times with the first code: a hit was 60 %
+  faster at the median and a miss 36 to 42 % dearer at the slowest twentieth, since the page waited for questions that
+  only the cache asks. Mended (`6d055604`, `7d5ebb5e`) and measured three times more: a hit is 56 % faster and a miss
+  costs nothing (-0.1, -6.9 and -3.0 %), so it earns its place. It saves about 4 of 7.5 ms with one asking at a time.
+  Many at once was measured on a copy of the same services, not on the server: 64 organizations in one moment take 153 ms
+  at the median without the cache and 37 with it, 100 pages of one organization 333 and 46. When none of the 64 is kept
+  they take 184, and past 64 different ones the rest read the database; no read failed (`W-331`).
+  `infra/api/measure-summary.sh` asks the server itself: on only if a hit is at least 30 % faster at the median and a
+  miss at most 20 % dearer at the slowest twentieth (`W-331`).
+
+## ADR-236: a managed server was run whole, from its order to its return, and it stops a customer's work only when what it runs changes
+
+- Date: 2026-12-25. Status: accepted and built. Run whole three times on Ubuntu 24.04: on an emulated machine, and twice on a trial machine at OVH beside the live services, with a throwaway company, a Rust Ops of its own and its own certificate
+  (order, first boot, three releases, restart, handover to the customer, return). The second walk, with the review's mends, proved
+  twelve things of twelve at the first try, while the live database beside it answered 17,787 reads and missed none; the
+  last two steps of the handover and the waiver of its export were said by hand. No provider's server yet. Migrations
+  `0054` and `0057` are live since 2026-12-26, 04:39 Cairo. It completes ADR-227
+  and amends its item 1 (the host's own files come with the program) and its item 6 (a fourth word).
+- Decision:
+  1. **How a component's containers run comes inside the agent's program** (`runtime/agent/deploy/stacks/`): ports,
+     volumes, limits, health. A release still names images alone, and a stack no agent can run is never signed.
+  2. **A component's own key is Root's, made once** (`/var/lib/uwu-stacks/keys/<component>.key`) and given to it as a
+     file. So an engine is brought back from its volume and that one file, and a power cut in n8n's first seconds costs
+     nothing.
+  3. **A host says `refused`** for a release it never began, with a reason from one written list, and it is not offered
+     again (`0054`). Root keeps the number of the newest release it installed and refuses an older one, except the way
+     back written in the release itself.
+  4. **A component is stopped only by a release that changes what it runs.** One that is up is asked to reload, which
+     makes a container anew only if its image or its file differs. In the trial a release that was refused had stopped a
+     customer's n8n for eleven seconds. A changed one waits for the customer's work first (ADR-237).
+  5. **Nothing is called done before the disk has it:** the agent's own state, a component's files, and the images, for
+     which containerd is told to sync before Docker says a layer is unpacked. Going back asks no registry.
+  6. **The first boot's work is a service that goes on.** cloud-init only writes it and starts it; a machine that loses
+     its power half way finishes at the next start.
+  7. **What the product shows of a server is a picture of its journal** (`0057`): triggers draw the status, the reason
+     and the time it became ready in the same write that moves the journal, and nothing reads the picture back to decide.
+     The address comes from the provider through the hosting door. A server its customer holds reads "ready" until the
+     page has a word of its own for it (`W-220`).
+  8. **The program is compiled in the Deploy, on the system its servers run** (`ubuntu-24.04` by name), since it links
+     that system's libraries; `ubuntu-latest` moves on by itself. A server is ordered on the same system, found by its
+     name among the provider's images right before the order.
+  9. **Reading our private images stays off.** One Worker secret (`OPS_REGISTRY_READER`) can bring a sign-in with the
+     first boot, but it is one for every server and stays on a machine its customer takes over (`W-340`).
+- Rejected: **n8n keeping its own key** in a file it never syncs; **asking `/healthz`**, which answers before the database
+  is ready; **cloud-init doing the long work itself**, which runs once in a machine's life and calls a cut boot done;
+  **the status written by whoever moves the journal**, five writers for one fact, each of which can forget.
+- Consequences: what is missing before a customer's first server is written in `W-337`. An owner's button for the
+  handover and the two steps nobody conducts yet are `W-220`.
+
+## ADR-237: a release waits for the customer's work, an engine never goes back over data it moved, and a person hears of a host that went quiet
+
+- Date: 2026-12-26. Status: accepted and built. Its first parts were walked on a whole machine at OVH; the last (a
+  component is told of its images right before it starts) ran on a real systemd and Docker here. `0060` is live since
+  05:17 Cairo that day. No customer's server runs any of it yet. It completes ADR-236 and amends ADR-183, ADR-206 and
+  ADR-227.
+- Context: the review asked what a release does to a customer who is working, to an engine whose new version has already
+  moved its data, and to us when a host stops for good. It ran over the work when one question went unanswered, it put
+  back a version that could no longer open its data, and nobody was told.
+- Decision:
+  1. **When a release may begin is one decision of the product's** (`app/src/lib/ops/release-moment.ts`, `work.ts`): its
+     own starts and runs on that server first, then the engine's word. Silence counts as quiet after half an hour, after
+     five minutes on a host that is stuck, and at once where no release has ended on the present disk. An engine that
+     refuses the product's key is up, and counts as at work. A run that only waits inside n8n holds nothing, since n8n
+     keeps it in its database. A release is held six hours at the most, then ends `customer_busy` and a person is told;
+     `over-work` is the operator's own word.
+  2. **An engine is never given images it was moved on from, whoever asks** (`runtime/agent/src/ran.rs`). Root keeps the
+     images each component has run, in their order. When a release fails, an engine that came up on the new ones runs on
+     in them, everything else goes back beside it, and the release ends `stuck`.
+  3. **A component takes its images in its own unit, as it starts on them** (`take.rs`). Root's install only tells it, in
+     the host's memory and right before that start, and whatever Root is asked of it next takes back a word nobody took.
+  4. **A release that was half applied is taken back by the journal alone,** also when its kept files are lost or damaged.
+  5. **A person hears once of a host that asked nothing for six hours, and of a release not ended after a day** (`0060`,
+     `app/src/lib/ops/missing-agents.ts`). An agent that cannot read its own journal ends and is not started again, so
+     its silence is the only word it has left.
+- Rejected: **a list of versions that may go back**, a guess about a program we do not write; **the engine's word alone**,
+  which says nothing of a start the product has just made; **starting the agent over and over on a journal it cannot
+  read**, which hides the fault.
+- Consequences: a version of n8n is tried on a copy of a server's data before it is released to that server (`W-337`).
+  What still waits for a person's hands on a host is `W-361`, and its steps are in `docs/areas/CUSTOMER-SERVERS.md`.
+
+## ADR-240: the product is divided into areas, each with one document, and the map of them is a contract the gate reads
+
+- Date: 2026-12-25. Status: accepted, the owner's order of that day (12:18 Cairo). Documents and one check; nothing a
+  customer sees changes.
+- Context: ADR-232 brought three principle files, named as in the example they came from. The owner said the example was
+  not the list: our business and our code decide which documents exist, so that work can be split by area. Until now a
+  session met every area's rules at once in `CLAUDE.md`, or missed the one it needed, and nothing said which area a
+  folder belonged to.
+- Decision:
+  1. **Ten areas, one document each in `docs/areas/`:** workflows, sources, engines, AI, publishing, customer servers,
+     products and rights, accounts and data, infrastructure, the public site. An area earns a document when it has
+     rules, code and a promise to the customer that no other area holds. The media service keeps `addons/media/README.md`
+     and the dashboard's look keeps `docs/DESIGN.md` and `docs/PRD.md`.
+  2. **`docs/PRODUCT.md`, "The areas", is the map:** where a video crosses them, what each is for, why it stands alone,
+     how work is split, and what takes one writer at a time.
+  3. **Every document has one shape:** what it is for, its borders, its rules in a line each with the ADR behind them,
+     the paths it owns, what is built and not running, what it touches, how a change is proven, its skills. It copies no
+     fact that has a home, and it holds no number of the day: what runs today is in `REMASTER-PLAN/HANDOFF.md`.
+  4. **`memory-check` reads the map** (`scripts/area-map.mjs`). It fails on a folder of `app/src/lib`, the dashboard, the
+     API, `runtime`, `infra` or `addons` that no area claims, on a path claimed twice, on a claimed path that is not in
+     the tree, on a document the map does not link, and on a document or map with no table to read. The longest claim
+     wins, so an area can own a file inside a neighbour's folder.
+- Extends ADR-232. Rejected:
+  - **A document for each folder:** more than fifty, most with no rule of their own.
+  - **One long file:** the reader pays for ten areas to work in one, which is what `CLAUDE.md` already costs.
+  - **Copying the rules in full:** a rule with two homes disagrees with itself; a line and its ADR's number is enough to
+    know it exists and where to read it.
+  - **A map without a check:** the memory files once went stale with nobody told, which is why `memory-check` exists.
+- Consequences: a new folder joins an area's table in the commit that makes it. The notes under "CURRENT" in `CLAUDE.md`
+  can move into these documents later, area by area, and leave a line behind; that is a change of its own.

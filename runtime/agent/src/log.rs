@@ -1,5 +1,5 @@
 //! The program's log: one JSON line for each thing it learns, `at` this host's clock. No line holds the token, the key
-//! or an address.
+//! or an address: what the disk and the service manager answer is written as it came, and neither was ever told one.
 
 use std::io::{self, Write};
 
@@ -29,20 +29,48 @@ enum Line<'a> {
         what: &'static str,
         why: &'static str,
     },
-    /// The host's disk did not do what was asked of it.
+    /// The host's disk did not do what was asked of it, and what it answered.
     Unavailable { at: u64, what: &'static str, why: String },
     /// Docker did not bring the images of this component, whose own lines say why.
     NoImages { at: u64, component: &'static str },
+    /// Docker started this component on none of the images it was told of, whose own lines say why: it runs by those of
+    /// before.
+    NotStarted { at: u64, component: &'static str },
     /// The product says the host is in, under this generation.
     Held { at: u64, generation: u64 },
     /// The host was brought no release signer's key at its first boot: it stays in and applies nothing.
     NoSigner { at: u64 },
-    /// How a release ended here.
-    Release { at: u64, release: u64, ended: Ended },
-    /// A release offered to this host that is not one it applies, and why: nothing ran for it.
-    ReleaseRefused { at: u64, why: &'static str },
-    /// A release that stopped before it ended, on a step or the disk: it is tried again.
-    ReleaseHalted { at: u64, why: &'static str },
+    /// The images of a release are on the host: it is asked for once more, and begun when it is offered again.
+    ReleaseBrought { at: u64, release: u64 },
+    /// How a release ended here, one this host does not apply included, and then why; with what the service manager or
+    /// the disk answered to the last way back, where that is what ended it.
+    Release {
+        at: u64,
+        release: u64,
+        #[serde(flatten)]
+        ended: Ended,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        answer: Option<&'a str>,
+    },
+    /// A release left half applied that this host does not go on with, and where it was taken back to: `healthy_release`,
+    /// `nothing` (there was none before it) or `stuck` (going back failed too). Why is a `Reason`, or the `disk` that did
+    /// not give back what the release came as, and then what the disk answered.
+    ReleaseTakenBack {
+        at: u64,
+        release: u64,
+        to: &'static str,
+        why: &'static str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        answer: Option<&'a str>,
+    },
+    /// A release that stopped before it ended, on its images, a step or the disk, with what the service manager or the
+    /// disk answered; or that was begun and is not one this host goes on with now (a `Reason`). It is tried again.
+    ReleaseHalted {
+        at: u64,
+        why: &'static str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        answer: Option<&'a str>,
+    },
     /// The product says not yet.
     Later { at: u64 },
     /// The product says no, for good: the program ends.
@@ -73,16 +101,23 @@ impl<W: Write> Log<W> {
         self.line(&Line::Refused { at, what, why })
     }
 
-    pub fn unavailable(&mut self, at: u64, why: io::ErrorKind) -> io::Result<()> {
+    pub fn unavailable(&mut self, at: u64, error: &io::Error) -> io::Result<()> {
         self.line(&Line::Unavailable {
             at,
             what: "disk",
-            why: why.to_string(),
+            why: error.to_string(),
         })
     }
 
     pub fn no_images(&mut self, at: u64, component: Component) -> io::Result<()> {
         self.line(&Line::NoImages {
+            at,
+            component: component.name(),
+        })
+    }
+
+    pub fn not_started(&mut self, at: u64, component: Component) -> io::Result<()> {
+        self.line(&Line::NotStarted {
             at,
             component: component.name(),
         })
@@ -96,12 +131,37 @@ impl<W: Write> Log<W> {
         self.line(&Line::NoSigner { at })
     }
 
-    pub(crate) fn settled(&mut self, at: u64, settled: Settled) -> io::Result<()> {
-        self.line(&match settled {
+    pub(crate) fn settled(&mut self, at: u64, settled: &Settled) -> io::Result<()> {
+        self.line(&match *settled {
             Settled::Nothing => return Ok(()),
-            Settled::Ended(Sequence(release), ended) => Line::Release { at, release, ended },
-            Settled::Refused(why) => Line::ReleaseRefused { at, why },
-            Settled::Halted(why) => Line::ReleaseHalted { at, why },
+            Settled::Brought(Sequence(release)) => Line::ReleaseBrought { at, release },
+            Settled::Ended {
+                release: Sequence(release),
+                ended,
+                ref answer,
+            } => Line::Release {
+                at,
+                release,
+                ended,
+                answer: answer.as_deref(),
+            },
+            Settled::TakenBack {
+                release: Sequence(release),
+                to,
+                why,
+                ref answer,
+            } => Line::ReleaseTakenBack {
+                at,
+                release,
+                to,
+                why,
+                answer: answer.as_deref(),
+            },
+            Settled::Halted { why, ref answer } => Line::ReleaseHalted {
+                at,
+                why,
+                answer: answer.as_deref(),
+            },
         })
     }
 

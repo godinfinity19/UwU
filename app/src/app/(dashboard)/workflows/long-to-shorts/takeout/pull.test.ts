@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fail, ok } from '@/lib/action-result';
 import { ArchiveError, type ArchiveProblem } from '@/lib/archive';
 
-import type { UploadEnd } from '../../source-upload';
-import { alone, pull, type PullStep, type PullVideo } from './pull';
+import type { UploadEnd } from '@/lib/uploads/source-upload';
+import { alone, insisted, pull, type PullStep, type PullVideo } from './pull';
 
 const video = (key: string, runId: string | null = null): PullVideo => ({
   key,
@@ -73,6 +73,13 @@ describe('pull', () => {
 
     expect(await pull([video('a'), video('b')], doors, steps().onStep)).toEqual({ key: 'a', failure: fail('clips.err.engine') });
     expect(doors.upload).not.toHaveBeenCalled();
+  });
+
+  it('starts a video anyway once the person says so, the others as they were', async () => {
+    const doors = ports();
+    await pull(insisted([video('a'), video('b')], 'a'), doors, steps().onStep);
+
+    expect(doors.start.mock.calls.map(([one]) => [one.key, one.again])).toEqual([['a', true], ['b', false]]);
   });
 
   it('says a start that never got an answer', async () => {

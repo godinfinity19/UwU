@@ -50,14 +50,23 @@ describe('the social platforms the Publishing page shows, checked against the tr
 
   it('says how each platform stands from its accounts: connected, needing a new sign-in, or not connected', () => {
     const accounts = [
-      { platform: 'facebook', status: 'connected' },
-      { platform: 'facebook', status: 'error' },
-      { platform: 'instagram', status: 'connected' },
+      { platform: 'facebook', status: 'connected', unlinked: false },
+      { platform: 'facebook', status: 'error', unlinked: false },
+      { platform: 'instagram', status: 'connected', unlinked: false },
     ] as const;
     expect(standingOf(accounts, 'facebook')).toEqual({ standing: 'attention', count: 2 });
     expect(standingOf(accounts, 'instagram')).toEqual({ standing: 'connected', count: 1 });
     expect(standingOf(accounts, 'tiktok')).toEqual({ standing: 'none', count: 0 });
     expect(standingOf([], 'facebook')).toEqual({ standing: 'none', count: 0 });
+  });
+
+  it('says unlinked, never “sign in again”, of an account its Page no longer has, and only while none there works', () => {
+    const gone = { platform: 'instagram', status: 'error', unlinked: true } as const;
+    const working = { platform: 'instagram', status: 'connected', unlinked: false } as const;
+    const fallen = { platform: 'instagram', status: 'error', unlinked: false } as const;
+    expect(standingOf([gone], 'instagram').standing).toBe('unlinked');
+    expect(standingOf([gone, working], 'instagram').standing).toBe('connected');
+    expect(standingOf([gone, working, fallen], 'instagram').standing).toBe('attention');
   });
 
   // The schedule's hint says which platforms keep a scheduled clip themselves. It said YouTube did for three weeks

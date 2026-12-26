@@ -129,11 +129,23 @@ fn ends_as_its_service_file_counts_on() {
         ("refused".into(), "CREDENTIALS_DIRECTORY".into())
     );
 
+    // with a home that is not there, so that a program that took this setting would end as well, and not as 78
+    let (code, said) = ended(
+        agent(&host)
+            .env("UWU_PATIENCE_SECONDS", "3min")
+            .env("STATE_DIRECTORY", "/nowhere/uwu-agent"),
+    );
+    assert_eq!(code, Some(78));
+    assert_eq!(
+        (said[0]["event"].clone(), said[0]["what"].clone()),
+        ("refused".into(), "UWU_PATIENCE_SECONDS".into())
+    );
+
     let (code, said) = ended(agent(&host).env("STATE_DIRECTORY", "/nowhere/uwu-agent"));
     assert_eq!(code, Some(69));
     assert_eq!(
         (said[0]["event"].clone(), said[0]["why"].clone()),
-        ("unavailable".into(), "entity not found".into())
+        ("unavailable".into(), "No such file or directory (os error 2)".into())
     );
 
     // a log that takes no line
@@ -152,9 +164,13 @@ fn ends_as_its_service_file_counts_on() {
         &["stop"],
         &["run", "now"],
         &["setup", "/elsewhere"],
+        &["fetch"],
+        &["fetch", "../engine"],
         &["install"],
         &["install", "../engine"],
         &["install", "engine", "media"],
+        &["take"],
+        &["take", "../engine"],
     ] {
         let output = Command::new(PROGRAM)
             .args(arguments)
@@ -163,33 +179,88 @@ fn ends_as_its_service_file_counts_on() {
         assert_eq!(output.status.code(), Some(64), "{arguments:?}");
         assert_eq!(
             String::from_utf8_lossy(&output.stderr),
-            "usage: uwu-agent run|setup|install engine|media|vault-runtime\n"
+            "usage: uwu-agent run|setup|fetch|install|take engine|media|vault-runtime\n"
         );
     }
 }
 
-/// Root's one-shot, started with nothing it can install from: it says so and ends as a unit that failed.
+/// Root's one-shots, started with nothing to bring or install from: each says what it lacks and ends as a unit that failed.
 #[test]
-fn installs_nothing_it_was_not_handed() {
-    let install = |credentials: &Disk| {
-        ended(
-            Command::new(PROGRAM)
-                .args(["install", "engine"])
-                .env_clear()
-                .env("CREDENTIALS_DIRECTORY", &credentials.home)
-                .env("STATE_DIRECTORY", &credentials.home),
-        )
-    };
+fn brings_and_installs_nothing_it_was_not_handed() {
+    let folders = ["CREDENTIALS_DIRECTORY", "STATE_DIRECTORY", "RUNTIME_DIRECTORY"];
     let (enrolled, _home) = prepared(&closed_origin());
-    for credentials in [Disk::new(), enrolled] {
-        let (code, said) = install(&credentials);
+    for word in ["fetch", "install"] {
+        let one_shot = |credentials: &Disk, without: &str| {
+            let mut command = Command::new(PROGRAM);
+            command.args([word, "engine"]).env_clear();
+            for folder in folders.into_iter().filter(|folder| *folder != without) {
+                command.env(folder, &credentials.home);
+            }
+            let (code, said) = ended(&mut command);
+            assert_eq!(code, Some(78));
+            assert_eq!((&said[0]["event"], &said[0]["what"]), (&"refused".into(), &word.into()));
+            said[0]["why"].as_str().unwrap_or_default().to_owned()
+        };
+        assert!(one_shot(&Disk::new(), "").starts_with("what the product prepared the server with"));
+        assert_eq!(
+            one_shot(&enrolled, ""),
+            "a server prepared with its release signer's key"
+        );
+        for folder in folders {
+            assert!(one_shot(&enrolled, folder).starts_with("the folders the service manager names"));
+        }
+    }
+}
+
+/// Before a component's unit starts it, at every start: where nothing was told there is nothing to do and nothing to say.
+#[test]
+fn a_component_that_was_told_of_nothing_takes_nothing() {
+    let folders = ["RUNTIME_DIRECTORY", "STATE_DIRECTORY", "CONFIGURATION_DIRECTORY"];
+    let host = Disk::new();
+    let take = |without: &str| {
+        let mut command = Command::new(PROGRAM);
+        command.args(["take", "engine"]).env_clear();
+        for folder in folders.into_iter().filter(|folder| *folder != without) {
+            command.env(folder, &host.home);
+        }
+        ended(&mut command)
+    };
+
+    assert_eq!(take(""), (Some(0), Vec::new()));
+    for folder in folders {
+        let (code, said) = take(folder);
         assert_eq!(code, Some(78));
         assert_eq!(
-            (said[0]["event"].clone(), said[0]["what"].clone()),
-            ("refused".into(), "install".into())
+            (&said[0]["event"], &said[0]["what"]),
+            (&"refused".into(), &"take".into())
         );
     }
+}
 
-    let (code, said) = ended(Command::new(PROGRAM).args(["install", "engine"]).env_clear());
-    assert_eq!((code, said[0]["event"].clone()), (Some(78), "refused".into()));
+/// Whoever looks for why a release did not take finds it where the unit writes.
+#[test]
+fn a_component_that_does_not_take_what_it_was_told_of_says_why() {
+    let (told, host) = (Disk::new(), Disk::new());
+    for (folder, name, images) in [
+        (&host, "engine.ran", "of before\nof now\n"),
+        (&host, "engine.env", "of now\n"),
+        (&told, "engine.env", "of before\n"),
+    ] {
+        fs::write(folder.home.join(name), images).unwrap_or_else(|e| panic!("{name}: {e}"));
+    }
+
+    let (code, said) = ended(
+        Command::new(PROGRAM)
+            .args(["take", "engine"])
+            .env_clear()
+            .env("RUNTIME_DIRECTORY", &told.home)
+            .env("STATE_DIRECTORY", &host.home)
+            .env("CONFIGURATION_DIRECTORY", &host.home),
+    );
+
+    assert_eq!(code, Some(78));
+    assert_eq!(
+        (&said[0]["event"], &said[0]["why"]),
+        (&"refused".into(), &"images its data was not moved on from".into())
+    );
 }

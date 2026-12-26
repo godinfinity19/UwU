@@ -18,13 +18,14 @@ import type { EngineConnection, WorkflowRun } from '@/lib/workspace/types';
 import { RevealGroup, RevealItem } from '@/components/motion/Reveal';
 import { PlatformTheme, PlatformTile } from '@/components/platforms/PlatformTheme';
 import { WorkflowHeader } from '@/components/shell/WorkflowHeader';
+import { DegradedNotice } from '@/components/ui/DegradedNotice';
 import { Segmented } from '@/components/ui/Segmented';
 import { Tour, type TourStep } from '@/components/tour/Tour';
 
 import { ClipsDetails } from '../clips-details';
 import { clipsInstallIds, clipsInstallOf, clipsLibrary, curedBySetUp, isSetUp, libraryTabOf, type LibraryTab } from '../clips-model';
 import { SetUpControl } from '../clips-set-up';
-import { useUploads } from '../upload/upload-provider';
+import { useUploads } from '@/components/uploads/upload-provider';
 import { useClipsConnections } from '../use-clips-connections';
 import { AddContent, TOUR_PARTS } from './add-content';
 import { AlreadyRunning } from './already-running';
@@ -284,6 +285,8 @@ export function LongToShortsView({
             />
           </WorkflowHeader>
         </RevealItem>
+
+        <DegradedNotice />
 
         <RevealItem>
           <div role="tabpanel" id={panelId} aria-labelledby={`${tabsId}-${tab}`}>

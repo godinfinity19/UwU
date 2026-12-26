@@ -37,6 +37,78 @@
       "timestamp": "1766300000000",
       "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"stuck\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
       "signature": "RSiAczl_ybqwOWTwDEEQBewTtRgsRgy_Bob0MwQSCsodzKP5nrePGpdFff-k-rUEY6rUHHFSS7fKj_O-m3_JAQ"
+    },
+    {
+      "name": "report-refused-unsigned",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"refused\",\"why\":\"unsigned\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "tydEiyASYUOlPlT42x3SQ36cDLtascqmW77MBKteNrPF-US5N-MHEPeW0uF28jGPnxU31adhaiAWb_70aCcxAw"
+    },
+    {
+      "name": "report-refused-malformed",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"refused\",\"why\":\"malformed\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "7n3RVl-ELFrM9tr3vzVxlDPmIsNjzp0MLVPqgG8S9pdNAEro5r6mdhLVU8VEqvHO1aNpy9Na-eV0VRrpri4VCA"
+    },
+    {
+      "name": "report-refused-other_server",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"refused\",\"why\":\"other_server\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "9liBNqWM86FL8m2a-Ka1IEcVXgST2kBzSeoTvN6V65F3P2e3rbOIPSKAiFGkivVaGcrxkb71eaTOvQvYMOSNBQ"
+    },
+    {
+      "name": "report-refused-other_generation",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"refused\",\"why\":\"other_generation\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "pZSDwJhfNGVO5ay6fdx0SRkiT1IkbonBcIuG_GqUe_Osnc4vCpR9ifRmWWi-UGWDVnowMcl2B_739vd488bEDQ"
+    },
+    {
+      "name": "report-refused-incompatible",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"refused\",\"why\":\"incompatible\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "0xVP71a3lUgeOiqhkpCqA2W0gW9VeoHR0dhP_rDiVYAPsgpHphsCLOMY83VOFBreaQ-OIoZplxfsHoDkzYF-Dw"
+    },
+    {
+      "name": "report-refused-other_artifact",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"refused\",\"why\":\"other_artifact\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "0mqgHRZkU5a_2VC3HCcKEMhMquH7BxRy9uIPBcjem8hqIulPFeB4hQ77ygsrwakyq-r4of0d6OlzQxcCmg_BDQ"
+    },
+    {
+      "name": "report-refused-superseded",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"refused\",\"why\":\"superseded\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "hE6G4hybELtzVcAAhN3Y2yeE_56qYj1O2qWQpX4fmNCvSdFoK9YV9wfN55p9m9_6vMXyBLLmc_L5z6IPEw11AQ"
+    },
+    {
+      "name": "report-refused-expired",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"refused\",\"why\":\"expired\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "EVbECmO2vgbmRofYzydHVTV94f7zy-dUZTE3k_hqI9DkSCbovsCe-_ognbRvcNaxy6_Vx0r8Sw_CaXUjCKJgBg"
+    },
+    {
+      "name": "report-refused-valid_too_long",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"refused\",\"why\":\"valid_too_long\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "_e1lmbmg4FvKEqpr_Z2y7_N7ly4UPQXNFwwPLMvtrTOeKqzOnby2_QnmsNlEHkHBGDjjIs-1VDSvoqI0BMaHBg"
+    },
+    {
+      "name": "report-refused-no_way_back",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"refused\",\"why\":\"no_way_back\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "NQeuBZIuLAEH3k1zK0BJ-dtiUF08r1hOmmbe-U2SpRmDZM6beWlDx4twosFCj9u75Uhvqqas3kbAoQ1emqulBg"
+    },
+    {
+      "name": "report-refused-unexplained_journal",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"refused\",\"why\":\"unexplained_journal\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "U8wM1EFZBfe0EsRhmcpkKNj3iKoY_eRcaAFmwC28Rho4mNRKVv3lwTklUcC8IELhqJKBLup5bVWTzPMAR8S4Bw"
+    },
+    {
+      "name": "report-refused-no_images",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"refused\",\"why\":\"no_images\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "I49fjBJsxl-Y5PKeeUHbjhFKux0RWGJzBqyxVliHqz3kz1Dh_DA-bzWXLtRNy6DnPv4dJwh99JVVoUmDnRlXCg"
     }
   ],
   "refused": [
@@ -227,6 +299,27 @@
       "timestamp": "1766300000000",
       "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"healthy\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\",\"why\":\"n8n did not answer\"}",
       "signature": "IHVYe9WEUeX3NDqHZRqCH_cU0cWrSz_g-Y9nbMBwqsmx8EioitLJE5Y2-GOoa5CH7mY-TyAgf-dJfB0INcWgCA",
+      "why": "ask"
+    },
+    {
+      "name": "report-refused-for-no-reason",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"refused\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "n1ox4tt4p5dFxX8tm6VhaYBYbD5KmbCXzZnQr4tov-Dntz396wcSKqPgfhtb9F_rn-DAEFLbuDVVswjFOWI1BA",
+      "why": "ask"
+    },
+    {
+      "name": "report-refused-for-another-reason",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"refused\",\"why\":\"busy\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "z7-unyizzCabp-g7fHWPf9cx7Mc-VIcx9TN3RRmLNr3W68WSaR3BR-PoGhkBsFia5tbicMq4tfFX4hnEIuLfCA",
+      "why": "ask"
+    },
+    {
+      "name": "report-healthy-with-a-reason",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"ask\":\"report\",\"release\":7,\"ended\":\"healthy\",\"why\":\"expired\",\"key\":\"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\"}",
+      "signature": "XVjyZ47-TNb01SaqXGyAwbiVpA2Sug9RgzLUHBEzV2PE94ijWtTK2-tVy-2UfJ5P7Sy8S4pK8N-GmewFfazsAQ",
       "why": "ask"
     }
   ]

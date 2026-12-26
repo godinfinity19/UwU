@@ -1,4 +1,4 @@
-import type { MessageKey } from '@/lib/messages';
+import { isMessageKey, type MessageKey } from '@/lib/messages';
 import type { Tone } from '@/components/ui/Pill';
 import type { PublicationStatus, PublishingPlatform } from '@/types/db';
 
@@ -34,23 +34,6 @@ export const MOVING: readonly PublicationStatus[] = ['uploading', 'processing', 
 
 export const isMoving = (status: PublicationStatus): boolean => MOVING.includes(status);
 
-/** The words a publication's row may keep for its failure (`lib/publishing/meta-flow.ts`, `publisher.ts`). */
-const KEPT_ERRORS = [
-  'pub.err.expired',
-  'pub.err.permission',
-  'pub.err.limit',
-  'pub.err.unreachable',
-  'pub.err.rejected',
-  'pub.err.clip',
-  'pub.err.noOptions',
-  // our own limits on what goes out to X, which bills every post (W-105)
-  'pub.err.xDay',
-  'pub.err.xMonth',
-  'pub.err.xPaused',
-  // its server was being handed over, so nothing was sent (ADR-199)
-  'err.handover',
-] as const satisfies readonly MessageKey[];
-
 /**
  * Why a publication waiting for its time has that time: one the scheduler sent back to wait for its platform's limit
  * keeps the limit as its error (ADR-158), and one its server held back keeps the handover (ADR-199); any other waits
@@ -62,7 +45,5 @@ export function waitingWords(status: PublicationStatus, kept: string | null): 'p
   return kept === 'pub.err.limit' ? 'pub.wait.limit' : null;
 }
 
-/** A row's kept error as our words; anything else reads as the platform's plain refusal. */
-export function failureWords(kept: string | null): (typeof KEPT_ERRORS)[number] {
-  return KEPT_ERRORS.find((key) => key === kept) ?? 'pub.err.rejected';
-}
+/** Why a publication failed: the reason its row kept, or the platform's plain refusal for a word this version does not know. */
+export const failureWords = (kept: string | null): MessageKey => (kept !== null && isMessageKey(kept) ? kept : 'pub.err.rejected');

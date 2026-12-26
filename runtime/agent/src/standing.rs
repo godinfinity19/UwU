@@ -2,7 +2,7 @@
 //! began went. A line that nothing here writes after the ones before it leaves the journal unexplained, and nothing is
 //! done on it.
 
-use crate::release::{Digest, ReleaseId, Sequence};
+use crate::release::{Digest, Manifest, ReleaseId, Sequence};
 
 /// How often a step is tried, however each try ended: an error, or the host going down in the middle of it. Written
 /// before the try, so a release that takes the host down is counted by the boots it cost.
@@ -25,6 +25,9 @@ pub enum Entry {
     Healthy(ReleaseId),
     /// The host did not answer after the release, or a step was tried `TRIES` times and never ended.
     Unhealthy(ReleaseId),
+    /// It was left half applied and is not gone on with, since its generation is over or the disk lost what it came as:
+    /// it is taken back, whatever its steps came to.
+    Withdrawn(ReleaseId),
     /// The release is about to be taken back.
     GoingBack(ReleaseId),
     /// The release was unhealthy and `to`, the healthy one before it, was put back.
@@ -42,6 +45,22 @@ pub struct Begun {
     pub sequence: Sequence,
     pub digest: Digest,
     pub rollback: Option<ReleaseId>,
+}
+
+impl Begun {
+    pub(crate) fn of(manifest: &Manifest) -> Self {
+        Begun {
+            release: manifest.release.clone(),
+            sequence: manifest.sequence,
+            digest: manifest.digest.clone(),
+            rollback: manifest.rollback.clone(),
+        }
+    }
+
+    /// Whether this very release is what the manifest names.
+    pub(crate) fn is_of(&self, manifest: &Manifest) -> bool {
+        self.sequence == manifest.sequence && self.release == manifest.release && self.digest == manifest.digest
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,21 +100,16 @@ impl Last<'_> {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Standing<'j> {
-    healthy: Option<&'j Begun>,
+    /// The last release that was healthy here, which the next one goes back to. A host left in one that failed after it
+    /// keeps it: what stopped that way back may have passed, and the product, which names it, hears that a release is
+    /// healthy and not where its host was left.
+    pub healthy: Option<&'j Begun>,
     pub last: Option<Last<'j>>,
 }
 
 impl<'j> Standing<'j> {
     pub fn of(journal: &'j [Entry]) -> Result<Self, Unexplained> {
         journal.iter().try_fold(Standing::default(), Standing::after)
-    }
-
-    /// The healthy release the host can be put back to: none while it is left in one that failed.
-    pub fn way_back(&self) -> Option<&'j Begun> {
-        match self.last {
-            Some(last) if last.is_stuck() => None,
-            _ => self.healthy,
-        }
     }
 
     fn after(self, entry: &'j Entry) -> Result<Self, Unexplained> {
@@ -118,15 +132,14 @@ impl<'j> Standing<'j> {
         let follows = self
             .last
             .is_none_or(|last| last.is_settled() && last.begun.sequence < begun.sequence);
-        let healthy = self.way_back();
-        let goes_back_to_it = begun.rollback.is_none() || begun.rollback.as_ref() == healthy.map(|b| &b.release);
+        let goes_back_to_it = begun.rollback.is_none() || begun.rollback.as_ref() == self.healthy.map(|b| &b.release);
         if !follows || !goes_back_to_it {
             return Err(Unexplained);
         }
         let progress = Progress::Running { done: 0, tries: 0 };
         Ok(Standing {
-            healthy,
             last: Some(Last { begun, progress }),
+            ..self
         })
     }
 }
@@ -150,6 +163,9 @@ impl Last<'_> {
                 Ok(Progress::Healthy)
             }
             (Progress::Running { tries, .. }, Entry::Unhealthy(release)) if is_mine(release) && tries > 0 => {
+                Ok(Progress::GoingBack { tries: 0 })
+            }
+            (Progress::Running { .. }, Entry::Withdrawn(release)) if is_mine(release) => {
                 Ok(Progress::GoingBack { tries: 0 })
             }
             (Progress::GoingBack { tries }, Entry::GoingBack(release)) if is_mine(release) && !self.is_stuck() => {

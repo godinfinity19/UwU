@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { defaultClipsSettings, defaultStoriesSettings } from '@/lib/automation/settings';
+import { defaultClipsSettings, defaultStoriesSettings } from '@/lib/automation/defaults';
 import { MESSAGES } from '@/lib/messages';
 import { PrefsProvider } from '@/lib/prefs';
 import type * as ButtonModule from '@/components/ui/Button';

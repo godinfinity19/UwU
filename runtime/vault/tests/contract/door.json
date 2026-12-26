@@ -1,0 +1,269 @@
+{
+  "v": 1,
+  "method": "POST",
+  "path": "/api/vault/calls",
+  "closed": {
+    "status": 404,
+    "body": null,
+    "note": "A door that is shut says nothing."
+  },
+  "authorization": {
+    "scheme": "Bearer",
+    "shape": "<consumer id>.<secret>",
+    "consumerId": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+    "secret": "^[A-Za-z0-9_-]{43}$",
+    "secretBytes": 32
+  },
+  "limits": {
+    "bodyBytes": 96000,
+    "callsPerMinute": 30,
+    "requestId": "^[A-Za-z0-9_-]{8,64}$",
+    "lines": 120,
+    "lineCharacters": 200,
+    "excerptSeconds": 240,
+    "moments": 3,
+    "reasonCharacters": 120,
+    "reservationSeconds": 300,
+    "answerKeptDays": 7
+  },
+  "again": {
+    "same": "may send the same body under the same request id",
+    "new": "the id is spent: another try takes a new id",
+    "no": "do not send it again"
+  },
+  "call": {
+    "requestId": "request-0001",
+    "fn": "vault://media/analyze",
+    "version": 1,
+    "input": {
+      "language": "en",
+      "lines": [
+        {
+          "n": 1,
+          "from": 0,
+          "to": 2,
+          "text": "a first line"
+        },
+        {
+          "n": 2,
+          "from": 2,
+          "to": 4,
+          "text": "a second line"
+        }
+      ]
+    }
+  },
+  "answers": [
+    {
+      "name": "ok",
+      "status": 200,
+      "body": {
+        "ok": true,
+        "output": {
+          "moments": [
+            {
+              "first": 1,
+              "last": 2,
+              "score": 80,
+              "reason": "a whole thought"
+            }
+          ]
+        },
+        "charged": 1,
+        "replayed": false
+      },
+      "again": "same",
+      "note": "Done. The same id and body read this answer again for seven days, with replayed true."
+    },
+    {
+      "name": "malformed",
+      "status": 400,
+      "body": {
+        "ok": false,
+        "why": "malformed"
+      },
+      "again": "no",
+      "note": "The body is not exactly the four members of a call. Fix the program."
+    },
+    {
+      "name": "not-a-consumer",
+      "status": 401,
+      "body": {
+        "ok": false,
+        "why": "not-a-consumer"
+      },
+      "again": "no",
+      "note": "The secret is not a standing consumer's. Stop, and ask for a new one."
+    },
+    {
+      "name": "quota",
+      "status": 402,
+      "body": {
+        "ok": false,
+        "why": "quota"
+      },
+      "again": "same",
+      "note": "No grant has room. Nothing was recorded: the same id may be sent once a new grant is given."
+    },
+    {
+      "name": "no-right",
+      "status": 403,
+      "body": {
+        "ok": false,
+        "why": "no-right"
+      },
+      "again": "same",
+      "note": "No grant names this function and version. Nothing was recorded."
+    },
+    {
+      "name": "revoked",
+      "status": 403,
+      "body": {
+        "ok": false,
+        "why": "revoked"
+      },
+      "again": "same",
+      "note": "The grant was revoked. A recorded answer is not read either."
+    },
+    {
+      "name": "expired",
+      "status": 403,
+      "body": {
+        "ok": false,
+        "why": "expired"
+      },
+      "again": "same",
+      "note": "The grant ended. A recorded answer is not read either."
+    },
+    {
+      "name": "disabled",
+      "status": 403,
+      "body": {
+        "ok": false,
+        "why": "disabled"
+      },
+      "again": "same",
+      "note": "The function is switched off. Nothing was recorded."
+    },
+    {
+      "name": "unknown-function",
+      "status": 404,
+      "body": {
+        "ok": false,
+        "why": "unknown-function"
+      },
+      "again": "no",
+      "note": "No such function or version."
+    },
+    {
+      "name": "conflict",
+      "status": 409,
+      "body": {
+        "ok": false,
+        "why": "conflict"
+      },
+      "again": "new",
+      "note": "This id already names another body. Take a new id for the new body."
+    },
+    {
+      "name": "in-progress",
+      "status": 409,
+      "body": {
+        "ok": false,
+        "why": "in-progress"
+      },
+      "again": "same",
+      "note": "This call is running. Wait and send the same id; a new id would run and charge it twice."
+    },
+    {
+      "name": "unresolved",
+      "status": 409,
+      "body": {
+        "ok": false,
+        "why": "unresolved"
+      },
+      "again": "same",
+      "note": "Nobody knows yet what happened and the units are held. Send the same id later; never a new one, which pays again."
+    },
+    {
+      "name": "forgotten",
+      "status": 410,
+      "body": {
+        "ok": false,
+        "why": "forgotten"
+      },
+      "again": "no",
+      "note": "It was charged and its answer is no longer kept. Never send it again by itself under a new id."
+    },
+    {
+      "name": "length",
+      "status": 411,
+      "body": {
+        "ok": false,
+        "why": "length"
+      },
+      "again": "same",
+      "note": "Send a Content-Length."
+    },
+    {
+      "name": "too-large",
+      "status": 413,
+      "body": {
+        "ok": false,
+        "why": "too-large"
+      },
+      "again": "no",
+      "note": "The body is past the bound."
+    },
+    {
+      "name": "bad-input",
+      "status": 422,
+      "body": {
+        "ok": false,
+        "why": "bad-input"
+      },
+      "again": "no",
+      "note": "The input is not one the function takes. Nothing was recorded."
+    },
+    {
+      "name": "too-many",
+      "status": 429,
+      "body": {
+        "ok": false,
+        "why": "too-many"
+      },
+      "again": "same",
+      "note": "Past the knocks or the allowance of a minute. Wait a minute."
+    },
+    {
+      "name": "failed",
+      "status": 502,
+      "body": {
+        "ok": false,
+        "why": "failed"
+      },
+      "again": "new",
+      "note": "It certainly did not run and nothing is charged. This id is spent: another try takes a new id, after a wait, a bounded number of times."
+    },
+    {
+      "name": "bad-output",
+      "status": 502,
+      "body": {
+        "ok": false,
+        "why": "bad-output"
+      },
+      "again": "new",
+      "note": "It ran and answered out of shape; nothing is charged. This id is spent: at most one more try under a new id."
+    },
+    {
+      "name": "unavailable",
+      "status": 503,
+      "body": {
+        "ok": false,
+        "why": "unavailable"
+      },
+      "again": "same",
+      "note": "The ledger could not be read or written. Send the same id again; the same when no answer arrives at all."
+    }
+  ]
+}

@@ -90,7 +90,8 @@ vi.mock('@/lib/editor/router', () => ({ editorReady: () => state.ready }));
 vi.mock('@/lib/youtube/owned-video', () => ({ readOwnedVideo: state.ownedVideo }));
 vi.mock('@/lib/locale-server', () => ({ readLocale: async () => 'en' }));
 
-const { checkClipsReady, readClips, setUpClips, startFromVideo } = await import('./clips-actions');
+const { checkClipsReady, setUpClips, startFromVideo } = await import('./clips-actions');
+const { readClips } = await import('./clips-read-actions');
 
 const connection = (overrides: Row = {}): Row => ({
   id: CONN,
@@ -312,6 +313,30 @@ describe('setUpClips', () => {
     ]);
     expect(state.db.tables.workflow_installs?.find((row) => row.org_id === OTHER_ORG)?.status).toBe('removed');
     expectEveryQueryScoped();
+  });
+
+  it('takes the install another press made meanwhile, when its own insert is refused', async () => {
+    state.db.unique = { workflow_installs: ['org_id', 'connection_id', 'template_id'] };
+    state.db.beforeWrite = (query) => {
+      if (query.table === 'workflow_installs' && query.op === 'insert') state.db.tables.workflow_installs = [install({ status: 'installing' })];
+    };
+    state.engine.setRunKey.mockResolvedValue({ ok: true, value: undefined });
+
+    expect(await setUpClips(CONN)).toEqual({ ok: true, value: { installId: INSTALL } });
+    expect(state.db.tables.workflow_installs).toHaveLength(1);
+    expect(state.db.tables.workflow_installs?.[0]?.status).toBe('active');
+    expectEveryQueryScoped();
+  });
+
+  it('brings back the live install, not a removed one made before it', async () => {
+    state.db.tables.workflow_installs = [
+      install({ id: OTHER_INSTALL, status: 'removed', installed_at: '2026-01-01T00:00:00Z' }),
+      install({ status: 'error', installed_at: '2026-02-01T00:00:00Z' }),
+    ];
+    state.engine.setRunKey.mockResolvedValue({ ok: true, value: undefined });
+
+    expect(await setUpClips(CONN)).toEqual({ ok: true, value: { installId: INSTALL } });
+    expect(state.db.tables.workflow_installs.find((row) => row.id === OTHER_INSTALL)?.status).toBe('removed');
   });
 
   it('writes nothing when the engine refuses the key, and says what it said', async () => {
@@ -889,6 +914,56 @@ describe('startFromVideo', () => {
       state.db.failures['workflow_runs:select'] = { code: '57014', message: 'canceling statement due to statement timeout' };
       expect(await startWith()).toEqual({ ok: false, key: 'err.unexpected' });
       expectNothingStarted();
+    });
+
+    describe('or one picked from the channel still waits for Google (ADR-216)', () => {
+      const listed = (over: Row = {}): Row => ({ id: 'row-1', org_id: ORG, source_id: SOURCE, video_id: VIDEO, ...over });
+      const pick = (over: Row = {}): Row => ({ id: 'job-1', org_id: ORG, trigger: 'manual', step: 'start', video_row_id: 'row-1', ...over });
+
+      it('is refused until the person says to start it anyway', async () => {
+        state.db.tables.channel_videos = [listed()];
+        state.db.tables.automation_jobs = [pick()];
+        expect(await startWith()).toEqual({ ok: false, key: 'clips.err.alreadyRunning' });
+        expectNothingStarted();
+        expectEveryQueryScoped();
+        expect((await startWith({ evenIfRunning: true })).ok).toBe(true);
+      });
+
+      // the minute keeps the pick's run and then moves its job on: whichever is read first, the other must see it
+      it('is seen when the minute starts it between the two questions', async () => {
+        state.db.tables.channel_videos = [listed()];
+        state.db.tables.automation_jobs = [pick()];
+        state.db.afterRead = (query) => {
+          if (query.table !== 'workflow_runs' && query.table !== 'automation_jobs') return;
+          state.db.afterRead = undefined;
+          (state.db.tables.workflow_runs ??= []).push(run({ id: OTHER_RUN, engine_run_id: '99', status: 'queued', request: askedFor() }));
+          Object.assign(state.db.tables.automation_jobs![0]!, { step: 'make' });
+        };
+        state.engine.askAboutRun.mockResolvedValue(answer(view({ status: 'queued' })));
+        expect(await startWith()).toEqual({ ok: false, key: 'clips.err.alreadyRunning' });
+        expectNothingStarted();
+      });
+
+      it('is not held by a pick of another video, one past its start, or one of another workspace', async () => {
+        state.db.tables.channel_videos = [listed(), listed({ id: 'row-2', video_id: 'aBcDeFgHiJk' }), listed({ id: 'row-3', org_id: OTHER_ORG })];
+        state.db.tables.automation_jobs = [
+          pick({ video_row_id: 'row-2' }),
+          pick({ id: 'job-2', step: 'make' }),
+          pick({ id: 'job-3', step: 'failed' }),
+          pick({ id: 'job-4', org_id: OTHER_ORG, video_row_id: 'row-3' }),
+        ];
+        expect((await startWith()).ok).toBe(true);
+      });
+
+      it('starts nothing when the waiting picks cannot be read', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        for (const table of ['channel_videos', 'automation_jobs']) {
+          state.db.tables.channel_videos = [listed()];
+          state.db.failures = { [`${table}:select`]: { code: '57014', message: 'canceling statement due to statement timeout' } };
+          expect(await startWith(), table).toEqual({ ok: false, key: 'err.unexpected' });
+        }
+        expectNothingStarted();
+      });
     });
 
     describe('once the person has said to start it anyway', () => {

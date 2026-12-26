@@ -14,7 +14,6 @@ import { Card } from '@/components/ui/Card';
 import { EngineMark } from '@/components/ui/EngineMark';
 import type { IconName } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
-import { Empty } from '@/components/ui/States';
 
 import { useWorkflowViewer } from '../../engines/use-workflow-viewer';
 import { clipsInstallOf, isSetUp } from '../clips-model';
@@ -23,7 +22,10 @@ import { ClipsSetUp, ClipsTarget } from '../clips-set-up';
 import { WriterCard } from '../writer-card';
 import { PanelHead } from '../panel-head';
 import { FullClipsControls } from './full-clips';
-import { AutomationActivity, FullStoryXControls, type AutomationHeard } from './full-storyx';
+import type { AutomationHeard } from './automation-shared';
+import { AutomationActivity } from './automation-activity';
+import { FullStoryXControls } from './full-storyx';
+import { NoConnection } from './no-connection';
 
 /**
  * ── The workflow's two quieter tabs (ADR-114 #3, redrawn by ADR-148) ─────────
@@ -103,7 +105,7 @@ export function SettingsTab({ connections }: { connections: readonly EngineConne
         <PanelHead icon="server" title={t('lts.settings.where.title')} sub={t('lts.settings.where.body')} />
         {connections.length === 0 ? (
           <div className="mt-4">
-            <Empty icon="server" headline={t('clips.err.notInstalled')} action={{ label: t('nav.engines'), href: '/engines' }} compact />
+            <NoConnection />
           </div>
         ) : (
           <ul className="mt-4 flex flex-col gap-2">
@@ -128,9 +130,9 @@ export function SettingsTab({ connections }: { connections: readonly EngineConne
  * One engine the workflow runs on: its logo and name (and the engine's own name under one the person gave it), how
  * the workflow stands there, the control that sets it up, and its steps as the engine holds them.
  */
-function WhereRow({ connection, onSteps }: { connection: EngineConnection; onSteps: ReturnType<typeof useWorkflowViewer>['open'] }) {
+export function WhereRow({ connection, onSteps }: { connection: EngineConnection; onSteps: ReturnType<typeof useWorkflowViewer>['open'] }) {
   const t = useT();
-  const { view } = useWorkspace();
+  const { view, installsUnread } = useWorkspace();
   const install = clipsInstallOf(view.data.installs, connection.id);
   const engineName = ENGINE_REGISTRY[connection.engine].name;
   const label = connection.label || engineName;
@@ -149,7 +151,7 @@ function WhereRow({ connection, onSteps }: { connection: EngineConnection; onSte
         </p>
         {label !== engineName ? <p className="text-xs text-ink-600">{engineName}</p> : null}
       </div>
-      <StatusPill tone={ready ? 'ok' : 'muted'}>{ready ? t('clips.module.ready') : t('clips.module.notSetUp')}</StatusPill>
+      {installsUnread ? null : <StatusPill tone={ready ? 'ok' : 'muted'}>{ready ? t('clips.module.ready') : t('clips.module.notSetUp')}</StatusPill>}
       {ready && workflowId ? (
         <Button size="sm" variant="paper" icon="eye" onClick={() => onSteps(connection, { id: workflowId, name })}>
           {t('wf.view.open')}

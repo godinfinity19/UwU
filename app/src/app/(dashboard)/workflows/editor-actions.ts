@@ -11,12 +11,14 @@ import { withinAllowance } from '@/lib/guardrails/org-allowance';
 import type { RateLimitPolicy } from '@/lib/guardrails/window';
 import { readCappedBytes } from '@/lib/net/capped-body';
 import { imageTypeOf } from '@/lib/publishing/images';
+import { PLATFORM_ORDER } from '@/lib/publishing/published';
 import { askAboutRun, askForClip, type Door } from '@/lib/templates/content-repost/engine';
 import { hookSourceOf, placeOf } from '@/lib/templates/content-repost/hooks';
+import { isClipNumber } from '@/lib/templates/content-repost/limits';
 import { formatOf, readRunRequest } from '@/lib/templates/content-repost/request';
 import type { PublishingPlatform, WorkflowRunRow } from '@/types/db';
 
-import { session, type Session } from '../engines/access';
+import { session, type Session } from '@/lib/org/session';
 
 import { doorFailure, findClipsRun, openDoor } from './clips-access';
 import { editorFailure } from './editor-refusals';
@@ -67,9 +69,7 @@ const COVER_ALLOWANCE: RateLimitPolicy = { limit: 10, windowMs: 10 * 60_000 };
  * whole runs is fifty-four, and a page asks one thing at a time.
  */
 const WRITER_ALLOWANCE: RateLimitPolicy = { limit: 60, windowMs: 10 * 60_000 };
-const PLATFORMS: readonly PublishingPlatform[] = ['facebook', 'instagram', 'youtube', 'tiktok', 'snapchat', 'x', 'pinterest', 'vimeo'];
 const smallCopyOf = (clip: number): string => `clip-${clip}-preview.mp4`;
-const isClipNumber = (clip: unknown): clip is number => typeof clip === 'number' && Number.isInteger(clip) && clip >= 1 && clip <= 9;
 /** A language code as YouTube's list writes one (`ar`, `zh-CN`, `es-419`, `sr-Latn`): it is written into the writer's instructions. */
 const LANGUAGE_CODE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$/;
 const LANGUAGE_MAX = 20;
@@ -116,7 +116,7 @@ async function writerSpent(s: Session): Promise<Failure | null> {
 
 function readPlatforms(named: unknown): PublishingPlatform[] {
   if (!Array.isArray(named)) return [];
-  return PLATFORMS.filter((platform) => named.includes(platform));
+  return PLATFORM_ORDER.filter((platform) => named.includes(platform));
 }
 
 /**

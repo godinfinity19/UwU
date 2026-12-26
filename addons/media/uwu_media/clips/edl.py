@@ -21,6 +21,7 @@ class Interval:
 
 QUIET_MARGIN = 0.05  # a join stays at least this far inside true silence, in seconds
 SHORTEST_CUT = 0.1  # removing less than this is not worth a join
+OUT_FPS = 30  # a clip's frames a second, and the grid its stretches are cut on
 
 
 def merge_silences(silences: list[dict], *, bridge: float = 0.2) -> list[dict]:

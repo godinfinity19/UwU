@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 
-import { session } from '@/app/(dashboard)/engines/access';
+import { session } from '@/lib/org/session';
 import { isFailure } from '@/lib/action-result';
 import { finishSignIn, SIGN_IN_COOKIE, SIGN_IN_PATH, type SignInPlatform } from '@/lib/publishing/sign-in';
 import { dashboardUrl } from '@/lib/urls';

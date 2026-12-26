@@ -1,8 +1,8 @@
 //! A journal held in memory with the rules of migrations `0033_ops_journal.sql`, `0039_ops_authority.sql`,
 //! `0041_ops_authority_settled.sql`, `0042_ops_reports.sql`, `0048_ops_reinstalls.sql`, `0050_ops_rebuilds.sql`,
-//! `0051_ops_asks.sql` and `0053_ops_releases.sql`, on a clock the caller moves: the dry run's and the simulation's
-//! journal, held to the same contracts as Postgres (`tests/contract`, `tests/desires`, `tests/authorities`,
-//! `tests/releases`). Its hosts bring no token, so none runs out.
+//! `0051_ops_asks.sql`, `0053_ops_releases.sql` and `0054_ops_releases_refused.sql`, on a clock the caller moves: the
+//! dry run's and the simulation's journal, held to the same contracts as Postgres (`tests/contract`, `tests/desires`,
+//! `tests/authorities`, `tests/releases`). Its hosts bring no token, so none runs out.
 
 mod releases;
 

@@ -91,7 +91,7 @@ const PUB_PAGE = 'a0000000-0000-4000-8000-000000000001';
  * on this installation.
  */
 /** An account with no picture and no page of its own on its platform, connected before the preview's instant. */
-const NO_FACE = { connectedAt: '2026-10-20T09:00:00.000Z', picture: null, link: null } as const;
+const NO_FACE = { connectedAt: '2026-10-20T09:00:00.000Z', picture: null, link: null, unlinked: false } as const;
 
 function PublishingPreview({ empty }: { empty: boolean }): JSX.Element {
   if (empty) {
@@ -119,6 +119,7 @@ function PublishingPreview({ empty }: { empty: boolean }): JSX.Element {
           handle: '@cornershoptv',
           parentId: null,
           status: 'connected',
+          unlinked: false,
           // the channel just connected: written last, with a picture (the hero's, since a channel's own comes through its route)
           connectedAt: '2026-10-23T08:14:00.000Z',
           picture: '/brand/eco-hero-640.webp',

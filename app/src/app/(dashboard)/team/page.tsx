@@ -27,6 +27,7 @@ export default async function TeamPage() {
       members={roster.members}
       invites={roster.invites}
       pendingCount={roster.pendingCount}
+      unread={roster.unread}
     />
   )
 }

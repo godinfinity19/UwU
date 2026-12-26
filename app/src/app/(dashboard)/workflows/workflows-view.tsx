@@ -30,7 +30,7 @@ import { EngineWorkflows } from '../engines';
 import { useWorkflowViewer } from '../engines/use-workflow-viewer';
 
 import { CLIPS_TEMPLATE } from './clips-model';
-import { useUploads } from './upload/upload-provider';
+import { useUploads } from '@/components/uploads/upload-provider';
 import { useClipsConnections } from './use-clips-connections';
 import { enabledCount, shownRows, workflowRows, workingCount, type WorkflowFilter, type WorkflowRow, type WorkflowRowState } from './workflow-list';
 

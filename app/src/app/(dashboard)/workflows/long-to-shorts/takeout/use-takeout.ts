@@ -6,9 +6,9 @@ import type { VideoChoices, WalkCursor } from '@/lib/templates/content-repost/fi
 import { useWorkspace } from '@/lib/workspace/provider';
 
 import { useClipsSource } from '../../clips-source';
-import { useUploads } from '../../upload/upload-provider';
+import { useUploads } from '@/components/uploads/upload-provider';
 import { prepare, type Prepared, waitingRunAmong, type PrepareStep, type Row } from './prepare';
-import { alone, pull, type Pause, type PullStep, type PullVideo } from './pull';
+import { alone, insisted, pull, type Pause, type PullStep, type PullVideo } from './pull';
 
 /**
  * ── One archive, from its files to their runs ───────────────────────────────
@@ -132,6 +132,7 @@ export function useTakeout(files: readonly File[], installId: string | null, cho
     sending,
     send,
     goOn: (): void => void (sending && run(sending)),
+    anyway: (key: string): void => void (sending && run({ ...sending, queue: insisted(sending.queue, key) })),
     skip: (key: string): void => void (sending && run({ ...sending, steps: { ...sending.steps, [key]: 'skipped' } })),
     uploadOf: uploads.uploadOf,
   };

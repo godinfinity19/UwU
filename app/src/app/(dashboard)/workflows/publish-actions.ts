@@ -23,7 +23,8 @@ import { listPublications, publicationsInFlight, type Publication } from '@/lib/
 import { askAboutRun } from '@/lib/templates/content-repost/engine';
 import { formatOf, readRunRequest } from '@/lib/templates/content-repost/request';
 
-import { engineFailure, session } from '../engines/access';
+import { engineFailure } from '@/lib/engines/access';
+import { session } from '@/lib/org/session';
 
 import { filesRunOf, findClipsRun, openDoor } from './clips-access';
 

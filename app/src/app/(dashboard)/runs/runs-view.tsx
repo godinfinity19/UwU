@@ -29,6 +29,7 @@ import { RunTrack, shareWords, useRunMoment } from '@/components/runs/RunTrack';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { Callout } from '@/components/ui/Callout';
 import { DegradedNotice } from '@/components/ui/DegradedNotice';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { inputClass } from '@/components/ui/Modal';
@@ -40,8 +41,9 @@ import { cn } from '@/lib/cn';
 
 import { syncEngineRuns } from '@/app/(dashboard)/engines/actions';
 import { useWorkflowViewer } from '@/app/(dashboard)/engines/use-workflow-viewer';
-import { clipsInstallIds, newerProgress, plainWords, shownStatus, statusKey, waitsForFile, type ClipsRead } from '@/app/(dashboard)/workflows/clips-model';
-import { useUploads } from '@/app/(dashboard)/workflows/upload/upload-provider';
+import { clipsInstallIds, newerProgress, plainWords, shownStatus, type ClipsRead } from '@/app/(dashboard)/workflows/clips-model';
+import { statusKey, waitsForFile } from '@/lib/runs/status';
+import { useUploads } from '@/components/uploads/upload-provider';
 import { useFollowedRuns } from '@/app/(dashboard)/workflows/use-followed-runs';
 
 import type { PublishingFeed } from './publishing-feed';
@@ -62,9 +64,9 @@ const KIND_ICON: Record<RunKind, IconName> = { clips: 'scissors', hooks: 'scisso
  * A clips run that waits or works is followed from here (`useFollowedRuns`), so a run started on the clips
  * page moves on this one too, for every role; every other run moves as its reports and syncs arrive (ADR-091).
  */
-export function RunsView({ publishing = null }: { /** the organisation's publishing, read by the page on the server; null where it could not be */ publishing?: PublishingFeed | null }) {
+export function RunsView({ publishing = null }: { /** the organisation's publishing, read by the page on the server; `unread` where it could not be */ publishing?: PublishingFeed | 'unread' | null }) {
   const t = useT();
-  const { view, stateOf, toast, retry } = useWorkspace();
+  const { view, stateOf, toast, retry, runsUnread, connectionsUnread } = useWorkspace();
   const [filter, setFilter] = useState<ProcessingFilter>('all');
   const [connectionId, setConnectionId] = useState<string | null>(null);
   const [sort, setSort] = useState<ProcessingSort>('updated');
@@ -87,6 +89,7 @@ export function RunsView({ publishing = null }: { /** the organisation's publish
     [runs, clipsInstalls],
   );
   const heard = useFollowedRuns(followed);
+  const noEngine = connections.length === 0 && !connectionsUnread;
 
   // the counts and the filters take a run whose file is not in as queued: it works on nothing yet. Each row is
   // still drawn from its own run, so its pill says what it waits for
@@ -145,7 +148,13 @@ export function RunsView({ publishing = null }: { /** the organisation's publish
       {publishing ? (
         <RevealItem>
           <div id={PUBLISHING_ANCHOR} className="scroll-mt-24">
-            <PublishingList feed={publishing} />
+            {publishing === 'unread' ? (
+              <Callout icon="alert" tone="warn">
+                {t('runs.publishing.unread')}
+              </Callout>
+            ) : (
+              <PublishingList feed={publishing} />
+            )}
           </div>
         </RevealItem>
       ) : null}
@@ -164,13 +173,15 @@ export function RunsView({ publishing = null }: { /** the organisation's publish
             onText={setText}
             shown={rows.length}
           />
-          {stateOf('runs') === 'empty' ? (
+          {runsUnread && rows.length === 0 ? (
+            <p className="px-5 py-10 text-center text-body text-ink-600">{t('state.incomplete.title')}</p>
+          ) : stateOf('runs') === 'empty' ? (
             <div className="p-5">
               <Empty
                 icon="history"
                 headline={t('runs.none.title')}
-                body={connections.length === 0 ? t('runs.none.noEngine') : t('runs.none.body')}
-                action={connections.length === 0 ? { label: t('action.connectEngine'), href: '/engines' } : undefined}
+                body={noEngine ? t('runs.none.noEngine') : t('runs.none.body')}
+                action={noEngine ? { label: t('action.connectEngine'), href: '/engines' } : undefined}
               />
             </div>
           ) : rows.length === 0 ? (

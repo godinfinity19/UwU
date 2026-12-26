@@ -459,7 +459,34 @@ export type OpsStartRow = {
 /** What the product reports of its part of a server's handover (migration 0042), a person's word at its review (0045), and the journal's word for each (0043). */
 export type OpsFact = 'intake_frozen' | 'drained' | 'reviewed'
 export type OpsReportVerdict = 'written' | 'starting' | 'stale' | 'unadopted'
-/** What the journal says to a host's word on how a release ended — see 0053. */
+/** A release of a managed server (migrations 0053, 0054 and 0060): its number given, then what was signed kept under it, then how it ended. */
+export type OpsReleaseRow = {
+  server_id: string
+  org_id: string
+  sequence: number
+  generation: number
+  reserved_at: string
+  /** what was signed, all four or none */
+  manifest: string | null
+  signature: string | null
+  artifact: string | null
+  kept_at: string | null
+  /** the number of the release it was told to go back to, as its own was given; none when its host had none */
+  way_back: number | null
+  /** its operator's word, given as it was issued, that it is offered whatever work of the customer's it stops */
+  over_work: boolean
+  /** since when the server's engine has not answered while this release waits; none once it did */
+  unheard_since: string | null
+  /** in its host's word, or `customer_busy` for one the product put off */
+  ended: 'healthy' | 'rolled_back' | 'stuck' | 'refused' | 'customer_busy' | null
+  /** why its host would not begin it, of one that ended `refused` */
+  refusal: string | null
+  reported_at: string | null
+  /** when a person was told that its host had been given it and never ended it */
+  told_at: string | null
+}
+
+/** What the journal says to a host's word on how a release ended — see 0053 and 0054. */
 export type OpsReleaseReportVerdict = 'written' | 'settled' | 'unknown' | 'refused'
 export type OpsReviewVerdict = Exclude<OpsReportVerdict, 'starting'>
 /** The journal's word for an operator's on a step that failed, or on a reinstall nobody answered for (migration 0051, ADR-221) */
@@ -530,6 +557,50 @@ export type PortabilityExportRow = {
 
 // Shape matches supabase-js generated types (Relationships is required for the
 // client to infer Row types instead of falling back to `any`).
+export type VaultConsumerRow = {
+  id: string
+  org_id: string
+  name: string
+  kind: 'server' | 'standalone'
+  secret_digest: string
+  issued_by: string
+  issued_at: string
+  revoked_at: string | null
+  revision: number
+}
+
+export type VaultGrantRow = {
+  id: string
+  org_id: string
+  consumer_id: string
+  function_id: string
+  version: number
+  budget_units: number
+  expires_at: string
+  issued_by: string
+  issued_at: string
+  revoked_at: string | null
+}
+
+export type VaultInvocationRow = {
+  org_id: string
+  consumer_id: string
+  request_id: string
+  fingerprint: string
+  grant_id: string
+  function_id: string
+  version: number
+  units: number
+  expires_at: string
+  state: 'running' | 'unresolved' | 'settled' | 'released' | 'forgotten'
+  output: unknown
+  why: 'failed' | 'bad-output' | null
+  started_at: string
+  ended_at: string | null
+  resolved_by: string | null
+  told_at: string | null
+}
+
 type Table<Row> = {
   Row: Row
   Insert: Partial<Row>
@@ -563,9 +634,13 @@ export type Database = {
       ops_intents: Table<OpsIntentRow>
       ops_starts: Table<OpsStartRow>
       ops_reports: Table<OpsReportRow>
+      ops_releases: Table<OpsReleaseRow>
       clips: Table<ClipFileRow>
       portability_grants: Table<PortabilityGrantRow>
       portability_exports: Table<PortabilityExportRow>
+      vault_consumers: Table<VaultConsumerRow>
+      vault_grants: Table<VaultGrantRow>
+      vault_invocations: Table<VaultInvocationRow>
     }
     Views: Record<string, never>
     Functions: {
@@ -636,6 +711,16 @@ export type Database = {
         Args: Record<string, never>
         Returns: { server_id: string; org_id: string; generation: number }[]
       }
+      /** the hosts that are in and have asked nothing for so many hours, each named once until it asks again — see 0060 */
+      ops_agents_silent: {
+        Args: { p_hours: number }
+        Returns: { server_id: string; org_id: string; silent_since: string }[]
+      }
+      /** the releases kept so many hours ago that their host, which asked since, has not ended, each named once — see 0060 */
+      ops_releases_unended: {
+        Args: { p_hours: number }
+        Returns: { server_id: string; org_id: string; sequence: number; kept_at: string }[]
+      }
       /** a host's generation and the newest release waiting for it, whole or null; no row for a key not in — see 0053 */
       ops_release_newest: {
         Args: { p_key: string }
@@ -645,6 +730,21 @@ export type Database = {
       ops_release_report: {
         Args: { p_key: string; p_sequence: number; p_ended: 'healthy' | 'rolled_back' | 'stuck' }
         Returns: { verdict: OpsReleaseReportVerdict; generation: number | null }[]
+      }
+      /** a release the host that is in would not apply, and why, a word of the agent's list — see 0054 */
+      ops_release_refuse: {
+        Args: { p_key: string; p_sequence: number; p_refusal: string }
+        Returns: { verdict: OpsReleaseReportVerdict; generation: number | null }[]
+      }
+      /** a release that waited for its customer's work as long as it may, ended without being run over it — see 0054 */
+      ops_release_put_off: {
+        Args: { p_server: string; p_sequence: number }
+        Returns: Exclude<OpsReleaseReportVerdict, 'refused'>
+      }
+      /** whether the server's engine answered as a release waited: the first silence is kept until it does — see 0054 */
+      ops_release_unheard: {
+        Args: { p_server: string; p_sequence: number; p_unheard: boolean }
+        Returns: undefined
       }
       /** one product installed under a grant, while the installs are at the version it was decided from — see 0052 */
       product_install: {
@@ -679,6 +779,23 @@ export type Database = {
         }[]
       }
       /** the account's organizations erased as the confirmed plan says, in one transaction — see 0038 */
+      /** one consumer's records, their revision and the moment — see 0055 */
+      vault_view: { Args: { p_org: string; p_consumer: string; p_request: string }; Returns: unknown }
+      vault_write: { Args: { p_org: string; p_consumer: string; p_seen: number; p_record: unknown }; Returns: string }
+      vault_consumer_issue: {
+        Args: { p_consumer: string; p_org: string; p_name: string; p_kind: string; p_digest: string; p_by: string }
+        Returns: string
+      }
+      vault_consumer_revoke: { Args: { p_org: string; p_consumer: string }; Returns: string }
+      vault_grant_issue: {
+        Args: { p_grant: string; p_org: string; p_consumer: string; p_function: string; p_version: number; p_budget: number; p_expires: string; p_by: string }
+        Returns: string
+      }
+      vault_grant_revoke: { Args: { p_org: string; p_grant: string }; Returns: string }
+      vault_tell_waiting: {
+        Args: { p_releasable: readonly string[]; p_limit: number }
+        Returns: { org_id: string; consumer_id: string; request_id: string; function_id: string }[]
+      }
       erase_account: {
         Args: { p_account: string; p_erase: string[] }
         Returns: { erased: string[]; left: string[] }

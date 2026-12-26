@@ -14,6 +14,7 @@ import {
   type EngineRunSummary,
   type EngineWorkflowGraph,
   type EngineWorkflowSummary,
+  type IdleOptions,
   type ListOptions,
   type ListRunsOptions,
   type WorkflowDefinition,
@@ -77,9 +78,12 @@ const workflowItem = z.object({
  * The states of an execution that has not ended, in the order `isIdle` asks for them. A run goes back and forth
  * between waiting and running (a wait at each stage of a clips run), and could be in the other one each time it is
  * asked for: `waiting` is asked on both sides of `running`, so only a wait shorter than one question is missed.
- * n8n 2.20.0 takes `new` and 2.0.0 refuses the word, so an engine that old is never known to be idle.
+ * n8n 2.20.0 takes `new` and 2.0.0 refuses the word, so an engine that old is never known to be idle, and is still
+ * asked for the others: a run it holds is known all the same.
  */
 const UNDER_WAY = ['new', 'waiting', 'running', 'waiting'] as const;
+/** Those a restart of n8n cuts: a wait of over a minute is kept in its database, and gone on with in the next container. */
+const CUT_BY_A_RESTART = ['new', 'running'] as const;
 
 /** n8n's own execution vocabulary — mapped to the port's five states below. */
 const executionItem = z.object({
@@ -282,13 +286,15 @@ export class N8nEngine implements AutomationEnginePort {
    * n8n lists an execution that is running only when it is asked for by that status, so each state is asked by its
    * name, one after the other (`UNDER_WAY`), and the first one found ends it.
    */
-  async isIdle(creds: EngineCredentials): Promise<EngineResult<boolean>> {
-    for (const status of UNDER_WAY) {
+  async isIdle(creds: EngineCredentials, { waitsAside = false }: IdleOptions = {}): Promise<EngineResult<boolean>> {
+    let refused: EngineResult<boolean> | null = null;
+    for (const status of waitsAside ? CUT_BY_A_RESTART : UNDER_WAY) {
       const found = await call(creds, { path: `/executions?status=${status}&limit=1` }, listEnvelope(executionItem));
-      if (!found.ok) return found;
-      if (found.value.data.length > 0) return engineOk(false);
+      if (found.ok && found.value.data.length > 0) return engineOk(false);
+      if (!found.ok && found.error.kind !== 'rejected') return found;
+      if (!found.ok) refused = found;
     }
-    return engineOk(true);
+    return refused ?? engineOk(true);
   }
 
   async installWorkflow(creds: EngineCredentials, def: WorkflowDefinition): Promise<EngineResult<{ workflowId: string }>> {

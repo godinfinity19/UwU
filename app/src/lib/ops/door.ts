@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { sharedLimiter } from '@/lib/guardrails/edge-limiter';
+import { sharedLimiter, type SharedLimiterName } from '@/lib/guardrails/edge-limiter';
 import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit';
 import { callerAddress } from '@/lib/net/caller-address';
 import { readCappedBytes } from '@/lib/net/capped-body';
@@ -23,7 +23,7 @@ export type DoorBounds = {
   readonly maxBytes: number;
   readonly perAddress: RateLimitPolicy;
   /** the rate-limit binding that counts them across isolates (`guardrails/edge-limiter.ts`) */
-  readonly limiter: string;
+  readonly limiter: SharedLimiterName;
 };
 export type Knock = { readonly ok: true; readonly body: Uint8Array } | { readonly ok: false; readonly answer: Response };
 

@@ -31,7 +31,8 @@ on:
 # FIVE JOBS, ONE WORKER. `plan` reads what production runs; `gates` (what needs
 # no build) and `build` start together; `ui` looks at the built Worker on six
 # runners at once; `deploy` waits for all of them and publishes that same Worker,
-# taken by the id of its upload and never built again. One job did it all one
+# taken by the id of its upload and never built again. The same build also leaves
+# as a release for our own server, which no job installs. One job did it all one
 # step after another until 2026-12-24, when a deploy took 56 minutes and 46 of
 # them were the UI checks (run 51475898606).
 #
@@ -59,10 +60,11 @@ env:
   NEXT_TELEMETRY_DISABLED: '1'
 
 # A job cut off by its limit deploys nothing (ISSUES W-84), so each limit leaves
-# room: the same pages took 648 to 1090 seconds from one runner to the next, and
-# the UI checks grow with every page and dialog. One after another the limits of
+# room: the same pages took 648 to 1090 seconds from one runner to the next, the
+# UI checks grow with every page and dialog, and the gates with every test (13:34
+# with 5,651 of them on 2026-12-25; 6,800 since). One after another the limits of
 # plan, build, ui and deploy make 65 minutes, inside the 75 the owner allowed the
-# whole deploy on 2026-12-05.
+# whole deploy on 2026-12-05, and the gates run beside the build and the UI checks.
 jobs:
   # Every other job waits for this one, so the two conditions stand here alone.
   plan:
@@ -82,12 +84,14 @@ jobs:
       # The commit production runs, read from its own health answer, is the base
       # the scoped gates compare with. If it cannot be read, or is not behind
       # this commit, there is no base, and each scoped gate falls back to its
-      # widest form instead of reporting an all-clear.
+      # widest form instead of reporting an all-clear. The site is asked and not
+      # the dashboard: the site's answer is always the Worker's, while the
+      # dashboard's may come from our own server and name another release.
       - name: The commit production runs
         id: live
         run: |
           set -uo pipefail
-          sha="$(curl -fsS --max-time 15 "https://dashboard.uwumat9.com/api/health?deploy=${GITHUB_SHA}" \
+          sha="$(curl -fsS --max-time 15 "https://uwumat9.com/api/health?deploy=${GITHUB_SHA}" \
             | sed -n 's/.*"commit":"\([0-9a-f]\{40\}\)".*/\1/p' || true)"
           if [ -n "${sha}" ] && git cat-file -e "${sha}^{commit}" 2>/dev/null && git merge-base --is-ancestor "${sha}" HEAD; then
             echo "base=${sha}" >> "$GITHUB_OUTPUT"
@@ -121,7 +125,7 @@ jobs:
   gates:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
 
     steps:
       # The whole history (ADR-128): the secret scan reads every commit,
@@ -172,7 +176,8 @@ jobs:
           trufflehog git "file://$(pwd)" ${RANGE} --only-verified --fail --no-update
 
       # ci.yml's `memory` job: node and Python's standard library only, no
-      # install. WARNs stay advisory (the graph is gitignored, ISSUES ME-3).
+      # install. The stack's suite is root's, as its copies are on the server.
+      # WARNs stay advisory (the graph is gitignored, ISSUES ME-3).
       - name: Memory, the session log and the node-only suites
         run: |
           set -euo pipefail
@@ -180,6 +185,7 @@ jobs:
           npm run batch:test
           npm run egress:test
           npm run media:test
+          sudo env "PATH=${PATH}" npm run stack:test
           npm run memory:strict
 
       # ci.yml's `code` job: the rules are tested before their verdict is
@@ -227,7 +233,9 @@ jobs:
 
   build:
     needs: plan
-    runs-on: ubuntu-latest
+    # The system a managed server runs (`SYSTEM_IMAGE`, app/src/lib/contabo/products.ts), never `ubuntu-latest`: the
+    # agent's program asks for the C library it was compiled against, and that label moves to a newer one by itself.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
       worker: ${{ steps.worker.outputs.artifact-id }}
@@ -276,6 +284,12 @@ jobs:
       # ADR-130: with the token, the build uploads this commit's source maps to
       # the error tracker and deletes them from the bundle; without it (until
       # the owner sets it, OWNER_TASKS د-٥٣) it uploads nothing.
+      # The program a managed server runs (ADR-208), compiled from `runtime/agent` at this commit with the crates its
+      # lock names and the runner's own Rust, and carried by the build in `public/agent/`.
+      - name: The agent's program
+        working-directory: app
+        run: npm run agent:build
+
       - name: Build for Cloudflare Workers
         working-directory: app
         run: npm run cf:build
@@ -286,6 +300,13 @@ jobs:
 
       - name: Dead classes
         run: node scripts/check-dead-classes.mjs --no-build
+
+      # The same build as a release for our own server, the API's second home
+      # (`infra/api/`). It is started once here, so one that cannot run there stops
+      # the deploy: the switch between the two homes needs both on one commit.
+      - name: The release for our own server
+        working-directory: app
+        run: npm run release:pack
 
       # What the next jobs need of the build: `cf:deploy` and `wrangler dev` read
       # `.open-next` and the checked-out sources, and the UI checks the build's id.
@@ -302,6 +323,20 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
+
+      # One archive of about 72 MB with its SHA-256 beside it, already compressed.
+      # Nothing here installs it: `infra/api/install.sh` does, on the server. It is
+      # kept a few days for that and no longer, because it holds the keys a build
+      # makes for itself (Next's server actions).
+      - name: Hand our own server's release over
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: uwu-app-release-${{ github.run_attempt }}
+          path: app/.release
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
 
   # What the gates above cannot see, on the bundle just built (ADR-076):
   # workerd serves it on each share's runner with the design preview switched on for
@@ -438,13 +473,24 @@ jobs:
           set -euo pipefail
           sleep 10
           curl -fsS -o /dev/null -w 'uwumat9.com → %{http_code}\n' "https://uwumat9.com/?smoke=${GITHUB_SHA}"
-          health="$(curl -fsS "https://dashboard.uwumat9.com/api/health?smoke=${GITHUB_SHA}")"
-          echo "${health}"
           # The deploy command succeeding means Cloudflare accepted the upload;
           # the health answer carrying THIS commit means the new bundle serves.
+          # The site's answer is always the Worker's.
+          this_commit="\"commit\":\"${GITHUB_SHA}\""
+          health="$(curl -fsS "https://uwumat9.com/api/health?smoke=${GITHUB_SHA}")"
+          echo "${health}"
           case "${health}" in
-            *"\"commit\":\"${GITHUB_SHA}\""*) echo "live build is ${GITHUB_SHA}" ;;
-            *) echo "::error::/api/health does not report commit ${GITHUB_SHA} — the previous bundle is still serving"; exit 1 ;;
+            *"${this_commit}"*) echo "live build is ${GITHUB_SHA}" ;;
+            *) echo "::error::uwumat9.com/api/health does not report commit ${GITHUB_SHA} — the previous bundle is still serving"; exit 1 ;;
+          esac
+          # The dashboard's comes from our own server while `API_HOME` says so. A
+          # release is installed there by hand, so an older one is told, not failed.
+          health="$(curl -fsS "https://dashboard.uwumat9.com/api/health?smoke=${GITHUB_SHA}")"
+          echo "${health}"
+          case "${health}" in
+            *"${this_commit}"*) echo "the dashboard runs it too" ;;
+            *'"servedBy":"ovh"'*) echo "::notice title=Our own server runs another release::the dashboard is answered by ${health}; install the release of ${GITHUB_SHA} there (infra/api/README.md)" ;;
+            *) echo "::error::dashboard.uwumat9.com/api/health does not report commit ${GITHUB_SHA} — the previous bundle is still serving"; exit 1 ;;
           esac
           # Every host that is not the site's own is kept out of search engines
           # (ADR-101, lib/seo/crawlers.ts). If the site were taken for another

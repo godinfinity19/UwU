@@ -105,7 +105,7 @@ async function allocate(org: string): Promise<string> {
 /**
  * Records an organization's deletion is refused for on purpose, and one of each made for an organization: rights granted
  * and Rust Ops' journal (ADR-180, ADR-189, ADR-190). A dispatch is made under another organization's allocation, so the
- * plan is seen to read the dispatches themselves.
+ * plan is seen to read the dispatches themselves: a row the keys refuse since 0056, written with them asleep.
  */
 /** A person's consent to export one channel's videos from Google, kept in an organization (0049). */
 const consentTo = (org: string, person: TestUser, channel: string): Promise<unknown> =>
@@ -133,7 +133,9 @@ const KEPT_FOR_GOOD: Readonly<Record<'grant_events' | 'ops_allocations' | 'ops_d
        values ($1, $2, 1, 'create', 1, 'test', now()) returning id`,
       [elsewhere, server],
     )
-    return db.query('insert into public.ops_dispatches (intent_id, org_id) values ($1, $2)', [rows[0]?.id, org])
+    await db.exec('set session_replication_role = replica')
+    await db.query('insert into public.ops_dispatches (intent_id, org_id) values ($1, $2)', [rows[0]?.id, org])
+    return db.exec('set session_replication_role = origin')
   },
 }
 

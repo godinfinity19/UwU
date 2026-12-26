@@ -21,12 +21,6 @@
 /app/src/lib/guardrails/        @godinfinity19
 /supabase/migrations/           @godinfinity19
 
-# Deployment and the live server. Every file here changes production directly.
-/docker-compose.yml             @godinfinity19
-/docker-compose.dev.yml         @godinfinity19
-/scripts/deploy.ps1             @godinfinity19
-/media-worker/                  @godinfinity19
-
 # The constitution and the memory loop. These are the files that keep the next
 # session from re-deciding what this one already settled.
 /CLAUDE.md                      @godinfinity19

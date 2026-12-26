@@ -4,6 +4,15 @@ set -euo pipefail
 umask 077
 . "$(dirname "$0")/lib.sh"
 [ -s "$H/settings.env" ] || { echo "settings.env is missing: copy settings.env.example and fill it in" >&2; exit 2; }
+# refused before anything is changed: a button that fails for everybody, or a word the sign-in service does not start on
+(
+  . "$H/settings.env"
+  case ${GOOGLE_SIGN_IN:-false} in
+    false) ;;
+    true) [ -n "${GOOGLE_CLIENT_ID:-}" ] || { echo "GOOGLE_SIGN_IN is true and GOOGLE_CLIENT_ID is empty: set the client id, or GOOGLE_SIGN_IN=false" >&2; exit 2; } ;;
+    *) echo "GOOGLE_SIGN_IN must be true or false, in settings.env" >&2; exit 2 ;;
+  esac
+)
 
 if [ ! -s "$H/secrets.env" ]; then
   python3 -I - > "$H/secrets.env" <<'MAKE'
@@ -50,7 +59,10 @@ chown "$(docker run --rm --network none --entrypoint id "$(sed -n 's/^ *image: \
 quietly() { local said; said=$("$@" 2>&1) || { printf '%s\n' "$said" | tail -5 >&2; return 1; }; }
 quietly compose config --quiet
 quietly compose pull
-up() { quietly compose up -d --wait --wait-timeout 120 --remove-orphans; }
+up() { quietly compose up -d --wait --wait-timeout 120 --remove-orphans "$@"; }
 # a database that was down until now is still called unhealthy for a few seconds after it starts, and the rest gives up at once
+up db || { echo "once more, in 15 s" >&2; sleep 15; up db; }
+# the first start of an empty volume leaves statement logging off, for the passwords it writes (start/99-roles.sql)
+quietly docker exec "$STACK-db-1" psql -U supabase_admin -h /var/run/postgresql -d postgres -q -c 'alter database postgres reset log_statement'
 up || { echo "once more, in 15 s" >&2; sleep 15; up; }
 docker ps --filter "label=com.docker.compose.project=$STACK" --format '{{.Names}} | {{.Status}}'

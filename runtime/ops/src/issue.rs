@@ -4,19 +4,19 @@
 //!
 //! A release is the whole of what the server is to run, as one stack document, so it installs and restarts every
 //! component there is: one the document does not name leaves the host by that. Its way back is the last release the
-//! server's host said is healthy. The manifest is spelled by the agent's own code, so what is signed is what a host reads.
+//! server's host said is healthy, whatever images the two name: only the host knows what its engine was moved on from,
+//! and leaves that engine where it is (`uwu_agent`, `Ran`). The manifest is spelled by the agent's own code, so what is
+//! signed is what a host reads.
 //!
 //! Whoever holds the release key can run any image on every managed server, so the key is not the one that signs
 //! commands, no managed host and no build ever holds it, and signing is a port (`Signer`): the program that issues
 //! reaches it here today (`ReleaseKey`), and may reach it on a host of its own without this file changing.
 
-use uwu_agent::{
-    Action, Compat, Component, Hasher, Manifest, ReleaseId, Sequence, ServerId, Sha256Hasher, Stack, Version,
-};
+use uwu_agent::{Action, Compat, Hasher, Manifest, ReleaseId, Sequence, ServerId, Sha256Hasher, Stack, Version};
 
 use crate::clock::{At, OnController};
 use crate::journal::JournalFault;
-use crate::releases::{ReleaseKept, ReleaseReserved, Releases, SignedRelease};
+use crate::releases::{Offered, ReleaseKept, ReleaseReserved, Releases, SignedRelease};
 use crate::state::{AllocationId, Generation};
 
 /// How long a release may be begun: a host takes none that is good for over a day by its own clock (`next_step`), and
@@ -43,6 +43,7 @@ pub struct Order<'a> {
     pub generation: Generation,
     /// The stack document (`Stack`).
     pub stack: &'a [u8],
+    pub offered: Offered,
 }
 
 /// Why no release was issued. From `Unsigned` on, a number was given and is burned.
@@ -50,6 +51,8 @@ pub struct Order<'a> {
 pub enum NotIssued {
     /// The document is not one a host would read.
     NotAStack,
+    /// It names an image no component runs, or leaves out one that a component does (`Stack::runs`).
+    NotRunnable,
     /// The allocation is not named by a server's id.
     NotAServer,
     /// The journal takes no release for the server, in its own word, never `Reserved`.
@@ -83,7 +86,7 @@ pub fn issue(
         signature,
         artifact: content.artifact.to_owned(),
     };
-    match journal.keep_release(order.allocation, order.generation, sequence, &release) {
+    match journal.keep_release(order.allocation, order.generation, sequence, &release, order.offered) {
         Ok(ReleaseKept::Kept) => Ok(sequence),
         Ok(refused) => Err(NotIssued::NotKept(refused)),
         Err(fault) => Err(NotIssued::Journal(fault)),
@@ -99,7 +102,8 @@ struct Content<'a> {
 impl<'a> Content<'a> {
     fn read(order: &Order<'a>) -> Result<Content<'a>, NotIssued> {
         let server = ServerId::parse(&order.allocation.0).map_err(|_| NotIssued::NotAServer)?;
-        Stack::read(order.stack).map_err(|_| NotIssued::NotAStack)?;
+        let stack = Stack::read(order.stack).map_err(|_| NotIssued::NotAStack)?;
+        stack.runs().map_err(|_| NotIssued::NotRunnable)?;
         let artifact = std::str::from_utf8(order.stack).map_err(|_| NotIssued::NotAStack)?;
         Ok(Content { server, artifact })
     }
@@ -112,7 +116,6 @@ impl<'a> Content<'a> {
         healthy: Option<u64>,
         now: At<OnController>,
     ) -> Result<String, NotIssued> {
-        let every = |action: fn(Component) -> Action| Component::ALL.into_iter().map(action);
         let mut artifact = self.artifact.as_bytes();
         let manifest = Manifest {
             release: name_of(sequence)?,
@@ -127,7 +130,7 @@ impl<'a> Content<'a> {
                 below: None,
             },
             rollback: healthy.map(name_of).transpose()?,
-            actions: every(Action::Install).chain(every(Action::Restart)).collect(),
+            actions: Action::all().collect(),
         };
         String::from_utf8(manifest.canonical_bytes()).map_err(|_| NotIssued::NotAStack)
     }

@@ -70,7 +70,7 @@ pub use provider::{Answer, Lookup, Provider, ProviderRef, Unreachable};
 pub use reconcile::{reconcile, Controller, Step, Written};
 #[cfg(feature = "command")]
 pub use release_key::ReleaseKey;
-pub use releases::{ReleaseEnded, ReleaseKept, ReleaseReserved, Releases, SignedRelease};
+pub use releases::{Offered, ReleaseEnded, ReleaseKept, ReleaseReserved, Releases, SignedRelease};
 pub use restore::{restore, RestoreStep, RestoreTick, Restorer, Returning};
 pub use rounds::Round;
 pub use runner::{BadPace, Pace, Runner, Stepped, Stop, Tick};

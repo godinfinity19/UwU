@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { ENGINE_LIMITER, sharedLimiter } from '@/lib/guardrails/edge-limiter';
+import { sharedLimiter, UPLOAD_LIMITER } from '@/lib/guardrails/edge-limiter';
 import { withinAllowance } from '@/lib/guardrails/org-allowance';
 import { withinLimits, type RateLimitPolicy } from '@/lib/guardrails/rate-limit';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -59,16 +59,20 @@ const SHAPES: Readonly<Record<string, Shape>> = {
   words: { perPass: { limit: 80, windowMs: PASS_WINDOW_MS }, pool: WORDS_POOL, answer: (form, pass) => answerWords(form, pass) },
   file: { perPass: { limit: 10, windowMs: PASS_WINDOW_MS }, pool: FILES_POOL, answer: answerFile },
 };
-/** What one address may ask in a minute, pass or none: a run asks five at once, and a server may run two. */
-const PER_ADDRESS: RateLimitPolicy = { limit: 30, windowMs: 60 * 1000 };
+/**
+ * What one address may ask in a minute, pass or none. A run sends all its chunks at the same moment, thirty-six for six
+ * hours of video, and one server may run two; the workflow asks for none of them again by itself (ISSUES BUG-96), so a
+ * chunk turned away here is a run that failed.
+ */
+export const KNOCKS_A_MINUTE = 120;
+const PER_ADDRESS: RateLimitPolicy = { limit: KNOCKS_A_MINUTE, windowMs: 60 * 1000 };
 
 /**
  * Whether one more request from `address` (`lib/net/caller-address.ts`) may be read at all, counted before its body
- * or its pass is: this isolate's window, then the location-wide binding every call to an engine passes
- * (`ENGINE_RATE_LIMITER`).
+ * or its pass is: this isolate's window, then the location-wide counter that allows as many (`UPLOAD_RATE_LIMITER`).
  */
 export function withinKnocks(address: string): Promise<boolean> {
-  return withinLimits(`engine-model:address:${address}`, PER_ADDRESS, sharedLimiter(ENGINE_LIMITER));
+  return withinLimits(`engine-model:address:${address}`, PER_ADDRESS, sharedLimiter(UPLOAD_LIMITER));
 }
 
 /** Whether the pass's engine connection still stands in its organisation, and is an n8n engine. */

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { fail, isFailure, succeed, type ActionResult } from '@/lib/action-result';
 import { uninstallProduct } from '@/lib/entitlements/installs';
 
-import { session } from '../engines/access';
+import { session } from '@/lib/org/session';
 
 const installId = z.guid();
 

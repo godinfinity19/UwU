@@ -1,12 +1,12 @@
 import 'server-only';
 
-import { isFailure, readFailed, saveFailed, type Failure } from '@/lib/action-result';
+import { fail, isFailure, readFailed, saveFailed, type Failure } from '@/lib/action-result';
 import type { MessageKey } from '@/lib/messages';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { oneLine } from '@/lib/text';
 import type { PublicationRow, PublicationStatus } from '@/types/db';
 
-import { RECLAIMABLE } from './reclaim';
+import { mayTakeOver } from './reclaim';
 
 /**
  * ── What was published, where ────────────────────────────────────────────────
@@ -76,17 +76,34 @@ export type ClaimInput = {
   readonly scheduledFor?: string | null;
   /** `scheduled` for one the control plane holds until its time, `uploading` for one sent now */
   readonly status?: 'uploading' | 'scheduled';
+  /** whether nobody chose this publication: an automation's timeline sends it, and one cut off half way is left to a person */
+  readonly alone: boolean;
 };
+
+/** What the one who lost a claim is told: what the row is now, or that it left with its account. */
+async function takenByAnother(input: ClaimInput): Promise<Claim | Failure> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from('publications')
+    .select('status')
+    .eq('org_id', input.orgId)
+    .eq('account_id', input.accountId)
+    .eq('run_id', input.runId)
+    .eq('clip_number', input.clipNumber)
+    .maybeSingle();
+  if (error) return readFailed('publishing', 'publications', error);
+  return data ? { kind: 'already', status: data.status } : fail('err.notFound');
+}
 
 /**
  * A clip claimed for one account: a new row, or one that failed or was called off taken over; the one already on
- * its way, waiting for its time or up is left as it is.
+ * its way, waiting for its time or up is left as it is. Of any number who ask at one moment, one is told `claimed`.
  */
 export async function claimPublication(input: ClaimInput): Promise<Claim | Failure> {
   const admin = createSupabaseAdminClient();
   const { data: existing, error: readError } = await admin
     .from('publications')
-    .select('id, status')
+    .select('id, status, error')
     .eq('org_id', input.orgId)
     .eq('account_id', input.accountId)
     .eq('run_id', input.runId)
@@ -108,9 +125,17 @@ export async function claimPublication(input: ClaimInput): Promise<Claim | Failu
     published_by: input.userId,
   };
   if (existing) {
-    if (!RECLAIMABLE.includes(existing.status)) return { kind: 'already', status: existing.status };
-    const { error } = await admin.from('publications').update(fresh).eq('org_id', input.orgId).eq('id', existing.id).eq('status', existing.status);
-    return error ? saveFailed(error) : { kind: 'claimed', id: existing.id };
+    if (!mayTakeOver(existing, input.alone)) return { kind: 'already', status: existing.status };
+    const { data: taken, error } = await admin
+      .from('publications')
+      .update(fresh)
+      .eq('org_id', input.orgId)
+      .eq('id', existing.id)
+      .eq('status', existing.status)
+      .select('id');
+    if (error) return saveFailed(error);
+    // PostgREST reports no error for an update that matched nothing: only the row handed back says this call won
+    return (taken ?? []).length > 0 ? { kind: 'claimed', id: existing.id } : takenByAnother(input);
   }
 
   const id = crypto.randomUUID();
@@ -122,9 +147,33 @@ export async function claimPublication(input: ClaimInput): Promise<Claim | Failu
     clip_number: input.clipNumber,
     ...fresh,
   });
-  // a second click that raced the first lost to the unique key: the first one is on its way
-  if (error?.code === '23505') return { kind: 'already', status: 'uploading' };
+  // a second click that raced the first lost to the unique key
+  if (error?.code === '23505') return takenByAnother(input);
   return error ? saveFailed(error) : { kind: 'claimed', id };
+}
+
+/**
+ * A clip's publication to one account that ended because the account was unlinked while its platform still held the
+ * container: its last step may have been sent and only the answer lost (BUG-71). Null when there is none.
+ */
+export async function unlinkedSend(
+  orgId: string,
+  accountId: string,
+  runId: string,
+  clipNumber: number,
+): Promise<{ readonly id: string; readonly containerId: string } | null | Failure> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin
+    .from('publications')
+    .select('id, status, error, container_id')
+    .eq('org_id', orgId)
+    .eq('account_id', accountId)
+    .eq('run_id', runId)
+    .eq('clip_number', clipNumber)
+    .maybeSingle();
+  if (error) return readFailed('publishing', 'publications', error);
+  if (data?.status !== 'failed' || data.error !== 'pub.err.unlinked' || !data.container_id) return null;
+  return { id: data.id, containerId: data.container_id };
 }
 
 export type Settled = Partial<Pick<PublicationRow, 'status' | 'external_id' | 'container_id' | 'permalink' | 'published_at' | 'ab_test_id'>> & {

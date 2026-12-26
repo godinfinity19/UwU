@@ -48,23 +48,24 @@ owner's own accounts and computer; a state-level attacker. If one of these falls
 
 ## The boundaries
 
-"Live" and "built" are as of 25 December 2026. Whoever turns one on changes its word here in the same commit.
+"Open when" names what turns a boundary on. Which are on today is in `REMASTER-PLAN/HANDOFF.md`.
 
-| Boundary | State | What holds it |
+| Boundary | Open when | What holds it |
 | --- | --- | --- |
-| Browser to product | live | A session on every action, a capability from `app/src/lib/org/types.ts`, a script nonce for each request (ADR-073), our own origin only (`app/src/lib/net/own-page.ts`) |
-| Organization to organization | live | `org_id` in every query (two Semgrep rules), row-level security behind it, `app/src/test/sql/tenancy.test.ts` |
-| Browser to the data API, the second door | live | Client roles write nothing (ADR-066, ADR-068); a new table starts closed (`default-privileges.test.ts`) |
-| Customer to operator | live | An allowlist of account ids, never a role; `/platform` is a 404 to the rest (ADR-067) |
-| Stored secret to its use | live | AES-256-GCM, the key's name inside the text, and the secret goes only to the address it was saved for (ADR-044) |
-| Product to an address somebody typed | live | `assertPublicHttpUrl` in `app/src/lib/net/safe-url.ts`: https, public, anonymous |
-| Product to our database | live | A tunnel, a door key that follows no redirect (`app/src/lib/database/door.ts`), then each service's own key; the data network has no way out (ADR-229) |
-| Product to an engine | live | A signed token of about a minute to start a run, a pass of three hours to ask for words (ADR-166) |
-| Rust Ops to the product | live, watching only | An account of its own on our server, with the journal's functions and nothing else; commands signed with Ed25519, one receipt each (ADR-190); the order door is closed |
-| Rust Agent to the product | tried whole, on no customer's server | One admission by a key the host made itself (ADR-206); releases signed for one server (ADR-227); the door is a 404 until its setting opens it. Walked on a throwaway machine of ours on 25 December 2026: ordered, released to, restarted, handed over, taken back |
-| Vault Runtime | built, runs nowhere | A process and an identity of its own, no management power; each call reserved, run and settled once (ADR-225) |
-| The API on our server | rehearsed there, not serving | The same guards as today; what changes is where its keys live (ADR-230) |
-| Handing Root to a customer | planned | Company data and authority leave the host before the customer gets it, and it is wiped before it returns (ADR-209) |
+| Browser to product | always | A session on every action, a capability from `app/src/lib/org/types.ts`, a script nonce for each request (ADR-073), our own origin only (`app/src/lib/net/own-page.ts`) |
+| Organization to organization | always | `org_id` in every query (two Semgrep rules), row-level security behind it, a link between two tenant tables names the organization on both sides (`0056`, once applied), `app/src/test/sql/tenancy.test.ts` |
+| Browser to the data API, the second door | always | Client roles write nothing (ADR-066, ADR-068); a new table starts closed (`default-privileges.test.ts`) |
+| Customer to operator | always | An allowlist of account ids, never a role; `/platform` is a 404 to the rest (ADR-067) |
+| Stored secret to its use | always | AES-256-GCM, the key's name inside the text, and the secret goes only to the address it was saved for (ADR-044) |
+| Product to an address somebody typed | always | `assertPublicHttpUrl` in `app/src/lib/net/safe-url.ts`: https, public, anonymous |
+| Product to our database | `DATABASE_PHASE` | A tunnel, a door key that follows no redirect (`app/src/lib/database/door.ts`), then each service's own key; the data network has no way out (ADR-229) |
+| Product to an engine | always | A signed token of about a minute to start a run, a pass of three hours to ask for words (ADR-166) |
+| The Worker to our server | `API_HOME=ovh` | A passage signed for one method and address, held to a minute; the app refuses what has none (`app/src/lib/origin/`, ADR-233) |
+| Our server to the Worker and outward | `API_HOME=ovh` | A few signed, bounded asks (`app/src/lib/edge/contract.ts`); every connection the app opens is judged by its address, inside ones only for the hosts the installation names (`app/origin/outbound.ts`); the front bounds what comes in |
+| Rust Ops to the product | it holds the command key, and `OPS_COMMAND_KEY` its other half | An account of its own, with the journal's functions and nothing else; commands signed with Ed25519, one receipt each (ADR-190) |
+| Rust Agent to the product | `OPS_AGENT_DOOR=1` | One admission by a key the host made itself (ADR-206); releases signed for one server (ADR-227) |
+| A customer's flow to a Vault function | `VAULT_CALL_DOOR=1` | A secret of the consumer's own, never a server's management key; each call reserved, run and settled once (ADR-225, ADR-234) |
+| Handing Root to a customer | planned; its freeze, drain and wipe wait for `OPS_START_FENCE` and `OPS_REINSTALL` | Company data and authority leave the host before the customer gets it, and it is wiped before it returns (ADR-209) |
 
 ## What always holds
 
@@ -82,9 +83,16 @@ change, whatever it was meant to be.
 6. **What costs money or cannot be undone happens once,** under a receipt written before the act (ADR-190, ADR-225).
 7. **What spends our keys is counted for the organization first** (`withinAllowance`, ADR-205), and what a person can
    repeat is paced (`app/src/lib/guardrails/`).
+   **A door anyone can knock on counts the network too,** an IPv6 caller by its /64 (`app/src/lib/net/caller-address.ts`):
+   sign-in by one e-mail and by the network (`app/src/lib/auth/limits.ts`), a run's report by the network before the
+   connection it names, the model's gateway and our programs' doors by the network.
+   **On our own server the front bounds what it holds:** a few pages and large bodies at a time, a large body says its
+   length or is refused, and a `content-type` over 128 letters is refused (`app/origin/way-in.ts`,
+   `app/src/lib/net/content-type.ts`).
 8. **A model writes words, and code decides.** Its answer is parsed against a schema and gives no permission.
 9. **Every new guard is broken once** and a test seen to go red (`npm run guards:break`).
-10. **Production changes through one door:** `main`, the Deploy workflow, and the owner's word for a migration.
+10. **Production changes through one door:** `main`, the Deploy workflow (and the Switch workflow for where the API and
+    the database are), and the owner's word for a migration.
 
 ## Accepted, with open eyes
 
@@ -92,7 +100,7 @@ These are known and lived with. Raise one again only when its last column comes 
 
 | Risk | Why it is acceptable today | Look again when |
 | --- | --- | --- |
-| A resolver that answers differently between our check and the fetch (DNS rebinding) | No stored secret goes to a new address (ADR-044), no redirect is followed, and an inside service holds no certificate for the attacker's name | The API moves onto our server, beside the data network: check then that a typed address reaches nothing there |
+| A resolver that answers differently between our check and the fetch (DNS rebinding) | On the Worker nothing private is within reach. On our own server the connection is judged by the address it is about to open (`app/origin/outbound.ts`): a typed name that turned inside reached nothing on containers (`infra/api/tests/rehearsal/inside.part.mjs`). In both, no stored secret goes to a new address (ADR-044) and no redirect is followed | It has not been tried on the real server: try it there when `API_HOME` first says `ovh` |
 | `style-src 'unsafe-inline'` | The animation library writes style attributes; scripts stay behind the nonce (ADR-073) | The library changes |
 | The sign-in limit is counted for each Cloudflare location, and lets an attempt pass when the counter is down | Shutting everyone out is worse; the window inside the process still counts | A real attempt to guess passwords shows in the logs, or sign-in moves off Cloudflare |
 | A model pass lives three hours (`W-211`) | A run waits for its owner's file; the pass opens one organization's allowance | The run can ask for a fresh pass |

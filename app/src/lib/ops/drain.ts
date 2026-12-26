@@ -1,8 +1,6 @@
 import 'server-only';
 
 import { isFailure, readFailed, type Failure } from '@/lib/action-result';
-import { engineLine } from '@/lib/engines/log-line';
-import { askEngine } from '@/lib/engines/unattended';
 import { isStartFenceOn } from '@/lib/env';
 import { inLanes, LANE_WIDTH } from '@/lib/net/lanes';
 import { reportServerTrouble } from '@/lib/observability/server';
@@ -10,9 +8,10 @@ import { CLIP_TICKET_TTL_SECONDS } from '@/lib/publishing/clip-ticket';
 import { unendedRowsOfConnection } from '@/lib/publishing/publications';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { IDEMPOTENT } from '@/lib/supabase/fetch';
-import type { OpsAllocationRow, OpsStartRow } from '@/types/db';
+import type { OpsAllocationRow } from '@/types/db';
 
 import { report } from './report';
+import { askWhetherIdle, connectionOf, engineOf, isOnItsWay, startsLeftOn, type Start } from './work';
 
 /**
  * ── The drain (ADR-200): the product's second part of a server's handover ──
@@ -37,14 +36,11 @@ const CLIP_READ_MS = CLIP_TICKET_TTL_SECONDS * 1000;
 /** The servers read, newest first: one already reported stays here until its export is done, and must not crowd out a new one. */
 const SERVERS_READ = 100;
 const SERVERS_PER_MINUTE = 20;
-/** More starts than a server ever leaves unsettled; a longer list would count short, and the journal refuses that. */
-const STARTS_READ = 500;
 
 /** How many servers were reported drained, how many still have work under way, and how many could not be looked at. */
 export type Drain = { readonly drained: number; readonly working: number; readonly failed: number };
 
 type Draining = Pick<OpsAllocationRow, 'server_id' | 'org_id' | 'revision' | 'moved_at'>;
-type Start = Pick<OpsStartRow, 'id' | 'kind' | 'expires_at'>;
 /** `moved`: the server left this revision while it was looked at, and its report is nobody's any more. */
 type Outcome = keyof Drain | 'moved';
 
@@ -87,14 +83,14 @@ async function notYetReported(): Promise<readonly Draining[] | Failure> {
 
 async function drain(server: Draining, nowMs: number): Promise<Outcome> {
   const starts = await startsLeftOn(server);
-  // a start may reach the server for as long as its lease lasts, so a quiet engine says nothing before that
-  if (starts.some((start) => Date.parse(start.expires_at) > nowMs)) return 'working';
+  if (starts.some((start) => isOnItsWay(start, nowMs))) return 'working';
 
   const drainingFor = nowMs - Date.parse(server.moved_at);
   const connectionId = await connectionOf(server);
   if (drainingFor < CLIP_READ_MS && connectionId && (await isClipBeingRead(server.org_id, connectionId))) return 'working';
 
-  const quiet = await isQuiet(server, connectionId);
+  // an engine that cannot be asked, or does not answer, has not said that it is quiet
+  const quiet = (await askWhetherIdle(server, await engineOf(server, connectionId), { waitsAside: false })) === 'idle';
   if (!quiet && drainingFor < DRAIN_LIMIT_MS) return 'working';
 
   // what a run or a change did, it did on this server alone, and the engine has said that it is over
@@ -115,54 +111,11 @@ async function conclude(server: Draining, unknown: number): Promise<Outcome> {
   return 'drained';
 }
 
-async function startsLeftOn({ server_id, org_id }: Draining): Promise<readonly Start[]> {
-  const { data, error } = await createSupabaseAdminClient()
-    .from('ops_starts')
-    .select('id, kind, expires_at')
-    .eq('org_id', org_id)
-    .eq('server_id', server_id)
-    .order('id')
-    .limit(STARTS_READ);
-  if (error) throw error;
-  return data;
-}
-
-async function connectionOf({ server_id, org_id }: Draining): Promise<string | null> {
-  const { data, error } = await createSupabaseAdminClient()
-    .from('managed_servers')
-    .select('connection_id')
-    .eq('org_id', org_id)
-    .eq('id', server_id)
-    .maybeSingle();
-  if (error) throw error;
-  return data?.connection_id ?? null;
-}
-
 /** Whether a platform took a clip by its address and has not said it is done: it may still be reading it off the server. */
 async function isClipBeingRead(orgId: string, connectionId: string): Promise<boolean> {
   const unended = await unendedRowsOfConnection(orgId, connectionId);
   if (isFailure(unended)) throw new Error('the publications of its engine could not be read');
   return unended.some((row) => row.status === 'processing');
-}
-
-/** Whether the server's engine says that nothing is under way there. One that cannot be asked, or does not answer, has not said so. */
-async function isQuiet({ server_id, org_id }: Draining, connectionId: string | null): Promise<boolean> {
-  const unheard = (why: string): boolean => {
-    console.warn(`[ops] server ${server_id} cannot be known to be quiet: ${why}`);
-    return false;
-  };
-  if (!connectionId) return unheard('no engine is connected');
-  const { data: stored, error } = await createSupabaseAdminClient()
-    .from('engine_connections')
-    .select('engine, base_url, api_key_ciphertext')
-    .eq('org_id', org_id)
-    .eq('id', connectionId)
-    .maybeSingle();
-  if (error) throw error;
-  if (!stored) return unheard('its engine is not connected any more');
-  const answer = await askEngine(stored, (engine, creds) => engine.isIdle(creds));
-  if (!answer) return unheard(`${stored.engine} has no adapter`);
-  return answer.ok ? answer.value : unheard(engineLine(answer.error));
 }
 
 /** Let go of a start whose end is known. Asked twice it is let go once, so an answer the network lost is asked for again. */

@@ -8,7 +8,7 @@ import {
   GOOGLE_SIGN_IN_PATH,
   readGoogleReturn,
 } from '@/lib/auth/google-sign-in'
-import { landingPath } from '@/lib/auth/landing'
+import { landingPath, loginAgainUrl } from '@/lib/auth/landing'
 import { SIGN_IN_ERRORS } from '@/lib/auth/sign-in-errors'
 import { tellGoogleNotSetUp, tellGoogleRefused } from '@/lib/auth/telling'
 import { youtubeSettings } from '@/lib/env'
@@ -31,26 +31,27 @@ export async function GET(request: Request): Promise<Response> {
   const jar = await cookies()
   const sealed = jar.get(GOOGLE_SIGN_IN_COOKIE)?.value
   jar.delete({ name: GOOGLE_SIGN_IN_COOKIE, path: GOOGLE_SIGN_IN_PATH })
-  const back = (reason: string): Response => NextResponse.redirect(`${base}/login?error=${reason}`, 303)
+  const back = (reason: string, next?: string): Response => NextResponse.redirect(loginAgainUrl(base, reason, next), 303)
 
   const answer = readGoogleReturn(url, sealed)
-  if (answer === null || answer === 'denied') return back(SIGN_IN_ERRORS.callback)
+  if (answer === null) return back(SIGN_IN_ERRORS.callback)
+  if ('denied' in answer) return back(SIGN_IN_ERRORS.callback, answer.next)
   const app = youtubeSettings()
   if (!app.ok) {
     tellGoogleNotSetUp(app.missing)
-    return back(SIGN_IN_ERRORS.googleOff)
+    return back(SIGN_IN_ERRORS.googleOff, answer.next)
   }
   // named for the exchange, not for what it carries: what is told of a refusal is Google's error, never a token
   const exchanged = await exchangeForIdToken({ app, redirectUri: `${base}${GOOGLE_SIGN_IN_CALLBACK}`, code: answer.code, verifier: answer.verifier })
   if (!exchanged.ok) {
     tellGoogleRefused('code', platformLogLine(exchanged.error))
-    return back(SIGN_IN_ERRORS.googleStart)
+    return back(SIGN_IN_ERRORS.googleStart, answer.next)
   }
   const supabase = await createSupabaseServerClient()
   const { error } = await supabase.auth.signInWithIdToken({ provider: 'google', token: exchanged.value, nonce: answer.nonce })
   if (error) {
     tellGoogleRefused('token', error.message)
-    return back(SIGN_IN_ERRORS.googleStart)
+    return back(SIGN_IN_ERRORS.googleStart, answer.next)
   }
   return NextResponse.redirect(`${base}${landingPath(answer.next)}`, 303)
 }

@@ -126,6 +126,19 @@ export function AutomationHead({
   );
 }
 
+/** What the controls show when their read was refused or never came back: the words, and another try. */
+export function ReadFailed({ words, onRetry }: { words: string; onRetry: () => void }) {
+  const t = useT();
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <Note words={words} tone="bad" />
+      <Button size="sm" variant="outline" onClick={onRetry}>
+        {t('action.retry')}
+      </Button>
+    </div>
+  );
+}
+
 export function Note({ words, tone = 'quiet' }: { words: string; tone?: 'quiet' | 'bad' }) {
   return (
     <p role={tone === 'bad' ? 'alert' : undefined} className={tone === 'bad' ? 'text-xs leading-relaxed text-critical-ink' : 'flex items-start gap-2 text-xs leading-relaxed text-ink-600'}>

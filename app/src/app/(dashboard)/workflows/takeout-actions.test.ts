@@ -21,7 +21,7 @@ vi.mock('@opennextjs/cloudflare', () => ({
     return { env: host.env };
   },
 }));
-vi.mock('../engines/access', () => ({ session: async () => ({ orgId: ORG }) }));
+vi.mock('@/lib/org/session', () => ({ session: async () => ({ orgId: ORG }) }));
 vi.mock('@/lib/templates/content-repost/door-trials', () => ({ isDoorOpenFor: (orgId: string, door: string) => host.open && orgId === ORG && door === 'takeout' }));
 vi.mock('@/lib/automation/find-video', () => ({ walkVideos: host.walk }));
 vi.mock('./clips-actions', () => ({ startFromVideo: host.start }));
@@ -95,6 +95,18 @@ describe('the archive way’s actions', () => {
     host.db = dbOf(made(ORG, null));
     await startFromArchive('install-1', VIDEO, CHOICES, 'yes' as unknown as boolean);
     expect(host.start).toHaveBeenCalledWith('install-1', VIDEO, { ...CHOICES, evenIfRunning: false });
+  });
+
+  it('say a video still waits for Google, and start it only on the person’s own word', async () => {
+    const db = dbOf({ id: 'row-1', org_id: ORG, video_id: VIDEO.videoId, run_id: null });
+    db.tables.automation_jobs = [{ id: 'job-1', org_id: ORG, trigger: 'manual', step: 'start', video_row_id: 'row-1' }];
+    host.db = db;
+
+    expect(await startFromArchive('install-1', VIDEO, CHOICES, false)).toEqual(fail('takeout.err.waits'));
+    expect(host.start).not.toHaveBeenCalled();
+
+    expect(await startFromArchive('install-1', VIDEO, CHOICES, true)).toEqual(ok({ runId: 'run-1' }));
+    expect(host.start).toHaveBeenCalledWith('install-1', VIDEO, { ...CHOICES, evenIfRunning: true });
   });
 
   it('start nothing while nobody can say whether the video has a run', async () => {

@@ -4,6 +4,7 @@ import { keptOnItsHost } from '@/lib/database/door'
 import { isDesignPreviewEnabled } from '@/lib/env'
 import { resilientFetch } from '@/lib/net/resilient-fetch'
 import { GaveUp, within } from '@/lib/net/within'
+import { toldOfWrite } from '@/lib/status-cache/writes'
 
 import { DATABASE_PATH, tellRefused, tellUnanswered, type Asked } from './telling'
 
@@ -67,8 +68,12 @@ async function send(input: RequestInfo | URL, init?: RequestInit): Promise<Respo
     if (url.pathname.startsWith(DATABASE_PATH)) return readDatabase(input, read, asked)
     return told(within(READ_LIMIT_MS, (limit) => resilientFetch(input, read, limit)), asked, 'every-try')
   }
-  if (unmarked) return told(within(WRITE_LIMIT_MS, (limit) => resilientFetch(input, endedBy(limit, unmarked))), asked, 'every-try')
-  return told(within(WRITE_LIMIT_MS, (limit) => fetch(input, endedBy(limit, init))), asked, 'sent-once')
+  /* whoever keeps a copy of what was read hears of every write here, the one place all of them leave through */
+  return toldOfWrite(method, url, init?.body, () =>
+    unmarked
+      ? told(within(WRITE_LIMIT_MS, (limit) => resilientFetch(input, endedBy(limit, unmarked))), asked, 'every-try')
+      : told(within(WRITE_LIMIT_MS, (limit) => fetch(input, endedBy(limit, init))), asked, 'sent-once'),
+  )
 }
 
 /** The fetch both Supabase clients send with: `global.fetch` in `admin.ts` and `server.ts`. */

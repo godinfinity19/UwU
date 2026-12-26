@@ -31,6 +31,8 @@ pub enum Work {
     CheckHealth { step: u16 },
     /// The step was tried as often as it may be: write `Unhealthy`.
     GiveUp,
+    /// It is not gone on with: write `Withdrawn`.
+    Withdraw,
     /// Write `GoingBack`, run the actions again with this healthy release's artifact, and once the host answers write
     /// `RolledBack`.
     GoBack(Begun),
@@ -42,7 +44,8 @@ pub enum Verdict {
     Applied,
     /// It was unhealthy and this one was put back: a person looks at why.
     RolledBack(ReleaseId),
-    /// It was unhealthy and could not be taken back. Only a newer release, or a clean host, moves the server on.
+    /// It was unhealthy and not all of it could be taken back: an engine moved on from the release before it runs on in
+    /// this one. Only a newer release, or a clean host, moves the server on.
     Stuck,
     /// Another release is half applied; it is finished or taken back first.
     Busy(ReleaseId),
@@ -52,8 +55,10 @@ pub enum Verdict {
     Expired,
     /// It was signed to stay valid for longer than any release is.
     ValidTooLong,
-    /// It goes back to a release that is not the healthy one this host runs, so an unhealthy one could not be undone.
+    /// It goes back to a release that is not the last one healthy on this host, so an unhealthy one could not be undone.
     NoWayBack(ReleaseId),
+    /// A component of it would be run by images its data is past.
+    Outgrown,
     /// The journal holds something nothing here writes: a person looks.
     Unexplained,
 }
@@ -61,6 +66,22 @@ pub enum Verdict {
 /// The next thing to do for a verified release, from the journal as the disk holds it.
 pub fn next_step(release: &Verified<'_>, journal: &[Entry], now_ms: u64) -> Next {
     decide(release.manifest(), journal, now_ms).unwrap_or(Next::Rest(Verdict::Unexplained))
+}
+
+/// The next thing to do for the release this host left half applied and does not go on with, however near its end it was.
+/// The journal alone says it: what the release came as may be what the disk lost.
+pub(crate) fn next_step_back(journal: &[Entry]) -> Next {
+    decide_back(journal).unwrap_or(Next::Rest(Verdict::Unexplained))
+}
+
+fn decide_back(journal: &[Entry]) -> Result<Next, Unexplained> {
+    let standing = Standing::of(journal)?;
+    let last = standing.last.ok_or(Unexplained)?;
+    match last.progress {
+        Progress::Running { .. } => Ok(Next::Do(Work::Withdraw)),
+        // none of its own steps is run any more
+        _ => go_on(&[], &standing, last),
+    }
 }
 
 fn decide(manifest: &Manifest, journal: &[Entry], now_ms: u64) -> Result<Next, Unexplained> {
@@ -72,26 +93,24 @@ fn decide(manifest: &Manifest, journal: &[Entry], now_ms: u64) -> Result<Next, U
         Ordering::Less => Ok(Next::Rest(Verdict::Superseded(last.begun.release.clone()))),
         Ordering::Greater if last.is_settled() => Ok(begin(manifest, &standing, now_ms)),
         Ordering::Greater => Ok(Next::Rest(Verdict::Busy(last.begun.release.clone()))),
-        Ordering::Equal if manifest.release != last.begun.release || manifest.digest != last.begun.digest => {
-            Err(Unexplained)
-        }
-        Ordering::Equal => go_on(manifest, &standing, last),
+        Ordering::Equal if !last.begun.is_of(manifest) => Err(Unexplained),
+        Ordering::Equal => go_on(&manifest.actions, &standing, last),
     }
 }
 
 /// Time is judged only here: a release begun in time is finished after a reboot however late.
 fn begin(manifest: &Manifest, standing: &Standing<'_>, now_ms: u64) -> Next {
-    let way_back = standing.way_back().map(|begun| &begun.release);
+    let healthy = standing.healthy.map(|begun| &begun.release);
     let refusal = match &manifest.rollback {
         _ if now_ms >= manifest.expires_at_ms => Verdict::Expired,
         _ if manifest.expires_at_ms - now_ms > VALIDITY_MAX_MS => Verdict::ValidTooLong,
-        Some(named) if way_back != Some(named) => Verdict::NoWayBack(named.clone()),
+        Some(named) if healthy != Some(named) => Verdict::NoWayBack(named.clone()),
         _ => return Next::Do(Work::Begin),
     };
     Next::Rest(refusal)
 }
 
-fn go_on(manifest: &Manifest, standing: &Standing<'_>, last: Last<'_>) -> Result<Next, Unexplained> {
+fn go_on(actions: &[Action], standing: &Standing<'_>, last: Last<'_>) -> Result<Next, Unexplained> {
     let next = match last.progress {
         Progress::Healthy => Next::Rest(Verdict::Applied),
         Progress::RolledBack => match &last.begun.rollback {
@@ -99,14 +118,14 @@ fn go_on(manifest: &Manifest, standing: &Standing<'_>, last: Last<'_>) -> Result
             None => return Err(Unexplained),
         },
         Progress::GoingBack { .. } if last.is_stuck() => Next::Rest(Verdict::Stuck),
-        Progress::GoingBack { .. } => Next::Do(Work::GoBack(standing.way_back().ok_or(Unexplained)?.clone())),
+        Progress::GoingBack { .. } => Next::Do(Work::GoBack(standing.healthy.ok_or(Unexplained)?.clone())),
         Progress::Running { .. } if last.is_spent() => Next::Do(Work::GiveUp),
-        Progress::Running { done, .. } => Next::Do(match manifest.actions.get(usize::from(done)) {
+        Progress::Running { done, .. } => Next::Do(match actions.get(usize::from(done)) {
             Some(action) => Work::Run {
                 step: done,
                 action: *action,
             },
-            None if usize::from(done) == manifest.actions.len() => Work::CheckHealth { step: done },
+            None if usize::from(done) == actions.len() => Work::CheckHealth { step: done },
             None => return Err(Unexplained),
         }),
     };

@@ -25,8 +25,10 @@ function isMp3(bytes: Uint8Array): boolean {
   return (a === 0x49 && b === 0x44 && c === 0x33) || (a === 0xff && (b & 0xe0) === 0xe0);
 }
 
-async function chunkSoundOf(form: FormData): Promise<Uint8Array | null> {
+/** The chunk's sound, taken out of the form: it is heard for minutes, and the form would keep a second copy as long. */
+async function takeChunkSound(form: FormData): Promise<Uint8Array | null> {
   const sound = form.get('sound');
+  form.delete('sound');
   if (!(sound instanceof Blob) || sound.size > SOUND_MAX_BYTES) return null;
   const bytes = new Uint8Array(await sound.arrayBuffer());
   return isMp3(bytes) ? bytes : null;
@@ -107,7 +109,7 @@ function unheard(error: ListenerError, { tries, elapsedMs }: Asking, who: string
 export async function answerWords(form: FormData, pass: ModelPass, listener: Listener = listen, clock: Clock = CLOCK): Promise<GatewayAnswer> {
   const number = form.get('n');
   if (typeof number !== 'string' || !CHUNK_NUMBER.test(number)) return refused(400, 'chunk');
-  const sound = await chunkSoundOf(form);
+  const sound = await takeChunkSound(form);
   if (!sound) return refused(400, 'sound');
   const n = Number(number);
   const who = `[engine-model] chunk ${n} of pass ${pass.id}`;

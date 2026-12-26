@@ -44,7 +44,7 @@ async function opened(next = '/invite/9f2c'): Promise<{ state: string; nonce: st
   state.jar.set('uwu_google_signin', started.sealed)
   const sealedState = new URL(started.url).searchParams.get('state') ?? ''
   const back = readGoogleReturn(new URL(`${CALLBACK}?code=probe&state=${sealedState}`), started.sealed)
-  if (back === null || back === 'denied') throw new Error('the sealed cookie did not open')
+  if (back === null || 'denied' in back) throw new Error('the sealed cookie did not open')
   return { state: sealedState, nonce: back.nonce }
 }
 
@@ -101,10 +101,10 @@ describe('the Google sign-in callback', () => {
     expect(authCalls(state.db, 'signInWithIdToken')).toHaveLength(0)
   })
 
-  it('reads a sign-in cancelled on Google’s screen as not finished', async () => {
+  it('reads a sign-in cancelled on Google’s screen as not finished, and keeps where it was going', async () => {
     const { state: sealedState } = await opened()
     const response = await arrive(`error=access_denied&state=${sealedState}`)
-    expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=auth_callback`)
+    expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=auth_callback&next=%2Finvite%2F9f2c`)
     expect(state.tokenRequests).toHaveLength(0)
   })
 
@@ -112,7 +112,7 @@ describe('the Google sign-in callback', () => {
     const { state: sealedState } = await opened()
     state.tokenAnswer = { status: 400, body: { error: 'invalid_grant', error_description: 'Bad Request' } }
     const response = await arrive(`code=the-code&state=${sealedState}`)
-    expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=google_oauth`)
+    expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=google_oauth&next=%2Finvite%2F9f2c`)
     expect(authCalls(state.db, 'signInWithIdToken')).toHaveLength(0)
     expect(state.told).toEqual([['auth.sign-in', expect.stringContaining('expired: Bad Request'), 'error', { step: 'code' }]])
   })
@@ -121,7 +121,7 @@ describe('the Google sign-in callback', () => {
     const { state: sealedState } = await opened()
     state.db.auth.signInWithIdToken = { data: { user: null, session: null }, error: { message: 'Unacceptable audience in id_token' } }
     const response = await arrive(`code=the-code&state=${sealedState}`)
-    expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=google_oauth`)
+    expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=google_oauth&next=%2Finvite%2F9f2c`)
     expect(state.told).toEqual([['auth.sign-in', expect.stringContaining('Unacceptable audience'), 'error', { step: 'token' }]])
     expect(JSON.stringify(state.told)).not.toContain('id.token.signature')
   })
@@ -130,7 +130,7 @@ describe('the Google sign-in callback', () => {
     const { state: sealedState } = await opened()
     vi.stubEnv('YOUTUBE_OAUTH_CLIENT_SECRET', '')
     const response = await arrive(`code=the-code&state=${sealedState}`)
-    expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=google_off`)
+    expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=google_off&next=%2Finvite%2F9f2c`)
     expect(state.told).toEqual([['auth.setup', expect.stringContaining('YOUTUBE_OAUTH_CLIENT_SECRET'), 'error']])
   })
 
@@ -138,5 +138,14 @@ describe('the Google sign-in callback', () => {
     const { state: sealedState } = await opened('//evil.example')
     const response = await arrive(`code=the-code&state=${sealedState}`)
     expect(response.headers.get('location')).toBe(`${DASHBOARD}/overview`)
+  })
+})
+
+describe('a Google sign-in that did not go through', () => {
+  it('keeps the page the sign-in started from, for the next try', async () => {
+    const { state: sealedState } = await opened('/invite/9f2c')
+    state.tokenAnswer = { status: 400, body: { error: 'invalid_grant', error_description: 'Bad Request' } }
+    const response = await arrive(`code=the-code&state=${sealedState}`)
+    expect(response.headers.get('location')).toBe(`${DASHBOARD}/login?error=google_oauth&next=%2Finvite%2F9f2c`)
   })
 })

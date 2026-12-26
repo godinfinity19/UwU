@@ -24567,3 +24567,273 @@ entries:
     evidence: >-
       docs/agents/routines.md.
 ```
+
+## 2026-12-26 · claude/our-servers · our own infrastructure in one release, and an adversarial review of four rounds
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The signed-in product may be answered by our own server or by the Worker, from one build, and a setting read at
+      every request says which.
+    why: >-
+      The database moved next to the server, and a question from Cloudflare costs about 93 ms against 2 ms beside it. One
+      build in two homes makes going back a setting instead of a deploy.
+    evidence: >-
+      ADR-233; app/origin, infra/api; the switch workflow goes back by itself when the product does not arrive.
+  - kind: decision
+    what: >-
+      A crowd waits at the front of our server, counted by kind and by bytes, before the app holds anything of it.
+    why: >-
+      At Cloudflare every visitor had memory of their own, and here everybody shares one process. The load was first
+      measured long and called safe; measured wide, it was not.
+    evidence: >-
+      ADR-233 point 8; 480 pages at once with none refused, six hours of sound heard whole, memory level.
+  - kind: decision
+    what: >-
+      The dashboard's summary may be read through Redis, and is turned on last, after the API's move has proven itself.
+    why: >-
+      The plan gives Redis that one job and says to leave it off where it adds cost at small volume. Only a measure on the
+      real server could say which it is, and it is turned on alone, so that a fault says whose it is.
+    evidence: >-
+      ADR-235; infra/api/measure-summary.sh and its rule, 30 percent faster on a hit and at most 20 percent dearer on a
+      miss; ISSUES W-331.
+  - kind: decision
+    what: >-
+      A release that a server refuses is a fourth word, and it is said at once.
+    why: >-
+      Without it a refused release looked like one still at work, and a person waited out a limit of hours to learn a
+      thing the host had known in the first second.
+    evidence: >-
+      ADR-236; migration 0054, live since 2026-12-26.
+  - kind: decision
+    what: >-
+      The two releases that were planned went out as one Deploy.
+    why: >-
+      The first was closed at 23:54 Cairo and could not be pushed before the owner answered one question. The second was
+      finished while the answer was awaited, and one deploy is one thing to prove and one thing to put back.
+    evidence: >-
+      ROADMAP, the done log of 2026-12-26; every check ran again on the joined tree.
+  - kind: decision
+    what: >-
+      A release waits for the customer's work, and an engine is never put back over data that a newer one has moved.
+    why: >-
+      The review asked what a failed update leaves behind. It put back a version that could no longer open its data, and a
+      question that went unanswered once was read as quiet.
+    evidence: >-
+      ADR-237; ISSUES CL-333 to CL-338.
+  - kind: rejected
+    what: >-
+      Queues, limits, locks and permissions in Redis.
+    why: >-
+      Each of them must survive a restart and agree with the row it guards. PostgreSQL does both already, so a second
+      store would only add a way to disagree.
+    evidence: >-
+      ADR-235, rejected options.
+  - kind: rejected
+    what: >-
+      Waiting for a mail service before the move of sign-in was finished.
+    why: >-
+      It is a purchase, and the present mailbox carries what a handful of customers need. The limit is written where the
+      owner reads it instead.
+    evidence: >-
+      ISSUES BUG-104 and CL-318.
+  - kind: measurement
+    what: >-
+      The first real walk of Rust Agent on a whole machine at OVH went from its order to its return, and found what no
+      rehearsal had: three steps of the kit that had never run on that system.
+    why: >-
+      A container of another release of Ubuntu had stood in for the server. The next kit is built and walked on the
+      server's own release, in one command.
+    evidence: >-
+      ADR-236; ISSUES ME-369.
+  - kind: deviation
+    what: >-
+      The database's services were raised twice on the day of the move, to stack 15 at 13:48 Cairo and to stack 17 at
+      23:25.
+    why: >-
+      Running them for a day and reading them again showed mends that the live database should not wait for. The last was
+      installed first on an isolated copy, whole, and the site answered all the way through its nine seconds.
+    evidence: >-
+      ISSUES CL-326; the watcher's 30 checks after the install.
+  - kind: mistake
+    what: >-
+      A clip that Instagram still held was read as not published, so a person's next try could put it up a second time.
+      The review found it before anybody met it.
+    why: >-
+      The code asked for yes or no, and the platform answered neither. An answer that is not known was read as no.
+    evidence: >-
+      ISSUES BUG-107 and CL-321; the lesson stands at the top of the roadmap's lessons.
+  - kind: mistake
+    what: >-
+      One ceiling was shared by every counter of the rate limiter, so a crowd at one door could empty the count that
+      guards sign-in.
+    why: >-
+      The memory was bounded and nobody asked who loses when one door fills it.
+    evidence: >-
+      ISSUES ME-380, mended in the same evening.
+  - kind: mistake
+    what: >-
+      Eight commits left a skill out of their own line, and in two of them it had not been read.
+    why: >-
+      The line was written from memory after the work, instead of from what had been opened before it.
+    evidence: >-
+      ISSUES ME-370; the push's own check found them.
+  - kind: mistake
+    what: >-
+      Completing the messages of eight local commits was tried from a base that also held signed merges of the main branch,
+      so those were rewritten too. The result was thrown away before anything left the machine.
+    why: >-
+      The base was the parent of the first commit to mend, and nobody asked what else stands above it.
+    evidence: >-
+      ISSUES ME-370; the branch stood where it had stood before the try.
+  - kind: mistake
+    what: >-
+      The first run that completed the eight messages made all 370 commits anew and dropped their signatures, so seven
+      commits GitHub already had came out under other names. It was thrown away before anything left the machine.
+    why: >-
+      The tool was asked for a range and makes every commit of it again. That trees and dates were equal was checked, and
+      not that an untouched commit is still the same object.
+    evidence: >-
+      ISSUES ME-389; the fast-forward of the pushed branch refused. The second run makes only the eight and what stands
+      above them anew, signed, and leaves 149 commits the very same.
+  - kind: decision
+    what: >-
+      The eight messages were completed with what is true: six name the skill that had been read, and two say that it was
+      read only after the commit and that the one who joined the change reviewed it under it.
+    why: >-
+      The push's own check asks for the line. A way round the check, or a line that says more than happened, would have
+      cost the very thing the line is for.
+    evidence: >-
+      The owner's pick on a card, 2026-12-26 08:13 Cairo. 370 commits before and after, the same trees, authors and dates;
+      eight messages differ, and the check finds nothing.
+  - kind: measurement
+    what: >-
+      The summary's cache with many asking in one moment, on a copy of the server's services: 64 organizations take 153 ms
+      at the median without it and 37 with it, 100 pages of one organization 333 and 46. With none of the 64 kept they
+      take 184, a fifth more. Past 64 different ones the rest read the database, and no read failed.
+    why: >-
+      The three measures on the server asked one at a time, and the decision to turn the cache on said so as its open end.
+    evidence: >-
+      Eight bursts of each kind by turns, 200 runs an organization, the app's own code in its own image; ISSUES W-331.
+  - kind: measurement
+    what: >-
+      The second walk of Rust Agent at OVH proved twelve things of twelve at the first try, and the live database beside it
+      answered 17,787 reads without missing one.
+    why: >-
+      The first walk had found what no rehearsal had. Only a second one, with the mends, could say that they hold on a
+      whole machine through power cuts.
+    evidence: >-
+      ADR-236; 93 checks between 23:49 and 02:12 UTC.
+  - kind: measurement
+    what: >-
+      Kept in Redis on our own server, the summary failed its rule three times of three, and after one mend passed it three
+      times of three. A hit is 56 percent faster and a miss costs nothing more.
+    why: >-
+      The page had been waiting for two questions that only the cache asks. Off its path they cost the visitor nothing, and
+      no local run had shown them, because beside a local database they are nearly free.
+    evidence: >-
+      ISSUES W-331; commits 6d055604 and 7d5ebb5e; 16 runs of 500 rounds each time.
+  - kind: measurement
+    what: >-
+      Graph findings. The modules that hold a customer's rights touch the ones that hold their server by one edge, from the
+      vault's door to a file every door shares, and nothing leads back.
+    why: >-
+      The plan promises that a server handed to its customer keeps the right to the product, and one import could break
+      that. A text search shows both folders and not that a single file joins them. The graph has no hyperedge and holds no
+      SQL.
+    evidence: >-
+      Edge EXTRACTED and its file opened, app/src/lib/vault-functions/door.ts to app/src/lib/ops/door.ts; 26 pairs of
+      folders that import each other are ISSUES W-359.
+```
+  - kind: decision
+    what: >-
+      A clip whose sending nobody heard the end of is ended an hour after its last touch and told as unknown, and only a
+      person can send it again.
+    why: >-
+      The process that was sending it is gone, so nobody knows whether the platform took it. Told as a plain failure it
+      would invite a second post, and left alone the page said uploading for ever, as it had for one clip since 5 December.
+      Only somebody who can look at the account may decide, so an automation leaves it with its owner.
+    evidence: >-
+      ISSUES CL-345, which was W-90; commits c622b436 and 52fd5eac; 24 guards broken once each and every test saw it.
+  - kind: rejected
+    what: >-
+      The first form of that mend, which wrote the ending over the row's last touch and nothing else.
+    why: >-
+      The review of a server handed to its customer reads that time as the moment of the sending. A post cut off before
+      the handover would have looked like one made after it, and the person who has to look at it would not have seen it.
+    evidence: >-
+      app/src/lib/ops/review.ts, read before the mend was written.
+  - kind: decision
+    what: >-
+      The way back from our server can be tried as a drill whose run ends green.
+    why: >-
+      It had only been tried on stand-ins, and a trial on the live site ended as a failed run, which mails the owner about
+      a fault nobody has. A trial that hurts to run is not run, so what counts as its good end had to change, and not the
+      checks before it.
+    evidence: >-
+      Commit a474fefc; tried whole with the real clock of four minutes; 19 guards broken once each.
+  - kind: mistake
+    what: >-
+      The steps of the live switch were handed over with a question to the database on a column that does not exist and a
+      count that could never be zero.
+    why: >-
+      The question was written from memory of the tables, and never run on the schema that stands beside the tests.
+    evidence: >-
+      ISSUES ME-399; the server's thread found both by reading.
+  - kind: mistake
+    what: >-
+      The drill of the way back would have mailed the owner three times over about a fault made on purpose.
+    why: >-
+      Nobody had listed who is told of such a fault before it was planned. The server's watcher, the error tracker and
+      GitHub each tell on their own.
+    evidence: >-
+      ISSUES ME-400; each was kept from it before the drill was run.
+  - kind: measurement
+    what: >-
+      Every step GitHub's machine would run for the first time was tried on a stand-in of it before the push.
+    why: >-
+      The pushed branch is tested there first, and a step that fails half way through costs the whole deploy. The image
+      behind the name ubuntu-latest had become Ubuntu 26.04, with other shell tools and another Python than the ones here.
+    evidence: >-
+      The suites of the stack, the memory files, the egress, the deploy and the media service ran there. One test had
+      leaned on a package of the machine (commit 83a8fb78), and the last gates run had used 13:34 of its 20 minutes with
+      5,651 tests, which are 6,800 now (commit 23e44ebb, ISSUES W-364).
+
+## 2026-12-25 · claude/areas · one document for each area of the product, and a gate that reads the map
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      The first set of principle files took its names from the example the owner had shown, and stopped there.
+    why: >-
+      Three names in a picture were read as the list. The owner had asked for the advice to be reworked for this product,
+      and our own business and code were never asked which documents they need.
+    evidence: >-
+      ADR-232 against the owner's message of 12:18 Cairo; mended by ADR-240.
+  - kind: decision
+    what: >-
+      Ten areas, one document each, and docs/PRODUCT.md is the map.
+    why: >-
+      Each of the ten has rules, code and a promise to the customer that no other holds, so a task can be given to one
+      thread with one document to read. A folder with none of its own is a row in the nearest area.
+    evidence: >-
+      ADR-240; docs/areas; the map in docs/PRODUCT.md.
+  - kind: decision
+    what: >-
+      memory-check fails on a folder with no area, a path claimed twice and a claimed path that left the tree.
+    why: >-
+      A map nobody checks sends its reader to code that moved. Its first run on the real tree found one folder that no
+      document had claimed, runtime/.cargo.
+    evidence: >-
+      scripts/area-map.mjs, six tests; each judge was removed once and a test turned red.
+  - kind: rejected
+    what: >-
+      Moving the current notes of CLAUDE.md into the area documents in the same change.
+    why: >-
+      It would save every session many tokens, and it rewrites the file two other threads were relying on that day. It is
+      its own task, area by area.
+    evidence: >-
+      ADR-240, consequences.
+```

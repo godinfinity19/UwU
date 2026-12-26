@@ -15,7 +15,8 @@
  * option fails its tests instead of passing them.
  * `failures` makes a table (or one operation on it) answer with an error, and
  * `beforeWrite` lets a test change the world between an action's read and its
- * write — the race a conditional update exists to win. `unique` names a
+ * write — the race a conditional update exists to win; `afterRead` changes it
+ * between two reads. `unique` names a
  * table's unique key, so an insert that collides with a row stored meanwhile
  * answers 23505 as Postgres does. A filter may name a path into a JSON column
  * with `->` (`progress->seq`), as PostgREST reads it.
@@ -124,6 +125,8 @@ export type FakeQuery = PromiseLike<unknown> & {
   filter(column: string, operator: string, value: unknown): FakeQuery
   order(column: string, opts?: { ascending?: boolean; nullsFirst?: boolean }): FakeQuery
   limit(count: number): FakeQuery
+  /** postgrest-js's; nothing here takes long enough to be cancelled */
+  abortSignal(signal: AbortSignal): FakeQuery
   maybeSingle(): Promise<{ data: Row | null; error: DbError | null }>
 }
 
@@ -139,6 +142,8 @@ export type FakeDatabase = {
   functions: Record<string, (args: Record<string, unknown>) => { data: unknown; error: DbError | null }>
   /** runs just before a write applies — a test changes the world between an action's read and its write */
   beforeWrite?: (query: RecordedQuery) => void
+  /** runs once a read has its rows — a test changes the world between an action's two reads */
+  afterRead?: (query: RecordedQuery) => void
   /** `table` → the columns of its unique key: an insert that collides with a stored row answers 23505 */
   unique?: Record<string, readonly string[]>
   /** the most rows one read answers with, as PostgREST's `max_rows` caps every read (Supabase sets 1000); unset = no cap */
@@ -349,6 +354,7 @@ export function fakeClient(db: FakeDatabase, client: ClientKind) {
 
         if (query.op === 'select') {
           const hit = selected()
+          db.afterRead?.(query)
           return { data: headOnly ? null : hit, error: null, count: counted(hit.length) }
         }
         if (query.op === 'insert') {
@@ -428,6 +434,7 @@ export function fakeClient(db: FakeDatabase, client: ClientKind) {
           cap = count
           return builder
         },
+        abortSignal: () => builder,
         maybeSingle: async () => {
           const { data, error } = settle()
           return { data: data?.[0] ?? null, error }

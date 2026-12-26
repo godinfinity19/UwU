@@ -1,7 +1,8 @@
 //! The port to what each managed server is to run (migration `0053_ops_releases.sql`, W-221). A host tells an old release
 //! from a new one by its number alone, so a number is given once, before anything is signed, and never again; what was
-//! signed is kept under it once, for the server's present generation. Its host is offered it by the product, and says
-//! there how it ended.
+//! signed is kept under it once, for the server's present generation. Its host is offered it by the product, once the
+//! customer's work leaves room for it or its operator said not to wait, and says there how it ended, or that it would not
+//! apply it (migration `0054_ops_releases_refused.sql`, W-321).
 
 use crate::authority::Stage;
 use crate::journal::JournalFault;
@@ -16,13 +17,22 @@ pub struct SignedRelease {
     pub artifact: String,
 }
 
+/// When the product offers a release to its host, which stops whatever a component it changes is in the middle of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Offered {
+    /// Once no work of the customer's is under way; and when there always is, the release is put off, never applied.
+    OnceQuiet,
+    /// At once, over that work: its operator's word, given as the release is issued.
+    OverWork,
+}
+
 /// The journal's answer when a number is asked for, the words of `ops_release_reserve`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReleaseReserved {
     /// The number is the caller's, to sign under or to leave unused.
     Reserved {
         sequence: u64,
-        /// The last release the server's host said is healthy under this generation: the one it goes back to.
+        /// The release it goes back to: the last the server's host said is healthy, of those its disk may still hold.
         healthy: Option<u64>,
     },
     /// The generation moved since the one the caller saw.
@@ -47,14 +57,20 @@ pub enum ReleaseKept {
     Unadopted,
 }
 
-/// How a release ended on its host, in the host's word.
+/// How a release ended: on its host, in the host's word, or before it, in the product's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReleaseEnded {
     Healthy,
     /// It did not take, and the host runs the one before it.
     RolledBack,
-    /// It did not take, and the host could not go back either.
+    /// It did not take, and the host could not go back with all of it. What works of it runs on there, the engine too.
     Stuck,
+    /// The host would not apply it, and nothing ran for it.
+    Refused,
+    /// It would not apply it since the release it goes back to is not the last healthy one that host holds.
+    NoWayBack,
+    /// The product put it off: work of the customer's was under way for as long as a release may wait.
+    CustomerBusy,
 }
 
 /// What each managed server is to run, one number a release.
@@ -62,14 +78,15 @@ pub trait Releases {
     /// The server's next number, under the generation the caller saw.
     fn reserve_release(&mut self, allocation: &AllocationId, seen: Generation)
         -> Result<ReleaseReserved, JournalFault>;
-    /// Keeps what was signed under `sequence`. Asked again with the same release it answers the same, so a lost answer
-    /// is asked for again.
+    /// Keeps what was signed under `sequence`, and when it is to be offered. Asked again with the same release it answers
+    /// the same, so a lost answer is asked for again.
     fn keep_release(
         &mut self,
         allocation: &AllocationId,
         seen: Generation,
         sequence: u64,
         release: &SignedRelease,
+        offered: Offered,
     ) -> Result<ReleaseKept, JournalFault>;
 }
 

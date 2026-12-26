@@ -10,7 +10,7 @@ import { SpringSelect } from '@/components/ui/SpringSelect';
 
 import { Advanced } from './advanced';
 import { Agreement, AgreementLink } from './agreement';
-import { tiktokCount, type TikTokDraft } from './draft';
+import { tiktokCount, type TikTokDraft } from '@/lib/publishing/draft';
 import { CountedField, FieldGroup, FieldNotes, SwitchField, TagsField } from './fields';
 import { Rise } from './motion';
 import type { CreatorState } from './tiktok-creator';

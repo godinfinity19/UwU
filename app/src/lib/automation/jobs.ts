@@ -5,7 +5,8 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { UNIQUE_VIOLATION } from '@/lib/supabase/sqlstate';
 import type { StartChoices } from '@/lib/templates/content-repost/engine';
 
-import { CLIPS_SETTINGS_VERSION, STORIES_SETTINGS_VERSION, type JobPlan } from './settings';
+import { CLIPS_SETTINGS_VERSION, STORIES_SETTINGS_VERSION } from './defaults';
+import type { JobPlan } from './settings';
 
 /**
  * ── A pasted link through the pipeline (ADR-143) ─────────────────────────────
@@ -21,10 +22,10 @@ const MINUTE_MS = 60_000;
 /** How long a run is first left before the job looks at it: a run takes minutes to make anything. */
 export const FIRST_LOOK_MS = 3 * MINUTE_MS;
 
-/** The plan a pasted link's job carries: what its run was started with, its clips and stories waiting as drafts. */
 /**
- * The plan of a run a person started by its link. `drawn` says the run's own workflow writes its hook lines and
- * draws them in its render (ADR-166): the job then burns no second line over them.
+ * The plan a pasted link's job carries: what its run was started with, its clips and stories waiting as drafts.
+ * `drawn` says the run's own workflow writes its hook lines and draws them in its render (ADR-166): the job then
+ * burns no second line over them.
  */
 export function planForLink(started: StartChoices, destinations: readonly string[], locale: 'en' | 'ar', drawn = false): JobPlan {
   if (started.format === 'stories') {
@@ -103,10 +104,14 @@ export async function queuePickedVideo(orgId: string, { installId, videoRowId, p
   return error && error.code !== UNIQUE_VIOLATION ? saveFailed(error) : { jobId: id };
 }
 
-/** Whether a picked video still waits for Google. */
-export async function isPickedWaiting(orgId: string, videoRowId: string): Promise<boolean | Failure> {
+/** Whether a video picked from the channel still waits for Google, by its YouTube id: the list may hold it under more than one source. */
+export async function isPickedWaiting(orgId: string, videoId: string): Promise<boolean | Failure> {
   const admin = createSupabaseAdminClient();
-  const { data, error } = await admin.from('automation_jobs').select('id').eq('org_id', orgId).eq('trigger', 'manual').eq('step', 'start').eq('video_row_id', videoRowId).limit(1);
+  const { data: listed, error: listedError } = await admin.from('channel_videos').select('id').eq('org_id', orgId).eq('video_id', videoId);
+  if (listedError) return readFailed('clips start', 'channel_videos', listedError);
+  const rows = (listed ?? []).map((row) => row.id);
+  if (rows.length === 0) return false;
+  const { data, error } = await admin.from('automation_jobs').select('id').eq('org_id', orgId).eq('trigger', 'manual').eq('step', 'start').in('video_row_id', rows).limit(1);
   return error ? readFailed('clips start', 'automation_jobs', error) : (data ?? []).length > 0;
 }
 

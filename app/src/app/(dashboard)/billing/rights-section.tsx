@@ -29,11 +29,11 @@ export function RightsSection({ rights }: { rights: Exclude<RightsShown, null> }
   const mayChoose = can(useRole(), 'billing.manage');
   const [result, setResult] = useState<ActionResult | null>(null);
   const [, start] = useWork();
-  const remove: Remove = (id, onRefused) =>
+  const remove: Remove = (id) =>
     start(async () => {
       const answer = await removeHeldWorkflow(id);
       setResult(answer);
-      if (!answer.ok) onRefused();
+      return answer.ok;
     });
 
   return (
@@ -61,7 +61,7 @@ export function RightsSection({ rights }: { rights: Exclude<RightsShown, null> }
   );
 }
 
-type Remove = (id: string, onRefused: () => void) => void;
+type Remove = (id: string) => Promise<boolean | undefined>;
 /** `null` for a role that may not remove a workflow, which is then offered nothing */
 type Removable = { readonly onRemove: Remove | null };
 
@@ -151,8 +151,6 @@ function HeldWorkflows({ installs, pausesAt, onRemove }: { installs: readonly He
 
 function HeldWorkflow({ install, pausesAt, onRemove }: { install: HeldInstall; pausesAt: number | null } & Removable) {
   const t = useT();
-  // a button that waited out its undo says "Removed" from then on, so a refusal puts a new one in its place
-  const [refusals, setRefusals] = useState(0);
   const name = t(`tpl.${install.product}.name`);
   return (
     <li className="rule-dotted flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
@@ -164,13 +162,12 @@ function HeldWorkflow({ install, pausesAt, onRemove }: { install: HeldInstall; p
       <InstallState install={install} pausesAt={pausesAt} />
       {onRemove === null ? null : (
         <UndoButton
-          key={refusals}
           label={t('action.remove')}
           doneLabel={t('undo.removed')}
           icon="trash"
           tone="danger"
           context={name}
-          onCommit={() => onRemove(install.id, () => setRefusals((n) => n + 1))}
+          onCommit={() => onRemove(install.id)}
         />
       )}
     </li>

@@ -7,7 +7,7 @@ import { listAccounts } from '@/lib/publishing/accounts';
 import { META_PICK_COOKIE, pendingChoice } from '@/lib/publishing/meta-flow';
 import { SIGN_IN_OUTCOMES, SIGN_IN_PLATFORMS, signInAvailability } from '@/lib/publishing/sign-in';
 
-import { session } from '../engines/access';
+import { session } from '@/lib/org/session';
 
 import type { Availability } from './platform-kinds';
 import { PublishingView, type MetaOutcome, type PublishingProps, type SignInReturn } from './publishing-view';
@@ -40,7 +40,7 @@ export default async function PublishingPage({ searchParams }: { searchParams: P
   const signIn = signInReturnOf(params);
   const settings = metaSettings();
   const availability: Availability = { meta: settings.ok, ...signInAvailability() };
-  const empty: PublishingProps = { accounts: [], choice: null, outcome, signIn, availability, problem: null };
+  const empty: PublishingProps = { accounts: null, choice: null, outcome, signIn, availability, problem: null };
 
   const s = await session();
   if (isFailure(s)) return <PublishingView {...empty} problem={s.key} />;
@@ -51,12 +51,12 @@ export default async function PublishingPage({ searchParams }: { searchParams: P
 
   return (
     <PublishingView
-      accounts={isFailure(accounts) ? [] : accounts}
+      accounts={isFailure(accounts) ? null : accounts}
       choice={choice === null || isFailure(choice) ? null : choice}
       outcome={outcome}
       signIn={signIn}
       availability={availability}
-      problem={isFailure(accounts) ? accounts.key : choice !== null && isFailure(choice) ? choice.key : null}
+      problem={choice !== null && isFailure(choice) ? choice.key : null}
     />
   );
 }

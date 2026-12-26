@@ -1,12 +1,13 @@
 import { isFailure, type Failure } from '@/lib/action-result'
 import { partOf, partOfStream } from '@/lib/net/byte-range'
 import { measured } from '@/lib/net/mp4-length'
-import { sized } from '@/lib/publishing/clip-bytes'
+import { sized } from '@/lib/publishing/sized-body'
 import { askForClip, clipTypeOf, type ClipFile } from '@/lib/templates/content-repost/engine'
-
+import { CLIP_NUMBER_PATTERN } from '@/lib/templates/content-repost/limits'
 import type { WorkflowRunRow } from '@/types/db'
 
-import { paced, pacedFiles, session } from '@/app/(dashboard)/engines/access'
+import { paced, pacedFiles } from '@/lib/engines/access'
+import { session } from '@/lib/org/session'
 import { filesRunOf, findClipsRun, openDoor } from '@/app/(dashboard)/workflows/clips-access'
 
 /**
@@ -32,7 +33,7 @@ const NO_STORE = 'private, no-store'
 const KEPT_A_DAY = 'private, max-age=86400, immutable'
 
 /** The clip itself, as it is published and downloaded: every other file of a run is one its gallery shows. */
-const WHOLE_CLIP = /^clip-[1-9]\.mp4$/
+const WHOLE_CLIP = new RegExp(`^clip-${CLIP_NUMBER_PATTERN}\\.mp4$`)
 /** A clip's small copy, the one a page plays (`runs.py` `OUT_FILE`). */
 const SMALL_COPY = /-preview\.mp4$/
 

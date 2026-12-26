@@ -32,13 +32,17 @@ export function WriterCard() {
   const t = useT();
   const { editor } = useClipsSource();
   const [ready, setReady] = useState<boolean | null>(null);
+  const [problem, setProblem] = useState<MessageKey | null>(null);
   const sentId = useSteadyId();
 
   useEffect(() => {
     if (!editor) return;
     let alive = true;
     void editor.read().then((answer) => {
-      if (alive) setReady(answer.ok && answer.value.ready);
+      if (!alive) return;
+      // a read that failed says so: it is not the writer being off today
+      if (answer.ok) setReady(answer.value.ready);
+      else setProblem(answer.key);
     });
     return () => {
       alive = false;
@@ -54,7 +58,9 @@ export function WriterCard() {
         <div className="min-w-0">
           <PanelHead icon="sparkles" title={t('lts.settings.editor.title')} sub={t('lts.settings.editor.body')} />
           <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2" aria-live="polite">
-            {ready === null ? (
+            {problem ? (
+              <p className="text-xs text-critical-ink">{t(problem)}</p>
+            ) : ready === null ? (
               <span className="skeleton h-[26px] w-40 rounded-full" aria-hidden />
             ) : (
               <StatusPill tone={ready ? 'ok' : 'muted'}>{t(ready ? 'lts.settings.editor.on' : 'lts.settings.editor.off')}</StatusPill>

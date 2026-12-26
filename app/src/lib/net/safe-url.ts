@@ -2,6 +2,7 @@ import 'server-only'
 
 import { isProduction } from '@/lib/env'
 
+import { isIP, isPrivateAddress } from './private-address'
 import type { UrlRefusal } from './url-refusal'
 
 export { urlRefusalKey, type UrlRefusal } from './url-refusal'
@@ -32,14 +33,17 @@ export { urlRefusalKey, type UrlRefusal } from './url-refusal'
  * form of an IPv4-mapped address used to pass as public). Every DNS answer is
  * judged the same way.
  *
- * ## What this does NOT solve
+ * ## A name that changes its answer (DNS rebinding)
  *
- * DNS rebinding. Between the lookup here and the socket the fetch opens, a
- * hostile resolver may answer differently. Closing that needs a pinned-IP agent,
- * which is a bigger change than this seam should carry. It matters less than it
- * looks, because the primary defence for the credential is elsewhere: a stored
- * key is never sent to a destination other than the one it was saved for
- * (`engines/actions.ts`, `engines/access.ts`).
+ * Between the lookup here and the socket the fetch opens, a hostile resolver
+ * may answer differently, and this check cannot see it. On our own server that
+ * is settled: the connection itself is judged by the address it is about to
+ * open (`app/origin/outbound.ts`), for every request the app sends. On the
+ * Worker it is not, and there nothing private is within reach.
+ *
+ * The credential has a defence of its own in both: a stored key is never sent
+ * to a destination other than the one it was saved for (`engines/actions.ts`,
+ * `engines/access.ts`).
  */
 
 export type UrlVerdict = { ok: true; url: URL } | { ok: false; reason: UrlRefusal }
@@ -49,96 +53,6 @@ const INTERNAL_SUFFIXES = ['.local', '.internal', '.localhost', '.home.arpa']
 
 const DOH_ENDPOINT = 'https://1.1.1.1/dns-query'
 const DOH_TIMEOUT_MS = 5000
-
-function isIP(host: string): 0 | 4 | 6 {
-  const clean = host.replace(/^\[|\]$/g, '')
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(clean)) {
-    const parts = clean.split('.').map(Number)
-    return parts.every((n) => Number.isInteger(n) && n >= 0 && n <= 255) ? 4 : 0
-  }
-  if (clean.includes(':')) {
-    return /^[0-9a-fA-F:.]+$/.test(clean) ? 6 : 0
-  }
-  return 0
-}
-
-function isPrivateIPv4(ip: string): boolean {
-  const p = ip.split('.').map(Number)
-  if (p.length !== 4 || p.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true
-  const [a, b] = p as [number, number, number, number]
-  return (
-    a === 0 || // "this network"
-    a === 10 || // private
-    a === 127 || // loopback
-    (a === 100 && b >= 64 && b <= 127) || // carrier-grade NAT
-    (a === 169 && b === 254) || // link-local — the cloud metadata endpoint lives here
-    (a === 172 && b >= 16 && b <= 31) || // private
-    (a === 192 && b === 168) || // private
-    (a === 192 && b === 0) || // IETF protocol assignments, TEST-NET-1
-    (a === 198 && b >= 18 && b <= 19) || // benchmarking
-    a >= 224 // multicast + reserved
-  )
-}
-
-const IPV4_TAIL = /^(.*:)(\d{1,3}(?:\.\d{1,3}){3})$/
-const GROUP = /^[0-9a-f]{1,4}$/
-
-/** An IPv6 literal as its eight 16-bit groups, or null when it is not a valid one. */
-export function ipv6Groups(literal: string): number[] | null {
-  let text = literal.toLowerCase().replace(/^\[|\]$/g, '')
-  // a trailing dotted IPv4 (`::ffff:10.0.0.1`) is two groups written another way
-  const tail = IPV4_TAIL.exec(text)
-  if (tail?.[1] !== undefined && tail[2] !== undefined) {
-    const parts = tail[2].split('.').map(Number)
-    if (parts.some((n) => n > 255)) return null
-    const [a = 0, b = 0, c = 0, d = 0] = parts
-    text = `${tail[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`
-  }
-
-  const halves = text.split('::')
-  if (halves.length > 2) return null
-  const head = halves[0] ? halves[0].split(':') : []
-  const rest = halves.length === 2 && halves[1] ? halves[1].split(':') : []
-  const elided = halves.length === 2 ? 8 - head.length - rest.length : 0
-  if (halves.length === 2 ? elided < 1 : head.length !== 8) return null
-
-  const groups = [...head, ...Array<string>(elided).fill('0'), ...rest]
-  if (groups.length !== 8 || !groups.every((g) => GROUP.test(g))) return null
-  return groups.map((g) => parseInt(g, 16))
-}
-
-/** The IPv4 address carried in two 16-bit groups. */
-function ipv4From(high: number, low: number): string {
-  return [high >> 8, high & 0xff, low >> 8, low & 0xff].join('.')
-}
-
-function isPrivateIPv6(ip: string): boolean {
-  const g = ipv6Groups(ip)
-  if (!g) return true // unparseable → refuse
-  const [g0 = 0, g1 = 0, g2 = 0, g3 = 0, , g5 = 0, g6 = 0, g7 = 0] = g
-  const leadingZero = (n: number) => g.slice(0, n).every((x) => x === 0)
-
-  if (leadingZero(5) && g5 === 0xffff) return isPrivateIPv4(ipv4From(g6, g7)) // ::ffff:a.b.c.d — IPv4-mapped
-  if (leadingZero(6)) return true // ::, ::1, and the deprecated IPv4-compatible ::a.b.c.d
-  if (g0 === 0x64 && g1 === 0xff9b) return true // NAT64 (64:ff9b::/96, 64:ff9b:1::/48) — IPv4 through a translator
-  if (g0 === 0x2002) return isPrivateIPv4(ipv4From(g1, g2)) // 6to4 carries an IPv4 in groups 1–2
-  if (g0 === 0x2001 && g1 === 0) return true // Teredo — a tunnelled IPv4 client
-  if (g0 === 0x2001 && g1 === 0x0db8) return true // documentation
-  if (g0 === 0x0100 && g1 === 0 && g2 === 0 && g3 === 0) return true // discard-only 100::/64
-  return (
-    (g0 & 0xfe00) === 0xfc00 || // unique-local fc00::/7
-    (g0 & 0xffc0) === 0xfe80 || // link-local fe80::/10
-    (g0 & 0xffc0) === 0xfec0 || // site-local fec0::/10 (deprecated)
-    (g0 & 0xff00) === 0xff00 // multicast ff00::/8
-  )
-}
-
-function isPrivateAddress(ip: string): boolean {
-  const kind = isIP(ip)
-  if (kind === 4) return isPrivateIPv4(ip)
-  if (kind === 6) return isPrivateIPv6(ip)
-  return true // unparseable → refuse
-}
 
 function isLoopbackHost(host: string): boolean {
   return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]'

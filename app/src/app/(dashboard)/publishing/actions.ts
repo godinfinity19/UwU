@@ -25,7 +25,7 @@ import { seal, unseal } from '@/lib/publishing/sealed';
 import { openSignIn, SIGN_IN_COOKIE, SIGN_IN_PATH, SIGN_IN_PLATFORMS } from '@/lib/publishing/sign-in';
 import { tellNotSetUp } from '@/lib/publishing/telling';
 
-import { session } from '../engines/access';
+import { session } from '@/lib/org/session';
 
 /**
  * ── Connecting the accounts clips are published to ───────────────────────────

@@ -7,6 +7,7 @@ import { group, pct, shortDate } from '@/lib/format';
 import { nowInstant } from '@/lib/now';
 import { useLocale, useT } from '@/lib/prefs';
 import type { PublishedByRun } from '@/lib/publishing/published';
+import { useWorkspace } from '@/lib/workspace/provider';
 import type { WorkflowRun } from '@/lib/workspace/types';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -25,6 +26,9 @@ import { insightsOf, scaleTopOf, type InsightDay, type Insights as InsightsData,
  */
 export function Insights({ library, published }: { library: readonly WorkflowRun[]; published: PublishedByRun | null }) {
   const t = useT();
+  // the videos are found through their installs: either read missing may leave this empty though videos were made
+  const { installsUnread, runsUnread } = useWorkspace();
+  const unread = library.length === 0 && (installsUnread || runsUnread);
   const data = useMemo(() => insightsOf(library, published, nowInstant()), [library, published]);
   const [asTable, setAsTable] = useState(false);
   const finished = data.made + data.failed;
@@ -45,7 +49,7 @@ export function Insights({ library, published }: { library: readonly WorkflowRun
             <span aria-hidden className="grid size-11 place-items-center rounded-xl bg-brand-50 text-brand-600">
               <Icon name="trending-up" size={20} />
             </span>
-            <p className="max-w-sm text-body text-ink-600">{t('lts.insights.none')}</p>
+            <p className="max-w-sm text-body text-ink-600">{t(unread ? 'state.incomplete.title' : 'lts.insights.none')}</p>
           </div>
         ) : (
           <div className="flex flex-col gap-4 px-5 pb-5 pt-4">
@@ -58,7 +62,11 @@ export function Insights({ library, published }: { library: readonly WorkflowRun
         <div className="border-b border-ink-900/[0.07] px-5 py-3">
           <h2 className="text-card font-semibold">{t('lts.insights.where')}</h2>
         </div>
-        <Reach platforms={data.platforms} made={data.made} />
+        {unread ? (
+          <p className="px-5 py-10 text-center text-body text-ink-600">{t('state.incomplete.title')}</p>
+        ) : (
+          <Reach platforms={data.platforms} made={data.made} />
+        )}
       </Card>
     </div>
   );

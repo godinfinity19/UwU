@@ -44,14 +44,20 @@ video without a presenter (a table seen from above, a screen, hands at work) is 
 until then every clip of it was dropped (`no-presenter`), and the run with them (ADR-212, below). Since 0.18.0 (ADR-202) a
 start may carry a key (`start` in its input): the key begins one run, whatever run ids it comes with, and asks about that
 run as its id does. Since 0.19.0 ended runs also keep no more bytes than a ceiling, and a server under 5 GB free
-takes no new run (`no-room`).
+takes no new run (`no-room`). Since 0.20.0 a run made from
+an owner's own file comes out right whatever recorded it: a file whose frames are uneven in time (a phone, a screen
+recording) keeps its sound and picture together, a file whose clock does not start at zero keeps its captions and its
+clips, a video held upright is used upright, pixels that are not square are squared before the frame is cut, a clip is
+30 frames a second on the grid its cuts are made on, a 30-second story is chosen by how many words are said in its 30
+seconds, and a word said across a ten-minute cut of the sound is in the captions once. No kept run is removed for how
+many there are any more (the ceiling in bytes, above, stays). The server check and the workflow are as they were.
 
 ## What is here
 
 | Path | What it is |
 |---|---|
 | `uwu_media/progress.py` | A run's stages and the reports about them: the producer's half of the progress contract |
-| `uwu_media/runs.py` | Taking runs and working them, one at a time; ending a run that a restart cut short; keeping the folders of ended runs within their count and ceiling |
+| `uwu_media/runs.py` | Taking runs and working them, one at a time; ending a run that a restart cut short; keeping the folders of ended runs under their ceiling |
 | `uwu_media/kept.py` | Which ended runs' folders go when their bytes pass the ceiling |
 | `uwu_media/starts.py` | Start keys: which run each key began, so a start asked for again is the run it began the first time |
 | `uwu_media/reporting.py` | Where events go: a log in the run's folder, and signed to the control plane, newest first |
@@ -250,8 +256,9 @@ five minutes at most, until it is taken or a newer event of its run replaces it:
 control plane was away reaches it once it is back. One it refuses for good (a wrong secret or address) is
 not sent again. Either way the service's log says so, once for each run.
 
-The folders of the newest 200 ended runs are kept, as their runs are in memory, and older ones are removed. Their
-bytes are kept under a ceiling too (`UWU_KEPT_RUNS_MAX_GB`, a quarter of the disk unless set, so that two stacks on one disk
+No ended run's folder is removed for how many there are: the newest 200 runs are kept in memory, an older one is
+answered from its folder, and past 200 folders the log says so once. Their
+bytes are kept under a ceiling (`UWU_KEPT_RUNS_MAX_GB`, a quarter of the disk unless set, so that two stacks on one disk
 leave half of it), the oldest removed first,
 a file two runs share counted once. Size alone never removes the newest ended run, nor one that ended less than
 `UWU_KEPT_RUNS_MIN_DAYS` ago (30: a publication is scheduled at most 29 days ahead, and its clip is read from the
@@ -343,7 +350,11 @@ engine's network, and puts the Long to Shorts workflow (named `Long-To-Shorts-Wo
 `uwuContentRepost`) and its credentials into n8n: the media key and the resume key every time, the run key only while n8n holds none. An engine installed before 0.10.0 holds a second
 workflow, "Content repost: runs and clips" (`uwuContentRepostClips`), at the paths the one workflow now answers;
 n8n lets one published workflow hold a path, so the install unpublishes it first and leaves it in n8n until the
-owner says it may be deleted. A publish is checked by what n8n says once it has published, and when n8n says
+owner says it may be deleted. An import shuts a workflow's doors until the engine takes the publish up (about half
+a minute in all on n8n 2.47.3), and a run started then is lost. So a workflow that says the same as the one the
+engine has published is not imported again, and an edit saved in n8n's editor and never published stays as it is.
+After a change the install ends only once the doors have answered nine looks in a row (longer than the 15 s n8n takes to read a publish), or says which of them
+do not answer yet. A publish is checked by what n8n says once it has published, and when n8n says
 the change applies only after a restart, the install says so: restart the engine when no run is in progress.
 Whether it holds one is read from n8n's own words (the credential's id, or «No credentials found» on 2.47.3);
 on any other answer the install stops before it gives n8n anything. An install given no `UWU_EGRESS_PROXY`,

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { TikTokCreator } from '@/lib/publishing/options/types';
 
-import type { DraftAccount } from './draft';
+import type { DraftAccount } from '@/lib/publishing/draft';
 import { withCreator, type CreatorState } from './tiktok-creator';
 
 /**

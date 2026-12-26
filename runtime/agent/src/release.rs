@@ -160,6 +160,21 @@ pub enum Action {
     Restart(Component),
 }
 
+impl Action {
+    /// What a release of the whole server does, and so does the way back from one: each component is installed, then each
+    /// is started again.
+    pub fn all() -> impl Iterator<Item = Action> {
+        let every = |action: fn(Component) -> Action| Component::ALL.into_iter().map(action);
+        every(Action::Install).chain(every(Action::Restart))
+    }
+
+    pub(crate) fn component(self) -> Component {
+        match self {
+            Action::Install(component) | Action::Restart(component) => component,
+        }
+    }
+}
+
 /// The artifact's SHA-256, lowercase hex.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Digest(String);
@@ -202,6 +217,11 @@ pub struct Manifest {
 }
 
 impl Manifest {
+    pub(crate) fn installs(&self) -> impl Iterator<Item = Component> + '_ {
+        let installs = |action: &&Action| matches!(action, Action::Install(_));
+        self.actions.iter().filter(installs).map(|action| action.component())
+    }
+
     /// The bytes the signature covers, and the bytes a manifest travels as (`open` reads them back): one field a line,
     /// every field in its own alphabet.
     pub fn canonical_bytes(&self) -> Vec<u8> {

@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -22,6 +23,8 @@ EVERY = SHAPE | SCENE
 TWO = [Interval(0.0, 1.5), Interval(2.0, 3.0)]
 KEPT = 'gte(t,-0.0010)*lt(t,1.4990)+gte(t,1.9990)*lt(t,2.9990)'
 MEASURED = {'input_i': '-20.51', 'input_tp': '-5.20', 'input_lra': '3.40', 'input_thresh': '-30.86', 'target_offset': '0.31'}
+SQUARE = 'scale=trunc(iw*sar/2)*2:ih,setsar=1'
+"""The picture as it is shown, in square pixels, before anything is cropped from it."""
 CAPTIONS = PurePosixPath('/var/lib/uwu-media/runs/r1/captions.ass')
 ASS = """[Script Info]
 ScriptType: v4.00+
@@ -47,9 +50,9 @@ def stream(path: Path) -> dict:
 class GraphTest(unittest.TestCase):
     def test_a_two_interval_follow_plan_keeps_both_stretches_cropped_and_scaled(self) -> None:
         text = render.graph('follow', SHAPE, TWO, None, [])
-        # brought down to the clip's 30 frames a second before the crop and the scale, so a 60-frame source is not
-        # cropped, scaled and sharpened twice as often as the clip shows
-        self.assertEqual(text, f"[0:v]select='{KEPT}',setpts=N/FRAME_RATE/TB,fps=30,crop=608:1080:656:0,scale=1080:1920:flags=lanczos,{render.LOOK}[vout]\n")
+        # put on the clip's 30 frames a second first: a frame's number then says its time whatever rate the source
+        # was recorded at, and a 60-frame source is not cropped, scaled and sharpened twice as often as the clip shows
+        self.assertEqual(text, f"[0:v]fps=30,select='{KEPT}',setpts=N,{SQUARE},crop=608:1080:656:0,scale=1080:1920:flags=lanczos,setsar=1,{render.LOOK}[vout]\n")
 
     def test_the_look_sharpens_with_a_small_kernel_on_the_luma_and_grades_lightly(self) -> None:
         # the first clips were sharpened with `unsharp=5:5:0.45`, which took 26 ms of every frame on customer zero,
@@ -94,7 +97,7 @@ class GraphTest(unittest.TestCase):
         # map works on the pixels the clip keeps, and the scale and the look, made for SDR, come after it
         pq = render.tone_map('smpte2084')
         follow = render.graph('follow', SHAPE, TWO, None, [], hdr='smpte2084')
-        self.assertIn(f'crop=608:1080:656:0,{pq},scale=1080:1920:flags=lanczos,{render.LOOK}[vout]', follow)
+        self.assertIn(f'crop=608:1080:656:0,{pq},scale=1080:1920:flags=lanczos,setsar=1,{render.LOOK}[vout]', follow)
         # the section's transfer, colours and matrix are said outright, so an untagged frame is mapped all the same
         self.assertTrue(pq.startswith('zscale=tin=smpte2084:pin=bt2020:min=bt2020nc:t=linear:npl=203,'), pq)
         self.assertIn('zscale=tin=arib-std-b67:', render.tone_map('arib-std-b67'))
@@ -190,17 +193,17 @@ class GraphTest(unittest.TestCase):
 
     def test_dynamic_switches_to_the_tight_crop_in_its_shots_and_stack_shows_two_panels(self) -> None:
         dynamic = render.graph('dynamic', SHAPE, TWO, None, [Interval(1.5, 2.5)])
-        self.assertIn('split=2[forwide][fortight];[forwide]crop=608:1080:656:0,scale=1080:1920:flags=lanczos[wide];', dynamic)
+        self.assertIn('split=2[forwide][fortight];[forwide]crop=608:1080:656:0,scale=1080:1920:flags=lanczos,setsar=1[wide];', dynamic)
         self.assertIn(f"[wide][tight]overlay=enable='gte(t,1.4990)*lt(t,2.4990)',{render.LOOK}[vout]", dynamic)
         self.assertIn("overlay=enable='0'", render.graph('dynamic', SHAPE, TWO, None, []))
         stack = render.graph('stack', SHAPE, TWO, CAPTIONS, [])
-        self.assertIn('scale=1080:960:flags=lanczos[top];', stack)
+        self.assertIn('scale=1080:960:flags=lanczos,setsar=1[top];', stack)
         self.assertIn(f'[top][bottom]vstack=inputs=2,{render.LOOK},ass=', stack)
 
     def test_a_panel_is_as_wide_as_the_clip_and_lies_over_a_soft_copy_of_its_picture(self) -> None:
         panel = render.graph('panel', SCENE, TWO, CAPTIONS, [])
         self.assertIn('split=2[behind][front];[behind]crop=608:1080:656:0,scale=108:192:flags=area,gblur=', panel)
-        self.assertIn('[front]crop=960:1080:480:0,scale=1080:1216:flags=lanczos[panel];', panel)
+        self.assertIn('[front]crop=960:1080:480:0,scale=1080:1216:flags=lanczos,setsar=1[panel];', panel)
         self.assertIn(f'[backdrop][panel]overlay=0:268,{render.LOOK},ass=', panel, 'the words are drawn over both, once')
 
     def test_a_panel_starts_under_the_platforms_bar_and_a_short_one_ends_where_the_captions_begin(self) -> None:
@@ -262,6 +265,57 @@ class RealRenderTest(unittest.TestCase):
         self.assertAlmostEqual(facts['sound_seconds'], 2.8, delta=0.06)
         self.assertLess(abs(facts['picture_minus_sound_seconds']), 0.06, facts)
         self.assertAlmostEqual(facts['loudness_lufs'], render.TARGET_LUFS, delta=1.5)
+
+    def test_a_source_of_an_uneven_frame_rate_keeps_its_picture_on_its_sound(self) -> None:
+        # a phone in poor light and a screen recorder write fewer frames for a while. Numbering the kept frames as if
+        # the rate were steady moved the picture against the sound by seconds (2.43 s and 5.33 s on 56 s clips)
+        uneven, out, sound = self.folder / 'uneven.mp4', self.folder / 'uneven-clip.mp4', self.folder / 'uneven-sound.wav'
+        media.run([*media.FFMPEG, '-f', 'lavfi', '-i', 'color=c=0x202020:size=640x360:rate=30:duration=12', '-f', 'lavfi', '-i',
+                   'sine=frequency=440:sample_rate=48000:duration=12', '-vf',
+                   "drawbox=enable='between(t,9,9.4)':color=white:t=fill,select='lt(t,3)+gte(t,3)*not(mod(n,3))'",
+                   '-fps_mode', 'vfr', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', str(uneven)])
+        kept = [Interval(0.0, 11.0)]
+        render.master(uneven, sound, kept)
+        render.render(uneven, out, 'follow', {'follow': [218, 0, 202, 360]}, kept, None, self.folder, sound=sound,
+                      progress=lambda fraction: None, log=self.folder / 'ffmpeg.log')
+        lumas = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', str(out), '-vf', 'scale=1:1:flags=area,format=gray',
+                                '-f', 'rawvideo', '-'], capture_output=True, check=True).stdout
+        first = next(index for index, luma in enumerate(lumas) if luma > 128)
+        self.assertAlmostEqual(first / render.OUT_FPS, 9.0, delta=1.5 / render.OUT_FPS)
+
+    def test_every_frame_of_a_clip_has_its_own_place_in_time(self) -> None:
+        # a place reckoned in seconds and back falls a hair short at some frames (123, 245 to 247, 490) and lands on
+        # the frame before it: the encoder then drops one of the two and the picture stutters
+        kept = [Interval(0.0, 9.0)]
+        graph = render.graph('follow', {'follow': [218, 0, 202, 360]}, kept, None, ())
+        long = self.folder / 'long.mp4'
+        media.run([*media.FFMPEG, '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30:duration=9', '-c:v', 'libx264', '-preset', 'ultrafast', str(long)])
+        frames = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', str(long), '-filter_complex', graph, '-map', '[vout]',
+                                 '-fps_mode', 'passthrough', '-f', 'framecrc', '-'], capture_output=True, check=True, text=True).stdout
+        places = [int(line.split(',')[2]) for line in frames.splitlines() if not line.startswith('#')]
+        self.assertEqual(places, list(range(9 * render.OUT_FPS)))
+
+    def test_a_source_of_wide_pixels_leaves_as_a_clip_of_square_ones_in_its_true_shape(self) -> None:
+        # a square drawn on 1440x1080 of wide pixels (4:3): shown 1920 wide, so 240 stored columns are 320 shown ones.
+        # The crop is a third of the way in, on the shown picture, and the clip says its pixels are square
+        wide, out, sound = self.folder / 'wide.mp4', self.folder / 'wide-clip.mp4', self.folder / 'wide-sound.wav'
+        media.run([*media.FFMPEG, '-f', 'lavfi', '-i', 'color=c=black:size=1440x1080:rate=30:duration=2', '-f', 'lavfi', '-i',
+                   'sine=frequency=440:sample_rate=48000:duration=2', '-vf', 'drawbox=x=600:y=420:w=240:h=240:color=white:t=fill,setsar=4/3',
+                   '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', str(wide)])
+        facts = media.probe(wide)
+        self.assertEqual(facts['width'], 1920)
+        kept = [Interval(0.0, 1.5)]
+        render.master(wide, sound, kept)
+        render.render(wide, out, 'follow', {'follow': [656, 0, 608, 1080]}, kept, None, self.folder, sound=sound,
+                      progress=lambda fraction: None, log=self.folder / 'ffmpeg.log')
+        self.assertEqual(stream(out)['sample_aspect_ratio'], '1:1')
+        row = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-i', str(out), '-frames:v', '1', '-vf', 'crop=1080:2:0:959,format=gray',
+                              '-f', 'rawvideo', '-'], capture_output=True, check=True).stdout[:1080]
+        white = sum(luma > 128 for luma in row)
+        self.assertAlmostEqual(white, 320 * 1080 / 608, delta=12, msg='the square is as wide as it is tall, shown')
+        still = self.folder / 'wide.jpg'
+        render.still(wide, still, 'follow', {'follow': [656, 0, 608, 1080]}, 1.0, 1.0, None)
+        self.assertEqual(stream(still)['sample_aspect_ratio'], '1:1')
 
     def test_the_same_encode_writes_the_clips_small_copy(self) -> None:
         # the page plays this one: a tenth of the clip's weight, a keyframe every second, its index first

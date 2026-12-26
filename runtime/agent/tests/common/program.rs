@@ -5,6 +5,9 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
+/// A `systemctl` in a home that has Root's folders beside it (`Recorded::answers`): its units do what Root's do.
+pub const ROOT_S_UNITS: &str = include_str!("units.sh");
+
 pub struct Recorded {
     pub program: PathBuf,
 }

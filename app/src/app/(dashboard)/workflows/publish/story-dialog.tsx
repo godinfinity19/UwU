@@ -19,11 +19,11 @@ import { useClipsSource } from '../clips-source';
 
 import { ClipPreview, type PreviewOverlay } from './clip-preview';
 import { Destinations, firstView, tabIdOf, viewsOf, type View } from './destinations';
-import type { DraftAccount, WhenDraft } from './draft';
+import type { DraftAccount, WhenDraft } from '@/lib/publishing/draft';
 import { Swap } from './motion';
 import { PreviewColumn } from './preview-column';
-import { sendInBrowser } from './send-in-browser';
-import { inSends, pressGate, sentOf } from './send-model';
+import { carrySends } from './send-in-browser';
+import { inSends, pressGate } from './send-model';
 import { SEND_MARK_ID, SendOverlay, type Sending } from './send-progress';
 import { STORY_STEPS, Stepper, type StepId } from './stepper';
 import { buildStoryRequests, DEFAULT_GAP, defaultStory, isStoryPlatform, timelineOf, type GapDraft } from './story-model';
@@ -160,27 +160,11 @@ export function StoryDialog({
       at: 0,
       scheduled: built.requests.every(({ request }) => request.when.mode === 'schedule'),
     });
-    // the page carries the sending: leaving it before the last account has answered would leave the rest unsent
-    const askBeforeLeaving = (event: BeforeUnloadEvent): void => event.preventDefault();
-    window.addEventListener('beforeunload', askBeforeLeaving);
-    try {
-      let answered = 0;
-      for (const { send } of jobs) {
-        setSending((state) => (state ? { ...state, flight: send.accounts.length } : state));
-        // a request that got no answer at all is sent again, as the clip window does (BUG-59)
-        const answer = await sendInBrowser(() => publishing.publish(send.request), send.accounts.length);
-        // the rows of this request are the next ones in order: a story's accounts, after the stories before it
-        const first = answered;
-        answered += send.accounts.length;
-        const at = answered;
-        setSending((state) =>
-          state ? { ...state, at, rows: state.rows.map((row, i) => (i >= first && i < at ? { ...row, sent: sentOf(answer, row.account.id) } : row)) } : state,
-        );
-        void onSent();
-      }
-    } finally {
-      window.removeEventListener('beforeunload', askBeforeLeaving);
-    }
+    await carrySends(
+      jobs.map(({ send }) => ({ accounts: send.accounts, post: () => publishing.publish(send.request) })),
+      (change) => setSending((state) => (state ? change(state) : state)),
+      onSent,
+    );
   };
   // a second press while the first is still sending is ignored: each story goes once
   const send = (): Promise<void> => gate.current.run(sendStories);

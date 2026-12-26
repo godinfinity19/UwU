@@ -14,10 +14,10 @@ import { StatusPill } from '@/components/ui/Pill';
 import { PlatformLogo, platformNameOf } from '@/components/ui/PlatformLogo';
 
 import { isCoverPlatform, resolveCover, willHavePicture, type CoverPick, type Covers } from './cover-model';
+import { finishedInApp } from './draft';
 import {
   facebookAsSent,
   facebookFits,
-  finishedInApp,
   instagramFits,
   pinterestProblem,
   snapchatProblem,
@@ -28,7 +28,7 @@ import {
   type DraftAccount,
   type Problem,
   type WhenDraft,
-} from './draft';
+} from '@/lib/publishing/draft';
 import { Rise } from './motion';
 import { postWords, type PostDrafts } from './post-words';
 import { TikTokAgreement } from './tiktok-panel';

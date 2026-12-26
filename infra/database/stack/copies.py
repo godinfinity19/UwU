@@ -9,6 +9,14 @@
   copies.py check <copy> [--same]      a second database stands up from it, with no network, and is compared with the one
                                        at work; --same: anything different is a failure
   copies.py restore <copy> --replace   puts it in place of the one at work, after a copy of that one
+                                       --without-lost-files: a copy that lacks files is laid back without them, names
+                                       them and ends with 3
+  copies.py engine <copy> <container> <empty folder>
+                                       the n8n engine's own folder as it was then, laid out there (README.md: putting it back)
+
+The n8n engines named in COPIED_ENGINES (settings.env) go along: the database and the encryption key every hour, and the
+files of their runs and their added nodes with them in every copy but the hourly. An engine that cannot be copied never holds the database's copy back: that one
+is pushed, and the run then ends as failed.
 
 Everything is sealed with gpg (AES-256) under BACKUP_KEY before it leaves this machine.
 
@@ -25,6 +33,8 @@ import os
 import pathlib
 import re
 import shutil
+import signal
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -36,9 +46,15 @@ STACK = os.environ.get('UWU_STACK', 'uwu-data')
 COPIES = pathlib.Path(os.environ.get('UWU_COPIES', HOME.parent / 'data-backups'))
 KEEP_HERE = 3
 KINDS = ('daily', 'hourly')
+SENT = pathlib.Path(os.environ.get('UWU_SENT', '/var/lib/uwu-copies'))
+NAMED = 20  # of the files a brought copy lacks, how many are named
+NOT_WHOLE = 3  # how a restore that left files out ends: neither well nor as one that failed
 STAMP = re.compile(r'\d{8}T\d{6}Z')
 SEALED = ('database.tar.gz.gpg', 'vault-key.tar.gpg', 'files.json.gpg')
-room = pathlib.Path(tempfile.mkdtemp(prefix='uwu-copies.', dir='/run'))
+ROLES = '/docker-entrypoint-initdb.d/init-scripts/99-roles.sql'
+ENGINES = 'engines.tar.gz.gpg'
+# in memory, where the key lies while a run works; made once this run is the only one, or the next could clear it
+room = pathlib.Path(f'/run/uwu-copies.{os.getpid()}')
 alone = open('/run/uwu-copies.lock', 'w', encoding='ascii')
 
 
@@ -70,13 +86,21 @@ def gpg(*asked):
 def seal(target, *source):
     """What the commands in source make, one feeding the next, sealed into target. All of them have to end well."""
     line, feed = [], subprocess.DEVNULL
-    for command in (*source, gpg('--symmetric', '--cipher-algo', 'AES256', '--compress-algo', 'none', '-o', target)):
-        line.append(subprocess.Popen([*map(str, command)], stdin=feed, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
-        feed = line[-1].stdout
-    for one in line:
-        trouble = one.stderr.read().decode(errors='replace')
-        if one.wait():
-            sys.exit(f'{one.args[0]} failed: {trouble[-300:]}')
+    try:
+        for command in (*source, gpg('--symmetric', '--cipher-algo', 'AES256', '--compress-algo', 'none', '-o', target)):
+            line.append(subprocess.Popen([*map(str, command)], stdin=feed, stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+            if len(line) > 1:
+                feed.close()  # the next one alone reads it: when that one ends, this one is told and does not wait for ever
+            feed = line[-1].stdout
+        # from the end: when the one that writes gives up, those before it fail because of it
+        for one in reversed(line):
+            trouble = one.stderr.read().decode(errors='replace')
+            if one.wait():
+                sys.exit(f'{one.args[0]} failed: {trouble[-300:]}')
+    finally:
+        for one in line:
+            if one.poll() is None:
+                one.kill()
 
 
 def unseal(source, *into):
@@ -101,36 +125,159 @@ def digest(path):
 
 def stored():
     """Every file the storage service keeps: its content and the notes it leaves on the file itself (type, caching)."""
-    top = volume('files')
-    return [{'path': str(path.relative_to(top)), 'size': path.stat().st_size, 'digest': digest(path),
-             'notes': {note: os.getxattr(path, note).decode() for note in sorted(os.listxattr(path)) if note.startswith('user.')}}
-            for path in sorted(top.rglob('*')) if path.is_file()]
+    top, files = volume('files'), []
+    for path in sorted(top.rglob('*')):
+        try:
+            if path.is_file():
+                files.append({'path': str(path.relative_to(top)), 'size': path.stat().st_size, 'digest': digest(path),
+                              'notes': {note: os.getxattr(path, note).decode() for note in sorted(os.listxattr(path)) if note.startswith('user.')}})
+        except FileNotFoundError:
+            passed_over(path.relative_to(top))
+    return files
+
+
+def passed_over(path):
+    print(f'removed while it was copied: {path}')
+
+
+# ---- the n8n engines
+
+def setting(name):
+    if name in os.environ:
+        return os.environ[name]
+    written = HOME / 'settings.env'
+    lines = written.read_text(encoding='utf-8').splitlines() if written.exists() else []
+    return next((line.split('=', 1)[1].strip().strip("'\"") for line in lines if line.startswith(f'{name}=')), '')
+
+
+def engine_folder(container):
+    """Where an engine keeps what is its own, and whether it runs."""
+    told = json.loads(said('docker', 'inspect', container, stderr=subprocess.DEVNULL))[0]
+    folder = next(one['Source'] for one in told['Mounts'] if one['Destination'] == '/home/node/.n8n')
+    return pathlib.Path(folder), told['State']['Running']
+
+
+def snapshot(folder, runs, into):
+    """The engine's database at one moment, while it goes on writing. One that is stopped left no journal to read beside."""
+    source = sqlite3.connect(f'file:{quoted(str(folder)).replace("%2F", "/")}/database.sqlite?mode=ro{"" if runs else "&immutable=1"}', uri=True, timeout=30)
+    copy = sqlite3.connect(into)
+    with contextlib.closing(source), contextlib.closing(copy):
+        source.backup(copy)
+        copy.execute('pragma journal_mode=delete')
+        if (found := copy.execute('pragma quick_check').fetchone()[0]) != 'ok':
+            raise ValueError(f'its database reads {found[:80]}')
+
+
+def gather(folder, runs, into, with_runs):
+    """What holds one engine together: its database, the key its credentials are sealed with, and its runs' files if asked."""
+    into.mkdir()
+    snapshot(folder, runs, into / 'database.sqlite')
+    shutil.copy2(folder / 'config', into / 'config')
+    for beside in ('storage', 'nodes'):
+        if with_runs and (folder / beside).is_dir():
+            # a run's file may go while the others are read: the copy is made of what stayed
+            with contextlib.suppress(shutil.Error):
+                shutil.copytree(folder / beside, into / beside, symlinks=True)
+    owner = folder.stat()
+    for one in (into, *into.rglob('*')):
+        os.chown(one, owner.st_uid, owner.st_gid, follow_symlinks=False)
+
+
+def take_engines(copy, with_runs):
+    """Seals them into the copy and says what went wrong with any, which is no reason to be without the others."""
+    names, troubles = setting('COPIED_ENGINES').split(), []
+    if not names:
+        return troubles
+    # on the disk and not in memory: an engine's database may be large
+    laid = pathlib.Path(tempfile.mkdtemp(prefix='uwu-engines.', dir=COPIES))
+    try:
+        for name in names:
+            try:
+                gather(*engine_folder(name), laid / name, with_runs)
+            except (subprocess.CalledProcessError, StopIteration, OSError, ValueError, sqlite3.Error) as error:
+                shutil.rmtree(laid / name, ignore_errors=True)
+                troubles.append(f'{name} is not in it: {type(error).__name__} {error}'[:200])
+        if there_are := sorted(one.name for one in laid.iterdir()):
+            seal(copy / ENGINES, ['tar', '-C', laid, '--numeric-owner', '-cf', '-', *there_are], ['gzip', '-1'])
+    finally:
+        shutil.rmtree(laid)
+    return troubles
+
+
+def lay_engine(name, container, folder):
+    copy, target = here(name), pathlib.Path(folder).resolve()
+    if not (copy / ENGINES).exists():
+        sys.exit(f'{name} holds no engines')
+    if not target.is_dir() or any(target.iterdir()):
+        sys.exit(f'{target} is not an empty folder')
+    unseal(copy / ENGINES, 'tar', '-xz', '--numeric-owner', '--strip-components=1', '-C', target, container)
+    owner = (target / 'config').stat()
+    os.chown(target, owner.st_uid, owner.st_gid)
+    with contextlib.closing(sqlite3.connect(f'file:{target}/database.sqlite?immutable=1', uri=True)) as laid:
+        counts = [f"{laid.execute(f'select count(*) from {table}').fetchone()[0]} {word}" for table, word in (('workflow_entity', 'workflows'), ('credentials_entity', 'credentials'), ('execution_entity', 'runs'))]
+    print(f'{container} as it was at {name}: {", ".join(counts)}, in {target}')
 
 
 def pool_name(one):
     return f"files/{hashlib.sha256(one['path'].encode()).hexdigest()}.gpg"
 
 
-def take():
+def take(with_runs=True):
+    """The copy's name, and what could not go into it."""
     began, copy = time.monotonic(), COPIES / time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())
     copy.mkdir(parents=True)
+    try:
+        return fill(copy, with_runs, began)
+    except BaseException:
+        shutil.rmtree(copy, ignore_errors=True)
+        raise
+
+
+def fill(copy, with_runs, began):
     # as the image's own superuser, over the socket inside its container: no password is spoken
     seal(copy / SEALED[0], ['docker', 'exec', f'{STACK}-db-1', 'pg_basebackup', '-U', 'supabase_admin', '-h', '/var/run/postgresql', '-D', '-', '-Ft', '-X', 'fetch', '-c', 'fast'], ['gzip', '-1'])
     seal(copy / SEALED[1], ['tar', '-C', volume('pg-custom'), '-cf', '-', '.'])
     # after the database, so every file it names is in the list
-    listed = room / 'files.json'
     files = stored()
+    write_list(copy, files)
+    troubles = take_engines(copy, with_runs)
+    held_in_it = write_sums(copy)
+    print(f'taken {copy.name} in {time.monotonic() - began:.0f} s: {sum(one.stat().st_size for one in copy.iterdir()) / 1e6:.1f} MB, naming {len(files)} files{", with the engines" if ENGINES in held_in_it else ""}')
+    return copy.name, troubles
+
+
+def write_list(copy, files):
+    listed = room / 'files.json'
     listed.write_text(json.dumps(files), encoding='utf-8')
     seal(copy / SEALED[2], ['cat', listed])
-    (copy / 'SHA256SUMS').write_text(''.join(f'{digest(copy / name)}  {name}\n' for name in SEALED), encoding='ascii')
-    print(f'taken {copy.name} in {time.monotonic() - began:.0f} s: {sum(one.stat().st_size for one in copy.iterdir()) / 1e6:.1f} MB, naming {len(files)} files')
-    return copy.name
+
+
+def write_sums(copy):
+    """The copy's own list of what it holds, and their digests."""
+    held_in_it = [name for name in (*SEALED, ENGINES) if (copy / name).exists()]
+    (copy / 'SHA256SUMS').write_text(''.join(f'{digest(copy / name)}  {name}\n' for name in held_in_it), encoding='ascii')
+    return held_in_it
+
+
+def forget(copy, files, gone):
+    """A file the product removed since the list was made is not asked of the copy any more."""
+    for one in gone:
+        passed_over(one['path'])
+    kept = [one for one in files if one not in gone]
+    write_list(copy, kept)
+    write_sums(copy)
+    return kept
+
+
+def parts(copy):
+    """What this copy holds, by its own list; one made before the engines went along has three."""
+    return [line.split('  ')[1] for line in (copy / 'SHA256SUMS').read_text(encoding='ascii').splitlines()]
 
 
 # ---- the bucket (S3 API of Cloudflare R2, signed by curl)
 
 def bucket(path, *asked, into=None):
-    url = os.environ.get('COPIES_URL') or next((line.split('=', 1)[1].strip() for line in (HOME / 'settings.env').read_text(encoding='utf-8').splitlines() if line.startswith('COPIES_URL=')), '')
+    url = setting('COPIES_URL')
     if not url:
         sys.exit('COPIES_URL is not set')
     # the key goes in over stdin: an argument would show in the list of processes
@@ -176,15 +323,24 @@ def push(name, kind):
     files = json.loads(unseal(copy / SEALED[2], 'cat'))
     held_already = files_there(f'daily/{copies_there()["daily"][-1]}') if kind == 'hourly' and copies_there()['daily'] else {}
     going = [one for one in files if pool_name(one) not in held_already]
+    gone = []
     for one in going:
         sealed = room / 'one.gpg'
-        seal(sealed, ['cat', top / one['path']])
+        try:
+            seal(sealed, ['cat', top / one['path']])
+        except SystemExit:
+            if (top / one['path']).exists():
+                raise
+            gone.append(one)
+            continue
         bucket(f'{kind}/{name}/{pool_name(one)}', '-T', sealed)
         sealed.unlink()
+    if gone:
+        files = forget(copy, files, gone)
     # the list of digests last: a copy without it never finished
-    for part in (*SEALED, 'SHA256SUMS'):
+    for part in (*parts(copy), 'SHA256SUMS'):
         bucket(f'{kind}/{name}/{part}', '-T', copy / part)
-    print(f'pushed {kind}/{name} with {len(going)} of its {len(files)} files; the last nightly copy holds the rest')
+    print(f'pushed {kind}/{name} with {len(going) - len(gone)} of its {len(files)} files; the last nightly copy holds the rest')
 
 
 def bring(name):
@@ -194,16 +350,42 @@ def bring(name):
         sys.exit(f'{name} is not in the bucket')
     copy = COPIES / name
     (copy / 'files').mkdir(parents=True, exist_ok=True)
-    for part in (*SEALED, 'SHA256SUMS'):
+    bucket(f'{kind}/{name}/SHA256SUMS', into=copy / 'SHA256SUMS')
+    for part in parts(copy):
+        if part not in (*SEALED, ENGINES):
+            sys.exit(f'{name} names a part nobody made: {part[:60]}')
         bucket(f'{kind}/{name}/{part}', into=copy / part)
     whole(copy)
     files = json.loads(unseal(copy / SEALED[2], 'cat'))
     lie = files_there(f'{kind}/{name}', *(f'daily/{other}' for other in reversed(kept['daily'])))
-    if lost := [one for one in files if pool_name(one) not in lie]:
-        sys.exit(f'{len(lost)} of its files are nowhere in the bucket')
+    lacking = [one['path'] for one in files if pool_name(one) not in lie]
     for one in files:
-        bucket(lie[pool_name(one)], into=copy / pool_name(one))
-    print(f'brought {kind}/{name} back with its {len(files)} files')
+        if pool_name(one) in lie:
+            bucket(lie[pool_name(one)], into=copy / pool_name(one))
+    if not lacking:
+        print(f'brought {kind}/{name} back with its {len(files)} files')
+        return 0
+    print(f'brought {kind}/{name} back: the database and {len(files) - len(lacking)} of its files')
+    print(f'NOT the whole: {len(lacking)} of its {len(files)} files are nowhere in the bucket:')
+    print(*(f'  {path}' for path in lacking[:NAMED]), sep='\n')
+    if len(lacking) > NAMED:
+        print(f'  and {len(lacking) - NAMED} more')
+    return 1
+
+
+def clear_leftovers():
+    """What a run that was killed could not take away. Under the lock nobody is at work, so all of it is stale."""
+    for folder in pathlib.Path('/run').glob('uwu-copies.*'):
+        if folder.is_dir():
+            shutil.rmtree(folder)
+    if not COPIES.exists():
+        return
+    # the second database a check stands up, and the folder it stands on
+    subprocess.run(['docker', 'rm', '-f', f'{STACK}-return'], capture_output=True)
+    for folder in COPIES.iterdir():
+        unfinished = STAMP.fullmatch(folder.name) and not (folder / 'SHA256SUMS').exists()
+        if unfinished or folder.name.startswith(('uwu-engines.', 'uwu-return.')):
+            shutil.rmtree(folder)
 
 
 def drop_here():
@@ -272,7 +454,7 @@ def second_database(copy):
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def check(name, same=False):
+def check(name, same=False, taken_now=False):
     copy, began = here(name), time.monotonic()
     with second_database(copy) as second:
         then, now = state(second), state(f'{STACK}-db-1')
@@ -281,8 +463,17 @@ def check(name, same=False):
     print(f'{"FAIL" if apart and same else "ok  "} {len(then)} lines about it (rows, functions, rules, rights), {len(apart)} not as in the one at work')
     if apart and same:
         print('\n'.join(sorted(apart))[:1500])
-    lost = [one for one in json.loads(unseal(copy / SEALED[2], 'cat')) if not kept_somewhere(copy, one)]
+    files = json.loads(unseal(copy / SEALED[2], 'cat'))
+    # one taken a moment ago may name a file the product has removed since; an older one is never rewritten
+    if taken_now:
+        top = volume('files')
+        if gone := [one for one in files if not (top / one['path']).exists()]:
+            files = forget(copy, files, gone)
+    lost = [one for one in files if not kept_somewhere(copy, one)]
     print(f'{"FAIL" if lost else "ok  "} every file it names is kept whole: {len(lost)} are not')
+    if ENGINES in parts(copy):
+        inside = unseal(copy / ENGINES, 'tar', '-tz').decode().split()
+        print('ok   the engines in it:', *sorted({one.split('/')[0] for one in inside if one.endswith('/database.sqlite')}))
     return 1 if lost or (apart and same) else 0
 
 
@@ -293,10 +484,30 @@ def kept_somewhere(copy, one):
     return at_work.exists() and digest(at_work) == one['digest']
 
 
-def restore(name):
+def set_passwords(database):
+    """The database comes back with the passwords of the machine it was copied on, and the services hold this one's.
+    What an empty volume runs once says them again, from what the database's container was given."""
+    # neither the database's log nor ours may keep a statement that holds one; the file turns the first of them off
+    done = subprocess.run(['docker', 'exec', database, 'psql', '-U', 'supabase_admin', '-h', '/var/run/postgresql', '-d', 'postgres', '-Xq', '-v', 'ON_ERROR_STOP=1', '-v', 'later=1',
+                           '-c', 'set log_min_error_statement = panic', '-f', ROLES], capture_output=True)
+    if done.returncode:
+        sys.exit("the copy is laid in, but the database did not take the passwords of this server: sign-in, the data API and storage are left stopped")
+
+
+def come_up(containers):
+    """Started is not up: a service that can not sign in starts and fails for ever."""
+    ends = time.monotonic() + int(os.environ.get('UWU_UP_WAIT', '120'))
+    while down := [one for one in containers if said('docker', 'inspect', one, '--format', '{{.State.Health.Status}}') != 'healthy']:
+        if time.monotonic() > ends:
+            sys.exit(f"the copy is laid in, but {', '.join(down)} did not come up: see `docker logs {down[0]}`")
+        time.sleep(1)
+
+
+def restore(name, without_lost=False):
     copy = here(name)
     files = json.loads(unseal(copy / SEALED[2], 'cat'))
-    if lost := [one for one in files if not kept_somewhere(copy, one)]:
+    lost = [one for one in files if not kept_somewhere(copy, one)]
+    if lost and not without_lost:
         sys.exit(f'{len(lost)} of its files are not here: copies.py bring {name}')
     if not subprocess.run(['docker', 'exec', f'{STACK}-db-1', 'pg_isready', '-q'], stderr=subprocess.DEVNULL).returncode:
         print('first, the one at work:', end=' ')
@@ -308,11 +519,20 @@ def restore(name):
             shutil.rmtree(old) if old.is_dir() and not old.is_symlink() else old.unlink()
         unseal(copy / sealed, 'tar', more, '--numeric-owner', '-C', volume(part))
     for one in files:
-        lay(copy, one)
+        if one not in lost:
+            lay(copy, one)
     run('docker', 'start', f'{STACK}-db-1', stdout=subprocess.DEVNULL)
     answers(f'{STACK}-db-1')
+    set_passwords(f'{STACK}-db-1')
     run('docker', 'start', *others, stdout=subprocess.DEVNULL)
-    print(f'restored {name} in {time.monotonic() - began:.0f} s; files that came after it are still on the disk, unnamed')
+    come_up(others)
+    took = f'in {time.monotonic() - began:.0f} s; files that came after it are still on the disk, unnamed'
+    if not lost:
+        print(f'restored {name} {took}')
+        return 0
+    print(f'NOT a whole restore: {name} is laid back without {len(lost)} of its {len(files)} files, {took}')
+    print('the database names these, and they are not here:', *(f"  {one['path']}" for one in lost), sep='\n')
+    return NOT_WHOLE
 
 
 def lay(copy, one):
@@ -327,40 +547,72 @@ def lay(copy, one):
     os.umask(0o077)
 
 
+def sent(kind):
+    """The hour a copy of this kind last reached the bucket whole, for watch.py."""
+    SENT.mkdir(mode=0o700, exist_ok=True)
+    (SENT / kind).touch()
+
+
 def hourly():
-    push(take(), 'hourly')
-    drop_here()
+    name, troubles = take(with_runs=False)
+    drop_here()  # before the push: a bucket that refuses must not fill the disk with a copy an hour
+    push(name, 'hourly')
+    return ended('hourly', troubles)
+
+
+def ended(kind, troubles):
+    """The database's copy is safe by now. One that lacks an engine does not count as sent, so watch.py tells of it."""
+    if troubles:
+        print(*troubles, sep='\n')
+        return 1
+    sent(kind)
+    return 0
 
 
 def nightly():
-    name = take()
-    if check(name):
+    name, troubles = take()
+    if check(name, taken_now=True):
         return 1
-    push(name, 'daily')
     drop_here()
-    return 0
+    push(name, 'daily')
+    return ended('nightly', troubles)
 
 
 def main(asked):
     os.umask(0o077)
     # one at a time: a nightly copy that takes long must not meet the hourly one, nor either of them a restore
     fcntl.flock(alone, fcntl.LOCK_EX)
+    clear_leftovers()
+    room.mkdir()
     match asked:
-        case ['take']: take()
-        case ['hourly']: hourly()
+        case ['take']:
+            _, troubles = take()
+            print(*troubles, sep='\n', end='\n' if troubles else '')
+            return 1 if troubles else 0
+        case ['hourly']: return hourly()
         case ['nightly']: return nightly()
         case ['list']:
             print('here:', *sorted(one.name for one in COPIES.glob('*Z')))
             for kind, copies in copies_there().items():
                 print(f'{kind}:', *copies)
-        case ['bring', name] if STAMP.fullmatch(name): bring(name)
+        case ['bring', name] if STAMP.fullmatch(name): return bring(name)
         case ['check', name]: return check(name)
         case ['check', name, '--same']: return check(name, same=True)
-        case ['restore', name, '--replace']: restore(name)
+        case ['restore', name, '--replace']: return restore(name)
+        case ['restore', name, '--replace', '--without-lost-files']: return restore(name, without_lost=True)
+        case ['engine', name, container, folder] if STAMP.fullmatch(name): lay_engine(name, container, folder)
         case _: sys.exit(__doc__)
 
 
-try:
-    sys.exit(main(sys.argv[1:]))
-finally:
-    shutil.rmtree(room, ignore_errors=True)
+def stop(*_):
+    """Ends the run as an error does, so that what it holds is taken away; a second signal does not cut that short."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    sys.exit('stopped')
+
+
+if __name__ == '__main__':
+    signal.signal(signal.SIGTERM, stop)
+    try:
+        sys.exit(main(sys.argv[1:]))
+    finally:
+        shutil.rmtree(room, ignore_errors=True)

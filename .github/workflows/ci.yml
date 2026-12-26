@@ -120,7 +120,7 @@ jobs:
   # and never exists in CI (ISSUES.md → ME-3).
   memory:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -152,6 +152,11 @@ jobs:
       # and runs on the engine's server.
       - name: Media service tests
         run: npm run media:test
+
+      # What copies and watches our own server (infra/database/stack), Python's standard library only as
+      # well. As root, as its copies are made there.
+      - name: The stack's tests
+        run: sudo env "PATH=${PATH}" npm run stack:test
 
       - name: Memory freshness
         run: npm run memory:strict
@@ -227,9 +232,10 @@ jobs:
         continue-on-error: true
         run: semgrep scan --config .semgrep/rules.yml --metrics=off
 
+  # The unit tests alone take some thirteen minutes on GitHub's two cores.
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
 
     env:
       # `next build` inlines NEXT_PUBLIC_* at build time, so they must exist for

@@ -2,7 +2,6 @@
 Description=The %i sealed copy of the data services
 Requires=docker.service
 After=docker.service network-online.target
-OnFailure=uwu-trouble@%p@%i.service
 
 [Service]
 Type=oneshot

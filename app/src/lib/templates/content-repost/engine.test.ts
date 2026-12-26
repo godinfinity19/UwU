@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MAX_LIST_ITEMS } from '@/lib/engines/limits';
 import { translatorFor } from '@/lib/i18n';
+import { INSIDE_ADDRESS_CODE } from '@/lib/net/private-address';
 
 import {
   askAboutRun,
@@ -742,6 +743,12 @@ describe('askForClip', () => {
       expect((await askForClip(door, run, name)).ok).toBe(false);
     }
     expect(calls).toHaveLength(0);
+  });
+
+  it('says of a host that leads inside once it is connected to what the address check says', async () => {
+    const inside = Object.assign(new Error('inside'), { code: INSIDE_ADDRESS_CODE });
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('fetch failed', { cause: inside })));
+    expect(await askForClip(door, '42', 'clip-1.mp4')).toEqual({ ok: false, error: { kind: 'refused', reason: 'resolvesPrivate' } });
   });
 
   it('gives the engine a minute to begin its answer', async () => {

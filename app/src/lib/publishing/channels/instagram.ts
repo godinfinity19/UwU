@@ -1,7 +1,8 @@
 import 'server-only';
 
+import type { MessageKey } from '@/lib/messages';
 import type { MetaAuth } from '@/lib/meta/graph';
-import { instagramContainerStatus, instagramPermalink, publishInstagramContainer, startInstagramReel, type InstagramStart } from '@/lib/meta/reels';
+import { instagramContainerStatus, instagramPermalink, publishInstagramContainer, startInstagramReel, type ContainerCode, type InstagramStart } from '@/lib/meta/reels';
 
 import { imageTypeOf } from '../images';
 import { dropKeptCover, keptCoverAddress } from '../kept-covers';
@@ -12,7 +13,7 @@ import { platformLogLine, saidNo } from '../platform-error';
 import { settlePublication } from '../publications';
 
 import { ended, iso, keptUnder, metaAuthFor, metaSourceFor, ONCE_A_MINUTE_MS, optionalCover, refused, refusedAtPublishing, refusedInProcessing, restedFor, tellCoverLost, unread } from './shared';
-import type { AdvanceStep, Delivery, Prepared, PublishingChannel, PublishOutcome, SendStep } from './types';
+import type { AdvanceStep, ContainerStep, Delivery, Prepared, PublishingChannel, PublishOutcome, SendStep } from './types';
 
 /**
  * ── A clip as an Instagram Reel (ADR-108, ADR-117, ADR-151) ──────────────────
@@ -130,6 +131,19 @@ async function advanceContainer(step: AdvanceStep): Promise<void> {
   }
 }
 
+/** Which of Meta's words settle whether a container's post is up; under `IN_PROGRESS`, or none at all, it may go up yet. */
+const IS_UP: Partial<Record<ContainerCode, boolean>> = { PUBLISHED: true, FINISHED: false, ERROR: false, EXPIRED: false };
+
+/** Whether a container's post is already on the account, as Meta says it now; a word that settles nothing sends nothing. */
+async function containerIsUp({ orgId, account, containerId }: ContainerStep): Promise<boolean | MessageKey> {
+  const auth = metaAuthFor(account);
+  if (!auth) return 'pub.err.notSetUp';
+  const status = await instagramContainerStatus(containerId, auth);
+  if (status.ok) return IS_UP[status.value.code] ?? 'pub.err.notAsked';
+  await unread(orgId, account, status.error, `Instagram container ${containerId} could not be read from Meta before its clip was sent again`);
+  return 'pub.err.notAsked';
+}
+
 export const instagramChannel: PublishingChannel = {
   holds: 'control-plane',
   prepare: (delivery) => {
@@ -144,4 +158,5 @@ export const instagramChannel: PublishingChannel = {
   // Meta asks for a container's status once a minute; the row's last touch says when it was asked
   readyToAsk: (item, now) => item.container_id !== null && restedFor(item.updated_at, ONCE_A_MINUTE_MS, now),
   advance: advanceContainer,
+  isUp: containerIsUp,
 };

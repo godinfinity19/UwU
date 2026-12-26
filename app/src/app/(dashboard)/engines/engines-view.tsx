@@ -47,8 +47,9 @@ type Connecting = { engine: BuiltEngineId; choosable: boolean };
  */
 export function EnginesView() {
   const t = useT();
-  const { view } = useWorkspace();
-  const mayConnect = can(useRole(), 'engines.manage');
+  const { view, connectionsUnread } = useWorkspace();
+  // no offer over connections that were not read: the one asked for may be there already
+  const mayConnect = can(useRole(), 'engines.manage') && !connectionsUnread;
   const [connecting, setConnecting] = useState<Connecting | null>(null);
   const built = view.engines.flatMap((e) => (isBuiltEngine(e.entry.id) ? [{ id: e.entry.id, engine: e }] : []));
   const locked = view.engines.filter((e) => !isBuiltEngine(e.entry.id));
@@ -100,8 +101,10 @@ export function EnginesView() {
 /** `onConnect` is null for a role that may not connect an engine — the offer is not made, rather than refused. */
 function EngineContainer({ engine, onConnect }: { engine: EngineView; onConnect: (() => void) | null }) {
   const t = useT();
+  const { connectionsUnread } = useWorkspace();
   const name = ENGINE_REGISTRY[engine.entry.id].name;
   const n = engine.connections.length;
+  const none = t(connectionsUnread ? 'state.incomplete.title' : 'eng.noConnections');
 
   return (
     <Card className="h-full">
@@ -116,13 +119,13 @@ function EngineContainer({ engine, onConnect }: { engine: EngineView; onConnect:
           </div>
         </div>
         <StatusPill tone={engine.connectedCount > 0 ? 'ok' : engine.errorCount > 0 ? 'bad' : 'muted'} icon={false}>
-          {n === 0 ? t('eng.noConnections') : t('eng.connections', { n })}
+          {n === 0 ? none : t('eng.connections', { n })}
         </StatusPill>
       </header>
 
       {n === 0 ? (
         <div className="mt-4 flex flex-col items-start gap-3 rounded-card border border-dashed border-ink-300 bg-white/40 p-4">
-          <p className="text-body text-ink-600">{t('eng.noConnections')}</p>
+          <p className="text-body text-ink-600">{none}</p>
           {onConnect ? (
             <Button size="sm" variant="solid" icon="plus" onClick={onConnect}>
               {t('eng.form.title', { name })}

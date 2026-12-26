@@ -2,7 +2,7 @@ import { TEMPLATE_ORDER, isTemplateId, type TemplateId } from '@/lib/templates/c
 import { workflowPageOf } from '@/lib/templates/pages';
 import type { WorkflowInstall, WorkflowRun } from '@/lib/workspace/types';
 
-import { lacksItsFile } from './clips-model';
+import { lacksItsFile } from '@/lib/runs/status';
 
 /**
  * ── The Workflows list, as rows (ADR-114, the owner's Miro board, frame 01) ──

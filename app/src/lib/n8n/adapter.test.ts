@@ -255,6 +255,36 @@ describe('isIdle', () => {
     expect(await engine.isIdle(creds)).toEqual({ ok: true, value: false })
   })
 
+  it('is false of a busy engine that refuses one of the words, and never true: n8n before 2.20 does not know `new`', async () => {
+    const refusesNew = (running: unknown[]) =>
+      respond((url) => (statusAsked(url) === 'new' ? json({ message: 'must be equal to one of the allowed values' }, 400) : json({ data: statusAsked(url) === 'running' ? running : [], nextCursor: null })))
+    refusesNew([{ id: 7, workflowId: 1, status: 'running' }])
+    expect(await engine.isIdle(creds)).toEqual({ ok: true, value: false })
+    refusesNew([])
+    const res = await engine.isIdle(creds)
+    expect(!res.ok && res.error.kind).toBe('rejected')
+  })
+
+  it('leaves aside a run that only waits when it is told to, and no other: n8n keeps that one through a restart', async () => {
+    holding(['waiting'])
+    expect(await engine.isIdle(creds, { waitsAside: true })).toEqual({ ok: true, value: true })
+    expect(calls.map((c) => statusAsked(c.url))).not.toContain('waiting')
+    for (const held of ['new', 'running']) {
+      holding([held])
+      expect({ held, idle: await engine.isIdle(creds, { waitsAside: true }) }).toEqual({ held, idle: { ok: true, value: false } })
+    }
+    // a run that was queued as the first question came is running as the second does
+    holding(['running', 'running'])
+    expect(await engine.isIdle(creds, { waitsAside: true })).toEqual({ ok: true, value: false })
+  })
+
+  it('asks no second question of an engine whose answer never came: each would wait as long again', async () => {
+    respond(() => new Response(new ReadableStream({ pull: (body) => body.error(new Error('cut off')) })))
+    const res = await engine.isIdle(creds)
+    expect(!res.ok && res.error.kind).toBe('unreachable')
+    expect(new Set(calls.map((c) => statusAsked(c.url)))).toEqual(new Set(['new']))
+  })
+
   it('is never a guess: an engine that does not answer one of the questions has not said it is idle', async () => {
     respond((url) => (statusAsked(url) === 'running' ? json({ message: 'boom' }, 500) : json({ data: [], nextCursor: null })))
     const res = await engine.isIdle(creds)

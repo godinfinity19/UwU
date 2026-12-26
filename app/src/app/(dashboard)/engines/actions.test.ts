@@ -129,6 +129,13 @@ describe('connectEngine', () => {
     expect(writes()).toHaveLength(0)
   })
 
+  it('stores nothing for a host that led inside only once it was connected to, and says so in the same words', async () => {
+    state.adapter.probe.mockResolvedValue({ ok: false, error: { kind: 'refused', reason: 'resolvesPrivate' } })
+    expect(await connect()).toEqual({ ok: false, key: 'url.refused.resolvesPrivate' })
+    expect(writes()).toHaveLength(0)
+    expect(state.published).toEqual([])
+  })
+
   it('refuses an address that already has a working connection without sending the key', async () => {
     expect(await connect({ base_url: STORED_HOST })).toEqual({ ok: false, key: 'engine.form.duplicate' })
     expect(state.adapter.probe).not.toHaveBeenCalled()
@@ -243,8 +250,10 @@ describe('syncEngineRuns', () => {
   it('upserts each run once, every row carrying this organization and connection, linked to its install', async () => {
     state.role = 'member'
     state.db.tables.workflow_installs = [
-      { id: 'install-mine', org_id: ORG, connection_id: CONN, engine_workflow_id: 'wf-1' },
-      { id: 'install-theirs', org_id: OTHER_ORG, connection_id: CONN, engine_workflow_id: 'wf-2' },
+      { id: 'install-mine', org_id: ORG, connection_id: CONN, engine_workflow_id: 'wf-1', status: 'active' },
+      // its twin, marked removed when the two were settled (0059): read after it, so it would win
+      { id: 'install-twin', org_id: ORG, connection_id: CONN, engine_workflow_id: 'wf-1', status: 'removed' },
+      { id: 'install-theirs', org_id: OTHER_ORG, connection_id: CONN, engine_workflow_id: 'wf-2', status: 'active' },
     ]
     state.adapter.listRuns.mockResolvedValue({ ok: true, value: [run('r-1', 'wf-1'), run('r-2', 'wf-2')] })
 
@@ -283,6 +292,26 @@ describe('syncEngineRuns', () => {
     await syncEngineRuns(CONN)
     const rows = writes()[0]?.values as Row[]
     expect(rows.map((r) => [r.engine_run_id, r.status, r.finished_at])).toEqual([['reporting', 'failed', '2026-10-23T08:00:03.000Z']])
+  })
+
+  // n8n's list gives no reason for a failure: one kept from the run's own report must survive a press of Sync
+  it('never replaces a stored reason by nothing, and clears it for a run that succeeded', async () => {
+    const failed = (id: string) => ({ org_id: ORG, connection_id: CONN, engine_run_id: id, status: 'failed', finished_at: '2026-10-23T08:00:09.000Z', error: 'pick: no-moments', progress: { seq: 9 } })
+    state.db.tables.workflow_runs = [failed('silent'), failed('redone')]
+    state.db.unique = { workflow_runs: ['connection_id', 'engine_run_id'] }
+    state.adapter.listRuns.mockResolvedValue({
+      ok: true,
+      value: [{ ...run('silent', 'wf-1'), status: 'failed' }, run('redone', 'wf-1'), { ...run('new', 'wf-1'), status: 'failed', error: 'encode: ffmpeg-stopped' }],
+    })
+
+    await syncEngineRuns(CONN)
+
+    const errorOf = (id: string) => state.db.tables.workflow_runs?.find((r) => r.engine_run_id === id)?.error
+    expect([errorOf('silent'), errorOf('redone'), errorOf('new')]).toEqual(['pick: no-moments', null, 'encode: ffmpeg-stopped'])
+    // PostgREST writes null into a column that one row of a batch names and another does not: no batch may mix them
+    for (const upsert of writes().filter((q) => q.op === 'upsert')) {
+      expect(new Set((upsert.values as Row[]).map((r) => 'error' in r)).size).toBe(1)
+    }
   })
 
   // The guard is in the write itself, so a run event that lands between the sync's read and its write wins.
@@ -607,6 +636,27 @@ describe('a stored connection is read by the server alone (ADR-204)', () => {
     expect(logged()).toContain('reading engine_connections failed: 42501')
     expect(state.adapter.probe).not.toHaveBeenCalled()
     expect(writes()).toHaveLength(0)
+  })
+})
+
+describe('a test whose key was replaced while it ran', () => {
+  it('keeps nothing of the old key’s answer over the new one, and says so', async () => {
+    const replaced = { api_key_ciphertext: 'sealed(new-key)', status: 'connected', last_error: null }
+    state.adapter.probe.mockImplementation(async () => {
+      state.db.tables.engine_connections = [connection(replaced)]
+      return { ok: false, error: { kind: 'unauthorized' } }
+    })
+
+    expect(await testEngineConnection(CONN)).toEqual({ ok: false, key: 'engine.err.changed' })
+    expect(state.db.tables.engine_connections?.[0]).toMatchObject(replaced)
+  })
+
+  it('says a result that could not be kept was not kept', async () => {
+    serverLog()
+    state.db.failures['engine_connections:update'] = { code: '57014', message: 'timeout' }
+    state.adapter.probe.mockResolvedValue(accepted(3))
+
+    expect(await testEngineConnection(CONN)).toMatchObject({ ok: false, key: 'err.saveFailed' })
   })
 })
 

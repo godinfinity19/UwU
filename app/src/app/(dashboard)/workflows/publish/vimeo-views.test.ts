@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { DraftAccount } from './draft';
+import type { DraftAccount } from '@/lib/publishing/draft';
 import { viewsAllowed, withVimeoViews, type VimeoViewsRead } from './vimeo-views';
 
 /**

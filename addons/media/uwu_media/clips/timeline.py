@@ -135,7 +135,7 @@ def _kept_intervals(facts: dict, words: list[dict], silences: list[dict], edit: 
              for hold in edit.get('holds', [])]
     kept = edl.keep_intervals(start, end, silences, holds=holds,
                               longest_pause=edit.get('longest_pause', LONGEST_PAUSE), breath=edit.get('breath', BREATH))
-    return edl.snap_to_frames(kept, facts['fps'])
+    return edl.snap_to_frames(kept, edl.OUT_FPS)  # the render cuts its frames on the clip's rate, not the source's
 
 
 def _caption_events(words: list[dict], edit: dict, intervals: list[edl.Interval], first_word: int) -> list[dict]:

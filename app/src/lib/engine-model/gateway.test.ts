@@ -1,7 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+import ts from 'typescript';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EditorAsk, EditorError, EditorModel } from '@/lib/editor/port';
 import { editorFail, editorOk } from '@/lib/editor/port';
+import { UPLOAD_LIMITER } from '@/lib/guardrails/edge-limiter';
 import { _clearRateLimits } from '@/lib/guardrails/rate-limit';
 import { fakeRooms } from '@/test/fake-rooms';
 import { fakeClient, fakeDatabase, type FakeDatabase } from '@/test/fake-supabase';
@@ -34,7 +39,7 @@ vi.mock('@/lib/crypto/encryption', () => ({
 vi.mock('@/lib/editor/router', () => ({ editorFor: async () => state.model, editorReady: () => state.model !== null }));
 vi.mock('@/lib/urls', () => ({ dashboardUrl: () => 'https://dashboard.example.com' }));
 
-const { answerModelAsk, withinKnocks } = await import('./gateway');
+const { answerModelAsk, KNOCKS_A_MINUTE, withinKnocks } = await import('./gateway');
 const { SOUND_MAX_BYTES } = await import('./answer');
 type GatewayAnswer = Awaited<ReturnType<typeof answerModelAsk>>;
 /** The JSON an answer carries: every hook is answered in JSON. */
@@ -159,9 +164,27 @@ describe('the model\'s gateway for an engine\'s workflow (ADR-166)', () => {
   });
 
   it('keeps every address to its knocks, whatever it carries, and counts another address apart', async () => {
-    for (let knock = 0; knock < 30; knock += 1) expect(await withinKnocks('203.0.113.7')).toBe(true);
+    for (let knock = 0; knock < KNOCKS_A_MINUTE; knock += 1) expect(await withinKnocks('203.0.113.7')).toBe(true);
     expect(await withinKnocks('203.0.113.7')).toBe(false);
     expect(await withinKnocks('198.51.100.9')).toBe(true);
+  });
+
+  it('has knocks enough for two videos of six hours whose sounds one server sends at the same moment', () => {
+    expect(KNOCKS_A_MINUTE).toBeGreaterThanOrEqual(2 * 36);
+  });
+
+  it('counts them on a shared counter that takes as many in a minute, in both Workers', async () => {
+    const asked: string[] = [];
+    const limiter = { limit: async ({ key }: { key: string }) => (asked.push(key), { success: asked.length < 2 }) };
+    worker.env = { [UPLOAD_LIMITER]: limiter };
+    expect([await withinKnocks('203.0.113.7'), await withinKnocks('203.0.113.7')]).toEqual([true, false]);
+    expect(new Set(asked)).toEqual(new Set(['engine-model:address:203.0.113.7']));
+    type Counter = { name: string; simple: { limit: number; period: number } };
+    for (const file of ['wrangler.jsonc', 'wrangler.production.jsonc']) {
+      const path = fileURLToPath(new URL(`../../../${file}`, import.meta.url));
+      const { config } = ts.parseConfigFileTextToJson(path, readFileSync(path, 'utf8')) as { config?: { ratelimits?: Counter[] } };
+      expect(config?.ratelimits?.find((entry) => entry.name === UPLOAD_LIMITER)?.simple, file).toEqual({ limit: KNOCKS_A_MINUTE, period: 60 });
+    }
   });
 
   it('keeps every run\'s pass to its allowance', async () => {

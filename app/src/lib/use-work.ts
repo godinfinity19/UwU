@@ -12,15 +12,18 @@ import { useCallback, useState } from 'react';
  * reaches the router. A form's own `action` is a transition whatever it calls: a form that waits on anything but our own
  * database takes this hook in its `onSubmit` instead (`engines/use-engine-form.ts`).
  */
-export function useWork(): readonly [going: boolean, start: (work: () => Promise<void>) => void] {
+export function useWork(): readonly [going: boolean, start: <T>(work: () => Promise<T>) => Promise<T | undefined>] {
   const [going, setGoing] = useState(0);
   const [failure, setFailure] = useState<{ readonly error: unknown } | null>(null);
   if (failure) throw failure.error;
 
-  const start = useCallback((work: () => Promise<void>) => {
+  const start = useCallback(<T,>(work: () => Promise<T>) => {
     setGoing((n) => n + 1);
-    void work()
-      .catch((error: unknown) => setFailure({ error }))
+    return work()
+      .catch((error: unknown) => {
+        setFailure({ error });
+        return undefined;
+      })
       .finally(() => setGoing((n) => n - 1));
   }, []);
   return [going > 0, start];

@@ -27,8 +27,11 @@ export function release(server: string, generation: number, sequence: number, ar
   return { manifest: lines.join('\n'), signature: randomBytes(64).toString('hex'), artifact }
 }
 
-/** As the tables' owner: the next release of a server's present generation, reserved and kept. Answers its number. */
-export async function issueRelease(db: PGlite, server: string): Promise<number> {
+/**
+ * As the tables' owner: the next release of a server's present generation, reserved and kept, over its customer's work
+ * where its operator said so (0054). Answers its number.
+ */
+export async function issueRelease(db: PGlite, server: string, { overWork = false }: { overWork?: boolean } = {}): Promise<number> {
   const reserved = await db.query<{ verdict: string; sequence: number; generation: number }>(
     `select r.verdict, r.sequence, a.generation from public.ops_allocations a, lateral public.ops_release_reserve(a.server_id, a.generation) r where a.server_id = $1`,
     [server],
@@ -36,7 +39,8 @@ export async function issueRelease(db: PGlite, server: string): Promise<number> 
   const { verdict, sequence, generation } = reserved.rows[0] ?? {}
   if (verdict !== 'reserved' || !sequence || !generation) throw new Error(`a release of ${server}: ${verdict}`)
   const { manifest, signature, artifact } = release(server, generation, sequence)
-  const kept = await db.query<{ verdict: string }>(`select public.ops_release_keep($1, $2, $3, $4, $5, $6) as verdict`, [
+  const keep = overWork ? 'ops_release_keep_over_work' : 'ops_release_keep'
+  const kept = await db.query<{ verdict: string }>(`select public.${keep}($1, $2, $3, $4, $5, $6) as verdict`, [
     server,
     generation,
     sequence,

@@ -4,7 +4,7 @@ import { fail, ok } from '@/lib/action-result';
 import type { AccountFacts } from '@/lib/publishing/account-facts';
 
 import { factOf, inRequests, readable, readsFrom, type AccountRead } from './account-reads';
-import type { DraftAccount } from './draft';
+import type { DraftAccount } from '@/lib/publishing/draft';
 
 /**
  * What the window makes of its one read (ADR-155): which accounts it asks about, how one answer becomes each

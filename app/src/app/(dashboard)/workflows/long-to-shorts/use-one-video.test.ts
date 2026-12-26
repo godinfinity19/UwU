@@ -53,7 +53,7 @@ vi.mock('react', async (original) => ({
   },
 }));
 vi.mock('../clips-source', () => ({ useClipsSource: () => host.source }));
-vi.mock('../upload/upload-provider', () => ({ useUploads: () => host.uploads }));
+vi.mock('@/components/uploads/upload-provider', () => ({ useUploads: () => host.uploads }));
 vi.mock('@/lib/workspace/provider', () => ({ useWorkspace: () => ({ view: { data: { installs: host.installs } }, retry: host.retry }) }));
 vi.mock('./customise-model', async (original) => ({
   ...(await original<typeof Choices>()),
@@ -155,6 +155,18 @@ describe('one video, from its file to its run', () => {
 
     await render().process();
     expect(render().failure).toBeNull();
+  });
+
+  // the run may well have been made: "try again in a moment" would say it was not
+  it('says a start that got no answer may have been made', async () => {
+    host.source.start.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    render().onReady(READY);
+    await settle();
+
+    await expect(render().process()).rejects.toThrow('Failed to fetch');
+
+    expect(render().failure).toEqual(fail('err.unanswered'));
+    expect(host.uploads.start).not.toHaveBeenCalled();
   });
 
   it('drops a refusal when the file changes', async () => {
