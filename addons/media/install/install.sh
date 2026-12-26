@@ -251,9 +251,9 @@ Promise.all(doors.map(shut)).then((all) => {
 JS
 }
 
-# n8n's command line tells a running engine nothing: the engine takes a publish up some seconds later (2.47.3:
-# about 12), and until it takes an import up the old doors still answer. So after a change they are believed
-# only once they have answered several looks in a row.
+# n8n's command line tells a running engine nothing: the engine reads what it left every 15 s (2.47.3,
+# publicationOutboxPollIntervalMs), and until then the doors from before still answer. So after a change they are
+# believed only once they have answered for longer than that: nine looks in a row, sixteen seconds of waits.
 await_doors() { # <how many looks in a row>
   local answered=0 closed=''
   for _ in $(seq 1 45); do
@@ -264,7 +264,7 @@ await_doors() { # <how many looks in a row>
   echo "the engine does not answer yet at the workflow's doors: ${closed:-it could not be asked}. A run started now is lost: look again before one is"
 }
 
-LOOKS_AFTER_A_CHANGE=5
+LOOKS_AFTER_A_CHANGE=9
 looks=1
 if published_as_given; then
   echo "== the workflow $WORKFLOW_ID: the engine has published this very one, and it is not imported again"
