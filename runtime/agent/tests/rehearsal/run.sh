@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# A server's first boot, stopped twice in the middle, six releases, a reboot and one more without the agent, with a Docker
-# that fails its first start at both, on a real systemd with cloud-init, polkit, Docker and the packages of Ubuntu's
-# archive, in a container made for it: `first-boot.sh` shows what the first boot asks for, this shows what comes of it. By
-# hand, after a change to the document, the program, a unit or a component's file; it needs Docker, python3, Ubuntu's
-# archive and ghcr.io, and about ten minutes.
+# A server's first boot, stopped twice in the middle, seven releases, a reboot and one more without the agent, with a
+# Docker that fails its first start at both, on a real systemd with cloud-init, polkit, Docker and the packages of
+# Ubuntu's archive, in a container made for it: `first-boot.sh` shows what the first boot asks for, this shows what comes
+# of it. By hand, after a change to the document, the program, a unit or a component's file; it needs Docker, python3,
+# Ubuntu's archive and ghcr.io, five gigabytes of disk and about twenty minutes.
 #
 # Everything it makes is named uwu-agent-trial-* and is taken away at the end, unless KEEP=1 leaves it to be looked at.
 # What a container cannot show: AppArmor, which the kernel may lack, what a power cut takes with it that was not on the
@@ -52,8 +52,8 @@ docker run --detach --name "$HOST" --hostname "$HOST" --stop-signal SIGRTMIN+3 \
   "$HOST" sh -c 'mount --make-rshared / && exec /sbin/init' >/dev/null
 
 on_host() { docker exec "$HOST" "$@"; }
-# waits for <command…> to be so on the host, as long as a slow archive may take
-until_so() { timeout 1800 sh -c 'until docker exec "$@" >/dev/null 2>&1; do sleep 1; done' - "$HOST" "$@"; }
+# waits for <command…> to be so on the host, as long as a slow archive and all its releases may take
+until_so() { timeout 5400 sh -c 'until docker exec "$@" >/dev/null 2>&1; do sleep 1; done' - "$HOST" "$@"; }
 
 # Everything on the host stops at once, and it is started again from what is on its disk.
 stop_and_start() { docker kill "$HOST" >/dev/null && "$@" && docker start "$HOST" >/dev/null; }

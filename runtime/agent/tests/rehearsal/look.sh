@@ -3,7 +3,7 @@
 # machine nobody can sign in to says it on its console, and in `journalctl --unit uwu-rehearsal-look`.
 #
 # USAGE  bash look.sh [<part>...]   first_boot: what the first boot left, once it has come to its end; releases: what
-#                                   six releases do, which it issues; still_runs: what an earlier boot installed;
+#                                   seven releases do, which it issues; still_runs: what an earlier boot installed;
 #                                   outlives_the_agent: the same with the agent taken away, where it asks for nothing.
 #                                   With none, what this boot is for
 set -uo pipefail
@@ -11,6 +11,9 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 COMPONENTS=(engine media vault-runtime)
 ENGINE=uwu-engine-n8n-1
+# the container the agent asks of each, and where
+declare -A CONTAINER=([engine]=$ENGINE [media]=uwu-media-media-1)
+declare -A DOOR=([engine]=5678/healthz/readiness [media]=8080/healthz)
 missing=0
 
 # shows <what holds> <command…>
@@ -155,22 +158,33 @@ first_boot() {
 # The agent asks as it starts, and otherwise within five minutes.
 issues() { python3 "$HERE/release.py" "$@" && systemctl restart uwu-agent.service; }
 
-is_ready() { curl --silent --fail --output /dev/null http://127.0.0.1:5678/healthz/readiness; }
+is_well() { curl --silent --fail --output /dev/null "http://127.0.0.1:${DOOR[$1]}"; }
 
-# engine_answers [<seconds>], or as long as the agent would give it
-engine_answers() {
-  waits "${1:-$(patience)}" is_ready && return
+# answers <component> [<seconds>], or as long as the agent would give it
+answers() {
+  waits "${2:-$(patience)}" is_well "$1" && return
   docker ps --all
-  journalctl --output cat --lines 20 --unit uwu-component@engine.service
+  journalctl --output cat --lines 20 --unit "uwu-component@$1.service"
   return 1
 }
 
-# the image of its release, at the loopback alone
-runs_as_released() {
-  local image port
-  image=$(docker inspect --format '{{.Config.Image}}' "$ENGINE") && port=$(docker port "$ENGINE") || return 1
-  echo "$image at $port"
-  [ "${image##*@}" = "$1" ] && [ "$port" = '5678/tcp -> 127.0.0.1:5678' ]
+# image_that_is <what it is there for> (`variants.py`)
+image_that_is() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$HERE/images/digests.json" "$1"; }
+
+# runs <component> <what its image is there for>, at the loopback alone
+runs() {
+  local port=${DOOR[$1]%%/*} image bound
+  image=$(docker inspect --format '{{.Config.Image}}' "${CONTAINER[$1]}") && bound=$(docker port "${CONTAINER[$1]}") || return 1
+  echo "$image at $bound"
+  [ "${image##*@}" = "$(image_that_is "$2")" ] && [ "$bound" = "$port/tcp -> 127.0.0.1:$port" ]
+}
+
+# is_off <component>, as one is that the release of its host does not name
+is_off() {
+  local left
+  left=$(docker compose --project-name "uwu-$1" ps --quiet) || return 1
+  echo "$left"
+  [ -z "$left" ] && [ ! -e "/var/lib/uwu-stacks/$1.env" ]
 }
 
 # With a key of its own it would make another once a power cut took its settings, and open nothing it had sealed.
@@ -193,18 +207,21 @@ is_not_begun() { ! grep "^begun r$1 " /var/lib/uwu-agent/journal; }
 # stands <the id of a run> <how>, as n8n says it
 stands() { [ "$(python3 "$HERE/work.py" stand "$1")" = "$2" ]; }
 
-bring_images() { shows 'the images its releases run are kept for the registry' sh "$HERE/images.sh" "$HERE/images"; }
+# A customer's work, from its webhook to its end.
+does_work() {
+  local run
+  run=$(python3 "$HERE/work.py" begin 1) && waits 60 stands "$run" success
+}
 
-# Of the two made for this (`variants.py`).
-image_that_is() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$HERE/images/variants.json" "$1"; }
+bring_images() { shows 'the images its releases run are kept for the registry' sh "$HERE/images.sh" "$HERE/images"; }
 
 # A release that changes what the engine runs, at a moment when a customer's work is under way: its images come, and
 # nothing of it is begun before that work has ended.
 a_release_waits_for_work() {
-  local newer=$1 since run
+  local since run
   since=$(running)
   touch "$HERE/busy"
-  shows 'a release of another image is issued' issues 2 "$newer"
+  shows 'a release of another image is issued' issues 2 another
   shows 'its image is brought first' says uwu-agent '"event":"release_brought"' "$(release_ends_within)"
   run=$(python3 "$HERE/work.py" begin 25 25)
   shows 'work of the customer is under way' stands "$run" running
@@ -214,51 +231,76 @@ a_release_waits_for_work() {
   rm "$HERE/busy"
   shows 'the agent asks again by itself, and the product hears it is well' \
     heard '"release": 2, "ended": "healthy"' $((300 + $(release_ends_within)))
-  shows 'the engine runs as released' runs_as_released "$newer"
+  shows 'the engine runs as released' runs engine another
   shows 'what was done before is still known to it' stands "$run" success
 }
 
-# A release that comes up and never answers, issued while the registry is down.
-a_release_is_taken_back() {
-  local before=$1 elsewhere=$2 since
+# A release that moves the engine's data on and brings a media service that never answers, issued while the registry is
+# down. The version before does not start on that data, so the engine, which works, runs on, and the rest goes back.
+an_engine_that_moved_on_stays() {
+  local since run
   since=$(running)
+  run=$(python3 "$HERE/work.py" begin 0)
   touch "$HERE/registry-down"
-  shows 'a release is issued while the registry is down' issues 3 "$elsewhere"
-  shows 'its image does not come, and the log says what the service manager answered' \
+  shows 'a release of a later version is issued while the registry is down' issues 3 later mute
+  shows 'its images do not come, and the log says what the service manager answered' \
     says uwu-agent '"why":"images","answer":"Job for uwu-fetch@engine.service failed' 300
-  shows 'it is not begun without it' is_not_begun 3
+  shows 'it is not begun without them' is_not_begun 3
   shows 'nor was the engine stopped' is_untouched_since "$since"
   rm "$HERE/registry-down"
-  shows 'once the registry is up it is begun, does not answer and is taken back, and the product hears of it' \
-    heard '"release": 3, "ended": "rolled_back"' $((300 + $(patience) + $(release_ends_within)))
-  shows 'the engine is what it was before it' runs_as_released "$before"
+  shows 'once the registry is up it is begun, its media service never answers, and the product hears it is stuck' \
+    heard '"release": 3, "ended": "stuck"' $((300 + $(patience) + $(release_ends_within)))
+  shows 'the media service left again' is_off media
+  shows 'the engine runs on in the later version' runs engine later
+  shows 'it answers' answers engine
+  shows 'what was done before is still known to it' stands "$run" success
+  shows 'and new work is done' does_work
+  since=$(running)
+  shows 'a release of the version before is issued' issues 4 another
+  shows 'it is refused, and the product hears why' heard '"release": 4, "ended": "refused", "why": "incompatible"' 60
+  shows 'nothing ran for it' is_untouched_since "$since"
 }
 
-releases() {
-  local digest newer since
-  digest=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["manifests"][0]["digest"])' "$HERE/images/index.json")
-  newer=$(image_that_is newer)
-  shows 'a release is issued' issues 1 "$digest"
-  shows 'it brings the engine, and the product hears it is well' \
-    heard '"release": 1, "ended": "healthy"' "$(release_ends_within)"
-  shows 'the engine runs as released, at the loopback alone' runs_as_released "$digest"
-  shows 'its database is ready' engine_answers
-  shows 'it seals with the key its host made for it' seals_with_the_key_it_was_given
-  shows 'a customer has work for it' python3 "$HERE/work.py" ready
-  a_release_waits_for_work "$newer"
-  a_release_is_taken_back "$newer" "$(image_that_is elsewhere)"
+an_engine_that_hangs_is_started_anew() {
+  local since
   since=$(running)
-  shows 'a release of the image it runs is issued' issues 4 "$newer"
-  shows 'the product hears it is well' heard '"release": 4, "ended": "healthy"' "$(release_ends_within)"
-  shows 'the engine was not stopped for it' is_untouched_since "$since"
-  shows 'an engine that hangs is sent a release of the same image' sent_to_one_that_hangs 5 "$newer"
+  shows 'an engine that hangs is sent a release of the image it runs, with a media service' \
+    sent_to_one_that_hangs 5 later media
   shows 'which has it started anew, and the product hears it is well' \
     heard '"release": 5, "ended": "healthy"' "$(release_ends_within)"
   shows 'it was started for it' was_started_since "$since"
-  shows 'its database is ready again' engine_answers
+  shows 'its database is ready again' answers engine
+  shows 'the media service runs as released, at the loopback alone' runs media media
+}
+
+# A release of the image the engine runs, which is not stopped for it, on or back.
+a_release_is_taken_back() {
+  local since
   since=$(running)
-  shows 'a release of another signer is issued' issues 6 "$digest" "$(printf '%064d' 0)"
-  shows 'it is refused, and the product hears why' heard '"release": 6, "ended": "refused", "why": "unsigned"' 60
+  shows 'a release with a media service that never answers is issued' issues 6 later mute
+  shows 'it is taken back, and the product hears of it' \
+    heard '"release": 6, "ended": "rolled_back"' $(($(patience) + $(release_ends_within)))
+  shows 'the media service is what it was before it' runs media media
+  shows 'it answers' answers media
+  shows 'the engine was not stopped for any of it' is_untouched_since "$since"
+}
+
+releases() {
+  local since
+  shows 'a release is issued' issues 1 first
+  shows 'it brings the engine, and the product hears it is well' \
+    heard '"release": 1, "ended": "healthy"' "$(release_ends_within)"
+  shows 'the engine runs as released, at the loopback alone' runs engine first
+  shows 'its database is ready' answers engine
+  shows 'it seals with the key its host made for it' seals_with_the_key_it_was_given
+  shows 'a customer has work for it' python3 "$HERE/work.py" ready
+  a_release_waits_for_work
+  an_engine_that_moved_on_stays
+  an_engine_that_hangs_is_started_anew
+  a_release_is_taken_back
+  since=$(running)
+  shows 'a release of another signer is issued' issues 7 later media --seed "$(printf '%064d' 0)"
+  shows 'it is refused, and the product hears why' heard '"release": 7, "ended": "refused", "why": "unsigned"' 60
   shows 'nothing ran for it' is_untouched_since "$since"
   echo "facts  AppArmor: $(docker inspect --format '{{.AppArmorProfile}}' "$ENGINE"); cgroup $(docker info --format '{{.CgroupVersion}}')"
   echo "facts  $(docker stats --no-stream --format '{{.Name}}: {{.MemUsage}}, {{.PIDs}} processes' "$ENGINE")"
@@ -301,41 +343,44 @@ is_cured_by_a_new_start() {
   while_its_port_is_taken docker start "$ENGINE"
   docker start "$ENGINE"
   echo "Docker started it with the port '$(docker port "$ENGINE")'"
-  systemctl restart uwu-component@engine.service && engine_answers
+  systemctl restart uwu-component@engine.service && answers engine
 }
 
 is_kept_from_its_port() {
   shows 'the engine starts while its port is taken, and fails' fails_for_its_port
-  shows 'it comes back by itself once the port is free' engine_answers
+  shows 'it comes back by itself once the port is free' answers engine
   shows 'one that Docker started without its port is cured by a new start' is_cured_by_a_new_start
 }
 
 still_runs() {
   shows 'nothing of the first boot is done again' is_not_done_again
-  shows 'what was installed runs again' engine_answers
+  shows 'what was installed runs again' answers engine
+  shows 'and the media service beside it' answers media
   shows 'the engine seals with the same key' seals_with_the_key_it_was_given
   shows 'Docker dies and comes back within seconds' dies_and_comes_back
-  shows 'and the engine with it' engine_answers
+  shows 'the engine with it' answers engine
+  shows 'and the media service' answers media
   is_kept_from_its_port
 }
 
-# What is left to start the engine once a server is its customer's, who took the agent away. Nothing is asked of a unit
+# What is left to start them once a server is its customer's, who took the agent away. Nothing is asked of a unit
 # here, or this look would have started what it looks for.
 outlives_the_agent() {
   shows 'the agent is gone' is_gone
-  shows 'what was installed runs again without it' runs_by_itself
+  shows 'what was installed runs again without it' runs_by_itself engine
+  shows 'and the media service beside it' runs_by_itself media
   shows 'the engine seals with the same key' seals_with_the_key_it_was_given
 }
 
 is_gone() { [ ! -e /usr/local/bin/uwu-agent ] && [ ! -e /etc/systemd/system/uwu-agent.service ]; }
 
 runs_by_itself() {
-  if ! waits 60 systemctl is-active --quiet uwu-component@engine.service; then
-    systemctl status --no-pager uwu-component@engine.service
+  if ! waits 60 systemctl is-active --quiet "uwu-component@$1.service"; then
+    systemctl status --no-pager "uwu-component@$1.service"
     return 1
   fi
   # as long as a machine slower than a server may take: the setting that says so went with the agent
-  engine_answers 900
+  answers "$1" 900
 }
 
 if [ $# = 0 ]; then

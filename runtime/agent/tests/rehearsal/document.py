@@ -2,7 +2,7 @@
 """Writes the first-boot document of a rehearsal: the product's own (`tests/contract/first-boot`), with the product and
 its registry stood in for on the host itself, since a machine made for this has no route to them, and a look at what
 comes of it at every boot (`stand.sh`). cloud-init takes it whole, in the container `run.sh` starts, or on any Ubuntu
-24.04 made for this and thrown away after, which must reach Ubuntu's archive, and ghcr.io for the engine's image
+24.04 made for this and thrown away after, which must reach Ubuntu's archive, and ghcr.io for the engine's images
 (`images.sh`). Its power may be cut at any moment of it.
 
 USAGE  python3 runtime/agent/tests/rehearsal/document.py <program> [<seconds>] > user-data
