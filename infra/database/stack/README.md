@@ -89,7 +89,7 @@ An engine's copy holds its database and the key its credentials are sealed with;
 nodes and what it stores beside its runs' files. The database is written anew into the copy (`vacuum into`), so what the engine
 has deleted is in no copy: SQLite leaves a deleted row's bytes in the engine's own file. No copy holds the files of a run (`storage/workflows/*/executions/*/binary_data`, nor anything of a `binaryData` folder an older n8n left, which
 it goes on writing to and no copy gathers):
-a run laid back is there as a record, without its files. A copy made before 2026-12-26 still holds them and opens as before. It is laid into an empty folder, looked at, and only then takes the place of the one at work, which is moved aside and
+a run laid back is there as a record, without its files. A copy an older `copies.py` made still holds them and opens as before. It is laid into an empty folder, looked at, and only then takes the place of the one at work, which is moved aside and
 never deleted:
 
 ```bash
