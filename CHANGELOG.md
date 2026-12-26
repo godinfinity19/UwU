@@ -107,6 +107,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   stylesheet it builds is the same byte for byte.
 
 ### Fixed
+- **The test of a server that must not start without its key no longer finds one in the runner (`ME-407`).** `ci.yml`
+  hands every test a stand-in key, so that one test had been red there while the Deploy's was green. No product code changed.
 - **A run whose page was closed ends in the dashboard too (`BUG-123` → `CL-348`, ADR-238).** Its row learned where it
   stood only from a page that followed it, or from an automation. Once a minute the engines that answered their health
   check are now asked about the runs of ours nobody has heard of, and the answer is kept as a page's read keeps it.

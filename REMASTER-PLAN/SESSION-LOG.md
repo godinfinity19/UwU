@@ -25145,3 +25145,28 @@ entries:
     evidence: >-
       401 unsigned, 400 ask, 401 not-a-consumer; the script lives outside the repository and goes with the move's tools.
 ```
+
+## 2026-12-26 · claude/our-servers · A red scan nobody had read
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      Five scans of this branch ended red today, and the last verdict of none of them was read before now.
+    why: >-
+      Each merge waited for the scans of secrets, code and memory, and left the job with the tests to run on, since the
+      Deploy runs the same tests. That job ended red every time, on one test, and nobody went back to it (ME-407).
+    evidence: >-
+      ci.yml runs 51908895880, 51912478887, 51914891246, 51924403833 and 51929206434; found by listing the runs after
+      the last merge.
+  - kind: measurement
+    what: >-
+      The red was the test's surroundings and not the product.
+    why: >-
+      The job hands every test a stand-in key, so a server that must refuse to start without one found one and started.
+      On the real server the key comes from its sealed file alone. Set by hand here, the same variable made the same
+      test red, and the test now takes the variable away before it starts.
+    evidence: >-
+      app/origin/server.test.ts, 1 of 6 red under the variable, 6 of 6 green with and without it after the mend; the
+      Deploy ran the same tests green each time.
+```
