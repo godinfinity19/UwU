@@ -5,6 +5,7 @@
 //! uwu-agent setup                lays the files a host runs it by, so a host is brought one file (ADR-208)
 //! uwu-agent fetch <component>    Root's one-shot: brings the images one component would run by the release handed over
 //! uwu-agent install <component>  Root's one-shot: installs one component of the release the agent handed over
+//! uwu-agent take <component>     a component's own unit: starts it on the images that install told it of, if any
 //! ```
 //!
 //! `run` reads what its service manager hands it (`Start::read`), then turns until it is stopped or turned away. A stop
@@ -14,7 +15,7 @@
 //! and refuses, which a person must look at; 69 for a disk that did not answer and 74 for a line it could not write,
 //! after which its service manager starts it again (`deploy/uwu-agent.service`).
 //!
-//! The others end by the same codes, Root's one-shots with 69 for images that could not be brought too.
+//! The others end by the same codes, with 69 for images that could not be brought or started too.
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -23,10 +24,11 @@ use std::thread;
 use std::time::Duration;
 
 use uwu_agent::{
-    lay_host_files, now_ms, Component, Fsync, Installer, Log, NotInstalled, ProductDoor, Program, Start, Systemd, Turn,
-    Unready,
+    lay_host_files, now_ms, Component, Fsync, Installer, Log, NotInstalled, NotTaken, ProductDoor, Program, Start,
+    Systemd, Taker, Turn, Unready,
 };
 
+const DOCKER: &str = "/usr/bin/docker";
 const USAGE: u8 = 64;
 const UNAVAILABLE: u8 = 69;
 const IO_ERROR: u8 = 74;
@@ -43,6 +45,7 @@ fn main() -> ExitCode {
         ["setup"] => setup(),
         ["fetch", name] => one_shot("fetch", name, |root, component| root.fetch(component)),
         ["install", name] => one_shot("install", name, |root, component| root.install(component)),
+        ["take", name] => take(name),
         _ => usage(),
     };
     ended.unwrap_or_else(|_| ExitCode::from(IO_ERROR))
@@ -52,7 +55,7 @@ fn usage() -> io::Result<ExitCode> {
     // nothing is left to say when standard error is closed
     let _ = writeln!(
         io::stderr(),
-        "usage: uwu-agent run|setup|fetch|install engine|media|vault-runtime"
+        "usage: uwu-agent run|setup|fetch|install|take engine|media|vault-runtime"
     );
     Ok(ExitCode::from(USAGE))
 }
@@ -63,6 +66,13 @@ fn setup() -> io::Result<ExitCode> {
         return Ok(ExitCode::from(UNAVAILABLE));
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// A folder the service manager names in the program's environment.
+fn folder(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name)
+        .map(PathBuf::from)
+        .filter(|folder| folder.is_absolute())
 }
 
 /// What Root is started for by the unit of one component, `word` in the log. An error is a line that could not be
@@ -76,15 +86,10 @@ fn one_shot(
         return usage();
     };
     let mut log = Log::new(io::stdout());
-    let folder = |name| {
-        std::env::var_os(name)
-            .map(PathBuf::from)
-            .filter(|folder| folder.is_absolute())
-    };
-    let (Some(credentials), Some(stacks), Some(shapes)) = (
+    let (Some(credentials), Some(stacks), Some(told)) = (
         folder("CREDENTIALS_DIRECTORY"),
         folder("STATE_DIRECTORY"),
-        folder("CONFIGURATION_DIRECTORY"),
+        folder("RUNTIME_DIRECTORY"),
     ) else {
         log.refused(
             now_ms(),
@@ -96,8 +101,8 @@ fn one_shot(
     let installer = Installer {
         credentials: &credentials,
         stacks: &stacks,
-        shapes: &shapes,
-        docker: Path::new("/usr/bin/docker"),
+        told: &told,
+        docker: Path::new(DOCKER),
         disk: &Fsync,
     };
     match run(&installer, component) {
@@ -108,6 +113,43 @@ fn one_shot(
         }
         Err(NotInstalled::NoImages) => log.no_images(now_ms(), component)?,
         Err(NotInstalled::Disk(error)) => log.unavailable(now_ms(), &error)?,
+    }
+    Ok(ExitCode::from(UNAVAILABLE))
+}
+
+/// An error is a line that could not be written.
+fn take(name: &str) -> io::Result<ExitCode> {
+    let Ok(component) = Component::named(name) else {
+        return usage();
+    };
+    let mut log = Log::new(io::stdout());
+    let (Some(told), Some(stacks), Some(shapes)) = (
+        folder("RUNTIME_DIRECTORY"),
+        folder("STATE_DIRECTORY"),
+        folder("CONFIGURATION_DIRECTORY"),
+    ) else {
+        log.refused(
+            now_ms(),
+            "take",
+            "the folders the service manager names (uwu-component@.service)",
+        )?;
+        return Ok(ExitCode::from(CONFIG));
+    };
+    let taker = Taker {
+        told: &told,
+        stacks: &stacks,
+        shapes: &shapes,
+        docker: Path::new(DOCKER),
+        disk: &Fsync,
+    };
+    match taker.take(component) {
+        Ok(()) => return Ok(ExitCode::SUCCESS),
+        Err(NotTaken::Refused(why)) => {
+            log.refused(now_ms(), "take", why)?;
+            return Ok(ExitCode::from(CONFIG));
+        }
+        Err(NotTaken::NotStarted) => log.not_started(now_ms(), component)?,
+        Err(NotTaken::Disk(error)) => log.unavailable(now_ms(), &error)?,
     }
     Ok(ExitCode::from(UNAVAILABLE))
 }

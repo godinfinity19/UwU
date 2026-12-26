@@ -23,7 +23,7 @@ fn release(number: u8, rollback: Option<u8>) -> Issued {
     naming(&[Engine, Media], number, rollback)
 }
 
-/// A host whose media service was installed from each of these in turn.
+/// A host whose media service was started by each of these in turn.
 fn after(releases: &[Issued]) -> Root {
     let root = Root::handed(&enrollment(Some(&signer_hex())), &releases[0]);
     for release in releases {
@@ -35,7 +35,7 @@ fn after(releases: &[Issued]) -> Root {
 
 fn installs(root: &Root, release: &Issued, component: Component) {
     root.hand(release);
-    root.install(component).unwrap_or_else(|e| panic!("{e:?}"));
+    root.install_and_start(component);
 }
 
 /// Neither brought nor installed: nothing of the host changes, and Docker hears nothing.
@@ -46,6 +46,7 @@ fn refuses(root: &Root, release: &Issued, component: Component) {
         assert!(matches!(ended, Err(NotInstalled::Refused(_))), "{ended:?}");
     }
     assert_eq!(root.files(), before);
+    assert_eq!(root.told_files(), Vec::<String>::new());
     assert_eq!(root.docker.asked(), Vec::<String>::new());
 }
 
@@ -108,14 +109,12 @@ fn what_one_component_was_installed_from_says_nothing_of_another() {
 #[test]
 fn the_number_is_kept_before_the_component_is_told_of_its_images() {
     let root = after(&[release(1, None)]);
-    let shape = root.shapes().join("media.yaml");
+    let told = root.told().join("media.env");
     // no file takes the place of a folder, so what comes after the number fails
-    fs::remove_file(&shape).unwrap_or_else(|e| panic!("{e}"));
-    fs::create_dir(&shape).unwrap_or_else(|e| panic!("{e}"));
+    fs::create_dir(&told).unwrap_or_else(|e| panic!("{e}"));
     root.hand(&release(2, None));
     assert!(matches!(root.install(Media), Err(NotInstalled::Disk(_))));
-    assert_eq!(root.files(), ["media.env 1"]);
-    fs::remove_dir(&shape).unwrap_or_else(|e| panic!("{e}"));
+    fs::remove_dir(&told).unwrap_or_else(|e| panic!("{e}"));
     root.docker.asked();
 
     refuses(&root, &release(1, None), Media);

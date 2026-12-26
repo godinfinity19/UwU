@@ -14,7 +14,7 @@ use common::platter::{unless_it_goes_down, Reached};
 use common::root::Root;
 use common::server::{with_media, Server};
 use common::NOW;
-use uwu_agent::{Component, Durable, Ended, Fsync, NotInstalled};
+use uwu_agent::{Component, Durable, Ended, Fsync, NotInstalled, NotTaken};
 
 const BOTH: [Component; 2] = [Component::Engine, Component::Media];
 const ENGINE: &str = include_str!("../deploy/stacks/engine.yaml");
@@ -171,10 +171,13 @@ fn a_release_that_was_reported_is_not_applied_again() {
     }
 }
 
-// ── Root's install ──────────────────────────────────────────────────────────
+// ── Root's install, and the start after it ──────────────────────────────────
 
+/// A host whose Docker does whatever it is asked.
 fn prepared() -> Root {
-    Root::prepared(&enrollment(Some(&signer_hex())))
+    let mut root = Root::prepared(&enrollment(Some(&signer_hex())));
+    root.docker.program = PathBuf::from("/bin/true");
+    root
 }
 
 /// Release `number` of the engine and the media service, which names nothing to go back to.
@@ -188,42 +191,54 @@ fn install_images(root: &Root, component: Component, number: u8, version: char) 
     root.install(component)
 }
 
-/// The component is installed from release `number` until the power goes, after `syncs`; before that it was `stopped`
-/// once, after so many. Whether it stood to its end.
-fn is_installed(root: &Root, (component, number): (Component, u8), stopped: Option<u32>, syncs: u32) -> bool {
+fn runs(component: Component, number: u8) -> Vec<String> {
+    vec![format!("{}.env {number}", component.name())]
+}
+
+/// The component started on release `number`, as the agent has it done and does it again: it is told of the release
+/// unless it was, or runs by it already.
+fn start(root: &Root, component: Component, number: u8, at: &str) {
+    if ![root.told_files(), root.files()].contains(&runs(component, number)) {
+        install(root, component, number).unwrap_or_else(|e| panic!("{at}: {e:?}"));
+    }
+    root.take(component).unwrap_or_else(|e| panic!("{at}: {e:?}"));
+}
+
+/// The component is started on release `number` until the power goes, after `syncs`; before that it was `stopped` once,
+/// after so many. Whether it stood to its end.
+fn is_started(root: &Root, (component, number): (Component, u8), stopped: Option<u32>, syncs: u32) -> bool {
     let mut stood = false;
     for lasts in stopped.into_iter().chain([syncs]) {
         root.disk.platter.lasts.set(Some(lasts));
-        let install = || install(root, component, number).unwrap_or_else(|e| panic!("{e:?}"));
-        stood = unless_it_goes_down(install).is_some();
+        stood = unless_it_goes_down(|| start(root, component, number, "to its end")).is_some();
     }
     root.cut();
     stood
 }
 
-/// The syncs of an install of a component that was here before.
-const SYNCS: u32 = 9;
+/// The syncs of an install and a start of a component that was here before.
+const SYNCS: u32 = 12;
 
-/// A component that runs by release 1 is installed from release 2, and the power goes at each sync of that, with each
-/// of these names on the disk: it has the one or the other whole, `check` holds, and release 2 can be installed still.
+/// A component that runs by release 1 is started on release 2, and the power goes at each sync of that, with each of
+/// these names on the disk: it has the one or the other whole, `check` holds, and it can be started on release 2 still.
 fn wherever_the_power_goes(component: Component, each: &[Reached], check: impl Fn(&Root, bool, &str)) {
-    let runs = |number: u8| vec![format!("{}.env {number}", component.name())];
     for (which, reached) in each.iter().enumerate() {
         for stopped in std::iter::once(None).chain((0..SYNCS).map(Some)) {
             for syncs in 0.. {
                 let root = prepared();
-                install(&root, component, 1).unwrap_or_else(|e| panic!("{e:?}"));
+                start(&root, component, 1, "the first");
                 root.disk.platter.reached.set(Some(*reached));
-                let is_done = is_installed(&root, (component, 2), stopped, syncs);
+                let is_done = is_started(&root, (component, 2), stopped, syncs);
 
                 let at = format!("names {which}, stopped {stopped:?}, sync {syncs}");
                 let found = root.files();
-                let has_second = found == runs(2);
-                assert!(has_second || found == runs(1) && !is_done, "{at}: {found:?}");
+                let has_second = found == runs(component, 2);
+                assert!(has_second || found == runs(component, 1) && !is_done, "{at}: {found:?}");
                 check(&root, has_second, &at);
-                install(&root, component, 2).unwrap_or_else(|e| panic!("{at}: {e:?}"));
+                start(&root, component, 2, &at);
+                assert_eq!(root.files(), runs(component, 2), "{at}");
                 if is_done {
-                    assert_eq!(syncs, SYNCS, "{at}");
+                    assert!(stopped.is_some() || syncs == SYNCS, "{at}");
                     break;
                 }
             }
@@ -272,8 +287,49 @@ fn an_engine_that_has_newer_images_has_never_forgotten_the_ones_before() {
     });
 }
 
-/// The key a component starts with, once it can be started: it is told of its images last, and by then it has the rest of
-/// what it runs by.
+/// The syncs that put a component back which Docker could not start, and those that have one leave which was not here.
+const SYNCS_BACK: u32 = 4;
+const SYNCS_OUT: u32 = 1;
+
+/// Until it is back a host that goes down starts it on the newer images, as one that went down a moment later would: from
+/// there nobody can say whether it did before, so it counts as an engine that ran by them.
+#[test]
+fn an_engine_that_is_being_put_back_runs_by_the_one_or_the_other() {
+    let starts_no_second =
+        r#"case "$*" in *--detach*) case "$IMAGE_N8N" in *2) exit 1;; esac;; *' ps '*) echo created;; esac"#;
+    for (was_here, all) in [(true, SYNCS + SYNCS_BACK), (false, FIRST_SYNCS + SYNCS_OUT)] {
+        for (reached, syncs) in [NONE, ALL]
+            .into_iter()
+            .flat_map(|names| (0..=all).map(move |syncs| (names, syncs)))
+        {
+            let root = Root::prepared(&enrollment(Some(&signer_hex())));
+            if was_here {
+                start(&root, Component::Engine, 1, "the first");
+            }
+            let before = root.files();
+            root.docker.answers(starts_no_second);
+            root.disk.platter.reached.set(Some(reached));
+            root.disk.platter.lasts.set(Some(syncs));
+            let ended = unless_it_goes_down(|| {
+                install(&root, Component::Engine, 2).unwrap_or_else(|e| panic!("{e:?}"));
+                root.take(Component::Engine)
+            });
+            root.cut();
+
+            let at = format!("was here {was_here}, sync {syncs}: {ended:?}");
+            let is_done = matches!(ended, Some(Err(NotTaken::NotStarted)));
+            assert_eq!(is_done, syncs == all, "{at}");
+            let found = root.files();
+            let has_second = found == runs(Component::Engine, 2);
+            assert!(found == before || has_second && !is_done, "{at}: {found:?}");
+            let again = install_images(&root, Component::Engine, 2, '1');
+            let is_refused = matches!(again, Err(NotInstalled::Refused(_)));
+            assert_eq!(is_refused, was_here && has_second, "{at}");
+        }
+    }
+}
+
+/// The key a component starts with, once it can be started: its images are the last of what it runs by.
 fn key_it_starts_with(root: &Root, component: Component, at: &str) -> Option<String> {
     if root.files().is_empty() {
         return None;
@@ -293,8 +349,8 @@ fn is_a(name: &OsStr, kind: &str) -> bool {
     Path::new(name).extension().is_some_and(|ending| ending == kind)
 }
 
-/// The syncs of the first install of a component, whose key is made with it.
-const FIRST_SYNCS: u32 = 10;
+/// The syncs of the first install and start of a component, whose key is made with it.
+const FIRST_SYNCS: u32 = 11;
 
 /// On a host the component was never on, where nothing of an older release makes up for what the power took.
 #[test]
@@ -321,15 +377,15 @@ fn a_component_can_be_started_only_once_it_has_all_it_runs_by_and_its_key_is_the
     }
 }
 
-/// Whether the first install of the component stood to its end.
+/// Whether the first start of the component stood to its end.
 fn is_started_right(component: Component, reached: Reached, stopped: Option<u32>, syncs: u32, at: &str) -> bool {
     let root = prepared();
     root.disk.platter.reached.set(Some(reached));
-    let is_done = is_installed(&root, (component, 1), stopped, syncs);
+    let is_done = is_started(&root, (component, 1), stopped, syncs);
 
     let key = key_it_starts_with(&root, component, at);
     assert!(key.is_some() || !is_done, "{at}");
-    install(&root, component, 1).unwrap_or_else(|e| panic!("{at}: {e:?}"));
+    start(&root, component, 1, at);
     let now = key_it_starts_with(&root, component, at);
     assert!(key.is_none() || key == now, "{at}: another key");
     if is_done && stopped.is_none() {

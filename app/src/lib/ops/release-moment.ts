@@ -20,18 +20,22 @@ import { askWhetherIdle, connectionOf, engineOf, isOnItsWay, isOwnRunOpen, lastH
  * issued (`over_work`).
  *
  * What is known is the product's own word first, a start on its way or a run of its own that has not ended, and then the
- * engine's. An engine that does not answer has not said that nothing runs: one answer is soon missed, and the next one
- * names the run that was under way all along. While the minute's own check still hears it, it is up, and its runs may be.
- * Otherwise its silence holds a release until it has lasted (`SILENT_FOR_MS`, kept in `unheard_since`), and the release
- * may then be the very thing it cures; where the journal says that no engine can be up, there is nothing to wait for. A
- * server with no engine connected has nobody to ask. What the database does not say is no word either way: nothing is
- * begun on it.
+ * engine's. One that answers that it will not say is up, and counts as at work. One that does not answer has not said
+ * that nothing runs: one answer is soon missed, and the next one names the run that was under way all along. While the
+ * minute's own check still hears it, it is up, and its runs may be. Otherwise its silence holds a release until it has
+ * lasted (`SILENT_FOR_MS`, kept in `unheard_since`), and the release may then be the very thing it cures. A host the
+ * last release left stuck may have an engine that is down for good, or the one it had, at work as before: there a short
+ * silence is enough (`SILENT_AFTER_STUCK_MS`), and one answer missed is not. Where none has ended on the disk the server
+ * has now, there is no engine of ours to wait for. A server with no engine connected has nobody to ask. What the
+ * database does not say is no word either way: nothing is begun on it.
  */
 
 /** How long a release waits for its customer's work, from when it was issued: a drain waits as long (`DRAIN_LIMIT_MS`). */
 export const HELD_FOR_MS = 6 * 60 * 60_000;
 /** How long an engine has said nothing before its silence is taken for none: an engine that starts again answers sooner. */
 export const SILENT_FOR_MS = 30 * 60_000;
+/** The same on a host the last release left stuck: a tunnel that blinks is back sooner, and a cure is not kept waiting long. */
+export const SILENT_AFTER_STUCK_MS = 5 * 60_000;
 
 /** A release its host asks for: the server its manifest names, and its number there. */
 export type Waiting = { readonly server: string; readonly release: number };
@@ -59,7 +63,7 @@ async function decide(waiting: Waiting, nowMs: number): Promise<Moment> {
   const server = { server_id: waiting.server, org_id: kept.org_id };
   const connectionId = await connectionOf(server);
   const word = await wordOn(server, connectionId, nowMs);
-  if (word === 'unheard') return (await isExplained(server)) ? 'now' : onSilence(waiting, kept, nowMs);
+  if (word === 'unheard') return onSilence(waiting, kept, await silenceThatCounts(server), nowMs);
   if (kept.unheardMs !== null) await noteSilence(waiting, false);
   if (word === 'idle') return 'now';
   return nowMs - kept.keptMs < HELD_FOR_MS ? 'later' : putOff(waiting);
@@ -96,13 +100,11 @@ async function wordOn(server: ServerOf, connectionId: string | null, nowMs: numb
   return heardMs !== null && nowMs - heardMs < SILENT_FOR_MS ? 'busy' : 'unheard';
 }
 
-/**
- * Whether the journal says that no engine of the server's can be up: none of its releases has ended on the disk it has
- * now, or the last one that did left its host stuck.
- */
-async function isExplained(server: ServerOf): Promise<boolean> {
+/** How long a silence has to last before it is taken for none, or null where there is no engine of ours to be silent yet. */
+async function silenceThatCounts(server: ServerOf): Promise<number | null> {
   const ended = await lastEndOn(server);
-  return ended === null || ended === 'stuck';
+  if (ended === null) return null;
+  return ended === 'stuck' ? SILENT_AFTER_STUCK_MS : SILENT_FOR_MS;
 }
 
 /** How the last release its host began ended, of those since its disk was emptied by a reinstall a provider took (0054). */
@@ -134,10 +136,11 @@ async function lastEndOn({ server_id, org_id }: ServerOf): Promise<OpsReleaseRow
   return last.data && last.data.generation >= (emptied.data?.generation ?? 0) ? last.data.ended : null;
 }
 
-/** A silence nothing explains holds the release until it has lasted: the first time is kept, and an answer lets it go. */
-async function onSilence(waiting: Waiting, { unheardMs }: Kept, nowMs: number): Promise<Moment> {
+/** A silence holds the release until it has lasted as long as it must: the first time is kept, and an answer lets it go. */
+async function onSilence(waiting: Waiting, { unheardMs }: Kept, countsAfterMs: number | null, nowMs: number): Promise<Moment> {
+  if (countsAfterMs === null) return 'now';
   if (unheardMs === null) await noteSilence(waiting, true);
-  return unheardMs !== null && nowMs - unheardMs >= SILENT_FOR_MS ? 'now' : 'later';
+  return unheardMs !== null && nowMs - unheardMs >= countsAfterMs ? 'now' : 'later';
 }
 
 async function noteSilence({ server, release }: Waiting, unheard: boolean): Promise<void> {

@@ -113,11 +113,26 @@ fn root_s_one_shot_is_handed_what_the_agent_keeps_and_what_the_first_boot_left()
     );
     // a host brought no sign-in still installs: systemd fails a unit whose credential is not there, unless one is set
     assert_eq!(values(install, "SetCredential"), ["config.json:{}"]);
-    // the two folders a component is run from, each the one its unit reads
-    for key in ["StateDirectory", "ConfigurationDirectory"] {
-        assert_eq!(values(install, key), ["uwu-stacks"]);
-        assert_eq!(values(install, &format!("{key}Mode")), ["0755"]);
+    // of the folders a component is run from, the one that says what it is to run by next and the one of what it has run
+    let folders = ["StateDirectory", "ConfigurationDirectory", "RuntimeDirectory"].map(|key| values(install, key));
+    assert_eq!(folders, [vec!["uwu-stacks"], vec![], vec!["uwu-stacks"]]);
+}
+
+/// Anybody on the host may read them, the agent among them, and only Root writes there. What a component is told stands
+/// in the host's memory, where it outlives the program that told it and no reboot.
+#[test]
+fn root_s_folders_are_the_same_for_whoever_tells_a_component_and_for_the_component() {
+    let laid = laid();
+    for unit in [FETCH, INSTALL, COMPONENT] {
+        for key in ["StateDirectory", "RuntimeDirectory"] {
+            assert_eq!(values(&laid[unit], key), ["uwu-stacks"], "{unit}");
+            assert_eq!(values(&laid[unit], &format!("{key}Mode")), ["0755"], "{unit}");
+        }
+        assert_eq!(values(&laid[unit], "RuntimeDirectoryPreserve"), ["yes"], "{unit}");
+        assert_eq!(values(&laid[unit], "UMask"), ["0022"], "{unit}");
     }
+    assert_eq!(values(&laid[COMPONENT], "ConfigurationDirectory"), ["uwu-stacks"]);
+    assert_eq!(values(&laid[COMPONENT], "ConfigurationDirectoryMode"), ["0755"]);
 }
 
 /// Both are Root's, and both are handed what the agent says to: a lock or a limit written into the one is not to be
@@ -137,11 +152,17 @@ fn root_s_fetch_is_handed_and_held_as_its_install_is() {
 }
 
 #[test]
-fn an_installed_component_runs_by_what_root_wrote() {
+fn a_component_takes_what_root_told_it_of_and_runs_by_what_its_files_say() {
     let laid = laid();
     let component = &laid[COMPONENT];
     let images = "/var/lib/uwu-stacks/%i.env";
-    assert_eq!(values(component, "ConditionPathExists"), [images]);
+    // either will do: on its first start it was only told
+    assert_eq!(
+        values(component, "ConditionPathExists"),
+        [&format!("|{images}"), "|/run/uwu-stacks/%i.env"]
+    );
+    // before anything else, since from there on its files say what it is started on
+    let take = "-/usr/local/bin/uwu-agent take %i";
     let compose = "/usr/bin/docker compose --project-name uwu-%i";
     // detached, so that no word of a customer's passes through the host's own log
     let up = format!(
@@ -150,10 +171,10 @@ fn an_installed_component_runs_by_what_root_wrote() {
     // what does not run is made anew and never started again: Docker 29 starts a container that once found its port taken
     // without that port. Nothing that runs is touched, and where this fails the line after it says why
     let anew = format!("-{compose} rm --force");
-    assert_eq!(values(component, "ExecStartPre"), [anew.as_str()]);
+    assert_eq!(values(component, "ExecStartPre"), [take, &anew]);
     assert_eq!(values(component, "ExecStart"), [up.as_str()]);
-    // told of a release while it is up, it is brought to its files the same way: Compose touches only what differs
-    assert_eq!(values(component, "ExecReload"), [anew, up]);
+    // told of a release while it is up, it is brought to it the same way: Compose touches only what differs
+    assert_eq!(values(component, "ExecReload"), [take, &anew, &up]);
     assert_eq!(values(component, "RemainAfterExit"), ["yes"]);
     // of a Docker that is there, or Compose waits for one that waits for it; and by its name alone: a component that has
     // left the host has no files to be stopped by
@@ -182,10 +203,14 @@ fn the_boot_starts_every_component_and_the_agent_starts_none() {
         .to_vec();
     assert_eq!(values(&laid[BOOT], "Wants"), [every.join(" ")]);
     assert_eq!(values(&laid[AGENT], "Wants"), ["network-online.target"]);
-    // neither the boot nor a component counts on anything of the agent's
+    // neither the boot nor a component counts on anything of the agent's: a line that begins with `=-` may fail, and one
+    // whose program is gone does no more than that
     for unit in [BOOT, COMPONENT] {
-        let told = laid[unit].lines().filter(|line| !line.starts_with('#'));
-        assert_eq!(told.filter(|line| line.contains("uwu-agent")).count(), 0, "{unit}");
+        let mut told = laid[unit].lines().filter(|line| !line.starts_with('#'));
+        assert!(
+            told.all(|line| !line.contains("uwu-agent") || line.contains("=-")),
+            "{unit}"
+        );
     }
 }
 

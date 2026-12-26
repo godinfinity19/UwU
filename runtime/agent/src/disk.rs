@@ -56,8 +56,25 @@ pub(crate) fn replace(disk: &dyn Durable, path: &Path, bytes: &[u8], mode: u32) 
     disk.sync_folder(folder)
 }
 
+/// What a file says; none where there is no such file.
+pub(crate) fn kept(path: &Path) -> io::Result<Option<String>> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Take away a file that may not be there.
+pub(crate) fn remove(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
 /// The name a file is written under before it takes its own.
-pub(crate) fn partial_of(path: &Path) -> PathBuf {
+fn partial_of(path: &Path) -> PathBuf {
     let mut partial = path.as_os_str().to_owned();
     partial.push(".partial");
     partial.into()

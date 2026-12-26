@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use common::issued::{enrollment, issue, manifest, sign, signer_hex, stack, Issued};
 use common::machine::{Cut, Disk};
-use common::program::Recorded;
+use common::program::{Recorded, ROOT_S_UNITS};
 use common::server::{with_media, Door, Office, Server};
 use common::{release, NOW};
 use uwu_agent::{
@@ -477,15 +477,20 @@ fn the_agent_runs_nothing_but_the_fixed_units_whatever_the_release_says() {
         with_last_line("restart vault-runtime\nstop engine"),
         issue(&whole, &artifact),
     ];
-    let disk = Disk::new();
-    let systemctl = Recorded::new(&disk.home, "systemctl", "exit 0");
     let home = Disk::new();
+    let systemctl = Recorded::new(&home.home, "systemctl", ROOT_S_UNITS);
+    let [stacks, told] = ["stacks", "told"].map(|folder| home.home.join(folder));
+    for folder in [&stacks, &told] {
+        fs::create_dir(folder).unwrap_or_else(|e| panic!("{e}"));
+    }
     let office = Rc::new(RefCell::new(Office {
         generation: 3,
         ..Office::default()
     }));
     let host = Systemd {
         systemctl: systemctl.program.clone(),
+        stacks,
+        told,
         ..Systemd::new(home.home.clone(), Duration::ZERO)
     };
     let prepared = enrollment(Some(&signer_hex()));
@@ -505,8 +510,8 @@ fn the_agent_runs_nothing_but_the_fixed_units_whatever_the_release_says() {
             program.turn(|| NOW).unwrap_or_else(|e| panic!("{e}"));
         }
         let mut requests = systemctl.asked();
-        // a look, which changes nothing and which the host's rule says nothing of
-        requests.retain(|line| !line.starts_with("--no-ask-password list-jobs "));
+        // looks, which change nothing and which the host's rule says nothing of
+        requests.retain(|line| !line.contains(" list-jobs ") && !line.contains(" is-active "));
         asked.push(requests);
     }
 

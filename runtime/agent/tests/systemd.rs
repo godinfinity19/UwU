@@ -11,9 +11,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use common::issued::stack;
 use common::machine::Disk;
-use common::program::Recorded;
-use uwu_agent::{Action, Component, Host, Systemd};
+use common::program::{Recorded, ROOT_S_UNITS};
+use uwu_agent::{Action, Component, Host, Stack, Systemd};
 
 const RULE: &str = include_str!("../deploy/50-uwu-agent.rules");
 /// How the service manager is asked whether one of Root's one-shots works, or waits to.
@@ -22,7 +23,7 @@ const IS_ROOT_AT_WORK: &str = "--no-ask-password list-jobs --no-legend uwu-fetch
 const IS_WELL: &str = "HTTP/1.1 200 OK\r\n\r\n";
 const IS_SICK: &str = "HTTP/1.1 503 Service Unavailable\r\n\r\n";
 
-/// A host with a release kept in the agent's home and `systemctl` stood in for.
+/// A host with three releases kept in the agent's home, the last of the media service alone, and `systemctl` stood in for.
 struct Service {
     disk: Disk,
     systemctl: Recorded,
@@ -32,15 +33,17 @@ struct Service {
 impl Service {
     fn new() -> Self {
         let disk = Disk::new();
-        for folder in ["releases/7", "releases/8", "stacks"] {
-            fs::create_dir_all(disk.home.join(folder)).unwrap_or_else(|e| panic!("{folder}: {e}"));
+        for folder in ["stacks", "told"] {
+            fs::create_dir(disk.home.join(folder)).unwrap_or_else(|e| panic!("{folder}: {e}"));
         }
-        for sequence in ["7", "8"] {
-            fs::write(disk.home.join(format!("releases/{sequence}/artifact")), sequence)
-                .unwrap_or_else(|e| panic!("{e}"));
+        let every = &Component::ALL[..];
+        for (version, components) in [('7', every), ('8', every), ('9', &[Component::Media])] {
+            let folder = disk.home.join(format!("releases/{version}"));
+            fs::create_dir_all(&folder).unwrap_or_else(|e| panic!("{e}"));
+            fs::write(folder.join("artifact"), stack(version, components)).unwrap_or_else(|e| panic!("{e}"));
         }
         Service {
-            systemctl: Recorded::new(&disk.home, "systemctl", "exit 0"),
+            systemctl: Recorded::new(&disk.home, "systemctl", ROOT_S_UNITS),
             disk,
             doors: Vec::new(),
         }
@@ -50,12 +53,19 @@ impl Service {
         self.disk.home.join("releases").join(sequence).join("artifact")
     }
 
+    /// The component runs by release 7.
     fn installed(&self, component: Component) {
-        fs::write(
-            self.disk.home.join("stacks").join(format!("{}.env", component.name())),
-            "IMAGE_APP=x",
-        )
-        .unwrap_or_else(|e| panic!("{e}"));
+        self.runs_by(component, '7');
+    }
+
+    fn runs_by(&self, component: Component, version: char) {
+        let images = Stack::read(&stack(version, &[component])).map(|stack| stack.file_of(component));
+        let images = images.unwrap_or_default().unwrap_or_default();
+        fs::write(self.stack_file(component), images).unwrap_or_else(|e| panic!("{e}"));
+    }
+
+    fn stack_file(&self, component: Component) -> PathBuf {
+        self.disk.home.join("stacks").join(format!("{}.env", component.name()))
     }
 
     /// The component answers `status` on the loopback, until the test ends.
@@ -86,6 +96,7 @@ impl Service {
             systemctl: self.systemctl.program.clone(),
             home: self.disk.home.clone(),
             stacks: self.disk.home.join("stacks"),
+            told: self.disk.home.join("told"),
             doors: self.doors.clone(),
             patience,
             root_within: patience,
@@ -93,9 +104,10 @@ impl Service {
         }
     }
 
-    /// The release Root's one-shots would read now.
+    /// The release Root's one-shots would read now, by the version its digests repeat.
     fn handed(&self) -> String {
-        fs::read_to_string(self.disk.home.join("handed/artifact")).unwrap_or_else(|e| panic!("{e}"))
+        let artifact = fs::read_to_string(self.disk.home.join("handed/artifact")).unwrap_or_else(|e| panic!("{e}"));
+        artifact.trim_end().chars().last().map(String::from).unwrap_or_default()
     }
 
     fn is_healthy(&self) -> bool {
@@ -128,11 +140,15 @@ fn changes(service: &Service) -> Vec<String> {
         .collect()
 }
 
-/// A component told to start again, on a host that waits `patience` for it.
+/// A component started anew by release 7, on a host that waits `patience` for it.
 fn renewed(service: &Service, component: Component, patience: Duration) -> Vec<String> {
+    renewed_by(service, "7", component, patience)
+}
+
+fn renewed_by(service: &Service, release: &str, component: Component, patience: Duration) -> Vec<String> {
     let ran = service
         .host(patience)
-        .run(Action::Restart(component), &service.artifact("7"));
+        .run(Action::Restart(component), &service.artifact(release));
     assert!(ran.is_ok(), "{ran:?}");
     changes(service)
 }
@@ -251,10 +267,78 @@ fn a_component_that_is_down_or_has_left_the_host_is_started_again() {
     let mut gone = Service::new();
     gone.answers(Component::Engine, IS_WELL);
 
-    for service in [down, gone] {
-        let asked = renewed(&service, Component::Engine, Duration::from_secs(10));
+    for (service, release) in [(down, "7"), (gone, "9")] {
+        let asked = renewed_by(&service, release, Component::Engine, Duration::from_secs(10));
         assert_eq!(asked, ["restart uwu-component@engine.service"]);
     }
+}
+
+/// What Root tells a component of stands in the host's memory until the component starts by it: a host that went down
+/// after the install has only what the component ran before, and the next start of the agent goes on after the install.
+#[test]
+fn a_component_is_told_once_more_of_what_the_power_took() {
+    let install = "start uwu-install@engine.service";
+    let take = "reload-or-restart uwu-component@engine.service";
+    for (is_gone, asks) in [(true, vec![install, take]), (false, vec![take])] {
+        let mut service = Service::new();
+        service.runs_by(Component::Engine, '8');
+        service.answers(Component::Engine, IS_WELL);
+        service
+            .host(Duration::ZERO)
+            .run(Action::Install(Component::Engine), &service.artifact("7"))
+            .unwrap_or_else(|e| panic!("{e}"));
+        service.systemctl.asked();
+        if is_gone {
+            fs::remove_file(service.disk.home.join("told/engine.env")).unwrap_or_else(|e| panic!("{e}"));
+        }
+
+        let asked = renewed(&service, Component::Engine, Duration::ZERO);
+
+        assert_eq!(asked, asks);
+        let runs_by = fs::read_to_string(service.stack_file(Component::Engine)).unwrap_or_else(|e| panic!("{e}"));
+        assert!(runs_by.trim_end().ends_with(&"7".repeat(64)), "{runs_by}");
+    }
+}
+
+/// Its unit is up, with what the component ran before: the containers of the release could not be started, or never made.
+#[test]
+fn a_component_that_goes_on_by_what_it_ran_before_fails_the_step() {
+    for runs_before in [Some('8'), None] {
+        let mut service = Service::new();
+        if let Some(version) = runs_before {
+            service.runs_by(Component::Engine, version);
+        }
+        service.answers(Component::Engine, IS_WELL);
+        service.systemctl.answers("exit 0");
+
+        let ran = service
+            .host(Duration::ZERO)
+            .run(Action::Restart(Component::Engine), &service.artifact("7"));
+
+        assert_eq!(
+            ran.map_err(|error| error.to_string()),
+            Err("engine was not started by what the release says: see the journal of its unit".to_owned())
+        );
+    }
+}
+
+/// The way back from the first release of a component: a release that does not name it has it leave the host.
+#[test]
+fn a_component_the_release_does_not_name_is_started_by_nothing() {
+    let mut service = Service::new();
+    service.installed(Component::Engine);
+    service.answers(Component::Engine, IS_WELL);
+
+    let asked = renewed_by(&service, "9", Component::Engine, Duration::ZERO);
+
+    assert_eq!(
+        asked,
+        [
+            "start uwu-install@engine.service",
+            "restart uwu-component@engine.service"
+        ]
+    );
+    assert!(!service.stack_file(Component::Engine).exists());
 }
 
 #[test]
@@ -306,7 +390,7 @@ fn root_ends_with_the_release_before_it_is_handed_another() {
         service.systemctl.asked();
         // at work for the first three looks, and at each ask what would be read then
         service.systemctl.answers(
-            r#"echo "$2 $(cat "${0%/*}/handed/artifact")" >> "$0.read"
+            r#"echo "$2 $(tail -c 2 "${0%/*}/handed/artifact")" >> "$0.read"
             [ "$2" = start ] || [ "$(wc -l < "$0.asked")" -gt 3 ] || echo "3430 uwu-install@media.service start waiting""#,
         );
 

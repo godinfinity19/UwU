@@ -23,11 +23,13 @@ SetCredential=config.json:{}
 LoadCredential=manifest:/var/lib/uwu-agent/handed/manifest
 LoadCredential=signature:/var/lib/uwu-agent/handed/signature
 LoadCredential=artifact:/var/lib/uwu-agent/handed/artifact
-# which images each component runs, and how: anybody on the host may read both, and only Root says it
+# which images each component runs, and which it is to run by next: anybody on the host may read both, and only Root says
+# it. The second is in the host's memory, kept once this has ended and gone with the next boot
 StateDirectory=uwu-stacks
 StateDirectoryMode=0755
-ConfigurationDirectory=uwu-stacks
-ConfigurationDirectoryMode=0755
+RuntimeDirectory=uwu-stacks
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
 UMask=0022
 # a registry that never ends fails the try
 TimeoutStartSec=20min

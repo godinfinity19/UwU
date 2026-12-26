@@ -46,6 +46,9 @@ Rust Agent sits on the server and installs what was signed for it.
   server (ADR-227). The key that signs releases stays off every managed host and is never the key that signs commands.
 - **Both languages read one set of fixtures** in `runtime/ops/tests/contract` and `runtime/agent/tests/contract`. A
   change to what is said on the wire changes both sides and the fixture in one commit.
+- **A component changes what it runs by in its own unit alone,** as it is started on it. Root's install only tells it, in
+  the host's memory: a release that stops on another step, or a power cut, leaves it with what it ran, and an engine
+  counts as moved on only from images it may have been started on (`runtime/agent/src/take.rs`, `ran.rs`).
 - **What the agent may run is held to the add-on's own file.** A change to `addons/media/compose.yaml` changes
   `runtime/agent/deploy/stacks/media.yaml` too, or names what a managed host does without
   (`runtime/agent/tests/shapes.rs`).

@@ -1,7 +1,9 @@
 # One component of a managed server: `uwu-component@engine.service` and its two siblings, read against systemd 255.
-# Installed as /etc/systemd/system/uwu-component@.service. Two files say what it runs, and only `uwu-install@.service`
-# writes them: /var/lib/uwu-stacks/%i.env the images, each by its digest, from the release; and /etc/uwu-stacks/%i.yaml
-# how they are run, from the agent's program (`src/shape.rs`), which no release changes.
+# Installed as /etc/systemd/system/uwu-component@.service. Two files say what it runs: /var/lib/uwu-stacks/%i.env the
+# images, each by its digest, from the release; and /etc/uwu-stacks/%i.yaml how they are run, from the agent's program
+# (`src/shape.rs`), which no release changes. Both change here alone, as the component is started on what
+# `uwu-install@.service` told it of in /run/uwu-stacks (`src/take.rs`): a host that goes down before that starts what it
+# ran.
 
 [Unit]
 Description=UwUMat9 runs %i
@@ -11,12 +13,17 @@ Description=UwUMat9 runs %i
 Wants=docker.service
 PartOf=docker.service
 After=docker.service
-# a component that is not installed is not started, and that is no failure: this is also how one leaves the host
-ConditionPathExists=/var/lib/uwu-stacks/%i.env
+# a component that is not installed is not started, and that is no failure: this is also how one leaves the host. Either
+# file will do, what it runs by or what it was told of and never ran by yet
+ConditionPathExists=|/var/lib/uwu-stacks/%i.env
+ConditionPathExists=|/run/uwu-stacks/%i.env
 StartLimitIntervalSec=0
 
 [Service]
 Type=exec
+# what it was told of since it last started, if anything. Where it cannot be started on that, it is started on what it ran
+# by the lines below, and so it is where the agent's program is gone from the host
+ExecStartPre=-/usr/local/bin/uwu-agent take %i
 # a container that does not run is taken away and made anew, never started again: one that once found its port taken is
 # started by Docker 29 without its network at every later start, and runs on where nobody reaches it. It holds nothing
 # but Docker's log of it: what a component keeps is in its volumes. One that runs is passed over, and if this cannot be
@@ -25,8 +32,9 @@ ExecStartPre=-/usr/bin/docker compose --project-name uwu-%i rm --force
 # its containers are Docker's to keep running. Attached to them, Compose would pass on what they say, which may be a
 # customer's words: those stay with the containers, and why Compose could not start one is this unit's own log
 ExecStart=/usr/bin/docker compose --project-name uwu-%i --env-file /var/lib/uwu-stacks/%i.env --file /etc/uwu-stacks/%i.yaml up --detach --quiet-pull --remove-orphans
-# told of a release while it is up, a component is brought to its files the same way: Compose makes anew the containers
-# that differ from them and leaves the others as they run, so a customer's work is stopped by a change alone
+# told of a release while it is up, a component is brought to it the same way: Compose makes anew the containers that
+# differ and leaves the others as they run, so a customer's work is stopped by a change alone
+ExecReload=-/usr/local/bin/uwu-agent take %i
 ExecReload=-/usr/bin/docker compose --project-name uwu-%i rm --force
 ExecReload=/usr/bin/docker compose --project-name uwu-%i --env-file /var/lib/uwu-stacks/%i.env --file /etc/uwu-stacks/%i.yaml up --detach --quiet-pull --remove-orphans
 RemainAfterExit=yes
@@ -38,9 +46,18 @@ ExecStop=/usr/bin/docker compose --project-name uwu-%i stop
 Restart=on-failure
 RestartSec=10s
 # the engine ends the runs it is in the middle of (`stop_grace_period` in its file), when it is stopped and when it gives
-# way to another image, which is a reload and has the limit of a start
+# way to another image, which is a reload and has the limit of a start, each line of it for itself
 TimeoutStopSec=3min
 TimeoutStartSec=4min
+# where it is told, and its two files: anybody on the host may read them, and only Root writes them
+RuntimeDirectory=uwu-stacks
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes
+StateDirectory=uwu-stacks
+StateDirectoryMode=0755
+ConfigurationDirectory=uwu-stacks
+ConfigurationDirectoryMode=0755
+UMask=0022
 
 CapabilityBoundingSet=
 NoNewPrivileges=yes

@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { engineLine } from '@/lib/engines/log-line';
-import type { IdleOptions } from '@/lib/engines/port';
+import type { EngineError, IdleOptions } from '@/lib/engines/port';
 import { askEngine, type StoredEngine } from '@/lib/engines/unattended';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { OpsAllocationRow, OpsStartRow } from '@/types/db';
@@ -18,13 +18,18 @@ import type { OpsAllocationRow, OpsStartRow } from '@/types/db';
 export type ServerOf = Pick<OpsAllocationRow, 'server_id' | 'org_id'>;
 /** A start of work on a server that nobody settled. */
 export type Start = Pick<OpsStartRow, 'id' | 'kind' | 'expires_at'>;
-/** What a server's engine says of its work; `unheard` when none is connected, or it cannot be asked or does not answer. */
+/**
+ * What a server's engine says of its work; `unheard` when none is connected, or it cannot be asked or does not answer. One
+ * that answers that it will not say is `busy`: it is up, and so is whatever it runs.
+ */
 export type EngineWord = 'idle' | 'busy' | 'unheard';
 
 /** More starts than a server ever leaves unsettled; a longer list would count short, and the journal refuses that. */
 const STARTS_READ = 500;
 /** How long a run of the product's own is silent and still under way: the longest a stage of its workflow may take. */
 export const OWN_RUN_SILENT_MS = 6 * 60 * 60_000;
+/** The engine's own refusals: it does not take the product's key any more, or not for this question. */
+const WILL_NOT_SAY: ReadonlySet<EngineError['kind']> = new Set(['unauthorized', 'forbidden']);
 
 export async function startsLeftOn({ server_id, org_id }: ServerOf): Promise<readonly Start[]> {
   const { data, error } = await createSupabaseAdminClient()
@@ -104,17 +109,18 @@ export async function isOwnRunOpen({ org_id }: ServerOf, connectionId: string | 
 }
 
 /**
- * What a server's engine says of its own work, in its own word or none: silence is written down, and never taken for
- * one. Whether a run that only waits is work, the one who asks says: it outlives a restart, and not the server.
+ * What a server's engine says of its own work, in its own word or none: an answer that does not say is written down, and
+ * never taken for quiet. Whether a run that only waits is work, the one who asks says: it outlives a restart, and not
+ * the server.
  */
 export async function askWhetherIdle({ server_id }: ServerOf, engine: StoredEngine | null, opts: Required<IdleOptions>): Promise<EngineWord> {
-  const unheard = (why: string): EngineWord => {
+  const notSaid = (why: string, word: EngineWord = 'unheard'): EngineWord => {
     console.warn(`[ops] server ${server_id} cannot be known to be quiet: ${why}`);
-    return 'unheard';
+    return word;
   };
-  if (!engine) return unheard('no engine is connected');
+  if (!engine) return notSaid('no engine is connected');
   const answer = await askEngine(engine, (port, creds) => port.isIdle(creds, opts));
-  if (!answer) return unheard(`${engine.engine} has no adapter`);
-  if (!answer.ok) return unheard(engineLine(answer.error));
+  if (!answer) return notSaid(`${engine.engine} has no adapter`);
+  if (!answer.ok) return notSaid(engineLine(answer.error), WILL_NOT_SAY.has(answer.error.kind) ? 'busy' : 'unheard');
   return answer.value ? 'idle' : 'busy';
 }

@@ -27,8 +27,8 @@ pub enum Cut {
 
 pub struct Machine {
     pub now_ms: u64,
-    /// What each component runs, as the bytes it was installed from.
-    pub installed: BTreeMap<&'static str, Vec<u8>>,
+    /// What each component was last started by, as the bytes of that release.
+    pub started: BTreeMap<&'static str, Vec<u8>>,
     /// What was asked of it, in order; a health check is "health".
     pub asked: Vec<String>,
     /// The artifacts whose components never answer.
@@ -38,7 +38,7 @@ pub struct Machine {
     /// Asked of the machine, it takes the whole host down, every time.
     pub deadly: Option<&'static str>,
     pub cuts: Vec<Cut>,
-    /// Root's half of each fetch and each install, where the releases are really signed.
+    /// Root's half of each fetch, install and start, where the releases are really signed.
     pub root: Option<Root>,
 }
 
@@ -46,7 +46,7 @@ impl Machine {
     pub fn new() -> Self {
         Machine {
             now_ms: NOW,
-            installed: BTreeMap::new(),
+            started: BTreeMap::new(),
             asked: Vec::new(),
             sick: Vec::new(),
             fails: BTreeMap::new(),
@@ -57,7 +57,7 @@ impl Machine {
     }
 
     pub fn runs(&self, component: Component) -> Option<&[u8]> {
-        self.installed.get(component.name()).map(Vec::as_slice)
+        self.started.get(component.name()).map(Vec::as_slice)
     }
 
     fn asked_for(&mut self, what: String) -> u32 {
@@ -118,11 +118,13 @@ impl Host for Machine {
             Action::Restart(c) => (format!("restart {}", c.name()), c),
         };
         let nth = self.begun(&what)?;
-        if matches!(action, Action::Install(_)) {
-            if let (Some(root), Some(folder)) = (&self.root, artifact.parent()) {
-                root.install_from(folder, component)?;
-            }
-            self.installed.insert(component.name(), fs::read(artifact)?);
+        let is_start = matches!(action, Action::Restart(_));
+        if let (Some(root), Some(folder)) = (&self.root, artifact.parent()) {
+            let step = if is_start { Root::start_from } else { Root::install_from };
+            step(root, folder, component)?;
+        }
+        if is_start {
+            self.started.insert(component.name(), fs::read(artifact)?);
         }
         self.cut(Cut::After(nth));
         Ok(())
@@ -134,10 +136,7 @@ impl Host for Machine {
         if self.deadly == Some("health") {
             go_down();
         }
-        let answers = !self
-            .installed
-            .values()
-            .any(|bytes| self.sick.contains(&bytes.as_slice()));
+        let answers = !self.started.values().any(|bytes| self.sick.contains(&bytes.as_slice()));
         self.cut(Cut::After(nth));
         answers
     }

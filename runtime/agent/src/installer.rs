@@ -1,8 +1,8 @@
 //! Root's half of an install, one run for one component: its images are brought first (`deploy/uwu-fetch@.service`), and
-//! later, when no work of the customer's is under way, it is told of them (`deploy/uwu-install@.service`). The agent has
-//! no power over the host's files or its Docker, so it is Root that brings and writes what a component runs, and Root
-//! takes nothing on the agent's word: the release handed over is checked again here at each, against the signer's key
-//! the server's first boot brought to Root.
+//! later, when no work of the customer's is under way, it is told of them (`deploy/uwu-install@.service`). It runs by
+//! them from its next start on, and by what it did until then (`Taker`). The agent has no power over the host's files or
+//! its Docker, so it is Root that brings the images and tells of them, and Root takes nothing on the agent's word: the
+//! release handed over is checked again here at each, against the signer's key the server's first boot brought to Root.
 //!
 //! What it holds: whatever becomes of the agent, a host runs only images its signer named for this server, no component
 //! goes back to a release before the newest it had, but the one that release itself goes back to (`Newest`), and an
@@ -11,16 +11,16 @@
 //! product says to the agent alone.
 
 use std::collections::BTreeMap;
-use std::fs::{self, DirBuilder};
-use std::io::{self, Write};
+use std::fs::DirBuilder;
+use std::io;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
+use crate::compose::Compose;
 use crate::crypto::Sha256Hasher;
-use crate::disk::{partial_of, replace, write_whole, Durable, PRIVATE, READABLE};
+use crate::disk::{kept, remove, replace, Durable, PRIVATE, READABLE};
 use crate::newest::Newest;
-use crate::ran::Ran;
+use crate::ran::{Ran, NOT_LEFT_BEHIND};
 use crate::random::secret;
 use crate::release::{Component, Manifest, Signature};
 use crate::releases::{ARTIFACT, MANIFEST, SIGNATURE};
@@ -31,6 +31,9 @@ use crate::verify::{open, Hasher};
 
 /// The folder of the keys this host made for its components, beside their stack files.
 const KEYS: &str = "keys";
+/// An image is named by its digest, so one that is here already is the right one, and going back to it needs no registry,
+/// which may be what failed.
+const PULL: [&str; 4] = ["pull", "--policy", "missing", "--quiet"];
 
 /// Why a component is as it was.
 #[derive(Debug)]
@@ -56,8 +59,8 @@ pub struct Installer<'a> {
     pub credentials: &'a Path,
     /// Where the stack files are, which say what images each component runs. Only Root writes there.
     pub stacks: &'a Path,
-    /// Where the files are that say how each component runs them (`Run`). Only Root writes there too.
-    pub shapes: &'a Path,
+    /// Where a component is told of the images it is to run by next, in the host's memory. Only Root writes there too.
+    pub told: &'a Path,
     pub docker: &'a Path,
     pub disk: &'a dyn Durable,
 }
@@ -71,55 +74,40 @@ impl Installer<'_> {
         run.map_or(Ok(()), |run| self.bring_images(component, &run))
     }
 
-    /// Make what the component is run by what the release says, once its images are on the host: a component whose images
-    /// cannot be brought stays as it was, and still runs. A component the release does not name leaves the host, which
-    /// is how the first install of one is taken back.
+    /// Have the component run by what the release says from its next start on, once its images are on the host: one whose
+    /// images cannot be brought is told nothing. A component the release does not name leaves the host at once, which is
+    /// how the first install of one is taken back.
     ///
     /// The release's number is kept before the component is told of its images: a host that goes down between the two
-    /// goes on with that release or back from it, and never forgets that it had it. It is told of them last of all, since
-    /// a component with images is one its host starts.
+    /// goes on with that release or back from it, and never forgets that it had it.
     pub fn install(&self, component: Component) -> Result<(), NotInstalled> {
         let (manifest, newest, run) = self.admitted(component)?;
         if let Some(run) = &run {
-            self.prepare(component, run)?;
+            self.bring_images(component, run)?;
+            self.keep_key(component)?;
         }
         // the same one again too: an install stopped as it was written left it for a power cut to take
         if newest.is_none_or(|newest| !newest.is_after(&manifest)) {
             let line = Newest::of(&manifest).line();
             replace(self.disk, &self.file(component, "newest"), line.as_bytes(), PRIVATE)?;
         }
-        let images = self.file(component, "env");
-        if run.is_some() {
-            let shape = self.shape(component);
-            fs::rename(partial_of(&shape), &shape)?;
-            self.disk.sync_folder(self.shapes)?;
-            fs::rename(partial_of(&images), &images)?;
-        } else {
-            remove(&images)?;
-        }
+        let told = self.told.join(format!("{}.env", component.name()));
+        let Some(run) = &run else {
+            remove(&told)?;
+            return self.leave(component);
+        };
+        Ok(replace(self.disk, &told, run.images.as_bytes(), READABLE)?)
+    }
+
+    /// Its data stays on the disk, and so does the word of what it has run.
+    fn leave(&self, component: Component) -> Result<(), NotInstalled> {
+        Ran::of(component, self.stacks)?.keep(self.disk, self.stacks)?;
+        remove(&self.file(component, "env"))?;
         Ok(self.disk.sync_folder(self.stacks)?)
     }
 
     fn file(&self, component: Component, what: &str) -> PathBuf {
         self.stacks.join(format!("{}.{what}", component.name()))
-    }
-
-    fn shape(&self, component: Component) -> PathBuf {
-        self.shapes.join(format!("{}.yaml", component.name()))
-    }
-
-    /// Have on the host what the component will run by: its images, or nothing at all is written, then its key, the word
-    /// that it has run by them, and its two files, each under a name nothing reads yet. The word comes before it can be
-    /// true, and a component that never came to run by them still has the images it runs.
-    fn prepare(&self, component: Component, run: &Run) -> Result<(), NotInstalled> {
-        self.bring_images(component, run)?;
-        self.keep_key(component)?;
-        let ran = Ran::of(component, self.stacks)?.with(&run.images);
-        replace(self.disk, &self.file(component, "ran"), ran.as_bytes(), READABLE)?;
-        let shape = partial_of(&self.shape(component));
-        write_whole(self.disk, &shape, run.shape.as_bytes(), READABLE)?;
-        let images = partial_of(&self.file(component, "env"));
-        Ok(write_whole(self.disk, &images, run.images.as_bytes(), READABLE)?)
     }
 
     /// Have a component's key on the disk: what n8n seals its credentials with, and what the media service is spoken to
@@ -142,13 +130,12 @@ impl Installer<'_> {
 
     /// What the component was last installed from; none on a host it was never on.
     fn newest(&self, component: Component) -> Result<Option<Newest>, NotInstalled> {
-        match fs::read_to_string(self.file(component, "newest")) {
-            Ok(text) => Newest::read(&text).map(Some).ok_or(NotInstalled::Refused(
-                "the newest release installed here, as Root wrote it down",
-            )),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(error.into()),
-        }
+        let Some(line) = kept(&self.file(component, "newest"))? else {
+            return Ok(None);
+        };
+        Newest::read(&line).map(Some).ok_or(NotInstalled::Refused(
+            "the newest release installed here, as Root wrote it down",
+        ))
     }
 
     /// The release handed over, the newest this component was installed from, and what the component would run by the one
@@ -164,7 +151,7 @@ impl Installer<'_> {
         let run = runs.remove(&component);
         if let Some(run) = &run {
             if !Ran::of(component, self.stacks)?.admits(&run.images) {
-                return Err(NotInstalled::Refused("images its data was not moved on from"));
+                return Err(NotInstalled::Refused(NOT_LEFT_BEHIND));
             }
         }
         Ok((manifest, newest, run))
@@ -193,34 +180,15 @@ impl Installer<'_> {
         Ok((manifest, stack.runs().map_err(refused)?))
     }
 
-    /// Every word asked of Docker is written here. Compose reads what the component runs by from this process, so nothing
-    /// stands on the disk for a component that may never be told of it. An image is named by its digest, so one that is
-    /// here already is the right one, and going back to it needs no registry, which may be what failed.
     fn bring_images(&self, component: Component, run: &Run) -> Result<(), NotInstalled> {
-        let mut docker = Command::new(self.docker)
-            .args(["compose", "--project-name", &format!("uwu-{}", component.name())])
-            .args(["--file", "-", "pull", "--policy", "missing", "--quiet"])
-            .env_clear()
-            .env("DOCKER_CONFIG", self.credentials)
-            .envs(run.images.lines().filter_map(|image| image.split_once('=')))
-            .stdin(Stdio::piped())
-            .spawn()?;
-        if let Some(mut shape) = docker.stdin.take() {
-            // one that ends before it has read it all says why by how it ends
-            let _ = shape.write_all(run.shape.as_bytes());
-        }
-        if docker.wait()?.success() {
+        let compose = Compose {
+            docker: self.docker,
+            component,
+        };
+        if compose.does(&PULL, run, Some(self.credentials))? {
             Ok(())
         } else {
             Err(NotInstalled::NoImages)
         }
-    }
-}
-
-/// A file that may not be there.
-fn remove(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
     }
 }

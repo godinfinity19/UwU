@@ -120,6 +120,8 @@ fn the_service_manager_s_answer_is_text_of_a_bounded_length() {
     let disk = Disk::new();
     let systemctl = Recorded::new(&disk.home, "systemctl", "exit 0");
     let artifact = disk.home.join("releases/1/artifact");
+    fs::create_dir_all(disk.home.join("releases/1")).unwrap_or_else(|e| panic!("{e}"));
+    fs::write(&artifact, with_media('1')).unwrap_or_else(|e| panic!("{e}"));
     let long = "x".repeat(1_000);
     let cases = [
         ("echo 'Access denied' >&2; exit 4", "Access denied"),

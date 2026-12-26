@@ -33,6 +33,9 @@ enum Line<'a> {
     Unavailable { at: u64, what: &'static str, why: String },
     /// Docker did not bring the images of this component, whose own lines say why.
     NoImages { at: u64, component: &'static str },
+    /// Docker started this component on none of the images it was told of, whose own lines say why: it runs by those of
+    /// before.
+    NotStarted { at: u64, component: &'static str },
     /// The product says the host is in, under this generation.
     Held { at: u64, generation: u64 },
     /// The host was brought no release signer's key at its first boot: it stays in and applies nothing.
@@ -108,6 +111,13 @@ impl<W: Write> Log<W> {
 
     pub fn no_images(&mut self, at: u64, component: Component) -> io::Result<()> {
         self.line(&Line::NoImages {
+            at,
+            component: component.name(),
+        })
+    }
+
+    pub fn not_started(&mut self, at: u64, component: Component) -> io::Result<()> {
+        self.line(&Line::NotStarted {
             at,
             component: component.name(),
         })
