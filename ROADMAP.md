@@ -38,13 +38,12 @@ interface without touching the core.
 
 ## Current focus
 **NOW (2026-12-20): 🔴 YouTube becomes an official source before Google's compliance deadline (about 2026-12-28; ADR-173, `PRD-58`). The plan is `docs/plans/2026-12-20-youtube-official-source.md`, and it is handed to a new agent through `docs/handover/2026-12-20-MASTER-PROMPT.ar.md`.**
-- **2026-12-26, the owner's order of 24 December, still the work in hand: the infrastructure becomes the plan's
+- **2026-12-26, the owner's order of 24 December, carried out: the infrastructure is the plan's
   (`NewVisionRust/MASTER-PLAN.md`) before anything is filmed or sent, whole.** Our own PostgreSQL is live since 03:58
-  Cairo on 25 December (ADR-229). The rest is this one release: the API's second home (ADR-233), the vault's door
+  Cairo on 25 December (ADR-229). The rest is live since 12:01 Cairo on 26 December: the API's second home (ADR-233), the vault's door
   (ADR-234), the summary's cache (ADR-235), Rust Agent on a whole machine twice (ADR-236, ADR-237), and the mends of a
-  whole adversarial review (`CL-315` to `CL-345`). Next: its Deploy, the live switch of the API, Redis turned on as its
-  last step, Vault Runtime's key, the agent's doors, a video of the channel through to clips, and the plan against
-  reality the second time. The order and every switch's place today: the top of `REMASTER-PLAN/HANDOFF.md`. The GPU server
+  whole adversarial review (`CL-315` to `CL-345`). **Now:** three finished branches wait for GitHub to run a job again
+  (`INF-45`); their order, and every switch's place today, is the top of `REMASTER-PLAN/HANDOFF.md`. The GPU server
   is out, it is a purchase. What needs the owner's hand is one list, `OWNER_TASKS` د-٧٥ and د-٧٧.
 - **2026-12-24, 20:39 Cairo, the owner's order: New Vision Rust is on production before the letter to Google (ADR-228), live and tried by 26 December. Live since 22:42 Cairo: `e2ca267d`.** Both engines run media 0.18.0, Rust Ops is installed and stopped, and the review sample ran whole: three clips in 6 min 22 s. Left: one run in the owner's own workspace, which needs their sign-in. The order and the way back are `OWNER_TASKS` د-٧٣; what the launch leaves behind and takes away after is `W-324`.
 - **2026-12-24, New Vision Rust goes on (`claude/new-vision-rust`, its own thread).** `main` is merged into the branch. The check of a rebuilt server is built (ADR-220, `0050`), and so are the moves that belong to a person (ADR-221, `0051`), what an organization installed under its grants with its part of `/billing` (ADR-222, `0052`), and plans D, F and I as tested code behind no door: releases and a second product (ADR-223), two builds of one source (ADR-224), the calls of paid functions (ADR-225) and the workflow builder (ADR-226). A managed server's releases are signed, offered, applied and answered for (ADR-227, `0053`), on stand-ins of the machine. What is next: a first real server (`W-221`), then what `W-314` to `W-322` name, most of it waiting on the owner's decisions (`PRD-73`).

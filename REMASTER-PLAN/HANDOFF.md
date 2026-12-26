@@ -1,8 +1,24 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
-> ## Update, 2026-12-26 (09:00 Cairo) — our own infrastructure in one release; read this first
+> ## Update, 2026-12-26 (22:10 Cairo) — our own infrastructure is live, three branches wait for GitHub; read this first
 >
-> - **Goal (the owner's order, 24 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
+> - **Read this file, `ISSUES.md` and the other records on `claude/failed-run-sound`,** the newest branch: it holds `main`
+>   and the two branches under it, whole. On `main` they are half a day older.
+> - **What blocks:** GitHub starts no Actions job for the account since 14:54 UTC on 26 December (billing, `INF-45`). It is
+>   the owner's to lift. Until they say it is, start no run (a refused one mails them), and deploy nothing by hand. The Switch
+>   workflow stands still too, so `API_HOME=worker` below cannot be turned; on the server `infra/api/install.sh --back` still can
+>   put `852263cc` back. PR 164's one green check is GitGuardian's; its `ci.yml` was refused three times and never ran.
+> - **Code that is finished and waits,** each branch standing on the one before it, so they are merged in this order and with a
+>   merge commit, never squashed:
+>
+> | | Branch and head | What it is | State |
+> |---|---|---|---|
+> | 0 | `main`, `dee656b5` (PR 163) | a page left open over a release opens itself again; the page checks ask no database (`CL-350`, `CL-351`) | merged, not live: its Deploy stopped on `BUG-126` |
+> | 1 | `claude/our-servers`, `84735598` (PR 164) | the mend of that page (`CL-352`) | open; waits for `ci.yml` |
+> | 2 | `claude/link-and-button`, `efe56f21` | a video's link in the one field, and a button on each listed video (`ADR-239`) | the page and its privacy sentence approved by the owner; no PR yet |
+> | 3 | `claude/failed-run-sound`, this branch | media 0.21.0: a failed run keeps no sound, words or pictures in n8n, and no copy of an engine does (`ADR-241`, `W-184`, `SEC-61`) | reviewed twice; no PR yet; nothing installed |
+>
+> - **Goal (the owner's order, 24 December; carried out, live since 12:01 Cairo on 26 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
 >   anything is filmed or sent to Google. Never say the plan is applied for what is only built, and never ask them to
 >   explain it again. **How to choose, and how to take a request:** `CLAUDE.md` §14 and §16, the three principle files
 >   (ADR-232) and the document of the area you touch (`docs/PRODUCT.md`, "The areas", ADR-240).
@@ -32,9 +48,17 @@
 > - **Migrations:** applied: `0032` to `0060`, each after a fresh copy, run as `postgres` on our own server, its check after
 >   it and its undo ready. The next is `0061`. `0046` is undone before any build older than `29ade220` is put back; the
 >   undo of `0054` gives back all but comments and spacing in two functions.
-> - **Next, in order:** every release's archive for our server goes in after its Deploy (`infra/api/README.md`);
->   the owner's own look at a signed-in page and a video through the page itself; then the filming and the letter. The
->   plan was held against reality three times (`docs/research/2026-12-26-plan-against-reality.md` and `-2`).
+> - **Next, in order, once GitHub runs again:**
+>   1. `ci.yml` on branch 1, its four jobs read to the end (`ME-407`), and the merge of PR 164. The same for branch 2, with a PR.
+>   2. One Deploy for both. An open tab from before it still needs one reload by hand.
+>   3. The same release on our server: the Deploy keeps its archive (`uwu-app-release-…`) for **three days**, so it is fetched the
+>      same day (`infra/api/README.md`), with Sentry's mail rule paused around the swap (`ME-403`).
+>   4. `ci.yml` on branch 3, its PR and merge. It needs no Deploy: the control plane's code changes in comments alone. Then
+>      `copies.py`, media 0.21.0 with its workflow, and n8n's two settings go onto our server, service before workflow, with no run
+>      or upload at work. After that the privacy page's sentence, at the owner's word (`PRD-77`).
+>   5. The owner's own look at a signed-in page and a video through the page itself; then the filming and the letter, which must be
+>      true of production on its day. The plan was held against reality three times
+>      (`docs/research/2026-12-26-plan-against-reality.md` and `-2`).
 > - **If our server is lost:** a new one takes the stack and the last copy (`infra/database/README.md`), which opens only
 >   with the owner's backup key. The key that opens the sealed values, `TOKEN_ENCRYPTION_KEY`, is a secret of the Worker,
 >   which does not give it back, and of that server. It stays on the Worker until the owner keeps a copy of their own
@@ -43,8 +67,9 @@
 > - **Waits for the owner's own hand:** `docs/OWNER_TASKS.md` د-٧٥ and د-٧٧, and every deletion, by their press on a card:
 >   nothing is deleted before it, what goes is moved to an archive (`/opt/uwu/archive` on the server, with its list).
 > - **Who does what:** one thread writes to the repository; the servers are installed by the thread on the owner's PC,
->   through the coordinator. Branches that are not on GitHub yet: `/mnt/project-files/launch/branches/`. An hourly
->   scheduled task resumes the work after a usage limit; it is deleted when the plan is finished.
+>   through the coordinator. Everything written is on GitHub. A new seat starts to write only when the owner says that thread has
+>   stopped, runs `npm run setup` after cloning (it installs the hooks), and gets the install papers from the owner: they are
+>   not in this repository.
 
 > ## Update, 2026-12-24 (22:42 Cairo) — New Vision Rust is on production; read this first
 >
