@@ -241,7 +241,8 @@ export function SourceField(props: SourceFieldProps) {
 
 /**
  * Where the focus goes once an ask is answered: to the button a chosen video waits for, or back to a link that was
- * refused, to be mended. Only a focus still in the field, or lost with the control it was on, is moved.
+ * refused, whole, so the next one takes its place however a keyboard puts it in. Only a focus still in the field, or
+ * lost with the control it was on, is moved.
  */
 function useAnswerFocus(view: FieldState, field: RefObject<HTMLElement | null>, text: RefObject<HTMLInputElement | null>): void {
   const was = useRef(view);
@@ -252,6 +253,9 @@ function useAnswerFocus(view: FieldState, field: RefObject<HTMLElement | null>, 
     const at = document.activeElement;
     if (at !== document.body && !field.current?.contains(at)) return;
     if (view.kind === 'chosen') focusField();
-    else if (view.kind === 'refused' && view.link !== undefined) text.current?.focus();
+    else if (view.kind === 'refused' && view.link !== undefined) {
+      text.current?.focus();
+      text.current?.select();
+    }
   }, [view, field, text]);
 }

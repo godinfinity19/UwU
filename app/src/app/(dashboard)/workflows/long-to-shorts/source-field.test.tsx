@@ -303,6 +303,18 @@ describe('a video named before its file', () => {
     }
   });
 
+  it('keeps the button whole for a screen reader where a narrow field shows one word of it', () => {
+    for (const locale of LOCALES) {
+      const html = markup({ initial: CHOSEN }, locale);
+      const at = html.indexOf('data-field-button="file"');
+      const button = html.slice(at, html.indexOf('</button>', at));
+      expect(button).toMatch(new RegExp(`<span aria-hidden="true"[^>]*>${MESSAGES[locale]['lts.field.fileShort']}</span>`));
+      expect(button).toContain(MESSAGES[locale]['lts.field.file']);
+      // what is seen is part of what is heard, so a spoken command finds it
+      expect(MESSAGES[locale]['lts.field.file'].toLowerCase()).toContain(MESSAGES[locale]['lts.field.fileShort'].toLowerCase());
+    }
+  });
+
   it('stays on the field while a file is held to it, and when the file is another video’s', () => {
     const checking = markup({ initial: { kind: 'looking', name: 'holiday.mp4', chosen: VIDEO } });
     expect(checking).toContain('A day by the sea');

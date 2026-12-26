@@ -219,7 +219,7 @@ export function VideoFace({ view, sample, onFile, onRemove }: { view: FieldState
   const awaits = view.kind === 'chosen' || (view.kind === 'looking' && view.chosen !== undefined);
   const remove = t(view.kind === 'picked' || view.kind === 'chosen' ? 'lts.field.removePicked' : 'lts.field.remove');
   return (
-    <div className="flex h-full items-center gap-3 pe-1.5">
+    <div className={cn('flex h-full items-center gap-3 pe-1.5', awaits && '[@container(max-width:419px)]:gap-2')}>
       <span className="relative h-10 w-[60px] shrink-0 overflow-hidden rounded-sm bg-ink-100 outline outline-1 -outline-offset-1 outline-black/10 [@container(max-width:300px)]:hidden">
         <motion.span className="absolute inset-0 grid place-items-center text-ink-500" initial={false} animate={{ opacity: settled ? 1 : 0, scale: settled ? 1 : 1.08 }} transition={SPRING.settle}>
           {picture ? <Image src={picture} alt="" fill unoptimized className="object-cover" /> : <Icon name="film" size={16} />}
@@ -233,14 +233,17 @@ export function VideoFace({ view, sample, onFile, onRemove }: { view: FieldState
           {settled ? (
             <motion.span initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING.pop} className="inline-flex min-w-0 items-center gap-1 font-medium text-success-ink">
               <Icon name="check" size={12} strokeWidth={2.6} className="shrink-0" />
-              <span className="truncate">{t(stands)}</span>
+              {/* a narrow field has room for the check and the length beside the button; the words stay heard */}
+              <span className={cn('truncate', awaits && '[@container(max-width:419px)]:sr-only')}>{t(stands)}</span>
             </motion.span>
           ) : (
             <span className="truncate">{t(stands)}</span>
           )}
           {seconds !== null ? (
             <>
-              <span aria-hidden>·</span>
+              <span aria-hidden className={cn(awaits && '[@container(max-width:419px)]:hidden')}>
+                ·
+              </span>
               <bdi dir="ltr">{duration(seconds)}</bdi>
             </>
           ) : null}
@@ -254,7 +257,10 @@ export function VideoFace({ view, sample, onFile, onRemove }: { view: FieldState
       </span>
       {awaits ? (
         <InnerButton icon="upload" marks="file" live={view.kind === 'chosen'} busy={view.kind === 'looking'} onPress={onFile}>
-          {t('lts.field.file')}
+          <span className="[@container(max-width:419px)]:sr-only">{t('lts.field.file')}</span>
+          <span aria-hidden className="hidden [@container(max-width:419px)]:inline">
+            {t('lts.field.fileShort')}
+          </span>
         </InnerButton>
       ) : null}
       <button
