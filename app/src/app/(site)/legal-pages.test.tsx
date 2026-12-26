@@ -28,6 +28,7 @@ import {
 } from '@/lib/publishing/options/defaults'
 import { PLATFORM_REGISTRY } from '@/lib/publishing/platforms'
 import { revokesOnDisconnect, SIGN_IN_COOKIE, SIGN_IN_PLATFORMS } from '@/lib/publishing/sign-in'
+import { KEPT_ANSWER_MS } from '@/lib/vault-functions/ledger'
 import type { PublishingPlatform } from '@/types/db'
 
 import { COOKIE_ROWS } from './cookies/cookies-view'
@@ -232,6 +233,25 @@ describe("the house of a workspace's data, on the privacy policy", () => {
     for (const phase of ['', 'own']) {
       const prose = inPhase(phase)
       for (const version of VERSIONS) expect(prose[version], `${phase} ${version}`).not.toMatch(/undefined|\[object|=>/)
+    }
+  })
+})
+
+describe('a program a customer authorized, on the privacy policy', () => {
+  /** What goes to the model, and how long the code keeps what came back (`lib/vault-functions/ledger.ts`). */
+  const SAID: Record<Version, RegExp> = {
+    en: /When a program you authorize asks for the best moments of a video, the caption lines of a short excerpt are sent to the writing model\. We keep the chosen moments and their short reasons for seven days\./,
+    ar: /عندما يطلب برنامج سمحتَ له أفضلَ اللحظات في فيديو، تُرسَل سطور الترجمة من مقطع قصير إلى نموذج الكتابة\. ونحتفظ باللحظات المختارة وأسبابها القصيرة سبعة أيام\./,
+  }
+  /** What closes the list of what is sent, so whatever is sent stands before it. */
+  const THAT_IS_ALL: Record<Version, string> = { en: 'That is all of yours that is sent', ar: 'وهذا كل ما يُرسَل مما يخصّك' }
+
+  it('says what is sent for it and how long the answer is kept, before the words that close that list', () => {
+    expect(KEPT_ANSWER_MS / (24 * 60 * 60_000)).toBe(7)
+    for (const version of VERSIONS) {
+      const said = PRIVACY[version].search(SAID[version])
+      expect(said, version).toBeGreaterThan(-1)
+      expect(said, version).toBeLessThan(PRIVACY[version].indexOf(THAT_IS_ALL[version]))
     }
   })
 })
