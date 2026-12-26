@@ -61,21 +61,23 @@ const gate = constant(RUNS, 'GATE_SECONDS');
 const longGate = gate * constant(CLIPS, 'LONG_GATES');
 
 /** The lanes the workflow walks between two stages, each from its last decision to the ask the next gate waits for. */
-const HEARING = { from: 'Chunks to hear', ask: 'Choose the moments', requests: ['Lend the chunk', 'Hear the chunk', 'Hand the words', 'Choose the moments'] };
+const HEARING = { from: 'Chunks to hear', ask: 'Choose the moments', requests: ['Hear the chunk', 'Choose the moments'] };
 const THUMBNAILS = {
   from: 'Thumbnails asked for?',
   ask: 'Keep the clips',
-  requests: ['Sound for the idea', 'Design the idea', 'Lend the frame', 'Paint the scene', 'Hand the scene', 'Keep the clips'],
+  requests: ['Design the idea', 'Paint the scene', 'Keep the clips'],
 };
-const HOOKS = { from: 'Hooks asked for?', ask: 'Find the presenter', requests: ['Lend the lines', 'Lend the sound', 'Write the hook', 'Find the presenter'] };
+const HOOKS = { from: 'Hooks asked for?', ask: 'Find the presenter', requests: ['Write the hook', 'Find the presenter'] };
 
 describe('the media service’s gates and the workflow’s own limits', () => {
   it.each([HEARING, THUMBNAILS, HOOKS])('counts every request between $from and $ask', ({ from, ask, requests }) => {
     expect(requestsUpTo(from, ask)).toEqual(requests);
   });
 
-  it('waits long enough for an owner’s chunks to be heard, with every try and its pauses', () => {
-    expect(longest(HEARING.requests)).toBeGreaterThan(gate);
+  // the hearing fits an ordinary gate since n8n stopped asking it three times (W-306); the pick keeps the long one
+  // for an engine whose workflow is still the one before
+  it('waits long enough for an owner’s chunks to be heard', () => {
+    expect(gate).toBeGreaterThanOrEqual(longest(HEARING.requests));
     expect(longGate).toBeGreaterThanOrEqual(longest(HEARING.requests));
   });
 

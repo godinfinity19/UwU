@@ -1153,7 +1153,7 @@
         340
       ],
       "parameters": {
-        "content": "### Hooks: each clip's strongest moment, written by the model\nWhen the dashboard hands the run the model, each standing clip's sound and lines go to the model's gateway with the craft in Hook craft, and its hook comes back for the render. A model that does not answer costs only the hook.",
+        "content": "### Hooks: each clip's strongest moment, written by the model\nWhen the dashboard hands the run the model, the media service sends each clip's sound and lines to the model with the craft in Hook craft, and its hook comes back for the render. A model that does not answer costs only the hook.",
         "height": 540,
         "width": 1600,
         "color": 2
@@ -1287,62 +1287,6 @@
       "alwaysOutputData": true
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000008a",
-      "name": "Lend the lines",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        2860,
-        460
-      ],
-      "parameters": {
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/clip-{{ $json.n }}-words.json",
-        "options": {
-          "timeout": 10000
-        }
-      },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "uwuMediaKey00001",
-          "name": "UwU media key"
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000008b",
-      "name": "Lend the sound",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        3060,
-        460
-      ],
-      "parameters": {
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/clip-{{ $('Clips still standing').item.json.n }}-sound.ogg",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "responseFormat": "file",
-              "outputPropertyName": "sound"
-            }
-          }
-        }
-      },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "uwuMediaKey00001",
-          "name": "UwU media key"
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
       "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000008c",
       "name": "Write the hook",
       "type": "n8n-nodes-base.httpRequest",
@@ -1352,40 +1296,24 @@
         460
       ],
       "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "method": "POST",
-        "url": "={{ $('Run requested').first().json.body.model.url }}",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/ask",
         "sendBody": true,
-        "contentType": "multipart-form-data",
-        "bodyParameters": {
-          "parameters": [
-            {
-              "name": "pass",
-              "value": "={{ $('Run requested').first().json.body.model.pass }}"
-            },
-            {
-              "name": "shape",
-              "value": "hook"
-            },
-            {
-              "name": "craft",
-              "value": "={{ $('Hook craft').first().json.craft }}"
-            },
-            {
-              "name": "lines",
-              "value": "={{ JSON.stringify($('Lend the lines').item.json) }}"
-            },
-            {
-              "parameterType": "formBinaryData",
-              "name": "sound",
-              "inputDataFieldName": "sound"
-            }
-          ]
-        },
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ url: $('Run requested').first().json.body.model.url, file: 'clip-' + $json.n + '-sound.ogg', lines: 'clip-' + $json.n + '-words.json', fields: { pass: $('Run requested').first().json.body.model.pass, shape: 'hook', craft: $('Hook craft').first().json.craft } }) }}",
         "options": {
           "timeout": 300000
         }
       },
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      }
     },
     {
       "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000008d",
@@ -2849,37 +2777,6 @@
       "alwaysOutputData": true
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000099",
-      "name": "Sound for the idea",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        6900,
-        460
-      ],
-      "parameters": {
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/clip-{{ $json.n }}-sound.ogg",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "responseFormat": "file",
-              "outputPropertyName": "sound"
-            }
-          }
-        }
-      },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "uwuMediaKey00001",
-          "name": "UwU media key"
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
       "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000009a",
       "name": "Design the idea",
       "type": "n8n-nodes-base.httpRequest",
@@ -2889,44 +2786,24 @@
         460
       ],
       "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "method": "POST",
-        "url": "={{ $('Run requested').first().json.body.model.url }}",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/ask",
         "sendBody": true,
-        "contentType": "multipart-form-data",
-        "bodyParameters": {
-          "parameters": [
-            {
-              "name": "pass",
-              "value": "={{ $('Run requested').first().json.body.model.pass }}"
-            },
-            {
-              "name": "shape",
-              "value": "idea"
-            },
-            {
-              "name": "n",
-              "value": "={{ $('Clips that passed').item.json.n }}"
-            },
-            {
-              "name": "style",
-              "value": "={{ $('Thumbnail craft').first().json.style }}"
-            },
-            {
-              "name": "craft",
-              "value": "={{ $('Thumbnail craft').first().json.idea }}"
-            },
-            {
-              "parameterType": "formBinaryData",
-              "name": "sound",
-              "inputDataFieldName": "sound"
-            }
-          ]
-        },
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ url: $('Run requested').first().json.body.model.url, file: 'clip-' + $json.n + '-sound.ogg', fields: { pass: $('Run requested').first().json.body.model.pass, shape: 'idea', n: String($json.n), style: $('Thumbnail craft').first().json.style, craft: $('Thumbnail craft').first().json.idea } }) }}",
         "options": {
           "timeout": 300000
         }
       },
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      }
     },
     {
       "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000009b",
@@ -2964,37 +2841,6 @@
       "alwaysOutputData": true
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000009d",
-      "name": "Lend the frame",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        7500,
-        460
-      ],
-      "parameters": {
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/clip-{{ $json.n }}-frame.jpg",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "responseFormat": "file",
-              "outputPropertyName": "frame"
-            }
-          }
-        }
-      },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "uwuMediaKey00001",
-          "name": "UwU media key"
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
       "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000009e",
       "name": "Paint the scene",
       "type": "n8n-nodes-base.httpRequest",
@@ -3004,79 +2850,24 @@
         460
       ],
       "parameters": {
-        "method": "POST",
-        "url": "={{ $('Run requested').first().json.body.model.url }}",
-        "sendBody": true,
-        "contentType": "multipart-form-data",
-        "bodyParameters": {
-          "parameters": [
-            {
-              "name": "pass",
-              "value": "={{ $('Run requested').first().json.body.model.pass }}"
-            },
-            {
-              "name": "shape",
-              "value": "scene"
-            },
-            {
-              "name": "n",
-              "value": "={{ $('Ideas to paint').item.json.n }}"
-            },
-            {
-              "name": "seal",
-              "value": "={{ $('Ideas to paint').item.json.seal }}"
-            },
-            {
-              "name": "craft",
-              "value": "={{ $('Thumbnail craft').first().json.picture }}"
-            },
-            {
-              "parameterType": "formBinaryData",
-              "name": "frame",
-              "inputDataFieldName": "frame"
-            }
-          ]
-        },
-        "options": {
-          "timeout": 300000,
-          "response": {
-            "response": {
-              "responseFormat": "file",
-              "outputPropertyName": "scene"
-            }
-          }
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-00000000009f",
-      "name": "Hand the scene",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        7900,
-        460
-      ],
-      "parameters": {
-        "method": "POST",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
-        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/hand/clip-{{ $('Ideas to paint').item.json.n }}-scene",
+        "method": "POST",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/ask",
         "sendBody": true,
-        "contentType": "binaryData",
-        "inputDataFieldName": "scene",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ url: $('Run requested').first().json.body.model.url, file: 'clip-' + $json.n + '-frame.jpg', keep: 'clip-' + $json.n + '-scene', fields: { pass: $('Run requested').first().json.body.model.pass, shape: 'scene', n: String($json.n), seal: $json.seal, craft: $('Thumbnail craft').first().json.picture } }) }}",
         "options": {
-          "timeout": 30000
+          "timeout": 300000
         }
       },
+      "onError": "continueRegularOutput",
       "credentials": {
         "httpHeaderAuth": {
           "id": "uwuMediaKey00001",
           "name": "UwU media key"
         }
-      },
-      "onError": "continueRegularOutput"
+      }
     },
     {
       "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000a0",
@@ -3571,7 +3362,7 @@
         -1400
       ],
       "parameters": {
-        "content": "### Every piece heard\nThe model hears each piece and gives back its words with their times. The moments are then chosen from them.",
+        "content": "### Every piece heard\nThe media service has the model hear each piece and keeps its words. The moments are then chosen from them.",
         "height": 600,
         "width": 1080,
         "color": 6
@@ -3592,37 +3383,6 @@
       }
     },
     {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000be",
-      "name": "Lend the chunk",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        4360,
-        -1240
-      ],
-      "parameters": {
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/hear-{{ $json.n }}.mp3",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "responseFormat": "file",
-              "outputPropertyName": "sound"
-            }
-          }
-        }
-      },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "uwuMediaKey00001",
-          "name": "UwU media key"
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
       "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000bf",
       "name": "Hear the chunk",
       "type": "n8n-nodes-base.httpRequest",
@@ -3632,68 +3392,24 @@
         -1240
       ],
       "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "method": "POST",
-        "url": "={{ $('Run requested').first().json.body.model.url }}",
+        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/ask",
         "sendBody": true,
-        "contentType": "multipart-form-data",
-        "bodyParameters": {
-          "parameters": [
-            {
-              "name": "pass",
-              "value": "={{ $('Run requested').first().json.body.model.pass }}"
-            },
-            {
-              "name": "shape",
-              "value": "words"
-            },
-            {
-              "name": "n",
-              "value": "={{ String($('Chunks to hear').item.json.n) }}"
-            },
-            {
-              "parameterType": "formBinaryData",
-              "name": "sound",
-              "inputDataFieldName": "sound"
-            }
-          ]
-        },
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ url: $('Run requested').first().json.body.model.url, file: 'hear-' + $json.n + '.mp3', keep: 'heard-' + $json.n, fields: { pass: $('Run requested').first().json.body.model.pass, shape: 'words', n: String($json.n) } }) }}",
         "options": {
           "timeout": 300000
         }
       },
       "onError": "continueRegularOutput",
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 5000
-    },
-    {
-      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000c0",
-      "name": "Hand the words",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        4760,
-        -1240
-      ],
-      "parameters": {
-        "method": "POST",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/hand/heard-{{ $('Chunks to hear').item.json.n }}",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json) }}",
-        "options": {
-          "timeout": 30000
-        }
-      },
       "credentials": {
         "httpHeaderAuth": {
           "id": "uwuMediaKey00001",
           "name": "UwU media key"
         }
-      },
-      "onError": "continueRegularOutput"
+      }
     },
     {
       "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000c1",
@@ -4540,28 +4256,6 @@
       "main": [
         [
           {
-            "node": "Lend the lines",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Lend the lines": {
-      "main": [
-        [
-          {
-            "node": "Lend the sound",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Lend the sound": {
-      "main": [
-        [
-          {
             "node": "Write the hook",
             "type": "main",
             "index": 0
@@ -4635,17 +4329,6 @@
       "main": [
         [
           {
-            "node": "Sound for the idea",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Sound for the idea": {
-      "main": [
-        [
-          {
             "node": "Design the idea",
             "type": "main",
             "index": 0
@@ -4668,17 +4351,6 @@
       "main": [
         [
           {
-            "node": "Lend the frame",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Lend the frame": {
-      "main": [
-        [
-          {
             "node": "Paint the scene",
             "type": "main",
             "index": 0
@@ -4687,17 +4359,6 @@
       ]
     },
     "Paint the scene": {
-      "main": [
-        [
-          {
-            "node": "Hand the scene",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Hand the scene": {
       "main": [
         [
           {
@@ -4872,17 +4533,6 @@
       "main": [
         [
           {
-            "node": "Lend the chunk",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Lend the chunk": {
-      "main": [
-        [
-          {
             "node": "Hear the chunk",
             "type": "main",
             "index": 0
@@ -4891,17 +4541,6 @@
       ]
     },
     "Hear the chunk": {
-      "main": [
-        [
-          {
-            "node": "Hand the words",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Hand the words": {
       "main": [
         [
           {

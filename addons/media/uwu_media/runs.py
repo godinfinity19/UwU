@@ -697,7 +697,7 @@ class Runs:
         suffix = _handed_suffix(name, data)
         if suffix is None or len(data) > HANDED_MAX_BYTES:
             raise Refused('bad-request')
-        with self._lock:
+        with self._lock:  # held over the write: the run's end removes what it was handed only after it
             run = self._runs.get(run_id) if RUN_ID.fullmatch(run_id) else None
             if run is None:
                 raise Refused('not-found')
@@ -705,13 +705,13 @@ class Runs:
                 raise Refused('not-stepped')
             if run.steps is None or run.status in FINISHED:
                 raise Refused('ended')
-        folder = self._home / 'runs' / run.id / HANDED
-        folder.mkdir(exist_ok=True)
-        for kept in HANDED_SUFFIXES:
-            (folder / f'{name}{kept}').unlink(missing_ok=True)
-        part = folder / f'{name}{suffix}.part'
-        part.write_bytes(data)
-        os.replace(part, folder / f'{name}{suffix}')
+            folder = self._home / 'runs' / run.id / HANDED
+            folder.mkdir(exist_ok=True)
+            for kept in HANDED_SUFFIXES:
+                (folder / f'{name}{kept}').unlink(missing_ok=True)
+            part = folder / f'{name}{suffix}.part'
+            part.write_bytes(data)
+            os.replace(part, folder / f'{name}{suffix}')
         return run
 
     def abandon(self, run_id: str) -> Run:
@@ -935,8 +935,9 @@ class Runs:
             # ended without its end time, or failed without its error.
             run.status, run.error, run.result, run.finished_at = status, error, result, time.time()
             run.given, run.handed = {}, {}  # what was asked for, and handed to its stages, is not kept once the work is over
-            for left in (LENT, HANDED):
-                shutil.rmtree(folder / left, ignore_errors=True)  # and nothing it lent, or was handed, outlives it
+            with self._lock:  # after any hand at work, and every later one finds the run ended
+                for left in (LENT, HANDED):
+                    shutil.rmtree(folder / left, ignore_errors=True)  # and nothing it lent, or was handed, outlives it
             if run.steps is not None:
                 run.steps.close()  # a stage asked for from now on is refused as `ended`; one asked again is known
             # On disk before it is said: a restart after the end is said finds the result beside the event saying it.

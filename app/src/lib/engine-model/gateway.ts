@@ -15,11 +15,12 @@ import { answerWords } from './words';
 /**
  * ── The model's gateway for an engine's workflow (ADR-166, ADR-167) ─────────
  *
- * The Long to Shorts workflow asks here while its run is worked, in one of four shapes: a clip's hook (`hook.ts`), its
+ * The Long to Shorts workflow asks here while its run is worked (a sound through the media service beside it,
+ * `uwu_media/asking.py`, so that none passes through the engine), in one of four shapes: a clip's hook (`hook.ts`), its
  * thumbnail's idea and its thumbnail's scene (`thumbnail.ts`), a clip at a time, and a chunk's words (`words.ts`), ten
  * minutes of a video on its owner's file at a time. The media service beside it asks in a fifth, where the file Google
  * hands over lies (`file.ts`). Each request carries the run's
- * pass and what its own nodes hold or fetched from the media service beside it. Anyone can knock, so every address is
+ * pass and what the run holds of the clip. Anyone can knock, so every address is
  * counted before a body is read (`withinKnocks`). The gateway is the seat and the room: it opens the pass, keeps every
  * run to an allowance for each shape and every organisation to one for all of them, both counted in the organisation's
  * own room so that no isolate counts apart (`org-allowance.ts`), checks that the pass's engine

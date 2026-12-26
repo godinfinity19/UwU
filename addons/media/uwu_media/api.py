@@ -1,4 +1,4 @@
-"""The service's door: eleven addresses, for the engine on the same network and for nobody else.
+"""The service's door: twelve addresses, for the engine on the same network and for nobody else.
 
     GET  /healthz                        is the service up (no key: it says nothing but that)
     POST /v1/runs                        start a run; the same run id again answers the run already known, and another
@@ -17,6 +17,8 @@
     POST /v1/runs/<id>/hand/<name>       what a stepped run's workflow hands it while it is worked, the body the file
                                          itself: a clip's painted thumbnail scene `clip-<n>-scene` (ADR-167), or what
                                          a chunk was heard as, `heard-<n>`, a JSON object (ADR-173)
+    POST /v1/runs/<id>/ask               have this service send a lent sound or frame to the model's gateway and answer
+                                         with what came back, so neither passes through the engine (`asking.py`)
     POST /v1/intake/<id>?offset=&total=  one stretch of a run's owner file, the body the bytes themselves (ADR-173)
     GET  /v1/intake/<id>                 how much of it has come in: where an upload that was cut goes on
     POST /v1/intake/<id>/wait            the wait its workflow waits at, woken once the file is whole, or with the run's
@@ -49,18 +51,23 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import parse_qs, urlsplit
 
+from .asking import Send, ask
 from .engine import KEY_HEADER, is_waiting_address
 from .handover import Handovers, export_of
 from .intake import STEP, STRETCH_MAX_BYTES, Intake, out_of_time
 from .runs import HANDED_MAX_BYTES, Refused, Runs
+from .sending import send_form
 
 MAX_BODY_BYTES = 64 * 1024
-MAX_CONNECTIONS = 32
+MAX_CONNECTIONS = 128
 """Connections served at once. Each takes a thread before any key is checked, so they are counted: a caller
-that opens them and says nothing cannot use up the threads a run needs."""
+that opens them and says nothing cannot use up the threads a run needs. A video of six hours has thirty-six chunks
+asked of the model together, each held for the minutes its answer takes (`asking.py`), so two such runs fit with the
+engine's other calls."""
 RUN_PATH = re.compile(r'^/v1/runs/([A-Za-z0-9_-]{1,64})$')
 STEP_PATH = re.compile(r'/v1/runs/([A-Za-z0-9_-]{1,64})/steps/([a-z][a-z0-9-]{0,31})')
 ABANDON_PATH = re.compile(r'/v1/runs/([A-Za-z0-9_-]{1,64})/abandon')
+ASK_PATH = re.compile(r'/v1/runs/([A-Za-z0-9_-]{1,64})/ask')
 FILE_PATH = re.compile(r'^/v1/files/([A-Za-z0-9_-]{1,64})/([a-z0-9.-]{1,32})$')
 LENT_PATH = re.compile(r'^/v1/runs/([A-Za-z0-9_-]{1,64})/lent/([a-z0-9.-]{1,32})$')
 HAND_PATH = re.compile(r'^/v1/runs/([A-Za-z0-9_-]{1,64})/hand/([a-z0-9.-]{1,32})$')
@@ -78,11 +85,13 @@ REFUSALS = {
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = MAX_CONNECTIONS
+    """Connections that may arrive at the same moment and wait to be taken: the standard five turns a burst away."""
 
     def __init__(self, address: tuple[str, int], key: str, runs: Runs, *, intake: Intake | None = None,
-                 handovers: Handovers | None = None) -> None:
+                 handovers: Handovers | None = None, send: Send = send_form) -> None:
         super().__init__(address, Handler)
-        self.key, self.runs, self.intake = key, runs, intake
+        self.key, self.runs, self.intake, self.send = key, runs, intake, send
         self.handovers = handovers or (Handovers(intake) if intake is not None else None)
         self._places = threading.BoundedSemaphore(MAX_CONNECTIONS)
 
@@ -223,6 +232,10 @@ class Handler(BaseHTTPRequestHandler):
         if stretch:
             self._stretch(stretch.group(1), address.query)
             return
+        asking = ASK_PATH.fullmatch(address.path)
+        if asking:
+            self._ask(asking.group(1))
+            return
         handle = self._post_route()
         if handle is None:
             self._answer(404, {'error': 'not-found'})
@@ -264,6 +277,18 @@ class Handler(BaseHTTPRequestHandler):
             self._answer(REFUSALS.get(refusal.code, 400), {'error': refusal.code})
             return
         self._answer(200, {'runId': run.id, 'handed': name})
+
+    def _ask(self, run_id: str) -> None:
+        """Send what a run lends to the model's gateway for its workflow (`asking.ask`)."""
+        body = self._body()
+        if body is None:
+            return
+        try:
+            status, answer = ask(self.server.runs, run_id, body, self.server.send)
+        except Refused as refusal:
+            self._answer(REFUSALS.get(refusal.code, 400), {'error': refusal.code})
+            return
+        self._answer(status, answer)
 
     def _stretch(self, run_id: str, query: str) -> None:
         """Take one stretch of a run's owner file (`Intake.receive`): its place and the file's size in the query, said
@@ -352,8 +377,9 @@ class Handler(BaseHTTPRequestHandler):
         return 202 if new else 200, {'runId': run.id, 'step': step, 'status': run.status}
 
 
-def serve(port: int, key: str, runs: Runs, ready: Callable[[Server], None] | None = None, *, intake: Intake | None = None) -> None:
-    server = Server(('0.0.0.0', port), key, runs, intake=intake)  # noqa: S104 - inside a container with no published port
+def serve(port: int, key: str, runs: Runs, ready: Callable[[Server], None] | None = None, *, intake: Intake | None = None,
+          send: Send = send_form) -> None:
+    server = Server(('0.0.0.0', port), key, runs, intake=intake, send=send)  # noqa: S104 - inside a container with no published port
     if ready:
         ready(server)
     try:

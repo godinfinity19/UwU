@@ -87,12 +87,12 @@ def checked_context() -> ssl.SSLContext:
     return ssl.create_default_context(cafile=certifi.where())
 
 
-def build_opener() -> urllib.request.OpenerDirector:
+def build_opener(connections: urllib.request.BaseHandler | None = None) -> urllib.request.OpenerDirector:
     """What sends a report. No proxy from the environment and no redirect followed: a token or a signature goes
     to the address it was written for, and never through the egress gateway. Its HTTPS answers are checked as
-    `checked_context` says."""
+    `checked_context` says. `connections` opens them in place of the plain handler, and checks them itself."""
     return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect(),
-                                       urllib.request.HTTPSHandler(context=checked_context()))
+                                       connections or urllib.request.HTTPSHandler(context=checked_context()))
 
 
 _OPENER = build_opener()

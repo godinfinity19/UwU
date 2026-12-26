@@ -24,9 +24,9 @@ import type { ModelPass } from './pass';
  * an allowance on the platform's own key (ADR-150), never a brush for any picture an engine describes. `scene`: that
  * seal, a frame of the clip at its presenter's best moment (`clip-<n>-frame.jpg`) and the craft it paints with; the
  * painter paints the idea around the frame's people and a model that painted nothing compares the two
- * (`paintThumbnailScene`). The answer is the scene itself, which the workflow hands the media service beside it with
- * the idea's words, band and lettering, for the service to set the words on it (`clips/thumb.py`); a scene the room
- * held is answered 422 with why. Nothing is kept: the sound, the frame and the scene are held for the one answer,
+ * (`paintThumbnailScene`). The media service beside the engine sends the frame and keeps the answer, the scene itself,
+ * with its run, so no picture passes through the engine (`uwu_media/asking.py`); the workflow gives it the idea's words,
+ * band and lettering to set on it (`clips/thumb.py`). A scene the room held is answered 422 with why. Nothing is kept: the sound, the frame and the scene are held for the one answer,
  * and the log keeps no word of the clip.
  */
 

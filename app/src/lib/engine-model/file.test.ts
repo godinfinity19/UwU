@@ -119,7 +119,7 @@ describe('what the media service asks with and reads (`uwu_media/handover.py`)',
     vi.stubEnv('TOKEN_ENCRYPTION_KEY', randomBytes(32).toString('base64'));
     const { sealPass: sealed } = await import('./pass');
     const largest = Number.MAX_SAFE_INTEGER;
-    const taken = Number(/^LONGEST_URL, LONGEST_PASS = \d+, (\d+)$/m.exec(source)?.[1]);
+    const taken = Number(/^LONGEST_PASS = (\d+)$/m.exec(source)?.[1]);
     expect(sealed(ORG, CONN, NOW, { ...FILE, at: 499, offset: largest, packed: largest, size: largest, crc: 0xffffffff }).length).toBeLessThan(taken);
   });
 });

@@ -21,12 +21,12 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Mapping
-from urllib.parse import urlsplit
 
 from .far_archive import DEFLATED, STORED, FarVideo, fetch_video
 from .intake import FILE_TOTAL_SECONDS, Intake, run_later
 from .reporting import build_opener
 from .runs import Failed, Refused
+from .sending import is_https_address
 
 SHAPE = 'file'
 """What the gateway is asked for (`lib/engine-model/`): the pass's own video, and where it lies."""
@@ -39,7 +39,7 @@ SAY_EVERY_SECONDS = 2.0
 ASK_SECONDS = 20
 ASK_WAITS_SECONDS = (2, 4, 8, 16)
 """How long to wait before each further ask of a control plane that did not answer, or could not just then."""
-LONGEST_URL, LONGEST_PASS = 2000, 2000
+LONGEST_PASS = 2000
 ANSWER_MAX_BYTES = 64 * 1024
 
 Post = Callable[[str, bytes], tuple[int, bytes]]
@@ -61,15 +61,7 @@ def export_of(given: object) -> Export | None:
     if said is None:
         return None
     url, sealed = (said.get('url'), said.get('pass')) if isinstance(said, Mapping) else (None, None)
-    if not (isinstance(url, str) and len(url) <= LONGEST_URL and url.isascii() and url.isprintable() and ' ' not in url
-            and isinstance(sealed, str) and 0 < len(sealed) <= LONGEST_PASS):
-        raise Refused('bad-request')
-    try:
-        parts = urlsplit(url)
-        whole = parts.scheme == 'https' and bool(parts.hostname) and '@' not in parts.netloc and (parts.port or 443) > 0
-    except ValueError:
-        whole = False
-    if not whole:
+    if not (is_https_address(url) and isinstance(sealed, str) and 0 < len(sealed) <= LONGEST_PASS):
         raise Refused('bad-request')
     return Export(url, sealed)
 
