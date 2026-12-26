@@ -107,6 +107,8 @@ fn a_container_is_given_nothing_of_its_host_but_its_own_volumes_and_the_loopback
         "extra_hosts",
         "healthcheck",
         "image",
+        // a small first process that hands a stop on; it reaches nothing of the host
+        "init",
         "logging",
         "mem_limit",
         "network_mode",

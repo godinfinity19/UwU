@@ -15,6 +15,7 @@ services:
   media:
     image: ${IMAGE_MEDIA:?the image its release names}
     restart: unless-stopped
+    init: true  # hands a stop on to Python, which as a container's first process would not hear it
     read_only: true
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
@@ -59,6 +60,7 @@ services:
     image: ${IMAGE_MEDIA:?the image its release names}
     command: ['python3', '-m', 'uwu_media.cleaner']
     restart: unless-stopped
+    init: true  # hands a stop on to Python, which as a container's first process would not hear it
     network_mode: none
     read_only: true
     cap_drop: [ALL]

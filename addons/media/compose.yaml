@@ -21,6 +21,7 @@ services:
     build: .
     image: uwu-media:0.20.0
     restart: unless-stopped
+    init: true  # hands a stop on to Python, which as a container's first process would not hear it
     read_only: true
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
@@ -70,6 +71,7 @@ services:
     image: uwu-media:0.20.0
     command: ['python3', '-m', 'uwu_media.cleaner']
     restart: unless-stopped
+    init: true  # hands a stop on to Python, which as a container's first process would not hear it
     depends_on: [media]  # the image is built for `media`
     network_mode: none
     read_only: true
