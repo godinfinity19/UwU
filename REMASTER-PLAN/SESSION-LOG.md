@@ -24917,3 +24917,92 @@ entries:
     evidence: >-
       The word given to the OVH thread at 07:17 UTC; the paper is launch/restart/STEPS.md, unchanged.
 ```
+
+## 2026-12-26 · claude/our-servers · the dashboard moved to our own server
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The whole server restarted at 07:22 UTC. The database answered after 1 min 47 s and fifteen services came back
+      with nothing done by hand; Rust Ops and the sign-in service each needed a second try of their own.
+    why: >-
+      A server is moved to only once it has been seen to come back whole.
+    evidence: >-
+      The OVH thread's 64 compared things, the same before and after; ISSUES W-365 for what made it slow.
+  - kind: decision
+    what: >-
+      The media service's containers get an init of their own, and the server's Docker settings live in the repository.
+    why: >-
+      Python as a container's first process does not hear the word to stop, and each of four held the shutdown for ten
+      seconds. Stopping the containers by hand first was tried on paper and rejected, since Docker does not start again
+      what a person stopped.
+    evidence: >-
+      10.13 s became 0.10 s on a container here; addons/media/tests/test_compose.py and infra/host/tests.
+  - kind: measurement
+    what: >-
+      The way back was tried on the live site. Our server was taken off its door at 07:59 UTC and the Worker answered
+      again by itself after 3 min 57 s, the public site open throughout.
+    why: >-
+      A way back nobody has seen work is a hope. The switch was asked for only after it.
+    evidence: >-
+      Switch run 51918626537 as a drill, and a look from outside every five seconds.
+  - kind: mistake
+    what: >-
+      The first switch, green at 08:06 UTC, was taken back at 08:09 because a browser showed scripts redirected without
+      end. The fault was in the road this machine gives a browser, and stood with the Worker answering as well.
+    why: >-
+      Going back was right with what was known in that minute. Looking with that browser before the switch would have
+      shown the fault while nothing had moved.
+    evidence: >-
+      The same address reached Cloudflare with its brackets rewritten from the browser and whole from curl; ISSUES ME-404.
+  - kind: decision
+    what: >-
+      The second switch waited for two proofs. Every static file of our server's release was asked for at the front
+      door, and twenty pages were looked at in a browser before it and again in the first minute after it.
+    why: >-
+      The questions asked from outside had all been right the first time too, and none of them opens a page.
+    evidence: >-
+      287 files with 272 compared byte for byte; 20 of 20 pages clean both times; Switch run 51921348732, green at 08:25 UTC.
+  - kind: decision
+    what: >-
+      The Deploy's unit tests run on two machines, and the longest test file became six by the migrations it reads.
+    why: >-
+      They took fourteen and a half of a Deploy's twenty-three minutes on one machine with two cores.
+    evidence: >-
+      The same 265 names line by line; 271 and 270 files here, all green. The time on GitHub is seen with the next Deploy.
+  - kind: measurement
+    what: >-
+      Redis was turned on for the dashboard's summary at 08:40 UTC. A kept answer took 3.9 ms at the middle against
+      9.3 without it, and one it did not hold 9.0.
+    why: >-
+      It had passed on the server with an earlier release and was measured again on the one that serves, because a
+      cache that costs more than it saves is left off (ADR-235).
+    evidence: >-
+      The OVH thread's table with 112 questions asked during the swap, none wrong.
+  - kind: measurement
+    what: >-
+      Vault's door was opened at 08:41 UTC to customer zero's engine, and its first real call was answered in 4.9 s.
+    why: >-
+      Its key was given only once our own server answered the product, since that server alone opens the door. Six
+      things were asked of the call, the last two that a repeat brings the kept answer and that the same id for other
+      work is refused.
+    evidence: >-
+      Six lines ok on the server; a stranger was refused with 401.
+  - kind: decision
+    what: >-
+      A server the company runs for a customer shows its workflows and their runs, and keeps their steps closed.
+    why: >-
+      ADR-080 promised it and the comparison of the plan with the code found nothing that held it. The stage of the
+      server decides, and a stage nobody can read keeps the steps closed.
+    evidence: >-
+      app/src/lib/ops/closed-engine.ts, its cases in engines/actions.test.ts, three guards each broken once.
+  - kind: rejected
+    what: >-
+      The package manager's own update of one patched package was not kept.
+    why: >-
+      It rewrote 244 lines of the lock file and dropped what other machines need from it. The three lines of the one
+      package were changed instead, and a clean install takes them.
+    evidence: >-
+      The built stylesheet is the same byte for byte with the old version and the new one.
+```

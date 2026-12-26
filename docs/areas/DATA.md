@@ -69,9 +69,9 @@ grants are written as if it did not.
 | `supabase` | The migrations and their checks |
 | `infra/database` | The database's own services, its sign-in mail, its copies, and what is left of the move |
 
-## Built, not running yet
+## Redis's one job
 
-`app/src/lib/status-cache`. Redis holds nothing that cannot be read again from PostgreSQL: queues, limits, locks and
+`app/src/lib/status-cache` keeps the dashboard's summary for a few seconds. Redis holds nothing that cannot be read again from PostgreSQL: queues, limits, locks and
 permissions stay out of it.
 
 ## What it touches

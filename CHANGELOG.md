@@ -10,7 +10,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
-> **What is live (2026-12-26, 06:48 UTC).** Production runs `d4e5f55a` (PR 153; Deploy `51909266651`, 19 min 38 s, all
+> **What is live (2026-12-26, 08:45 UTC).** Production runs `aa9a7a7e` (PR 158; Deploy `51915825180`, 23 min, all jobs
+> green), and **the dashboard and the API answer from our own server at OVH** (ADR-233), Cloudflare in front of them and
+> the public site still the Worker's. The way back was tried first on the live site: our server was taken off its door at
+> 07:59 and the site came back to the Worker by itself after 3 min 57 s, the public site open throughout. The switch was
+> made at 08:06, taken back at 08:09 on a false alarm of the machine it was watched from (`ME-404`), and made again at
+> 08:25. In the first minute after it: twenty pages in a browser, both languages, wide and phone, no finding; 43 asks
+> from outside as wanted; every static file of the server's release found at the front door. The database's services run
+> stack 18 since 07:17, with a second name server, and the whole server was restarted at 07:22: the database answered
+> after 1 min 47 s and all fifteen services came back by themselves. Redis keeps the dashboard's summary since 08:40,
+> its one job: on that server a kept answer is 57 % faster at the middle and an answer it does not hold is no dearer.
+> Vault's door is open since 08:41 to one consumer, customer zero's engine: its first real call came back in 4.9 s with
+> moments inside the window asked for, was charged once, and the same call again was answered from the record (ADR-234).
+> Not checked: a person's fresh sign-in and a signed-in page on the live data after `0046` and `0056`, and a real video
+> on media 0.20.0.
+>
+> **Before it (2026-12-26, 06:48 UTC).** Production ran `d4e5f55a` (PR 153; Deploy `51909266651`, 19 min 38 s, all
 > ten jobs green), so every entry below that was on `main` at that commit, whatever "not deployed" beside it still says.
 > Both hosts name the commit and are answered by the Worker. The first signed question to our own server found `BUG-122`,
 > so the API's move waits for the release that mends it. Beside it, on our own server: the database's stack 17 since 21:25 UTC on 25 December, installed after a whole trial on
@@ -53,7 +68,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > branch's own Deploy; `0046` is applied nowhere. Its schema's digest is the rehearsal's in all twelve parts, and
 > `6637b48a` went on answering 200 to every read and write of its minute after them.
 
+### Added
+- **A managed engine keeps its workflows' steps closed (ADR-080, `W-263`).** On a server the company holds, a customer
+  sees settings, status and insights, never the inside of a workflow; on an engine of their own, and once the server is
+  handed to them, they open the steps as before (`app/src/lib/ops/closed-engine.ts`). Nothing changes for anybody today:
+  no server is tied to a connection yet.
+- **The server's own Docker settings are written down and tested (`infra/host`, `W-365`).** They were set by hand. A
+  restart now gives the containers their own time to stop (345 s for all, each by its own limit), and Docker takes them
+  down with it instead of leaving them behind.
+
+### Changed
+- **The Deploy runs the app's own tests on two machines, side by side (`W-364` → `CL-347`).** They were 14 min 36 s of the 23 on one. Nothing
+  is run less: the two parts together are the whole suite.
+- **The privacy page says what a program that asks for the best moments of a video sends, and for how long we keep it,**
+  in both languages. Published with the door it speaks of.
+- **The one open alert on our packages is answered:** `postcss-selector-parser` 6.1.6, used while building only; the
+  stylesheet it builds is the same byte for byte.
+
 ### Fixed
+- **The media service and its voice cleaner stop when they are told to (`W-365`).** Their first process heard
+  no signal, so every stop ran to Docker's limit and the restart of 26 December waited for them. Each now has a first
+  process that passes the signal on: a stop takes a tenth of a second instead of ten seconds.
 - **Our server's word on whether its vault key opens what is sealed is true again (`BUG-122` → `CL-346`).** The question
   sorted the connected accounts by a column they do not have, so the answer was always no and the move of the API was
   refused. A test now holds every column, function and argument the code names to the schema after every migration.

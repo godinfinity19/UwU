@@ -73,10 +73,6 @@ Cloudflare Worker and a server of ours, and code that is right in one can be wro
 `app/src/lib/live`, `app/src/app/api/internal` and `app/scripts` are shared: each area names its own files in its own
 table, and the longer path wins.
 
-## Built, not running yet
-
-`app/origin`, `app/src/lib/origin`, `app/src/lib/edge` and `infra/api`, until the Switch workflow has turned `API_HOME`.
-
 ## What it touches
 
 - **Every area:** a new limit or header here is felt everywhere.
