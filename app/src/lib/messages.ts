@@ -4130,6 +4130,8 @@ void _parity;
 
 export const MESSAGES = { ar, en } as const;
 export type MessageKey = keyof typeof en;
+/** Whether a kept text is one of our keys: a row may have been written by another version. */
+export const isMessageKey = (text: string): text is MessageKey => Object.hasOwn(en, text);
 export type Params = Record<string, string | number>;
 
 /**
