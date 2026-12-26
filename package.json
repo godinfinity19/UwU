@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "UwUMat9 — the engine-agnostic automation broker (monorepo root).",
+  "description": "UwUMat9 — the engine-agnostic automation control plane (monorepo root).",
   "engines": {
     "node": ">=22"
   },
