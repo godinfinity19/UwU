@@ -97,7 +97,7 @@ describe('0059 itself', () => {
 
   it('is undone by the statements the header names, and may be made again', async () => {
     const before = await freshDatabase({ through: THE_ONE_BEFORE })
-    const db = await freshDatabase()
+    const db = await freshDatabase({ through: MIGRATION })
     const made = await shapeOf(db)
     await db.exec(readMigration(MIGRATION))
     expect(await shapeOf(db)).toEqual(made)

@@ -459,7 +459,7 @@ export type OpsStartRow = {
 /** What the product reports of its part of a server's handover (migration 0042), a person's word at its review (0045), and the journal's word for each (0043). */
 export type OpsFact = 'intake_frozen' | 'drained' | 'reviewed'
 export type OpsReportVerdict = 'written' | 'starting' | 'stale' | 'unadopted'
-/** A release of a managed server (migrations 0053 and 0054): its number given, then what was signed kept under it, then how it ended. */
+/** A release of a managed server (migrations 0053, 0054 and 0060): its number given, then what was signed kept under it, then how it ended. */
 export type OpsReleaseRow = {
   server_id: string
   org_id: string
@@ -482,6 +482,8 @@ export type OpsReleaseRow = {
   /** why its host would not begin it, of one that ended `refused` */
   refusal: string | null
   reported_at: string | null
+  /** when a person was told that its host had been given it and never ended it */
+  told_at: string | null
 }
 
 /** What the journal says to a host's word on how a release ended — see 0053 and 0054. */
@@ -708,6 +710,16 @@ export type Database = {
       ops_agents_unclaimed: {
         Args: Record<string, never>
         Returns: { server_id: string; org_id: string; generation: number }[]
+      }
+      /** the hosts that are in and have asked nothing for so many hours, each named once until it asks again — see 0060 */
+      ops_agents_silent: {
+        Args: { p_hours: number }
+        Returns: { server_id: string; org_id: string; silent_since: string }[]
+      }
+      /** the releases kept so many hours ago that their host, which asked since, has not ended, each named once — see 0060 */
+      ops_releases_unended: {
+        Args: { p_hours: number }
+        Returns: { server_id: string; org_id: string; sequence: number; kept_at: string }[]
       }
       /** a host's generation and the newest release waiting for it, whole or null; no row for a key not in — see 0053 */
       ops_release_newest: {

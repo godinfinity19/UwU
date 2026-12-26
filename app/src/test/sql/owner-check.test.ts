@@ -1388,8 +1388,9 @@ describe('the owner’s check after 0053, what a managed server is to run (W-221
     expect(await verdictOf(async () => undefined)).toEqual(applied)
   }, 60_000)
 
-  it('still reads true in every column once 0054 has run over it', async () => {
-    expect(await verdictOf(async () => undefined, '0054_ops_releases_refused.sql')).toEqual(applied)
+  // each replaces a body it reads
+  it.each(['0054_ops_releases_refused.sql', '0060_ops_silent_hosts.sql'])('still reads true in every column once %s has run over it', async (later) => {
+    expect(await verdictOf(async () => undefined, later)).toEqual(applied)
   }, 60_000)
 
   it.each([
@@ -1648,5 +1649,68 @@ describe('the owner’s check after 0057, the server’s row drawn from the jour
 
   it('names a row that no longer says what its journal says', async () => {
     expect(await verdictOf(behind)).toEqual(missing(TRUE))
+  }, 60_000)
+})
+
+describe('the owner’s check after 0060, when a host last asked and what only its silence tells', () => {
+  const MIGRATION = '0060_ops_silent_hosts.sql'
+  const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0060.sql', import.meta.url)), 'utf8')
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+    const db = await freshDatabase({ through })
+    await prepare(db)
+    const { rows } = await db.query<Verdict>(check())
+    await db.close()
+    return rows[0] ?? {}
+  }
+  const CLOSED = '0060 its moments, written by nobody and read by the server'
+  const KEPT = 'both doors a host asks at keep when, and answer who is in'
+  const FREE = 'keeping when never costs a host its answer'
+  const SILENT = 'a host that stopped asking is told of once'
+  const UNENDED = 'a release that never ended is told of once'
+  const DOORS = 'each runs as its owner, for the server alone'
+  const COLUMNS = [CLOSED, KEPT, FREE, SILENT, UNENDED, DOORS]
+  const missing = (...wrong: string[]): Verdict => Object.fromEntries(COLUMNS.map((column) => [column, !wrong.includes(column)]))
+  // From the start of a line: the undo in its header holds the bodies it replaced.
+  const without = (name: string, text: string, by = ''): string => {
+    const body = new RegExp(`^create or replace function public\\.${name}\\([\\s\\S]*?\\n\\$\\$;`, 'm').exec(readMigration(MIGRATION))?.[0] ?? ''
+    return body.includes(text) ? body.replaceAll(text, by) : ''
+  }
+
+  it('reads true in every column once 0060 has run', async () => {
+    expect(await verdictOf(async () => undefined)).toEqual(missing())
+  }, 60_000)
+
+  it('reads false in every column, and fails on nothing, before 0060 has run and before the journal is there', async () => {
+    expect(await verdictOf(async () => undefined, '0059_one_live_install.sql')).toEqual(missing(...COLUMNS))
+    expect(await verdictOf(async () => undefined, '0031_covers.sql')).toEqual(missing(...COLUMNS))
+  }, 120_000)
+
+  it.each([
+    ['grant update (asked_at) on public.ops_agents to service_role', [CLOSED]],
+    ['grant select (told_at) on public.ops_releases to authenticated', [CLOSED]],
+    ['revoke select on public.ops_agents from service_role', [CLOSED]],
+    ['alter table public.ops_releases rename column told_at to said_at', [CLOSED]],
+    ['alter function public.ops_agent_standing(text) stable', [KEPT]],
+    [without('ops_release_newest', 'select public.ops_agent_asked(p_key);'), [KEPT]],
+    [without('ops_agent_standing', ' and g.ended_at is null'), [KEPT]],
+    [without('ops_agent_asked', "current_setting('transaction_read_only')::boolean", 'false'), [FREE]],
+    [without('ops_agent_asked', ' skip locked'), [FREE]],
+    [without('ops_agent_asked', ' and i.ended_at is null'), [FREE]],
+    [without('ops_agent_asked', "interval '10 minutes'", "interval '0 minutes'"), [FREE]],
+    [without('ops_agents_silent', 'and (g.told_at is null or g.told_at < g.asked_at)'), [SILENT]],
+    [without('ops_agents_silent', ' skip locked'), [SILENT]],
+    [without('ops_agents_silent', 'g.ended_at is null', 'true'), [SILENT]],
+    [without('ops_releases_unended', ' and r.told_at is null'), [UNENDED]],
+    [without('ops_releases_unended', ' and g.asked_at > r.kept_at'), [UNENDED]],
+    [without('ops_releases_unended', ' and r.ended is null'), [UNENDED]],
+    [without('ops_releases_unended', ' skip locked'), [UNENDED]],
+    ['alter function public.ops_agent_asked(text) security invoker', [DOORS]],
+    ['alter function public.ops_agents_silent(integer) reset search_path', [DOORS]],
+    ['grant execute on function public.ops_agent_asked(text) to service_role', [DOORS]],
+    ['grant execute on function public.ops_releases_unended(integer) to uwu_ops', [DOORS]],
+    ['revoke execute on function public.ops_release_newest(text) from service_role', [DOORS]],
+  ])('names what is not so after: %.90s', async (statement, columns) => {
+    expect(statement).not.toBe('')
+    expect(await verdictOf((db) => db.exec(statement))).toEqual(missing(...columns))
   }, 60_000)
 })

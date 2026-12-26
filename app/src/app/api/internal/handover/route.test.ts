@@ -33,7 +33,7 @@ describe('POST /api/internal/handover', () => {
     state.told = [];
     state.freeze.mockReset().mockResolvedValue({ frozen: 1, starting: 2 });
     state.drain.mockReset().mockResolvedValue({ drained: 3, working: 4, failed: 0 });
-    state.agents.mockReset().mockResolvedValue({ missing: 5 });
+    state.agents.mockReset().mockResolvedValue({ missing: 5, silent: 6, unended: 7 });
   });
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -48,14 +48,14 @@ describe('POST /api/internal/handover', () => {
     expect(state.agents).not.toHaveBeenCalled();
   });
 
-  it('freezes the minute’s intakes, drains the servers frozen before, looks for agents that never came, and answers how each stands', async () => {
+  it('freezes the minute’s intakes, drains the servers frozen before, looks for agents nobody hears from, and answers how each stands', async () => {
     const before = Date.now();
     const response = await call({ op: 'plan' }, await internalToken(KEY));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       freeze: { frozen: 1, starting: 2 },
       drain: { drained: 3, working: 4, failed: 0 },
-      agents: { missing: 5 },
+      agents: { missing: 5, silent: 6, unended: 7 },
     });
     expect(state.drain.mock.calls[0]?.[0]).toBeGreaterThanOrEqual(before);
   });
