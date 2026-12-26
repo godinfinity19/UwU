@@ -12,9 +12,9 @@ import { tellMissingAgents } from '@/lib/ops/missing-agents';
 /**
  * What the product owes the servers Rust Ops manages, each minute (ADR-199, ADR-200, ADR-206), called by the Worker's
  * own cron in process (`lib/live/handover-dispatch.ts`): `plan` reports the intake of each server being handed over as
- * frozen, drains the ones frozen before, and tells a person of the servers whose agent never came in. The Worker's
- * entry answers this path with a 404 from outside; the token is the second lock. Nothing here reads a person's session:
- * no person is present.
+ * frozen, drains the ones frozen before, and tells a person of the agents nobody hears from: one that never came in, one
+ * that stopped asking, and one that never ended its release. The Worker's entry answers this path with a 404 from
+ * outside; the token is the second lock. Nothing here reads a person's session: no person is present.
  */
 export const dynamic = 'force-dynamic';
 

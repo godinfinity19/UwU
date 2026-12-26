@@ -46,6 +46,9 @@ Rust Agent sits on the server and installs what was signed for it.
   sent is the owner's.
 - **An agent is let in once, by a key it made itself** (ADR-206), and it can install only a release signed for that one
   server (ADR-227). The key that signs releases stays off every managed host and is never the key that signs commands.
+- **An agent that waits for a person is heard by its silence alone.** The minute tells a person, once, of a host that
+  stopped asking and of a release that never ended (`app/src/lib/ops/missing-agents.ts`). Whatever new makes the agent
+  wait shows as one of the two.
 - **Both languages read one set of fixtures** in `runtime/ops/tests/contract` and `runtime/agent/tests/contract`. A
   change to what is said on the wire changes both sides and the fixture in one commit.
 - **A component changes what it runs by in its own unit alone,** as it is started on it. Root's install only tells it, in
@@ -65,7 +68,7 @@ Rust Agent sits on the server and installs what was signed for it.
 | `app/src/lib/hosting`, `app/src/lib/contabo` | The hosting port and its first adapter |
 | `app/src/lib/platform` | Who is a platform administrator, and the words of `/platform` |
 | `app/src/app/(dashboard)/servers`, `app/src/app/(dashboard)/platform` | The customer's page, and the operator's |
-| `app/src/app/api/ops`, `app/src/app/api/internal/handover`, `app/src/lib/live/handover-dispatch.ts` | The doors, and the minute that freezes and drains |
+| `app/src/app/api/ops`, `app/src/app/api/internal/handover`, `app/src/lib/live/handover-dispatch.ts` | The doors, and the minute that freezes, drains, and tells of an agent nobody hears from |
 | `runtime/ops` | Rust Ops: orders, desired states, handovers, returns, signed releases |
 | `runtime/agent` | Rust Agent, its units, and the stacks it may install |
 | `runtime/protocol`, `runtime/.cargo` | The signature and the client both programs share, and the workspace's build settings |

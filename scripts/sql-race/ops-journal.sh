@@ -29,8 +29,9 @@
 # command client's minute for a whole command (ADR-190, W-234), a test too slow for `npm run runtime:test`. Last, the
 # races outside the journal: twenty presses of the create dialog at once under one request key (0037, ADR-194), an
 # organization's owners and members against each other and against an account's erasure (0038), and the installs of one
-# organization, each decided from the installs it read (0052, W-222). And a migration, and its undo, against a transaction
-# somebody left open over the table they change (0054).
+# organization, each decided from the installs it read (0052, W-222). Then two migrations, each and its undo, against a
+# transaction somebody left open over a table they change (0054, 0060). And a host that asks while a minute looks for the
+# silent ones, with the releases that end while it names them (0060).
 #
 #   npm run runtime:test:postgres             # needs Postgres 15 or later (initdb, pg_ctl, psql), openssl, node and
 #                                             # cargo; as root, the `postgres` user
@@ -548,26 +549,74 @@ expect "Y twenty releases issued at once" \
   "$(cat "$WORK"/y.* | grep -c '^reserved ') reserved, $(cat "$WORK"/y.* | grep '^reserved ' | sort -u | wc -l) numbers, $("${P[@]}" -c "select max(sequence) from public.ops_releases where server_id = '$s'") the last" \
   "20 reserved, 20 numbers, 20 the last"
 
-# Z: a migration, and its undo, against a transaction somebody left open over the table they change (0054). Whoever asks
-# for that table after them waits behind them, a host's ask among them, so they give up soon and leave nothing half done.
-# The undo is its header's, sent a statement at a time as psql sends a file. Without its limit each waited for as long as
-# the transaction stood, and the ask with them.
-M="$ROOT/supabase/migrations/0054_ops_releases_refused.sql"
-sed -n '/^-- Undo/,/^-- ==/s/^--   //p' "$M" >"$WORK/undo.sql"
-"${P[@]}" -c "begin; select count(*) from public.ops_releases; select pg_sleep(10); commit;" >/dev/null &
-sleep 0.4
-tried=()
-for f in "$M" "$WORK/undo.sql"; do
-  "${P[@]}" -v VERBOSITY=sqlstate -f "$f" >"$WORK/z.$(basename "$f")" 2>&1 &
-  tried+=("$!")
+# Z: a migration, and its undo, against a transaction somebody left open over a table they change (0054, 0060), each of
+# the four alone. Whoever asks for that table after it waits behind it, a host's ask among them, so it gives up soon and
+# leaves nothing half done. An undo is its header's, sent a statement at a time as psql sends a file. Without its limit
+# each waited for as long as the transaction stood, and the ask with it.
+beside_a_transaction() { # $1 the file; whether it gave up, and what a host that asked behind it was offered
+  local asked
+  "${P[@]}" -c "begin; select count(*) from public.ops_releases; select pg_sleep(9); commit;" >/dev/null &
+  sleep 0.4
+  "${P[@]}" -v VERBOSITY=sqlstate -f "$1" >"$WORK/z" 2>&1 &
+  sleep 0.4
+  asked=$("${P[@]}" -c "$S set statement_timeout = '7s'; select count(*) from public.ops_release_newest('$(key 26)')" 2>&1 || true)
+  wait
+  echo "$(grep -c 55P03 "$WORK/z") gave up, $asked offered"
+}
+for m in 0054_ops_releases_refused 0060_ops_silent_hosts; do
+  M="$ROOT/supabase/migrations/$m.sql"
+  sed -n '/^-- Undo/,/^-- ==/s/^--   //p' "$M" >"$WORK/undo.sql"
+  for f in "$M" "$WORK/undo.sql"; do
+    expect "Z $m: $(basename "$f") while a transaction holds its table" "$(beside_a_transaction "$f")" "1 gave up, 0 offered"
+  done
 done
+doors="'ops_release_refuse', 'ops_release_put_off', 'ops_release_unheard', 'ops_release_keep_over_work',
+  'ops_agent_asked', 'ops_agents_silent', 'ops_releases_unended'"
+expect "Z every door of theirs after that" "$("${P[@]}" -c "select count(*) from pg_proc where proname in ($doors)") stand" "7 stand"
+
+# AA: what only a host's silence tells (0060), as the product's server asks for it. A host asks while another transaction
+# holds its row: it is answered at once, and a minute that comes then passes that host over and names the silent one
+# beside it. Waiting for the row, the host had no answer, and no server's silence was told, for as long as it was held.
+# Twenty minutes at once then name the first host once. Last, of four releases that never ended a minute names one. A
+# door is at the server of the second, which is left for the next minute. The third ends, and another minute tells of the
+# fourth, between this one's read and its write: both are written here without their allocation's lock, so the minute has
+# read them before they change every time.
+silent() { # $1 the key of a host let in seven hours ago that never asked; its server
+  local s
+  s=$(server)
+  "${P[@]}" -c "$(bring "$s" "$(opened "$s")" "$1")" >/dev/null
+  "${P[@]}" -c "update public.ops_agents set enrolled_at = clock_timestamp() - interval '7 hours' where server_id = '$s'" >/dev/null
+  echo "$s"
+}
+unended() { # $1 the key of a host that was given a release 25 hours ago, and asked since; its server
+  local s
+  s=$(silent "$1")
+  "${P[@]}" -c "insert into public.ops_releases (server_id, org_id, sequence, generation, manifest, signature, artifact, kept_at)
+    select server_id, org_id, 1, 1, concat_ws(E'\n', 'uwu-release 1', 'release late', 'target ' || server_id, 'generation 1',
+      'sequence 1', 'expires 1', 'digest ' || encode(sha256('stack'), 'hex')), repeat('0', 128), 'stack', clock_timestamp() - interval '25 hours'
+      from public.ops_allocations where server_id = '$s'" >/dev/null
+  "${P[@]}" -c "$S select generation from public.ops_agent_standing('$1')" >/dev/null
+  echo "$s"
+}
+soon="$S set statement_timeout = '500ms';"
+looks="select server_id from public.ops_agents_silent(6)"
+s=$(silent "$(key 27)") other=$(silent "$(key 28)")
+"${P[@]}" -c "begin; select 1 from public.ops_agents where server_id = '$s' for no key update; select pg_sleep(3); commit;" >/dev/null &
 sleep 0.4
-asked=$("${P[@]}" -c "$S set statement_timeout = '7s'; select count(*) from public.ops_release_newest('$(key 26)')" 2>&1 || true)
-wait "${tried[@]}" || true
-doors="'ops_release_refuse', 'ops_release_put_off', 'ops_release_unheard', 'ops_release_keep_over_work'"
-expect "Z 0054 and its undo while a transaction holds their table" \
-  "$(cat "$WORK"/z.*.sql | grep -c 55P03) gave up, $("${P[@]}" -c "select count(*) from pg_proc where proname in ($doors)") doors stand, $asked offered" \
-  "2 gave up, 4 doors stand, 0 offered"
+expect "AA a host that asks while its row is held, and the minute beside it" \
+  "$("${P[@]}" -c "$soon select generation from public.ops_agent_standing('$(key 27)')" 2>&1) stands, $("${P[@]}" -c "$soon $looks" 2>&1) named" \
+  "1 stands, $other named"
+wait
+for i in $(seq 1 20); do "${P[@]}" -c "$S $looks" >"$WORK/aa.$i" & done
+wait
+expect "AA twenty minutes at once for a host gone silent" "$(cat "$WORK"/aa.* | paste -sd, -) named" "$s named"
+other=$(unended "$(key 29)") busy=$(unended "$(key 30)") s=$(unended "$(key 31)") told=$(unended "$(key 32)")
+"${P[@]}" -c "begin; select 1 from public.ops_allocations where server_id = '$busy' for no key update;
+  update public.ops_releases set ended = 'healthy', reported_at = clock_timestamp() where server_id = '$s';
+  update public.ops_releases set told_at = clock_timestamp() where server_id = '$told'; select pg_sleep(1.5); commit;" >/dev/null &
+sleep 0.4
+expect "AA one release of four is a minute's to name" \
+  "$("${P[@]}" -c "$S select server_id from public.ops_releases_unended(24)" | paste -sd, -) named" "$other named"
 wait
 
 exit "$failed"
