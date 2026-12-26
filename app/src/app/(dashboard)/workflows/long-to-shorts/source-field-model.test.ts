@@ -1,14 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { fail, ok } from '@/lib/action-result';
-import { REFUSAL_WORDS, type FindAnswer, type FindCursor, type FindRefusal, type FoundVideo } from '@/lib/templates/content-repost/find';
+import { REFUSAL_WORDS, type ChosenVideo, type FindAnswer, type FindCursor, type FindRefusal, type FoundVideo } from '@/lib/templates/content-repost/find';
 
 import {
   FIRST_CURSOR,
   IDLE,
   SAMPLE_STATE,
   afterSample,
+  chosenOf,
   controlOf,
+  draftOf,
+  keptOf,
+  letGo,
   readyOf,
   searchFor,
   sentenceOf,
@@ -189,6 +193,68 @@ const foundState: FieldState = { kind: 'found', file, facts, video };
 const pickedState: FieldState = { kind: 'picked', video: { ...video, rowId: 'row-1', seconds: 60 } };
 const refusedState: FieldState = { kind: 'refused', failure: fail('lts.refuse.none') };
 const lookingState: FieldState = { kind: 'looking', name: 'my video.mp4' };
+
+/** A video named by its link or on the channel's list, whose file has not come yet. */
+const named: ChosenVideo = { ...video, seconds: 2776 };
+const chosenState: FieldState = { kind: 'chosen', video: named, failure: null };
+const wrongFile: FieldState = { kind: 'chosen', video: named, failure: fail('clips.err.fileMismatch') };
+const checkingState: FieldState = { kind: 'looking', name: 'my video.mp4', chosen: named };
+const provenState: FieldState = { kind: 'found', file, facts, video, chosen: named };
+const readingState: FieldState = { kind: 'reading', link: 'https://youtu.be/abc123def45' };
+
+describe('a video chosen before its file', () => {
+  it('is nothing to start on until its file has come', () => {
+    for (const state of [readingState, chosenState, wrongFile, checkingState]) expect(readyOf(state), state.kind).toBeNull();
+    expect(readyOf(provenState)).toEqual({ kind: 'file', file, facts, video });
+  });
+
+  it('came by the upload’s way, since its file still has to', () => {
+    for (const state of [readingState, chosenState, checkingState, provenState]) expect(wayOf(state), state.kind).toBe('upload');
+  });
+
+  it('is the video a file is held to, for as long as it is chosen', () => {
+    for (const state of [chosenState, wrongFile, checkingState, provenState]) expect(chosenOf(state), state.kind).toBe(named);
+    for (const state of [IDLE, readingState, lookingState, foundState, pickedState, refusedState, SAMPLE_STATE]) expect(chosenOf(state), state.kind).toBeNull();
+  });
+
+  it('is asked for its file, and says why the last one was not it', () => {
+    const base = { failure: null, inside: false, noChannel: false, made: { format: 'clips', count: 5 } } as const;
+    expect(sentenceOf({ ...base, state: chosenState })).toEqual({ key: 'lts.field.needsFile', failed: false });
+    expect(sentenceOf({ ...base, state: wrongFile })).toEqual({ key: 'clips.err.fileMismatch', failed: true });
+    expect(sentenceOf({ ...base, state: readingState })).toEqual({ key: 'lts.field.reading', failed: false });
+    expect(sentenceOf({ ...base, state: checkingState })).toEqual({ key: 'lts.field.checking', failed: false });
+  });
+
+  it('is let go of in two steps: its file first, then the video', () => {
+    for (const state of [provenState, checkingState]) expect(letGo(state), state.kind).toEqual(chosenState);
+    for (const state of [chosenState, wrongFile, foundState, lookingState, pickedState, refusedState, readingState]) expect(letGo(state), state.kind).toBe(IDLE);
+  });
+
+  it('is kept by the page while the field is away, and a file never is', () => {
+    for (const state of [chosenState, wrongFile, checkingState, provenState]) expect(keptOf(state), state.kind).toEqual(chosenState);
+    expect(keptOf(pickedState)).toBe(pickedState);
+    for (const state of [IDLE, readingState, lookingState, foundState, refusedState, SAMPLE_STATE]) expect(keptOf(state), state.kind).toBeNull();
+  });
+
+  it('stays whatever the sample does', () => {
+    for (const state of [readingState, chosenState, checkingState]) {
+      expect(afterSample(state, true)).toBe(state);
+      expect(afterSample(state, false)).toBe(state);
+    }
+  });
+
+  it('offers no control of a start that cannot come yet', () => {
+    for (const state of [readingState, chosenState, checkingState]) expect(controlOf({ state, noChannel: false, cured: false }), state.kind).toBeNull();
+  });
+});
+
+describe('the link in the field’s text', () => {
+  it('stays there while it is read and once it is refused, and nothing else puts text in it', () => {
+    expect(draftOf(readingState)).toBe('https://youtu.be/abc123def45');
+    expect(draftOf({ ...refusedState, link: 'not a link' } as FieldState)).toBe('not a link');
+    for (const state of [undefined, IDLE, refusedState, chosenState]) expect(draftOf(state)).toBe('');
+  });
+});
 
 describe('what the field reports and takes', () => {
   it('is ready with a found file or the sample, and with nothing else', () => {

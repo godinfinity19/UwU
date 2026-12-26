@@ -3,7 +3,7 @@ import type { MessageKey, Params } from '@/lib/messages';
 import { isFromEarlierBuild } from '@/lib/stale-build';
 import { addLineKey } from '@/lib/templates/content-repost/automatic';
 import { doorState, type DoorId } from '@/lib/templates/content-repost/doors';
-import { REFUSAL_WORDS, type FileFacts, type FindAnswer, type FindCursor, type FoundVideo, type PickedVideo } from '@/lib/templates/content-repost/find';
+import { REFUSAL_WORDS, type ChosenVideo, type FileFacts, type FindAnswer, type FindCursor, type FoundVideo, type PickedVideo } from '@/lib/templates/content-repost/find';
 import type { RunFormat } from '@/lib/templates/content-repost/stories';
 
 import { readDurationMs } from './file-length';
@@ -11,17 +11,25 @@ import { readDurationMs } from './file-length';
 /**
  * ── What the one field holds (`source-field.tsx`) ───────────────────────────
  *
- * The field takes a file, asks which video of the owner's channel it is, and reports when there is one to start on.
- * These are its states and rules, kept apart from the component so each is tested alone. Client-safe.
+ * The field takes a file, asks which video of the owner's channel it is, and reports when there is one to start on. A
+ * video may also be named first, by its link or on the channel's list: it is then `chosen`, and carried as `chosen` by
+ * the file held to it, so a file that is not it, or is put down, leaves the video where it was. These are the field's
+ * states and rules, kept apart from the component so each is tested alone. Client-safe.
  */
 
 export type FieldState =
   | { readonly kind: 'idle' }
-  | { readonly kind: 'looking'; readonly name: string }
-  | { readonly kind: 'found'; readonly file: File; readonly facts: FileFacts; readonly video: FoundVideo }
+  /** a link was given, and whose video it names is being asked (`named-video.ts`) */
+  | { readonly kind: 'reading'; readonly link: string }
+  /** named, and waiting for its file: `failure` says why the last file brought was not it */
+  | { readonly kind: 'chosen'; readonly video: ChosenVideo; readonly failure: Failure | null }
+  /** a file whose video is being looked for, on the channel or, where one is `chosen`, held to that one alone */
+  | { readonly kind: 'looking'; readonly name: string; readonly chosen?: ChosenVideo }
+  | { readonly kind: 'found'; readonly file: File; readonly facts: FileFacts; readonly video: FoundVideo; readonly chosen?: ChosenVideo }
   /** picked from the channel's list: no file is held, Google hands it over (ADR-215) */
   | { readonly kind: 'picked'; readonly video: PickedVideo }
-  | { readonly kind: 'refused'; readonly failure: Failure }
+  /** a file or a link that was not taken; the link stays in the text, to be mended or replaced */
+  | { readonly kind: 'refused'; readonly failure: Failure; readonly link?: string }
   | { readonly kind: 'sample' };
 
 export const IDLE: FieldState = { kind: 'idle' };
@@ -39,11 +47,41 @@ export function readyOf(state: FieldState): FieldReady | null {
   return state.kind === 'sample' ? { kind: 'sample' } : null;
 }
 
-/** The way a field that holds something holds it by: a file, a refusal and the sample are the upload's. */
+/** The way a field that holds something holds it by: all but a pick are the upload's, a video that waits for its file too. */
 export function wayOf(state: FieldState): DoorId | null {
   if (state.kind === 'idle') return null;
   return state.kind === 'picked' ? 'automatic' : 'upload';
 }
+
+/** The video a file brought now is held to; null where a file is looked for on the whole channel. */
+export function chosenOf(state: FieldState): ChosenVideo | null {
+  if (state.kind === 'chosen') return state.video;
+  return state.kind === 'looking' || state.kind === 'found' ? (state.chosen ?? null) : null;
+}
+
+/** A video named, and its file still to come. */
+export const waitingForFile = (video: ChosenVideo, failure: Failure | null = null): FieldState => ({ kind: 'chosen', video, failure });
+
+/** What the field holds once what it holds is put down: the file goes before the video it was held to. */
+export function letGo(state: FieldState): FieldState {
+  const chosen = state.kind === 'chosen' ? null : chosenOf(state);
+  return chosen ? waitingForFile(chosen) : IDLE;
+}
+
+/**
+ * What the page keeps while the field is away with its tab: a video named or picked, which costs an ask to name again.
+ * A file is not kept: the browser hands it over once.
+ */
+export type KeptState = Extract<FieldState, { kind: 'picked' | 'chosen' }>;
+
+export function keptOf(state: FieldState): KeptState | null {
+  if (state.kind === 'picked') return state;
+  const chosen = chosenOf(state);
+  return chosen ? (waitingForFile(chosen) as KeptState) : null;
+}
+
+/** The link the field's text holds as it opens on a state. */
+export const draftOf = (state: FieldState | undefined): string => (state && 'link' in state ? (state.link ?? '') : '');
 
 /** Whether there is something to start on. */
 export const isSettled = (state: FieldState): boolean => readyOf(state) !== null;
@@ -85,6 +123,9 @@ export type SearchControl = {
 
 const refused = (failure: Failure): FieldState => ({ kind: 'refused', failure });
 
+/** What is said of an ask nothing answered. Only a reload cures a page from an earlier build. */
+export const unansweredWords = (error: unknown): Failure => fail(isFromEarlierBuild(error) ? 'err.stale.body' : 'clips.err.engine');
+
 /**
  * Looks for the video a file is, a request at a time, until it is found or refused. A request nothing answered ends it
  * too, or the field would look for ever.
@@ -95,8 +136,7 @@ export async function searchFor(file: File, find: Find, { signal, sleep, trouble
   const facts: FileFacts = { name: file.name, sizeBytes: file.size, durationMs: await readDurationMs(file) };
   const unanswered = (error: unknown, trouble: SearchTrouble): FieldState => {
     troubled?.(error, trouble);
-    // only a reload cures a page from an earlier build
-    return refused(fail(isFromEarlierBuild(error) ? 'err.stale.body' : 'clips.err.engine'));
+    return refused(unansweredWords(error));
   };
   let cursor = FIRST_CURSOR;
   let busy = 0;
@@ -137,8 +177,11 @@ export function sentenceOf(input: {
   readonly archive?: boolean;
 }): FieldSentence {
   const { state, made } = input;
-  const failure = state.kind === 'refused' ? state.failure : input.failure;
+  const failure = (state.kind === 'refused' || state.kind === 'chosen' ? state.failure : null) ?? input.failure;
   if (failure) return { key: failure.key, params: failure.params, failed: true };
+  if (state.kind === 'reading') return { key: 'lts.field.reading', failed: false };
+  if (state.kind === 'looking' && state.chosen) return { key: 'lts.field.checking', failed: false };
+  if (state.kind === 'chosen') return { key: 'lts.field.needsFile', failed: false };
   if (isSettled(state)) {
     const key = made.format === 'stories' ? 'lts.field.ready.stories' : 'lts.field.ready.clips';
     return { key, params: { n: made.count }, failed: false };
