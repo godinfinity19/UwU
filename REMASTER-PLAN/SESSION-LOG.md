@@ -25221,3 +25221,58 @@ entries:
     evidence: >-
       switch.sh back and back --lose, the phases supabase, moving and settling, and the two addresses baked at build.
 ```
+
+## 2026-12-26 · claude/our-servers · A page drawn twice, and the check that was not run before the merge
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The page that stopped the Deploy of PR 163 was drawn twice because of where our own layout held it.
+    why: >-
+      Next names the error.tsx beside a layout inside the page element it hands that layout, so the whole page is late
+      until that file's script has run. Held straight in an element, React 19.2.0-canary-0bdb9206 takes the page up again
+      from inside that element, finds every part one level off and throws away what the server drew. PR 163 gave the
+      sign-in pages an error.tsx; the dashboard had one already, and W-309 is the same fault.
+    evidence: >-
+      Deploy 51943319862, /forgot in Arabic at 1024, one finding of 424. With the error script 0 to 500 ms late, 200 loads
+      a build: e44c0096 0, dee656b5 34, mended 0. The dashboard over a stand-in database: 37 of 120 before, 0 of 160 after.
+      The replay path was read in Next's own copy of React: it puts back the host context and not the hydration cursor.
+  - kind: decision
+    what: >-
+      A layout hands its page to PageOutlet, a fragment with a key, and a test refuses any layout that does not.
+    why: >-
+      React keeps its place when what holds the late page is not an element, and a key is what makes a fragment survive the
+      server's payload. The drawn page is the same, nothing is reset between pages since the key never changes, and no
+      dependency is touched. Of the four layouts the other two hold their page in providers, and there is no template and
+      no parallel route here.
+    evidence: >-
+      c4b6fc6d; components/shell/PageOutlet.tsx; src/test/layout-pages.test.ts, seen red with the sign-in layout bare.
+  - kind: rejected
+    what: >-
+      Patching React at build time with its own mend, or taking the sign-in pages' error.tsx away again.
+    why: >-
+      A patch is a second copy of React to look after, and it would have to be found again at every upgrade. Without the
+      error page a failed sign-in page is a blank one, and the dashboard would keep the fault. The outlet goes when a test
+      says so: it hydrates with Next's own React and turns red once that React holds the mend (react/react#35494, SEC-60).
+    evidence: >-
+      PageOutlet.test.tsx, the case "still needs the outlet"; the upstream mend was merged on 13 January 2026.
+  - kind: mistake
+    what: >-
+      PR 163 was merged with the page checks' group `pages` never run here.
+    why: >-
+      The three groups that measure what it changed were run, and an error.tsx was added without asking what Next does with
+      it in the layout beside it. The Deploy found it by chance, sixteen minutes in; nothing was published (ME-409).
+    evidence: >-
+      The groups run before that merge were waits, forms and oldtab; Deploy 51943319862, the job ui (pages, ar).
+  - kind: measurement
+    what: >-
+      The mend was checked whole on the built Worker, and what stays unproven is said.
+    why: >-
+      With nothing held back the fault never showed here, in 150 loads, so that the Deploy met this one is inferred from
+      the page, the size and the message. Nothing was measured on production, and W-309 stays open until it is.
+    evidence: >-
+      On the built Worker, both languages: pages 848 looks, contrast 424, dialogs 118, motion 16, wide 6, menus 4, sheets
+      4, waits 7, forms 9, oldtab 4, no finding. 6,930 tests in 544 files, 299 of the Deploy's, 140 of the gates'. The loop
+      once more on this build: 0 of 200.
+```

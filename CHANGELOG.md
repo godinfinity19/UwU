@@ -18,6 +18,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > After the swap: twenty looks at the dashboard in a browser, both languages, wide and phone, no finding, and no new
 > error at the tracker. Not checked: a person's fresh sign-in, a signed-in page on the live data after `0046` and `0056`,
 > the same video through the page with a file sent from a computer, and how long a whole restart of the server takes now.
+> **Nothing has been released since:** the Deploy of `dee656b5` (PR 163, `51943319862`) stopped before publishing, at
+> 12:04 UTC, on one page of its checks (`BUG-126`). So `CL-350`, `CL-351` and the mend of that page, `CL-352`, are not live.
 >
 > **Before it (2026-12-26, 09:25 UTC).** Both hosts ran `852263cc` (PR 159; Deploy `51924783478`, 20 min 53 s, all
 > jobs green): the public site since 09:17 from Cloudflare, the dashboard and the API since 09:19 from our own server,
@@ -108,6 +110,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ### Fixed
 
+- **A sign-in page or a dashboard page is no longer drawn twice when one of its scripts comes late** (`BUG-126` →
+  `CL-352`, and `W-309`'s mend, 2026-12-26). Next names a layout's `error.tsx` inside the page it hands that layout, so
+  the whole page waits for that file; held straight in an element, React loses its place and throws the server's page
+  away (#418). The two layouts that did so now hand their page to `PageOutlet`. The sign-in pages had it from
+  `(auth)/error.tsx`, which came with PR 163 and stopped its Deploy; the dashboard had it before, in about one load of
+  twenty. With that script made late, `/forgot` failed 34 loads of 200 before and none after, and the dashboard 37 of
+  120 and none of 160. A test refuses any layout that puts its page straight in an element.
 - **A page left open over a release opens itself again, once, instead of stopping the person** (`CL-351`, 2026-12-26).
   Its next press names an action the new server does not know. It now comes back by a plain visit and says so in the
   corner, in the reader's language; if it fails the same way within five minutes it stays on a screen with a button, and
