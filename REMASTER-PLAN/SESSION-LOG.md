@@ -25006,3 +25006,102 @@ entries:
     evidence: >-
       The built stylesheet is the same byte for byte with the old version and the new one.
 ```
+
+## 2026-12-26 · claude/our-servers · The first real video on our own server, and what it showed
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The doors of Rust Ops and Rust Agent were opened on our own server at 08:53 UTC, with a release key made there.
+    why: >-
+      They were the last part of the plan that was placed and shut. Five questions were asked of them, the first that an
+      unsigned order is refused; no server is listed, so nothing can be ordered or paid by them yet.
+    evidence: >-
+      The OVH thread's five lines ok, 13 settings of 13 answered at the app's own door.
+  - kind: measurement
+    what: >-
+      A real video of 46.3 minutes went to three clips in 6 min 45 s on media 0.20.0, and nothing was published.
+    why: >-
+      Until then nothing but made-up videos had gone through that version. It was started by the product's own code on
+      the server and not from the page, because nobody but the owner may sign in as the owner; so the page and an upload
+      by hand are still not verified.
+    evidence: >-
+      Run 202d51f4, n8n execution 1639; the first three seconds of two of the clips looked at, upright, with their title
+      and captions.
+  - kind: mistake
+    what: >-
+      The third release's first scan was red: a new folder of tests was not named to the gate that watches the pushes.
+    why: >-
+      The tests of infra/host run with the Deploy's own, and the push gate asks for them only where their place is in its
+      list. The quick tests of the record tools would have said it in five seconds before the push (ME-405).
+    evidence: >-
+      Commit 6d875a12; npm run memory:test, 140 of 140.
+  - kind: measurement
+    what: >-
+      The settings that let the server go down quickly were put on it between 09:19 and 09:24 UTC with nothing taken back.
+    why: >-
+      The restart of that morning spent most of its time waiting for programs that heard no signal. Each engine was away
+      for 13 seconds and the site never. That a whole restart now takes half a minute stays an estimate until one is made.
+    evidence: >-
+      Docker answers live-restore false and a stop limit of 5 min 45 s; the same start times on 15 containers after it.
+  - kind: mistake
+    what: >-
+      A run that nobody watches kept saying it was running after it had ended, since the first day of the runs table.
+    why: >-
+      The row learnt its state from a page that follows it or from an automation that owns it, and every trial had one of
+      the two. A customer who closes the page has neither. The video showed it because it was started without a page.
+    evidence: >-
+      BUG-123, CL-348; the row stood at running with three clips finished.
+  - kind: decision
+    what: >-
+      The minute's health check settles those runs, right after it has asked the engines whether they answer.
+    why: >-
+      It already knows which engines answer, so a dead one is not asked again, and nine runs a minute stay inside what a
+      check may take. It writes through the same two functions a page's reading does, so a run ends the same way whoever
+      asked (ADR-238).
+    evidence: >-
+      app/src/lib/runs/settle.ts with eleven tests; ten guards each taken out once, each time red.
+  - kind: rejected
+    what: >-
+      A lane of its own in the Worker's minute, with a route of its own on our server.
+    why: >-
+      The Worker and our server change release minutes apart, so the new lane would have asked for a route the server did
+      not have yet, and failed every minute in between with a mail for each new failure.
+    evidence: >-
+      app/worker/index.ts, where a lane that fails fails the minute.
+  - kind: rejected
+    what: >-
+      Letting the media service report the end of its runs by itself, which it can do since 0.14.
+    why: >-
+      It opens a new way into the product from every engine and waits for the owner's word (W-178). The minute's question
+      needs nothing new on any engine.
+    evidence: >-
+      addons/media/uwu_media/reporting.py sends nothing while its address is unset.
+  - kind: decision
+    what: >-
+      The workflow asks for a thumbnail's idea only for a clip whose picture has a presenter.
+    why: >-
+      For a clip framed on its scene the service lends the painter no frame, so the idea, some 25,000 tokens for three
+      clips, could never be painted. The step uses the service's own word for it, not a guess of its own.
+    evidence: >-
+      The step run in n8n 2.47.3 on five made-up clips; n8n-workflow.test.ts, red before it.
+  - kind: mistake
+    what: >-
+      The step of the workflow was changed before the skill for n8n workflows was read.
+    why: >-
+      The push gate names the skill a file owes and it said so only at the push. Read afterwards, the skill's warning of a
+      step that ends green with the wrong output led to the case nobody had tried, a run where no clip has a presenter.
+      It holds, but it was tried late (ME-406).
+    evidence: >-
+      The thumbnail's branch run on a throwaway n8n three ways: with no presenter the model was asked nothing and the
+      clips were kept.
+  - kind: measurement
+    what: >-
+      The line "The execution is running already" in an engine's log is the service waking a wait before n8n sleeps on it.
+    why: >-
+      It looked like a fault beside a run that ended well. A stage that takes less than a second ends before the engine
+      has written its wait; the service asks again after a second, as it was built to.
+    evidence: >-
+      n8n 2.47.3, waiting-webhooks.js line 264, answers 409; RESUME_WAITS_SECONDS in uwu_media/engine.py.
+```

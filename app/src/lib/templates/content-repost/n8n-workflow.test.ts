@@ -523,7 +523,10 @@ describe('the thumbnail lane, where the model designs and paints each clip\'s th
     expect(craft.map((field) => [field.name, field.value])).toEqual([['idea', THUMBNAIL_IDEA_CRAFT], ['picture', THUMBNAIL_PICTURE_CRAFT], ['style', 'story']]);
     expect(param(byName('Thumbnail craft'), 'includeOtherFields')).toBe(true);
     expect(param(byName('Clips to dress'), 'fieldToSplitOut')).toBe('body.findings.clips');
-    expect(JSON.stringify(param(byName('Clips that passed'), 'conditions'))).toContain('$json.dropped === null');
+    // a clip framed on its scene is lent no frame, so nothing would be painted from its idea (`_inspect` in kinds/clips.py)
+    expect((param(byName('Clips that passed'), 'conditions') as { conditions: { leftValue: string }[] }).conditions[0]?.leftValue).toBe(
+      "={{ $json.dropped === null && Number.isInteger($json.n) && $json.frame !== 'scene' }}",
+    );
     expect(String(param(byName('Sound for the idea'), 'url'))).toBe('=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/clip-{{ $json.n }}-sound.ogg');
     expect(param(byName('Sound for the idea'), 'options')).toMatchObject(asFile('sound'));
     expect(byName('Design the idea').parameters).toMatchObject(toModel);

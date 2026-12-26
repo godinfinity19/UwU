@@ -10,20 +10,32 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
-> **What is live (2026-12-26, 08:45 UTC).** Production runs `aa9a7a7e` (PR 158; Deploy `51915825180`, 23 min, all jobs
+> **What is live (2026-12-26, 09:25 UTC).** Both hosts run `852263cc` (PR 159; Deploy `51924783478`, 20 min 53 s, all
+> jobs green): the public site since 09:17 from Cloudflare, the dashboard and the API since 09:19 from our own server,
+> where the release before it was swapped out in 11 s with the dashboard never away. After it, in a quiet moment of the
+> server: media 0.20.0 was rebuilt on both engines with a first process that hears the order to stop, after a fresh
+> encrypted copy; each engine has 40 seconds to close and came back in 13 with its workflow published as before; and
+> Docker's own settings are the ones of `infra/host` (`W-365`). The first real video went through media 0.20.0 before
+> that: 46.3 minutes gave three clips in 6 min 45 s, nothing was published, and it showed the two faults mended below
+> (`CL-348`, `CL-349`), whose entries are not live yet. Not checked: a person's fresh sign-in, a signed-in page on the
+> live data after `0046` and `0056`, the same video through the page with a file sent from a computer, and how long a
+> whole restart of the server takes now.
+>
+> **Before it (2026-12-26, 08:55 UTC).** Production ran `aa9a7a7e` (PR 158; Deploy `51915825180`, 23 min, all jobs
 > green), and **the dashboard and the API answer from our own server at OVH** (ADR-233), Cloudflare in front of them and
-> the public site still the Worker's. The way back was tried first on the live site: our server was taken off its door at
-> 07:59 and the site came back to the Worker by itself after 3 min 57 s, the public site open throughout. The switch was
-> made at 08:06, taken back at 08:09 on a false alarm of the machine it was watched from (`ME-404`), and made again at
-> 08:25. In the first minute after it: twenty pages in a browser, both languages, wide and phone, no finding; 43 asks
+> the public site still the Worker's. The way back was tried first on the live site: our server was taken off its door
+> at 07:59 and the site came back to the Worker by itself after 3 min 57 s, the public site open throughout. The switch
+> was made at 08:06, taken back at 08:09 on a false alarm of the machine it was watched from (`ME-404`), and made again
+> at 08:25. In the first minute after it: twenty pages in a browser, both languages, wide and phone, no finding; 43 asks
 > from outside as wanted; every static file of the server's release found at the front door. The database's services run
 > stack 18 since 07:17, with a second name server, and the whole server was restarted at 07:22: the database answered
 > after 1 min 47 s and all fifteen services came back by themselves. Redis keeps the dashboard's summary since 08:40,
 > its one job: on that server a kept answer is 57 % faster at the middle and an answer it does not hold is no dearer.
 > Vault's door is open since 08:41 to one consumer, customer zero's engine: its first real call came back in 4.9 s with
 > moments inside the window asked for, was charged once, and the same call again was answered from the record (ADR-234).
-> Not checked: a person's fresh sign-in and a signed-in page on the live data after `0046` and `0056`, and a real video
-> on media 0.20.0.
+> The doors of Rust Ops and Rust Agent are open since 08:53 (ADR-236, ADR-237): an unsigned order is refused, the
+> agent's program is served whole, and no server is listed, since none was bought. Not checked: a person's fresh sign-in
+> and a signed-in page on the live data after `0046` and `0056`, and a real video on media 0.20.0 (done since, above).
 >
 > **Before it (2026-12-26, 06:48 UTC).** Production ran `d4e5f55a` (PR 153; Deploy `51909266651`, 19 min 38 s, all
 > ten jobs green), so every entry below that was on `main` at that commit, whatever "not deployed" beside it still says.
@@ -86,6 +98,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   stylesheet it builds is the same byte for byte.
 
 ### Fixed
+- **A run whose page was closed ends in the dashboard too (`BUG-123` → `CL-348`, ADR-238).** Its row learned where it
+  stood only from a page that followed it, or from an automation. Once a minute the engines that answered their health
+  check are now asked about the runs of ours nobody has heard of, and the answer is kept as a page's read keeps it.
+- **No thumbnail idea is asked for a clip nothing can be painted for (`W-366` → `CL-349`).** A clip framed on its scene is
+  lent no frame, and the workflow still paid the model for an idea. The step "Clips that passed" now lets only a clip
+  with a frame through. It reaches the engines with the next install of the media service.
 - **The media service and its voice cleaner stop when they are told to (`W-365`).** Their first process heard
   no signal, so every stop ran to Docker's limit and the restart of 26 December waited for them. Each now has a first
   process that passes the signal on: a stop takes a tenth of a second instead of ten seconds.

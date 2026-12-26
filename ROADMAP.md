@@ -149,11 +149,12 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | New Vision Rust on production before the letter to Google (ADR-228; PRs 145 to 147, `0032` to `0053` without `0046`) | (20:39) (يوم 24 شهر 12) | live (22:42) (يوم 24 شهر 12), `e2ca267d`; both engines on media 0.18.0 and the review sample run whole the same evening; open until a run in the owner's own workspace |
 | The contact link that crossed the two hosts (`BUG-99`) | (23:02) (يوم 24 شهر 12) | (23:30) (يوم 24 شهر 12): `CL-307`; live (00:35) (يوم 25 شهر 12) |
 | A run fails when the speech model's answer for a piece of its sound has one broken word (`BUG-100`) | (23:52) (يوم 24 شهر 12) | (00:18) (يوم 25 شهر 12): `CL-308`; live (00:35) (يوم 25 شهر 12), `2768c40c`. The first fix, at 00:06, took it for a full model; Sentry said otherwise before the merge |
-| The infrastructure of New Vision Rust as the plan has it: our own PostgreSQL, the API on our server with Redis, Rust Agent under Rust Ops, Vault Runtime (ADR-229 to ADR-237) | (00:05) (يوم 25 شهر 12) | open: the database is live on our server since (3:58) (يوم 25 شهر 12), the dashboard and the API since (10:25) (يوم 26 شهر 12), Redis since (10:40) and Vault Runtime's door since (10:41); Rust Agent's doors and a real video are what is left |
+| The infrastructure of New Vision Rust as the plan has it: our own PostgreSQL, the API on our server with Redis, Rust Agent under Rust Ops, Vault Runtime (ADR-229 to ADR-237) | (00:05) (يوم 25 شهر 12) | open: the database is live on our server since (3:58) (يوم 25 شهر 12), the dashboard and the API since (10:25) (يوم 26 شهر 12), Redis since (10:40) and Vault Runtime's door since (10:41) and Rust Agent's since (10:53), and a real video went through to three clips at (11:01); the owner's own look at a signed-in page is what is left |
 | The principles, the threat model and the rule for taking a request, from the owner's four pictures (ADR-232) | (4:08) (يوم 25 شهر 12) | (10:56) (يوم 25 شهر 12), as files; the weekly upkeep stays off |
 | An adversarial review of the whole codebase, clean code across the pages, and the mends (`CL-315` to `CL-344`) | (12:18) (يوم 25 شهر 12) | (5:18) (يوم 26 شهر 12), four rounds and a last look |
 | The release that serves the product from our own server, and the mend of the check before the API moves (PR 153; `BUG-122`) | (8:22) (يوم 26 شهر 12) | live (8:47) (يوم 26 شهر 12), `d4e5f55a`; the mend's own Deploy (PR 157) stopped at a test's list at (9:14) (`ME-402`) and went live with PR 158 at (9:54), `aa9a7a7e` |
-| What the plan against reality found, and a release of it: a managed engine's steps closed, the media service's stop, the Deploy's tests on two machines (`CL-347`, `W-263`, `W-365`) | (9:55) (يوم 26 شهر 12) | open |
+| What the plan against reality found, and a release of it: a managed engine's steps closed, the media service's stop, the Deploy's tests on two machines (`CL-347`, `W-263`, `W-365`) | (9:55) (يوم 26 شهر 12) | live (11:19) (يوم 26 شهر 12), `852263cc` (PR 159); the server's own settings went in by (11:24) |
+| What the first real video on our own server showed: a run nobody watches stays open, and an idea is paid for with nothing to paint (`CL-348`, `CL-349`, ADR-238) | (11:05) (يوم 26 شهر 12) | open |
 | One document for each area of the product, the map in `docs/PRODUCT.md` and the check that keeps it true (ADR-240) | (12:18) (يوم 25 شهر 12) | (20:52) (يوم 25 شهر 12) |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
@@ -791,8 +792,8 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
     the vault's tables, door, reconciler and customer-side program; the dashboard's summary through Redis; a managed
     server walked whole at OVH twice, from its order to its return, whose updates wait for the customer's work and never
     put an engine back over data it moved; one document for each area of the product.
-  - **Live:** three Deploys on 26 December (`d4e5f55a`, then `aa9a7a7e`; the one between them was stopped by a red test and
-    changed nothing), the dashboard and the API from our own server since 08:25 UTC with the way back tried on the live
+  - **Live:** four Deploys on 26 December (`d4e5f55a`, `aa9a7a7e`, then `852263cc`; one between them was stopped by a red
+    test and changed nothing), the dashboard and the API from our own server since 08:25 UTC with the way back tried on the live
     site, the database's stack 18 beside a second name server, every migration to `0060`, media 0.20.0 on both engines,
     the engines' data in the encrypted copies, and the whole server restarted once with nothing done by hand.
   - **The review:** a thread that only reads went over the whole codebase in four rounds and once more over every mend.
@@ -800,8 +801,8 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
   - **Evidence:** 6,800 app tests in 532 files, and the 2,036 around the last mend again after it; the interface checks in two languages and four widths (848 pages), 291 tests of the Deploy, the Rust workspace, the journal on a real PostgreSQL, the stack's 69 tests as root, the agent's
     second walk with twelve proofs of twelve, Redis's measure passed three times of three on the server, and on real
     containers 480 pages at once with none refused and six hours of sound through the front.
-  - **Not done:** a page seen by a signed-in person after `0046` and `0056`, a real video on media 0.20.0, and what `W-331`
-    to `W-365` name.
+  - **Not done:** a page seen by a signed-in person after `0046` and `0056`, a video through the page itself, and what
+    `W-331` to `W-365` name.
 - **2026-12-24 — Long to Shorts: one field and one button (ADR-211, ADR-212; `CL-270`…`CL-281`; not merged, not deployed,
   media service 0.16.0 not installed).**
   - **Built:** the file is found on the channel by size or by length and title; Customise; the upload held above the
