@@ -6,8 +6,8 @@ of every responsibility; this one says what is different now, and what that show
 
 ## What was looked at
 
-- **Tree:** the third release of 26 December, `852263cc`, and the two mends of `CL-348` and `CL-349` on top of it. Live:
-  `852263cc` on both hosts, the public site since 11:17 AM and our own server since 11:19.
+- **Tree:** the third release of 26 December, `852263cc`, and the two mends of `CL-348` and `CL-349` on top of it, which
+  went live as the fourth, `e44c0096`, the public site at 11:59 AM and our own server at 12:01 PM (the third pass, below).
 - **Evidence:** the first look's, plus what was done to the live site today: three Deploys, a restart of the whole server, a
   drill in which our server was taken away, the switch, and what the server and the error tracker said around each.
 - **Words, used strictly,** as in the first look: *live*, *placed*, *tested*, *not verified*.
@@ -85,6 +85,24 @@ The first still waits for a real provider's order (`W-31`, `W-276`), which is a 
 - **An idea was paid for with nothing to paint** (`W-366` → `CL-349`): for a clip with no face the workflow asked the model
   for a thumbnail's idea and then found no frame to paint on. It asks only where there is one.
 
+## A third pass, after the fourth release (12:05 PM)
+
+Shorter than the two before it, since one module and one line of the workflow moved. What was held to what:
+
+- **Both looks against the tree of `e44c0096`:** every file and folder they name exists, every register id and every ADR
+  they lean on is in its file, and the last migration in the tree is the last one applied, `0060`.
+- **Both hosts:** each names `e44c0096`; the public site is answered by Cloudflare, the dashboard by our own server, both
+  on our own database. A stranger is refused at the origin and at the database's own address (403), at Rust Ops' door
+  (401, unsigned), at the agent's (400, no ask) and at Vault's (401, not a consumer).
+- **The dashboard in a browser:** twenty looks, both languages, wide and phone, no finding.
+- **`CL-348` on the live system:** the row of the video, left as it was, ended by itself about half a minute after the
+  swap with its right end time.
+- **Speed:** over the forty minutes that held the video, the media install and the engines' restarts, 2,379 asks from
+  outside had no wrong answer. Half of the health answers came within 108 ms and 95 % within 132 (114 and 139 in the
+  quiet quarter of an hour before), the sign-in page 123 and 142 (129 and 150), the home page 105 and 151 (107 and 128).
+
+Nothing in the table of R01 to R18 moved. What is not verified stands in its own table below.
+
 ## The plan's backlog in one line each
 
 - **A, the review:** the two looks.
@@ -102,7 +120,7 @@ The first still waits for a real provider's order (`W-31`, `W-276`), which is a 
 | What | How it is measured |
 |---|---|
 | A person's fresh sign-in, and a signed-in page on the live data after migrations 0046 and 0056 | The owner's first look; nobody else may sign in as them |
-| The two mends of the video, on the live system | The row of today's run settles by itself after the next release; the workflow's step with the next media install |
+| The workflow's step that asks for no idea where nothing can be painted, on the live engines | The next media install, which imports the workflow |
 | A visitor's real upload of a long video through both hops to our server | The run through the page itself, which needs that sign-in |
 | Contabo as a provider: an order, a reinstall, a cancel | The first server let go of, or bought |
 | The hand-over's last two steps and its export | A build of their own (`W-220`); the export waits for its price |

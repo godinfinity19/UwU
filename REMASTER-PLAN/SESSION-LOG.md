@@ -25105,3 +25105,43 @@ entries:
     evidence: >-
       n8n 2.47.3, waiting-webhooks.js line 264, answers 409; RESUME_WAITS_SECONDS in uwu_media/engine.py.
 ```
+
+## 2026-12-26 · claude/our-servers · The fourth release, and the row that closed itself
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Release e44c0096 is live on both hosts since 10:01 UTC, and the row of the first real video ended by itself.
+    why: >-
+      The row was left as running on purpose, so that the live system proved the mend and not a test. It ended about half
+      a minute after our own server was swapped, with the right end time, and nobody touched it.
+    evidence: >-
+      Deploy 51929565492, twelve jobs green in 19 min 32 s; the swap took 12 s with 78 asks and none wrong; run 202d51f4.
+  - kind: measurement
+    what: >-
+      The plan was held against reality a third time, after that release.
+    why: >-
+      The owner asked for one, two and three times. The first two looked at every responsibility; this one asked whether
+      their words still hold on the tree and the hosts that run now, since only one module had moved.
+    evidence: >-
+      Every file, register id and ADR both looks name exists at e44c0096; five doors refuse a stranger; twenty looks in a
+      browser without a finding. docs/research/2026-12-26-plan-against-reality-2.md, the third pass.
+  - kind: decision
+    what: >-
+      The engines keep today's workflow until the next media install.
+    why: >-
+      Its new step only saves the price of an idea nobody can paint. Importing a workflow means restarting the engine,
+      which is not worth a minute of a customer's time by itself, and the app and the older workflow work together.
+    evidence: >-
+      The media installer leaves an unchanged workflow alone and restarts the engine for a changed one; W-366, CL-349.
+  - kind: mistake
+    what: >-
+      The script that asks both hosts from outside called three right answers wrong.
+    why: >-
+      It was written while the doors of Rust Ops, Rust Agent and Vault were shut and wanted a 404 of each. They have been
+      open since the morning and refuse a stranger in their own words, so its list was older than the site it judged.
+      Each of the three was read by hand before the release was called good.
+    evidence: >-
+      401 unsigned, 400 ask, 401 not-a-consumer; the script lives outside the repository and goes with the move's tools.
+```
