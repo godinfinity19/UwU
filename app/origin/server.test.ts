@@ -25,6 +25,8 @@ const set = (name: string, value: string): void =>
 beforeEach(() => {
   releaseDir = standInRelease()
   settingsDir = mkdtempSync(path.join(tmpdir(), 'uwu-settings-'))
+  // The runner may hold a key of its own (ci.yml does); the server's comes from its folder alone.
+  delete process.env.TOKEN_ENCRYPTION_KEY
   set('TOKEN_ENCRYPTION_KEY', Buffer.from(SECRET).toString('base64'))
   told.length = 0
 })
