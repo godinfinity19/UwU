@@ -2,7 +2,7 @@
 --  Run this ONCE in Supabase → SQL Editor after 0034 (the record of grant events, ADR-189). It changes nothing, so the
 --  agent's read-only connection runs it too. It answers one row: every column must read `true`. A `false` names what
 --  is not as the record expects; before 0034 every column reads `false`.
---  Proven on a real Postgres: app/src/test/sql/owner-check.test.ts.
+--  Proven on a real Postgres: app/src/test/sql/owner-checks/.
 -- ════════════════════════════════════════════════════════════════════════════
 with record (tbl) as (
   select to_regclass('public.grant_events')

@@ -43,6 +43,10 @@ Run as root on a Linux with Docker (Compose v2), systemd and a clock that is kep
    a few minutes", and what watches this server mails about it unless it is told first.
 7. `API_HOME` through the Switch workflow, which asks this server first and sends it a large body from each host: when one
    does not come whole, or the release here is older than that question, it says so and changes nothing.
+8. A real browser on the live dashboard, before the switch and again in the first minute after it: the sign-in page and a
+   page behind it, both languages, every script and style answered with 200. The tool looks once **before**, so that a
+   fault of its own shows while nothing has moved (`ME-404`). One finding that was not there before: `API_HOME=worker`,
+   about a minute and a half, and nothing written since is lost.
 
 ## A new release
 

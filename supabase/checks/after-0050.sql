@@ -2,7 +2,7 @@
 --  Run this ONCE in Supabase → SQL Editor after 0050 (a rebuilt server moves on only once the journal has seen its new
 --  host, ADR-220). It changes nothing, so the agent's read-only connection runs it too. It answers one row: every
 --  column must read `true`. A `false` names what is not as Rust Ops and the product expect.
---  Proven on a real Postgres: app/src/test/sql/owner-check.test.ts.
+--  Proven on a real Postgres: app/src/test/sql/owner-checks/.
 -- ════════════════════════════════════════════════════════════════════════════
 with enroll (fn) as (
   select to_regprocedure('public.ops_agent_enroll(uuid, text, text)')

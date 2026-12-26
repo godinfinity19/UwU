@@ -2,7 +2,7 @@
 --  Run this ONCE in Supabase → SQL Editor after 0047 (which host may speak as a managed server's agent, ADR-206,
 --  W-221). It changes nothing, so the agent's read-only connection runs it too. It answers one row: every column must
 --  read `true`. A `false` names what is not as the product expects; before 0047 every column reads `false`.
---  Proven on a real Postgres: app/src/test/sql/owner-check.test.ts.
+--  Proven on a real Postgres: app/src/test/sql/owner-checks/.
 -- ════════════════════════════════════════════════════════════════════════════
 with agents (tbl) as (
   select to_regclass('public.ops_agents')

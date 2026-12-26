@@ -2,7 +2,7 @@
 --  Run this ONCE in Supabase → SQL Editor after pasting 0020, and before the
 --  Deploy that reads it (ADR-102). It changes nothing. It answers one row: every
 --  column must read `true`. A `false` names what is not as the code expects.
---  Proven on a real Postgres: app/src/test/sql/owner-check.test.ts.
+--  Proven on a real Postgres: app/src/test/sql/owner-checks/.
 --  Ran on production on 2026-11-14, right after 0020 was applied: all true.
 --
 --  Both tables are the server's only (ADR-108): no client role may read them,

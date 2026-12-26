@@ -601,6 +601,54 @@ describe('viewEngineWorkflow', () => {
     state.adapter.getWorkflow.mockResolvedValueOnce({ ok: false, error: { kind: 'unauthorized' } })
     expect(await viewEngineWorkflow(CONN, 'Xy12')).toEqual({ ok: false, key: 'engine.err.unauthorized' })
   })
+
+  describe('on a server of the company’s (ADR-080)', () => {
+    const SERVER = '6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13'
+    const server = (overrides: Row = {}): Row => ({ id: SERVER, org_id: ORG, connection_id: CONN, status: 'ready', ...overrides })
+    const held = (stage: string): Row => ({ server_id: SERVER, org_id: ORG, stage })
+
+    beforeEach(() => {
+      state.adapter.getWorkflow.mockResolvedValue({ ok: true, value: shape })
+      state.db.tables.managed_servers = [server()]
+    })
+
+    it.each(['managed', 'handover_requested', 'draining', 'sealed', 'customer_setup', 'rebuilding', 'ready_paused'])(
+      'keeps the inside closed to every role while it is %s, and asks the engine nothing',
+      async (stage) => {
+        state.db.tables.ops_allocations = [held(stage)]
+        for (const role of ['viewer', 'owner'] as const) {
+          state.role = role
+          expect(await viewEngineWorkflow(CONN, 'Xy12')).toEqual({ ok: false, key: 'wf.view.closed' })
+        }
+        expect(state.adapter.getWorkflow).not.toHaveBeenCalled()
+      },
+    )
+
+    it('is closed before the journal holds the server: every one starts managed', async () => {
+      expect(await viewEngineWorkflow(CONN, 'Xy12')).toEqual({ ok: false, key: 'wf.view.closed' })
+    })
+
+    it.each(['self_managed', 'restore_approved'])('is its customer’s to read once it is %s', async (stage) => {
+      state.db.tables.ops_allocations = [held(stage)]
+      expect((await viewEngineWorkflow(CONN, 'Xy12')).ok).toBe(true)
+    })
+
+    it.each([
+      ['a server that is gone', server({ status: 'retired' })],
+      ['another connection’s server', server({ connection_id: '33333333-3333-4333-8333-333333333333' })],
+      ['another organization’s server', server({ org_id: OTHER_ORG })],
+    ])('says nothing of an engine of their own: %s', async (_, row) => {
+      state.db.tables.managed_servers = [row]
+      expect((await viewEngineWorkflow(CONN, 'Xy12')).ok).toBe(true)
+    })
+
+    it.each(['managed_servers', 'ops_allocations'])('shows nothing when %s cannot be read', async (table) => {
+      serverLog()
+      state.db.failures[`${table}:select`] = { code: '42501', message: 'permission denied' }
+      expect(await viewEngineWorkflow(CONN, 'Xy12')).toEqual({ ok: false, key: 'err.unexpected' })
+      expect(state.adapter.getWorkflow).not.toHaveBeenCalled()
+    })
+  })
 })
 
 describe('a stored connection is read by the server alone (ADR-204)', () => {

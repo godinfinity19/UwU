@@ -2,7 +2,7 @@
 --  Run this ONCE in Supabase → SQL Editor after pasting 0016, 0017 and 0018.
 --  It changes nothing. It answers one row: every column must read `true`.
 --  A `false` names the migration that did not apply (OWNER_TASKS د-٧ · د-١٣).
---  Proven on a real Postgres: app/src/test/sql/owner-check.test.ts.
+--  Proven on a real Postgres: app/src/test/sql/owner-checks/.
 -- ════════════════════════════════════════════════════════════════════════════
 select
   (select count(*) from information_schema.tables
