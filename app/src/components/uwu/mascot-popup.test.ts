@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { translate } from '@/lib/i18n'
 
-import { COPY, WELCOME, popupFor, poseFor } from './mascot-popup'
+import { COPY, UPDATED, WELCOME, popupFor, poseFor } from './mascot-popup'
 import type { UwuState } from './Uwu'
 
 const event = (state: UwuState, words: { title?: string; message?: string } = {}) => ({ id: 7, state, ...words })
@@ -32,6 +32,12 @@ describe('the mascot popup', () => {
       message: 'The engine refused the key.',
     })
     expect(popupFor('online', event('welcome', { title: 'Signing out…' }))?.title).toBe('Signing out…')
+  })
+
+  it('tells who came back on a new release, and reads it out, since nothing else on the page says it (BUG-125)', () => {
+    expect(popupFor('online', { ...event('results'), copy: UPDATED })).toMatchObject({ pose: 'results', announce: true, copy: { title: 'mascot.updated' } })
+    expect(translate('en', 'mascot.updated.desc')).toMatch(/check that it was done/)
+    expect(translate('ar', 'mascot.updated.desc')).toContain('فتأكّد من أنه تمّ')
   })
 
   it('reads a pose nothing gives words to as the welcome — never the clip-era copy', () => {

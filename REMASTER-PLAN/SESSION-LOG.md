@@ -25170,3 +25170,54 @@ entries:
       app/origin/server.test.ts, 1 of 6 red under the variable, 6 of 6 green with and without it after the mend; the
       Deploy ran the same tests green each time.
 ```
+
+## 2026-12-26 · claude/our-servers · The last caller of the old project, and a tab from before the release
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The only thing still calling the hosted project was the Deploy's own look at the sign-in page.
+    why: >-
+      The bundle holds the old address, and the rule that a design preview calls nobody had been put at one caller of
+      five. On a bundle whose baked address was a recorder, each look at the page asked it once whether Google sign-in
+      is on; after the rule moved to the shared door the recorder heard nothing over the same looks.
+    evidence: >-
+      One GET /auth/v1/settings before, none after; 79 asks in 24 hours counted at the project by the server's thread;
+      CL-350.
+  - kind: mistake
+    what: >-
+      A rule about every request was mended at one requester and called done.
+    why: >-
+      CL-304 closed supabaseFetch and its test asked supabaseFetch. The other four callers reached the database through
+      the same door without it, and what found them was a count kept by somebody else (ME-408).
+    evidence: >-
+      lib/database/door.ts now holds the rule; the Deploy fails on one ask heard by a stand-in database.
+  - kind: decision
+    what: >-
+      A page from an earlier release opens itself again, at most once in five minutes, and says so.
+    why: >-
+      The owner's own sign-in stopped on a screen for a cause of ours. A fresh page is the only cure, so the page takes
+      it. The limit keeps a page that is broken for another reason from going round, a video still being sent keeps the
+      page where it is, and the notice stays until closed because the last press did not go through.
+    evidence: >-
+      The app's log named an action older than every release on the server; lib/reload-once.ts; the page checks' group
+      oldtab, green in both languages at 1440 and 390.
+  - kind: rejected
+    what: >-
+      Keeping the names of the server's actions the same from one release to the next.
+    why: >-
+      It needs a new secret in the Deploy, which is the owner's to allow. It would also let new code accept a press of an
+      old page in the old shape without anyone knowing, and the page's own files would still change their names (W-367).
+    evidence: >-
+      NEXT_SERVER_ACTIONS_ENCRYPTION_KEY, Next.js's data security guide; a missing file and an unknown action both read
+      as an earlier build in lib/stale-build.ts.
+  - kind: decision
+    what: >-
+      The code of the move stays in the tree until the old project is gone, and W-329 lists it by name.
+    why: >-
+      Until the owner deletes the project, the way back they were promised still exists. Taking the phases out first
+      would remove it early, and taking them out never would leave a setting that points at nothing.
+    evidence: >-
+      switch.sh back and back --lose, the phases supabase, moving and settling, and the two addresses baked at build.
+```

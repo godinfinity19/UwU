@@ -1,8 +1,8 @@
 import 'server-only'
 
-import { databasePhase, findDatabaseHome, findOwnDatabase, isDesignPreviewEnabled } from '@/lib/env'
+import { databasePhase, findDatabaseHome, findOwnDatabase } from '@/lib/env'
 
-import { doorHeaders, keptOnItsHost, type DatabaseHome } from './door'
+import { databaseFetch, doorHeaders, type DatabaseHome } from './door'
 
 /**
  * ── Whether each database answers, for `/api/health` ──
@@ -21,7 +21,7 @@ const kept = new Map<string, { readonly atMs: number; readonly answers: boolean 
 const asking = new Set<string>()
 
 async function answersAt(address: string, headers: Record<string, string>): Promise<boolean> {
-  const send = keptOnItsHost((input, init) => fetch(input, init))
+  const send = databaseFetch((input, init) => fetch(input, init))
   const path = new URL(address).pathname
   try {
     const answer = await send(address, { headers, redirect: 'manual', signal: AbortSignal.timeout(LIMIT_MS) })
@@ -44,8 +44,7 @@ async function probe(home: DatabaseHome, serviceKey: string): Promise<boolean> {
 }
 
 async function answersFrom(home: DatabaseHome | null, nowMs: number): Promise<boolean> {
-  // nothing leaves a design preview (BUG-98)
-  if (!home?.serviceKey || isDesignPreviewEnabled()) return false
+  if (!home?.serviceKey) return false
   const of = JSON.stringify([home.url, home.serviceKey, home.doorKey])
   const last = kept.get(of)
   if (last && (nowMs - last.atMs < KEPT_FOR_MS || asking.has(of))) return last.answers

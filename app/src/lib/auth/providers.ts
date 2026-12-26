@@ -2,7 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { doorHeaders, keptOnItsHost } from '@/lib/database/door';
+import { databaseFetch, doorHeaders } from '@/lib/database/door';
 import { databaseHome, isSupabaseConfigured } from '@/lib/env';
 
 /**
@@ -43,7 +43,7 @@ async function readGoogleSetting(fetcher: Fetcher): Promise<boolean | null> {
   try {
     const home = databaseHome();
     const headers = { apikey: home.anonKey, ...doorHeaders(home) };
-    const response = await keptOnItsHost(fetcher as typeof fetch)(`${home.url}/auth/v1/settings`, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const response = await databaseFetch(fetcher as typeof fetch)(`${home.url}/auth/v1/settings`, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!response.ok) {
       console.warn(`[auth] Supabase Auth's settings answered HTTP ${response.status}`);
       return null;

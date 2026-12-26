@@ -107,6 +107,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   stylesheet it builds is the same byte for byte.
 
 ### Fixed
+
+- **A page left open over a release opens itself again, once, instead of stopping the person** (`CL-351`, 2026-12-26).
+  Its next press names an action the new server does not know. It now comes back by a plain visit and says so in the
+  corner, in the reader's language; if it fails the same way within five minutes it stays on a screen with a button, and
+  while a video is still being sent it waits for the person. "This page is from an earlier version" is said only for that
+  cause, on the dashboard, at sign-in and on the site, and the last resort over the whole page speaks both languages.
+  Watched in a browser on the built Worker: an old tab, a page that keeps failing, both languages, wide and phone; the
+  page checks hold it as the group `oldtab`.
+- **The Deploy's page checks no longer ask the project the product left** (`CL-350`, 2026-12-26). The sign-in page asked
+  the address baked into the bundle whether Google sign-in is on, once at every look, 79 times in a day. No request to a
+  database leaves a design preview now, at the one door they all pass (`databaseFetch`), and the checks stand on a
+  database that refuses and writes down who asked: one ask fails the Deploy.
 - **The test of a server that must not start without its key no longer finds one in the runner (`ME-407`).** `ci.yml`
   hands every test a stand-in key, so that one test had been red there while the Deploy's was green. No product code changed.
 - **A run whose page was closed ends in the dashboard too (`BUG-123` → `CL-348`, ADR-238).** Its row learned where it

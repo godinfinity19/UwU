@@ -49,6 +49,9 @@ export function uploadsReducer(uploads: readonly Upload[], event: UploadEvent): 
   }
 }
 
+/** Whether a file this tab was handed is not whole at the server: the tab alone holds it, so a fresh page asks for it again. */
+export const holdsUnsent = (uploads: readonly Upload[]): boolean => uploads.some((upload) => upload.state !== 'done');
+
 export const isSending = (uploads: readonly Upload[]): boolean => uploads.some((upload) => upload.state === 'sending');
 
 /** How much of the file is in, as a whole percent. */

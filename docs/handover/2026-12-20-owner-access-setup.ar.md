@@ -271,6 +271,8 @@ Host ssh-zero.uwumat9.com
 
 ## ٥. Supabase (القراية بس)
 
+> **2026-12-26:** القسم ده بقى تاريخ. قاعدة البيانات على سيرفرنا من 25 ديسمبر (`infra/database/README.md`)، والمشروع ده نسخة قديمة بتتقفل قبل 1 يناير، فمتربطش بيه وكيل جديد.
+
 1. **مفتاح شخصي من حسابك:**
    1. افتح `https://supabase.com/dashboard/account/tokens`، وبعدين **Generate new token**.
    2. الاسم `uwu-agent`.

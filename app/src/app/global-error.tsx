@@ -1,145 +1,75 @@
 'use client'
 
-import { useEffect, type JSX } from 'react'
+import { useEffect, useSyncExternalStore, type CSSProperties, type JSX } from 'react'
 
+import { useReloadOnce } from '@/components/errors/use-reload-once'
+import { DEFAULT_LOCALE, dirOf, translatorFor } from '@/lib/i18n'
 import { reportClientError } from '@/lib/observability/client'
+import { readCookieLocale } from '@/lib/prefs'
+import { openAgain } from '@/lib/reload-once'
+import { isFromEarlierBuild } from '@/lib/stale-build'
+
+const PAGE: CSSProperties = {
+  margin: 0,
+  minHeight: '100vh',
+  display: 'grid',
+  placeItems: 'center',
+  padding: '0 24px',
+  background: '#f7f8fc',
+  color: '#121115',
+  fontFamily: '"Segoe UI", -apple-system, BlinkMacSystemFont, Tahoma, sans-serif',
+}
+const COLUMN: CSSProperties = { maxWidth: '38rem', padding: '24px 0', textAlign: 'center' }
+const TITLE: CSSProperties = { margin: 0, fontSize: '26px', fontWeight: 600, lineHeight: 1.4 }
+const BODY: CSSProperties = { margin: '14px 0 0', fontSize: '15px', lineHeight: 1.85, color: '#424049' }
+const REFERENCE: CSSProperties = { margin: '20px 0 0', fontSize: '12.5px', color: '#424049' }
+const RELOAD: CSSProperties = {
+  marginTop: '26px',
+  minHeight: '48px',
+  padding: '0 28px',
+  borderRadius: '999px',
+  border: 0,
+  background: '#f6ada9',
+  color: '#121115',
+  fontSize: '15px',
+  fontWeight: 600,
+  fontFamily: 'inherit',
+  cursor: 'pointer',
+}
+
+const neverChanges = (): (() => void) => () => undefined
 
 /**
- * The last resort — what renders when an error escapes every route boundary,
- * including a failure during hydration.
+ * The last resort: what stands when a failure escapes every route's own boundary (`components/errors/PageError.tsx`),
+ * so a failure of a layout or of the first drawing. It replaces the root layout, so it ships its own <html> and <body>
+ * and cannot lean on the app's fonts or CSS: every style here is inline, and its language is read from the cookie.
  *
- * ## The specific event this exists for
- *
- * Every deploy replaces `.next/static`, so its asset filenames change. A browser
- * that has had a page open across a deploy still holds the OLD page and asks for
- * the OLD chunk names; the server answers 404 with an HTML error document, the
- * stylesheet is refused for its MIME type, the JavaScript chunk resolves to
- * nothing, and React fails to hydrate. Nothing is broken — the tab is simply from
- * a version that no longer exists.
- *
- * Until now that surfaced as Next's own default: «Application error: a
- * client-side exception has occurred (see the browser console for more
- * information)» — English, alarming, and its only advice is to open a developer
- * console. For the owner of a live product that reads as data loss.
- *
- * So this says what actually happened and offers the one action that fixes it.
- * The reload is `location.reload()` rather than `reset()` because `reset()` only
- * re-renders the same broken tree from the same stale chunks; the page has to be
- * fetched again to pick up the new build.
- *
- * `global-error.tsx` replaces the root layout when it renders, so it must ship
- * its own <html> and <body> — and it cannot rely on the app's fonts or CSS,
- * which is why every style here is inline.
+ * It says "an earlier version" only where that is the cause (ISSUES `BUG-125`: it said so of every failure), and such a
+ * page opens itself again, once, before it says anything.
  */
-export default function GlobalError({
-  error,
-}: {
-  error: Error & { digest?: string }
-  reset: () => void
-}): JSX.Element {
+export default function GlobalError({ error }: { error: Error & { digest?: string }; reset: () => void }): JSX.Element {
+  const locale = useSyncExternalStore(neverChanges, () => readCookieLocale() ?? DEFAULT_LOCALE, () => DEFAULT_LOCALE)
+  const t = translatorFor(locale)
+  const stale = isFromEarlierBuild(error)
+  const isOpening = useReloadOnce(stale)
   // What escaped every boundary goes to the error tracker when reporting is on (ADR-130); a tab from an earlier
-  // build, the case this page was written for, is not reported.
+  // build is not reported.
   useEffect(() => reportClientError(error), [error])
 
   return (
-    <html lang="en" dir="ltr">
-      <body
-        style={{
-          margin: 0,
-          minHeight: '100vh',
-          display: 'grid',
-          placeItems: 'center',
-          background: '#fbfaf7',
-          color: '#18171a',
-          fontFamily:
-            '"Segoe UI", -apple-system, BlinkMacSystemFont, Tahoma, sans-serif',
-          padding: '24px',
-        }}
-      >
-        <main style={{ maxWidth: '38rem', textAlign: 'center' }}>
-          <p
-            style={{
-              margin: 0,
-              fontSize: '11px',
-              fontWeight: 600,
-              letterSpacing: '0.09em',
-              color: '#918f98',
-            }}
-          >
-            NEW VERSION AVAILABLE
-          </p>
-
-          <h1 style={{ margin: '10px 0 0', fontSize: '26px', fontWeight: 600, lineHeight: 1.4 }}>
-            This page is from an earlier build
-          </h1>
-
-          <p
-            style={{
-              margin: '14px 0 0',
-              fontSize: '15px',
-              lineHeight: 1.85,
-              color: '#4c4a52',
-            }}
-          >
-            An update was deployed while this tab was open, so the browser requested assets from a previous release.
-            <br />
-            <strong style={{ color: '#18171a' }}>Nothing was lost</strong> — your workspace data and connections are safe.
-            Simply reload the page to continue.
-          </p>
-
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            style={{
-              marginTop: '26px',
-              minHeight: '48px',
-              padding: '0 28px',
-              borderRadius: '10px',
-              border: 0,
-              background: '#18171a',
-              color: '#ffffff',
-              fontSize: '15px',
-              fontWeight: 600,
-              fontFamily: 'inherit',
-              cursor: 'pointer',
-            }}
-          >
-            Reload Page
-          </button>
-
-          <p style={{ margin: '18px 0 0', fontSize: '12.5px', lineHeight: 1.8, color: '#716f78' }}>
-            If this persists after reloading, press{' '}
-            <kbd
-              style={{
-                fontFamily: 'ui-monospace, Consolas, monospace',
-                background: '#f0eee9',
-                border: '1px solid #e7e5e0',
-                borderRadius: '5px',
-                padding: '2px 6px',
-                direction: 'ltr',
-                display: 'inline-block',
-              }}
-            >
-              Ctrl + Shift + R
-            </kbd>{' '}
-            to bypass the browser cache.
-          </p>
-
-          {/* The digest is the only handle on the server-side log for this error,
-              so it is shown rather than hidden — quoting it turns "it broke" into
-              something findable. */}
-          {error.digest && (
-            <p
-              style={{
-                margin: '20px 0 0',
-                fontFamily: 'ui-monospace, Consolas, monospace',
-                fontSize: '11px',
-                color: '#b8b6be',
-                direction: 'ltr',
-              }}
-            >
-              {error.digest}
-            </p>
+    <html lang={locale} dir={dirOf(locale)}>
+      <body style={PAGE}>
+        <main style={COLUMN}>
+          {isOpening ? (
+            <p role="status" style={BODY}>{t('err.stale.opening')}</p>
+          ) : (
+            <>
+              <h1 style={TITLE}>{t(stale ? 'err.stale.title' : 'err.page.title')}</h1>
+              <p style={BODY}>{t(stale ? 'err.stale.body' : 'err.page.body')}</p>
+              <button type="button" onClick={openAgain} style={RELOAD}>{t('action.reload')}</button>
+              {/* The digest is the only handle on the server's log for this error, so it is shown: quoting it turns "it broke" into something findable. */}
+              {error.digest ? <p style={REFERENCE}>{t('err.page.ref', { ref: error.digest })}</p> : null}
+            </>
           )}
         </main>
       </body>

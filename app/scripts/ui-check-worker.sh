@@ -10,6 +10,9 @@ set -euo pipefail
 
 PORT="${UI_CHECK_PORT:-8787}"
 LOG="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/ui-check-wrangler.log"
+# Where the Worker finds its database: a stand-in that refuses and writes down who asked.
+DATABASE_PORT=$((PORT + 1))
+DATABASE_ASKS="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/ui-check-database-asks.txt"
 # 90 tries two seconds apart: three minutes for workerd to answer.
 TRIES=90
 
@@ -33,14 +36,21 @@ if curl -fs -o /dev/null "http://localhost:${PORT}/"; then
   exit 1
 fi
 
+# The bundle carries the addresses it was built with; the checks are told of no real database, whatever they are
+# (ISSUES BUG-124: the sign-in page asked the project the product had left, at every look).
+node "$(dirname "$0")/ui-check-database.mjs" "$DATABASE_PORT" "$DATABASE_ASKS" &
+DATABASE=$!
+trap 'kill "$DATABASE" 2>/dev/null || true' EXIT
+
 # Its own session, so the whole tree — npx, wrangler, workerd — stops together.
 # An error the checks set off still reaches the error tracker, filed apart from
 # production's own (ADR-130): the environment `ui-check`.
 WRANGLER_SEND_METRICS=false setsid npx wrangler dev --local --config wrangler.production.jsonc --port "$PORT" \
   --var DASHBOARD_URL: --var APP_URL: --var COOKIE_DOMAIN: --var UWU_DESIGN_PREVIEW:1 --var SENTRY_ENVIRONMENT:ui-check \
+  --var DATABASE_PHASE:own --var "OWN_DATABASE:{\"url\":\"http://127.0.0.1:${DATABASE_PORT}\",\"anonKey\":\"stand-in\",\"serviceKey\":\"stand-in\"}" \
   >"$LOG" 2>&1 &
 SERVER=$!
-trap 'kill -- -"$SERVER" 2>/dev/null || true' EXIT
+trap 'kill -- -"$SERVER" 2>/dev/null || true; kill "$DATABASE" 2>/dev/null || true' EXIT
 
 answered=false
 for _ in $(seq 1 "$TRIES"); do
@@ -53,5 +63,14 @@ for _ in $(seq 1 "$TRIES"); do
 done
 # Checking a server that never answered would report every page as a finding of its own.
 if [ "$answered" != true ]; then fail "the Worker did not answer /api/health in $((TRIES * 2)) seconds"; fi
+# Without the stand-in nothing is written down, and an ask would pass unseen.
+if ! kill -0 "$DATABASE" 2>/dev/null; then fail "the stand-in database is not on :${DATABASE_PORT}; is something else?"; fi
 
-UI_CHECK_URL="http://localhost:${PORT}" npm run ui:check
+looked=0
+UI_CHECK_URL="http://localhost:${PORT}" npm run ui:check || looked=$?
+
+# Said whether the pages were clean or not: a page that asks a database is a finding of its own.
+if [ -s "$DATABASE_ASKS" ]; then
+  fail "the pages asked a database $(wc -l <"$DATABASE_ASKS" | tr -d ' ') time(s) ($(sort -u "$DATABASE_ASKS" | paste -sd ',' -)), and the design preview asks none"
+fi
+exit "$looked"

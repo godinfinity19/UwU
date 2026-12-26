@@ -1896,6 +1896,7 @@ const en = {
   'err.page.body': 'We could not load this page. If you had just saved or pressed something, check that it was done before you do it again. If this keeps happening, write to support.',
   'err.page.ref': 'Error reference: {ref}',
   'err.stale.title': 'This page is from an earlier version',
+  'err.stale.opening': 'Opening the new version…',
   'err.stale.body': 'UwUMat9 was updated while this page was open, so your last action did not go through. Reload the page and try it again — everything already saved is safe.',
 
   /* ── rail ─────────────────────────────────────────────────────────────── */
@@ -2035,6 +2036,8 @@ const en = {
   'mascot.email': 'Check your inbox',
   'mascot.email.desc': 'We sent you an email. Open the link in it to continue.',
   'mascot.note': 'For your information',
+  'mascot.updated': 'This page opened again on the new version',
+  'mascot.updated.desc': 'UwUMat9 was updated while it was open. If you had just typed or pressed something, check that it was done, and do it again if it was not.',
   'mascot.offline': 'You are offline',
   'mascot.offline.desc': 'Anything you send now will fail. Try again when the connection is back.',
   'mascot.online': 'Back online',
@@ -3982,6 +3985,7 @@ const ar = {
   'err.page.body': 'تعذّر تحميل هذه الصفحة. إن كنت قد حفظت شيئاً أو ضغطت زراً للتو، فتأكّد من أنه تمّ قبل أن تعيده. وإن تكرّر ذلك فاكتب للدعم.',
   'err.page.ref': 'مرجع الخطأ: {ref}',
   'err.stale.title': 'هذه الصفحة من إصدار سابق',
+  'err.stale.opening': 'نفتح الإصدار الجديد…',
   'err.stale.body': 'تم تحديث UwUMat9 وهذه الصفحة مفتوحة، فلم يتم آخر إجراء طلبته. أعد تحميل الصفحة وحاول مرة أخرى — كل ما حُفظ من قبل آمن.',
 
   'rail.engines.on': '{n} محرّكات متصلة',
@@ -4120,6 +4124,8 @@ const ar = {
   'mascot.email': 'راجع بريدك',
   'mascot.email.desc': 'أرسلنا إليك رسالة. افتح الرابط الذي فيها للمتابعة.',
   'mascot.note': 'للعلم',
+  'mascot.updated': 'فُتحت هذه الصفحة من جديد على الإصدار الجديد',
+  'mascot.updated.desc': 'تم تحديث UwUMat9 وهي مفتوحة. إن كنت قد كتبت شيئاً أو ضغطت زراً للتو، فتأكّد من أنه تمّ، وأعده إن لم يتمّ.',
   'mascot.offline': 'أنت غير متصل بالإنترنت',
   'mascot.offline.desc': 'أي طلب ترسله الآن سيفشل. أعد المحاولة حين يعود الاتصال.',
   'mascot.online': 'عاد الاتصال',

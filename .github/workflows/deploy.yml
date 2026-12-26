@@ -265,10 +265,10 @@ jobs:
       worker: ${{ steps.worker.outputs.artifact-id }}
 
     env:
-      # `next build` inlines NEXT_PUBLIC_* into the bundle, so these must be the
-      # REAL public values here — unlike ci.yml, which deliberately uses fakes.
-      # The anon key is public by design (it is sent to every browser); the URL
-      # is public too. Both still live in GitHub secrets so they are set once.
+      # The hosted Supabase project the product left on 2026-12-25, both public by
+      # design. `next build` inlines them, and only the phase `supabase` reads them:
+      # production's database is a setting of the running site (lib/env.ts). They go
+      # with that phase once the project is gone (ISSUES W-329).
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
       # Stamped into the bundle so /api/health can say which commit is live.
@@ -384,7 +384,7 @@ jobs:
       # rest together 396. One share a runner: two groups at once on one slowed
       # both and ran three checks out of time (`LANES` in app/scripts/ui-check.mjs).
       matrix:
-        groups: [pages, contrast, 'dialogs,motion,wide,menus,sheets,waits,forms']
+        groups: [pages, contrast, 'dialogs,motion,wide,menus,sheets,waits,forms,oldtab']
         locale: [en, ar]
 
     steps:
