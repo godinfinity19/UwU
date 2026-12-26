@@ -12,7 +12,16 @@ import type { UwuState } from './Uwu'
  */
 
 export type MascotTone = 'ok' | 'bad' | 'info' | 'brand'
-export type MascotCopy = { badge: MessageKey; title: MessageKey; desc?: MessageKey; tone: MascotTone }
+export type MascotCopy = {
+  badge: MessageKey
+  title: MessageKey
+  desc?: MessageKey
+  tone: MascotTone
+  /** Read out by the popup itself: nothing else on the page says it. */
+  announce?: true
+  /** Words alone on a phone: it stays until closed, and the figure would stand over the page's own controls. */
+  wordsOnlyOnPhone?: true
+}
 
 /** The browser's connection, with a short "back online" after an outage. */
 export type Network = 'online' | 'offline' | 'recovered'
@@ -25,6 +34,8 @@ export type MascotEvent = {
   title?: string
   /** Already worded by the caller — a toast's text, a server's answer. */
   message?: string
+  /** A notice with words of its own, whatever its pose says. */
+  copy?: MascotCopy
 }
 
 export type MascotPopup = {
@@ -33,7 +44,7 @@ export type MascotPopup = {
   copy: MascotCopy
   title?: string
   message?: string
-  /** Network notices are announced here; a toast is announced by the workspace's own live region. */
+  /** What only the mascot says is announced here; a toast is announced by the workspace's own live region. */
   announce: boolean
 }
 
@@ -50,6 +61,9 @@ export const COPY: ReadonlyMap<UwuState, MascotCopy> = new Map<UwuState, MascotC
   ['results', { badge: 'mascot.badge.note', title: 'mascot.note', tone: 'info' }],
 ])
 
+/** The page came back by itself on a new release (`lib/reload-once.ts`). */
+export const UPDATED: MascotCopy = { badge: 'mascot.badge.note', title: 'mascot.updated', desc: 'mascot.updated.desc', tone: 'info', announce: true, wordsOnlyOnPhone: true }
+
 const OFFLINE: MascotCopy = { badge: 'mascot.badge.offline', title: 'mascot.offline', desc: 'mascot.offline.desc', tone: 'bad' }
 const ONLINE: MascotCopy = { badge: 'mascot.badge.online', title: 'mascot.online', tone: 'ok' }
 
@@ -65,12 +79,13 @@ export function popupFor(network: Network, event: (MascotEvent & { id: number })
   if (network === 'offline') return { key: 'offline', pose: 'problem', copy: OFFLINE, announce: true }
   if (network === 'recovered') return { key: 'online', pose: 'success', copy: ONLINE, announce: true }
   if (!event) return null
+  const copy = event.copy ?? COPY.get(event.state) ?? WELCOME
   return {
     key: String(event.id),
     pose: event.state,
-    copy: COPY.get(event.state) ?? WELCOME,
+    copy,
     title: event.title,
     message: event.message,
-    announce: false,
+    announce: copy.announce ?? false,
   }
 }

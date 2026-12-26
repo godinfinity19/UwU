@@ -39,7 +39,8 @@ type Prefs = {
 
 const Ctx = createContext<Prefs | null>(null);
 
-function readCookieLocale(): Locale | undefined {
+/** The language this browser chose, where the server did not hand it on; nothing off a browser. */
+export function readCookieLocale(): Locale | undefined {
   if (typeof document === 'undefined') return undefined;
   const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${LOCALE_COOKIE}=([^;]+)`));
   const raw = match?.[1]?.trim();

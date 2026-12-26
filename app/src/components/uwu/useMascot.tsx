@@ -15,8 +15,9 @@ import {
 import { cn } from '@/lib/cn'
 import { EASE, REVEAL } from '@/lib/motion'
 import { useT } from '@/lib/prefs'
+import { takeReloadNotice } from '@/lib/reload-once'
 
-import { popupFor, poseFor, type MascotEvent, type MascotPopup, type MascotTone, type Network } from './mascot-popup'
+import { UPDATED, popupFor, poseFor, type MascotEvent, type MascotPopup, type MascotTone, type Network } from './mascot-popup'
 import { Uwu, type UwuState } from './Uwu'
 
 export type { MascotEvent } from './mascot-popup'
@@ -44,11 +45,16 @@ const DOT: Record<MascotTone, string> = {
   brand: 'bg-brand-lift',
 }
 
+/** Takes the popup away, from outside the provider's tree: what it says is over, or no longer true. */
+export function hushMascot(): void {
+  window.dispatchEvent(new CustomEvent<null>(MASCOT_EVENT, { detail: null }))
+}
+
 type MascotContextValue = {
   /** The pose now: the network first, then a flash, then the rest pose. */
   state: UwuState
   /** Show a pose and its popup for `durationMs` (0 keeps it until dismissed). */
-  flash: (state: UwuState, durationMs?: number, words?: Pick<MascotEvent, 'title' | 'message'>) => void
+  flash: (state: UwuState, durationMs?: number, words?: Pick<MascotEvent, 'title' | 'message' | 'copy'>) => void
   /** The pose to return to when nothing is happening. */
   setRestState: (state: UwuState) => void
 }
@@ -87,13 +93,15 @@ export function MascotProvider({ children, restState = 'welcome' }: { children: 
     const onEvent = (e: Event) => {
       if (!(e instanceof CustomEvent)) return
       const detail: MascotEvent | null = e.detail
-      if (detail?.state) flash(detail.state, detail.durationMs, { title: detail.title, message: detail.message })
+      if (detail === null) dismiss()
+      else if (detail.state) flash(detail.state, detail.durationMs, { title: detail.title, message: detail.message })
     }
     window.addEventListener(MASCOT_EVENT, onEvent)
     return () => window.removeEventListener(MASCOT_EVENT, onEvent)
-  }, [flash])
+  }, [flash, dismiss])
 
   useEffect(() => clearTimer, [clearTimer])
+  useReloadNotice(flash)
 
   const state = poseFor(network, event, rest)
   const popup = useMemo(() => popupFor(network, event), [network, event])
@@ -106,6 +114,13 @@ export function MascotProvider({ children, restState = 'welcome' }: { children: 
       <MascotPopupView popup={popup} onDismiss={dismiss} />
     </MascotContext.Provider>
   )
+}
+
+/** Says, once, that this page came back by itself on a new release: what was typed or pressed before it may be gone. */
+function useReloadNotice(flash: MascotContextValue['flash']): void {
+  useEffect(() => {
+    if (takeReloadNotice()) flash('results', 0, { copy: UPDATED })
+  }, [flash])
 }
 
 /** The browser's connection, with a short "back online" after an outage. */
@@ -139,8 +154,8 @@ function useNetwork(): Network {
 /**
  * The mascot floats on the page with no box around it, above a glass pill that
  * says what happened. A toast is read to assistive technology by the
- * workspace's live region and a sign-in form by its own, so only the network
- * notices are live here — one event, one announcement. The popup is its own
+ * workspace's live region and a sign-in form by its own, so only what nothing
+ * else says is live here (`announce`) — one event, one announcement. The popup is its own
  * labelled landmark, so a screen reader can find it while it is open.
  */
 function MascotPopupView({ popup, onDismiss }: { popup: MascotPopup | null; onDismiss: () => void }) {
@@ -166,7 +181,7 @@ function MascotPopupView({ popup, onDismiss }: { popup: MascotPopup | null; onDi
           <motion.div
             animate={{ y: [0, -6, 0] }}
             transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
-            className="relative flex items-center justify-center"
+            className={cn('relative items-center justify-center', popup.copy.wordsOnlyOnPhone ? 'hidden sm:flex' : 'flex')}
           >
             <span aria-hidden className={cn('pointer-events-none absolute h-[120px] w-[120px] rounded-full opacity-25 blur-2xl', DOT[popup.copy.tone])} />
             <Uwu state={popup.pose} size={168} label={title} />

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isSending, neededFrom, sentShare, uploadsReducer, type Upload, type UploadEvent } from './upload-model';
+import { holdsUnsent, isSending, neededFrom, sentShare, uploadsReducer, type Upload, type UploadEvent } from './upload-model';
 
 const RUN = 'run-1';
 const OTHER = 'run-2';
@@ -49,6 +49,15 @@ describe('isSending', () => {
     expect(isSending([])).toBe(false);
     expect(isSending(after(STARTED, { type: 'ended', runId: RUN, stop: null }))).toBe(false);
     expect(isSending(after(STARTED, { type: 'ended', runId: RUN, stop: null }, { ...STARTED, runId: OTHER }))).toBe(true);
+  });
+});
+
+describe('holdsUnsent', () => {
+  it('is true for a file on its way and for one waiting to go on, which only this tab holds', () => {
+    expect(holdsUnsent([])).toBe(false);
+    expect(holdsUnsent(after(STARTED))).toBe(true);
+    expect(holdsUnsent(after(STARTED, { type: 'ended', runId: RUN, stop: 'stopped' }))).toBe(true);
+    expect(holdsUnsent(after(STARTED, { type: 'ended', runId: RUN, stop: null }))).toBe(false);
   });
 });
 

@@ -42,7 +42,7 @@
         "src/lib/observability/server.ts",
         "src/lib/live/minute.ts",
         "src/lib/live/*-dispatch.ts",
-        "src/app/*/error.tsx"
+        "src/components/errors/PageError.tsx"
       ],
       "rules": { "no-restricted-syntax": "off" }
     }
