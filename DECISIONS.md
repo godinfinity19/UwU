@@ -5058,7 +5058,8 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 ## ADR-211: One video comes in by one field and one button: it is recognised on the owner's channel, made as Customise says, and the last screen tells the truth about the upload
 - Date: 2026-12-24
 - Status: accepted (the owner's design, 2026-12-23). Built from `main` in delegation run `261223-a12d`; not merged, not
-  deployed, and media service 0.16.0 not installed on any server when this was written. Amends ADR-210's picker.
+  deployed, and media service 0.16.0 not installed on any server when this was written. Amends ADR-210's picker. Amended by
+  ADR-239: a link or the channel's list may name the video first; its file is still brought.
 - Context: since ADR-173 a YouTube run takes its owner's file. The page still asked for a link to name the video, then
   for the channel, then for the file after the run had started, through a five-step window. A wrong file was refused
   only after the whole upload, the last screen could not say whether the upload was still going, and a reviewer with no
@@ -5960,6 +5961,38 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - **Asking when somebody opens the Processing page:** the drain and an automation read the row with nobody there.
 - Consequences: a run whose page was closed is settled within about two minutes of its end. An engine is asked one
   short question more for each open run of ours every other minute.
+
+## ADR-239: a video may be named before its file, by its link or from the channel's list, and a link is never a source
+
+- Date: 2026-12-26. Status: accepted: the owner approved it as previewed at 19:41 Cairo, with the privacy sentence in both
+  languages. It replaces two earlier wishes of theirs, "never paste a link" and "never show the channel's videos to pick
+  and then ask for the file", and amends ADR-211 ("no link, no channel choice"). ADR-173 stands whole.
+- Context: the one field took a file and looked for its video over the whole channel. Whoever knows the video first, by
+  its link or from the "Channel videos" tab, had no way to say so: the tab showed fifty videos and offered nothing on the
+  ones that can be made, and a refused file said only that no video matched.
+- Decision:
+  1. **A link only names a video.** Its id is read from the text (`link.ts`), and nothing is ever fetched from it: no
+     page, no file, no lock on fetching opened (YouTube's developer policies, III.E.1.a). The field says so under itself.
+  2. **YouTube says whose it is, asked with the owner's own sign-in** (`lib/automation/linked-video.ts`): one `videos.list`
+     of public facts by a connected channel of the workspace, and by the next one only when the first is shown nothing.
+     Another channel's video answers one word, "not yours", with no title given and nothing kept or logged of it.
+  3. **The video then waits in the field for its file, and the file is held to that one video** by `provenVideo`, moved out
+     of the start and used by both. "Process video" stays shut until that answer, and the start proves everything again.
+     A file that comes while the link is still being read waits for its video; it is never looked for elsewhere.
+  4. **The list's button does the same with no ask at all:** the row already says which video it is.
+  5. **One rule says why a video cannot be made** (`not-made.ts`), for the link and for the list.
+  6. **Routes, not server actions:** `POST /api/channel-videos/link` and `/check`. Both wait on YouTube, and a page's
+     actions go one at a time (ADR-169). They share the search's allowance, 120 asks an organisation in five minutes.
+- Rejected:
+  - **fetching the video from its link:** the reason for ADR-173, and the end of our access to YouTube's API;
+  - **asking the public API with a key of ours:** a private video of the person's own would read as "not found", and
+    ownership would still have to be asked with their sign-in;
+  - **starting from a link and asking for the file later:** a run that cannot go on would exist (ADR-211);
+  - **searching the whole channel for a file brought beside a link:** the field could be ready on another video than the
+    one the person named.
+- Consequences: YouTube is asked about a video that may be a stranger's, so the privacy policy's "nor the videos of a
+  channel you did not connect" was no longer true and is replaced in the same commit, in the owner's words. A link costs
+  one unit of the shared quota for each channel asked. Nothing has met the real YouTube yet (`PRD-58`).
 
 ## ADR-240: the product is divided into areas, each with one document, and the map of them is a contract the gate reads
 

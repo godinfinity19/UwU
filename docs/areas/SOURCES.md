@@ -23,8 +23,9 @@ its access rather than one feature.
 
 ## Its rules
 
-- **The owner brings the file. A pasted link is never fetched** (ADR-173, ADR-211). A link, or a press in the channel's
-  list, only names a video: whose it is gets read, and it then waits in the field for its own file.
+- **The owner brings the file. A pasted link is never fetched** (ADR-173, ADR-239). A link, or a press in the channel's
+  list, only names a video: whose it is gets read, and it then waits in the field for its own file, held to that one
+  video. Nothing is kept or logged of a video that is not theirs, and the privacy page promises it.
 - **One rule says why a video cannot be made** (`app/src/lib/templates/content-repost/not-made.ts`), for the link and
   for the list, so neither offers what the other refuses. The way by a file keeps its own rule.
 - **YouTube says whose video it is,** and is asked again at every start (`startFromVideo`). The search on the page and

@@ -25276,3 +25276,70 @@ entries:
       4, waits 7, forms 9, oldtab 4, no finding. 6,930 tests in 544 files, 299 of the Deploy's, 140 of the gates'. The loop
       once more on this build: 0 of 200.
 ```
+
+## 2026-12-26 · claude/link-and-button · A link names a video, its owner brings the file, and what a second reading found
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A pasted link, or a press in the channel's list, names a video before its file; the link is never a source (ADR-239).
+    why: >-
+      Whoever knows the video first had no way to say it, and the file was looked for over the whole channel. The owner had
+      asked for the opposite twice, no link and no picking before a file, and changed both wishes on seeing the page. What
+      ADR-173 forbids stays forbidden: nothing is read from the link, and the file still comes from its owner.
+    evidence: >-
+      b344418b, 1e22b7f5; lib/automation/linked-video.test.ts asserts one GET of videos.list and nothing else.
+  - kind: decision
+    what: >-
+      The start's own check of a file against its video became one module that the page asks too.
+    why: >-
+      A second matching beside the first would drift from it, and the page would promise what the start refuses. The start
+      still proves ownership and the match again, so the page's answer is worth nothing to somebody who forges it.
+    evidence: >-
+      2bfa761a; proven-video.ts, used by startFromVideo and checkOwnFile.
+  - kind: mistake
+    what: >-
+      A file dropped while a link was still being read ended that ask and was looked for over the whole channel.
+    why: >-
+      The field could then be ready on another video of the channel than the one the person had named, which is the one
+      thing this change promises cannot happen. Its tests tried a late answer and typing over it, and never a file in the
+      same moment. A held Enter key also asked about the same link many times a second, out of an allowance of 120 (ME-410).
+    evidence: >-
+      2fdb0336; use-field.test.ts, three cases seen red first, and each of the four guards broken once.
+  - kind: decision
+    what: >-
+      The privacy policy's sentence changed inside the commit that gives the field its link, and two tests hold it.
+    why: >-
+      The old sentence said no video of another channel is read, and asking whose a pasted video is made it untrue. The new
+      one promises that nothing is kept about a video that is not theirs, so a test reads the code for it: one read of the
+      accounts, no write, nothing in a log, and no title in the answer.
+    evidence: >-
+      legal-pages.test.tsx and linked-video.test.ts; the owner's words of 26 December, 17:41 UTC, as the lead handed them on.
+  - kind: rejected
+    what: >-
+      Mending in this release the two sentences the review found weak.
+    why: >-
+      The words for a used-up allowance speak of engines, and a refused link that may be asked again has no button for it.
+      Both change what a customer reads, and the owner approved the page as shown and nothing more. They are W-368 and W-369.
+    evidence: >-
+      find-actions.ts, asker; link-row.tsx, the button's words.
+  - kind: mistake
+    what: >-
+      The Worker's build failed, my script recorded it as passed, and the page checks waited 28 minutes on nothing.
+    why: >-
+      The tree's node_modules was a link to another tree's, a trap ISSUES already holds and I had not read for this step.
+      The build script ended with the time, so its exit code was the clock's and not the build's (ME-411).
+    evidence: >-
+      The build repeated on a real copy of the modules ended with exit 0 and a worker.js before any page check began.
+  - kind: measurement
+    what: >-
+      The whole branch was checked here, since GitHub starts no job for the account's billing (INF-45).
+    why: >-
+      Local checks are the only ones there are until the owner lifts it. They do not replace ci.yml, and nothing here has
+      met the real YouTube or a real phone.
+    evidence: >-
+      2fdb0336: types and lint pass, 7,089 tests in 555 files, deploy:test 299, memory:test 140, Semgrep 6 findings that were
+      there before and none new, no dead class, no leak, a build, and the whole page gate in en and ar: 1,476 checks in ten
+      groups with 0 findings, the field's three new states among them.
+```
