@@ -38,12 +38,14 @@ interface without touching the core.
 
 ## Current focus
 **NOW (2026-12-20): 🔴 YouTube becomes an official source before Google's compliance deadline (about 2026-12-28; ADR-173, `PRD-58`). The plan is `docs/plans/2026-12-20-youtube-official-source.md`, and it is handed to a new agent through `docs/handover/2026-12-20-MASTER-PROMPT.ar.md`.**
-- **2026-12-25, the owner's order: the infrastructure becomes the plan's (`NewVisionRust/MASTER-PLAN.md`) before
-  anything is filmed or sent, whole, within one working day.** Our own PostgreSQL first (ADR-229: live since 03:58
-  Cairo), then the API on our server with Redis, Rust Agent on a trial machine and on its first real server, and
-  Vault Runtime; the GPU server is out, it is a purchase. The live switches of the database and of the API have the owner's
-  yes, each only after its rehearsal is green, and the database only while an outside copy restores whole. What needs
-  their hand is one list, `OWNER_TASKS` د-٧٥.
+- **2026-12-26, the owner's order of 24 December, still the work in hand: the infrastructure becomes the plan's
+  (`NewVisionRust/MASTER-PLAN.md`) before anything is filmed or sent, whole.** Our own PostgreSQL is live since 03:58
+  Cairo on 25 December (ADR-229). The rest is this one release: the API's second home (ADR-233), the vault's door
+  (ADR-234), the summary's cache (ADR-235), Rust Agent on a whole machine twice (ADR-236, ADR-237), and the mends of a
+  whole adversarial review (`CL-315` to `CL-345`). Next: its Deploy, the live switch of the API, Redis turned on as its
+  last step, Vault Runtime's key, the agent's doors, a video of the channel through to clips, and the plan against
+  reality the second time. The order and every switch's place today: the top of `REMASTER-PLAN/HANDOFF.md`. The GPU server
+  is out, it is a purchase. What needs the owner's hand is one list, `OWNER_TASKS` د-٧٥ and د-٧٧.
 - **2026-12-24, 20:39 Cairo, the owner's order: New Vision Rust is on production before the letter to Google (ADR-228), live and tried by 26 December. Live since 22:42 Cairo: `e2ca267d`.** Both engines run media 0.18.0, Rust Ops is installed and stopped, and the review sample ran whole: three clips in 6 min 22 s. Left: one run in the owner's own workspace, which needs their sign-in. The order and the way back are `OWNER_TASKS` د-٧٣; what the launch leaves behind and takes away after is `W-324`.
 - **2026-12-24, New Vision Rust goes on (`claude/new-vision-rust`, its own thread).** `main` is merged into the branch. The check of a rebuilt server is built (ADR-220, `0050`), and so are the moves that belong to a person (ADR-221, `0051`), what an organization installed under its grants with its part of `/billing` (ADR-222, `0052`), and plans D, F and I as tested code behind no door: releases and a second product (ADR-223), two builds of one source (ADR-224), the calls of paid functions (ADR-225) and the workflow builder (ADR-226). A managed server's releases are signed, offered, applied and answered for (ADR-227, `0053`), on stand-ins of the machine. What is next: a first real server (`W-221`), then what `W-314` to `W-322` name, most of it waiting on the owner's decisions (`PRD-73`).
 - **2026-12-24, 09:55 UTC: the YouTube plan is done as far as it goes without the owner; production runs `6637b48a`.** Both closed ways, Google Takeout and the 29 countries, are joined from the page to the run and open to no workspace (ADR-218, ADR-219). **Left with the owner:** the short message to Google, three scenes of the recording (`PRD-70`'s sentences were approved the same evening, `CL-303`); then the full letter before 28 December. **Next in the repository:** New Vision Rust on its own branch, in a thread of its own; nothing of it reaches `main`, production or the review server while Google's review is open. After 29 December: the small release of `SEC-60` with `W-309`, at the owner's word.
@@ -147,8 +149,10 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | New Vision Rust on production before the letter to Google (ADR-228; PRs 145 to 147, `0032` to `0053` without `0046`) | (20:39) (يوم 24 شهر 12) | live (22:42) (يوم 24 شهر 12), `e2ca267d`; both engines on media 0.18.0 and the review sample run whole the same evening; open until a run in the owner's own workspace |
 | The contact link that crossed the two hosts (`BUG-99`) | (23:02) (يوم 24 شهر 12) | (23:30) (يوم 24 شهر 12): `CL-307`; live (00:35) (يوم 25 شهر 12) |
 | A run fails when the speech model's answer for a piece of its sound has one broken word (`BUG-100`) | (23:52) (يوم 24 شهر 12) | (00:18) (يوم 25 شهر 12): `CL-308`; live (00:35) (يوم 25 شهر 12), `2768c40c`. The first fix, at 00:06, took it for a full model; Sentry said otherwise before the merge |
-| The infrastructure of New Vision Rust as the plan has it: our own PostgreSQL, the API on our server with Redis, Rust Agent under Rust Ops, Vault Runtime (ADR-229 to ADR-231 so far) | (00:05) (يوم 25 شهر 12) | open: the database is live on our server since (3:58) (يوم 25 شهر 12); the API and Rust Agent are rehearsed there, not live |
+| The infrastructure of New Vision Rust as the plan has it: our own PostgreSQL, the API on our server with Redis, Rust Agent under Rust Ops, Vault Runtime (ADR-229 to ADR-237) | (00:05) (يوم 25 شهر 12) | open: the database is live on our server since (3:58) (يوم 25 شهر 12); the rest is this release, and its switch follows it |
 | The principles, the threat model and the rule for taking a request, from the owner's four pictures (ADR-232) | (4:08) (يوم 25 شهر 12) | (10:56) (يوم 25 شهر 12), as files; the weekly upkeep stays off |
+| An adversarial review of the whole codebase, clean code across the pages, and the mends (`CL-315` to `CL-344`) | (12:18) (يوم 25 شهر 12) | (5:18) (يوم 26 شهر 12), four rounds and a last look |
+| One document for each area of the product, the map in `docs/PRODUCT.md` and the check that keeps it true (ADR-240) | (12:18) (يوم 25 شهر 12) | (20:52) (يوم 25 شهر 12) |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
 
@@ -778,6 +782,22 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - [ ] **Idea, at the owner's word (2026-11-20, «سجّلها فكرة»), after TikTok's first app review: TikTok Minis.** Small games and short dramas that run inside TikTok; the organisation that publishes one earns from ads inside it (rewarded and interstitial) and from purchases through TikTok's payments, once it is verified and has signed TikTok's contracts and given its tax and bank details; TikTok publishes no revenue share. Open today to approved partners only; the regions TikTok lists differ by page (mini dramas: Japan and the United States; mini games: also Indonesia, Turkey, Saudi Arabia, Thailand, Brazil, Malaysia, the Philippines and Vietnam), and Egypt is in neither. The nearest fit is mini dramas made from a creator's long videos by the clips pipeline, published through `minis.public.upsert`, which is not added to the app until this is built (`PRD-35`). First step: ask TikTok whether the company can join the partner program, in which regions, and on what share. Sources: TikTok's monetization overview, mini games introduction and Minis preparation stage, read 2026-11-20 — L
 
 ## Done log (newest first)
+- **2026-12-26 — Our own infrastructure in one release, and a whole review's mends (ADR-233 to ADR-237, ADR-240;
+  `CL-310` to `CL-345`; not deployed yet).**
+  - **Built and rehearsed:** the same build in two homes, chosen by `API_HOME` at every request, with a signed passage
+    between them, a front that bounds what it holds, and a switch that proves the server first and goes back by itself;
+    the vault's tables, door, reconciler and customer-side program; the dashboard's summary through Redis; a managed
+    server walked whole at OVH twice, from its order to its return, whose updates wait for the customer's work and never
+    put an engine back over data it moved; one document for each area of the product.
+  - **Live from it already, on the server:** the database's stack 17, every migration to `0060`, media 0.20.0 on both
+    engines, the engines' data in the encrypted copies, the API's release beside nobody, Vault Runtime without a key.
+  - **The review:** a thread that only reads went over the whole codebase in four rounds and once more over every mend.
+    Every finding is mended and in this release; what is left is named in the register.
+  - **Evidence:** 6,800 app tests in 532 files, and the 2,036 around the last mend again after it; the interface checks in two languages and four widths (848 pages), 291 tests of the Deploy, the Rust workspace, the journal on a real PostgreSQL, the stack's 69 tests as root, the agent's
+    second walk with twelve proofs of twelve, Redis's measure passed three times of three on the server, and on real
+    containers 480 pages at once with none refused and six hours of sound through the front.
+  - **Not done:** the switch itself, a page seen by a signed-in person after `0046` and `0056`, a real video on media
+    0.20.0, and what `W-331` to `W-364` name.
 - **2026-12-24 — Long to Shorts: one field and one button (ADR-211, ADR-212; `CL-270`…`CL-281`; not merged, not deployed,
   media service 0.16.0 not installed).**
   - **Built:** the file is found on the channel by size or by length and title; Customise; the upload held above the
@@ -1393,6 +1413,17 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - 2026-07-09 — Established engineering constitution & project governance (docs + tooling config, no feature code) — CLAUDE.md, ROADMAP.md, DECISIONS.md, CHANGELOG.md, CONVENTIONS.md, ARCHITECTURE.md, README.md, docs/*, tsconfig/eslint/prettier/editorconfig/gitignore/gitattributes/commitlint/.env.example/package.json/Makefile — commit: b903eb4
 
 ## Lessons learned
+- **An answer that is neither yes nor no is an answer of its own.** Read as no, a clip Instagram still had in hand could go
+  up twice; read as yes, a release would wait for ever on an engine that is off. Each place that asks says what it does
+  with the third answer (`CL-321`, `CL-334`).
+- **What several doors share is judged by who loses when one door fills it** (`ME-380`): one ceiling for the limiter's
+  memory let a crowd at one door empty the counts that guard sign-in.
+- **A mend is measured on its own worst input, not on the one it was written for** (`ME-381`, `ME-383`).
+- **A switch that can go back by itself is tried with the thing that will really pass, at its real size.** Small
+  questions all arrived; only a body of 70,000 bytes asks whether a length survives the tunnel (`ADR-233`).
+- **Before a mend writes to a row, look up who reads each column it moves.** The first form of the mend for a send that
+  died wrote over the row's last touch, and the review of a handed-over server reads that very time to find what was sent
+  while it was open (`CL-345`).
 - **A step that stops something running is taken only after what follows it was tried from the very place that will do
   it.** The order of the database move paused the site first and would have learned afterwards whether the live Worker
   reaches our database; `/api/health` now asks it days before (`ME-360`).

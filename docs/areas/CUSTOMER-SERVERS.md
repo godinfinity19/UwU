@@ -80,6 +80,20 @@ Rust Agent sits on the server and installs what was signed for it.
 Rust Agent, and every step of Rust Ops past watching. What each one waits for is in `REMASTER-PLAN/HANDOFF.md`; a page
 or a reply never says a customer can have them before that file does.
 
+## A host that waits for a person
+
+We are told once: of a release that has not ended after a day, or of a host that has asked nothing for six hours. The
+host's own log says which case it is (`journalctl -u uwu-agent`), and the way out is Root's, on that host:
+
+- `release_halted` with `unexplained_journal`: the folder kept for release N under `/var/lib/uwu-agent/releases` holds
+  another signed paper than the one that was begun. Move that folder aside and restart `uwu-agent`; it takes the release
+  back by itself.
+- `release_halted` with `incompatible`: the agent was replaced by a version the begun release does not admit. Put the
+  program that ran before back at `/usr/local/bin/uwu-agent` and restart it.
+- `release_halted` with `other_server`: `/etc/uwu-agent/enrollment.json` names another server. Install the host anew.
+- `refused`, with what the program will not run with, its journal included: it has ended, and nothing starts it again
+  until that is mended.
+
 ## What it touches
 
 - **Database:** `managed_servers`, and the journal: `ops_allocations`, `ops_intents`, `ops_dispatches`, `ops_desires`,

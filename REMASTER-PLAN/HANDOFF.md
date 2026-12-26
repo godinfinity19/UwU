@@ -1,42 +1,49 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
-> ## Update, 2026-12-25 (11:00 Cairo) — the infrastructure becomes the plan's; read this first
+> ## Update, 2026-12-26 (08:20 Cairo) — our own infrastructure in one release; read this first
 >
 > - **Goal (the owner's order, 24 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
->   anything is filmed or sent to Google. Target 1 AM on 26 December, outer edge noon that day. Never say the plan is
->   applied for what is only built, and never ask them to explain it again.
-> - **How to choose, and how to take a request:** `CLAUDE.md` §14 and §16 and the three principle files (ADR-232).
-> - **Live:** both hosts on `29ade220` (PR 151). The database, sign-in and files are on our own PostgreSQL at OVH since
->   03:58 Cairo on 25 December (`DATABASE_PHASE=own`, ADR-229); its copies leave encrypted every hour and every night, and
->   one was restored whole. Media 0.19.0 on both engines. Rust Ops watches and knows no server.
-> - **Rehearsed on our own server, serving nobody:** the API, through the real tunnel (every door answered as it should, a
->   swap in 8 s); and a whole managed server under Rust Agent (ordered, enrolled 68 s after its machine started, released
->   to, restarted, handed to its customer, taken back).
-> - **Not live:** the API still answers from Cloudflare. Redis stands on the server and nothing uses it. Rust Agent and
->   Vault Runtime are on no real server.
+>   anything is filmed or sent to Google. Never say the plan is applied for what is only built, and never ask them to
+>   explain it again. **How to choose, and how to take a request:** `CLAUDE.md` §14 and §16, the three principle files
+>   (ADR-232) and the document of the area you touch (`docs/PRODUCT.md`, "The areas", ADR-240).
+> - **Live:** both hosts on `29ade220` (PR 151) until this release is deployed; `/api/health` names the commit. The
+>   database, sign-in and files are on our own PostgreSQL at OVH since 03:58 Cairo on 25 December, its services at stack
+>   17, with every migration to `0060`; copies leave encrypted every hour and every night, the engines' own data in them.
+>   Media 0.20.0 on both engines. Rust Ops watches and knows no server. Beside them, serving nobody yet: the API's
+>   release on the same server, and Vault Runtime next to customer zero's engine, without a key. Rust Agent was walked
+>   whole on a machine at OVH twice, the second time twelve proofs of twelve, and runs on no customer's server.
 >
-> | Branch | Holds | State |
+> **What each switch says today.** The documents say what a switch opens; only this table says how it stands.
+>
+> | Switch | Today | What it opens |
 > |---|---|---|
-> | `claude/our-servers` | the move's rehearsal, the sealed hand-over, the vault's door (`0055`), Vault Runtime, the database stack as it runs (version 13) | reviewed; the rest joins here |
-> | `claude/api-origin` | the API on our server: `infra/api`, `app/origin`, `app/src/lib/origin` (the signed passage) | rehearsed; the bound on pages drawn at once is being proven |
-> | `claude/api-switch-checks` | the live switch proves itself first, and goes back by itself when it does not arrive | reviewed |
-> | `claude/status-cache` | the dashboard's summary through Redis, off by default | reviewed; two lines to mend before its flag |
-> | `claude/agent-ready` | Rust Agent on Ubuntu 24.04, signed releases, private images (`0054`) | walked whole; three mends before a real server: an unchanged release leaves n8n alone, a changed one waits for running work, one `stuck` release does not block the next |
-> | `claude/server-status` | a managed server's row says where it stands (`0057`) | in work |
+> | `DATABASE_PHASE` | `own` | our own database; the way back loses what was written since, at the owner's word alone |
+> | `API_HOME` | `worker` | `ovh` sends the signed-in product to our server (ADR-233); approved, turned only by the Switch workflow, whose box `drill` tries the way back |
+> | `STATUS_CACHE_URL` | empty | the dashboard's summary through Redis (ADR-235), measured and passed on the server; `redis://uwu@redis:6379` in the server's `settings.env`, the last step of the API's move |
+> | `VAULT_CALL_DOOR` | unset | the door of the vault's functions (ADR-234), after the API's move, since our own server answers it |
+> | `OPS_COMMAND_KEY`, `OPS_START_FENCE`, `OPS_RELEASE_KEY`, `OPS_AGENT_DOOR` | unset | Rust Ops and Rust Agent, on our own server after the API's move, in this order (ADR-236, ADR-237) |
+> | `OPS_REINSTALL`, `OPS_REGISTRY_READER` | unset | the first waits for `W-220` and `W-276`; the second for a private image |
+> | `GOOGLE_SIGN_IN` (the stack's) | `false` | sign-in with Google, after its return address is added (`INF-30`) |
+> | `DOOR_TRIALS` | nobody | the two closed YouTube ways (`PRD-69`, `PRD-72`) |
 >
-> - **Joining them:** the four finished lines, in the table's order, onto `claude/our-servers`; then the tenant-safe links
->   (`0056`, written and rehearsed, applied nowhere), the Deploy that builds the agent's program, and the question the
->   release asks its own door (`ask-door`).
-> - **Next, in order:** the API's release and its install on OVH, the owner's sealed press on `/platform`, the live switch
->   of the API (tell the coordinator before and after), a second and shorter trial of Rust Agent with the mends, the first
->   real server, Vault Runtime's install, one full check, the 29-country trial and its removal, the filming.
-> - **Waits for the owner's own hand:** the sealed press; migrations `0046`, `0054`, `0055`, `0056`; the doors' settings;
->   and every deletion, by their press on a card. The list: `docs/OWNER_TASKS.md` د-٧٥ and د-٧٦.
-> - **Going back** to the old database loses what was written since the move: `switch.sh back --lose` is their word alone.
+> - **Migrations:** applied: `0032` to `0060`, each after a fresh copy, run as `postgres` on our own server, its check after
+>   it and its undo ready. The next is `0061`. `0046` is undone before any build older than `29ade220` is put back; the
+>   undo of `0054` gives back all but comments and spacing in two functions.
+> - **Next, in order:** this release's Deploy; its archive for our server (`infra/api/README.md`), installed there and
+>   asked from outside (`ask-door.sh`); the live switch of the API, told to the coordinator before and after, and its
+>   automatic return tried first; Redis turned on; Vault Runtime's key and its first real call; the agent's doors; a video
+>   of the channel through to clips; the plan against reality the second time (the first is
+>   `docs/research/2026-12-26-plan-against-reality.md`); then the filming and the letter.
+> - **If our server is lost:** a new one takes the stack and the last copy (`infra/database/README.md`), which opens only
+>   with the owner's backup key. The key that opens the sealed values, `TOKEN_ENCRYPTION_KEY`, is a secret of the Worker,
+>   which does not give it back, and of that server. It stays on the Worker until the owner keeps a copy of their own
+>   (`OWNER_TASKS` د-٧٧). Without that copy the new server gets it the way this one did: put back what `0e3e9347` took
+>   away, deploy once, and one press on `/platform` seals it to the new server's key.
+> - **Waits for the owner's own hand:** `docs/OWNER_TASKS.md` د-٧٥ and د-٧٧, and every deletion, by their press on a card:
+>   nothing is deleted before it, what goes is moved to an archive (`/opt/uwu/archive` on the server, with its list).
 > - **Who does what:** one thread writes to the repository; the servers are installed by the thread on the owner's PC,
->   through the coordinator. Branches that are not on GitHub yet: `/mnt/project-files/launch/branches/`.
-> - **Migrations:** `0054` is the agent's, `0055` the vault's, `0056` the links', `0057` the server's status; the next is
->   `0058`. An hourly scheduled task resumes the work after a usage limit; it is deleted when the plan is finished.
+>   through the coordinator. Branches that are not on GitHub yet: `/mnt/project-files/launch/branches/`. An hourly
+>   scheduled task resumes the work after a usage limit; it is deleted when the plan is finished.
 
 > ## Update, 2026-12-24 (22:42 Cairo) — New Vision Rust is on production; read this first
 >

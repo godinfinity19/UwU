@@ -62,6 +62,11 @@ summary of the organization with the newest run, by turns with no cache, on a mi
 the 95th and the slowest of each in milliseconds. The cache earns its place when a hit is at least 30 % faster than no
 cache at p50 and a miss costs at most 20 % more at p95. It ends every key it wrote and prints no key, address or row.
 
+It earned its place on our server on 2026-12-26, three times of three (ISSUES `W-331`). To turn it on:
+`STATUS_CACHE_URL=redis://uwu@redis:6379` in `settings.env`, then `./install.sh --again` (about 12 seconds), as a step
+of its own, so that a fault says whose it is. The line emptied and `--again` turn it off, and nothing is lost: a kept
+summary lives 20 seconds at the most, and the page reads the database whenever Redis does not answer.
+
 ## A setting on two sides
 
 The Worker keeps settings of its own, and whoever answers reads his own. So a door or a limit of `settings.names` that
