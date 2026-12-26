@@ -189,6 +189,8 @@ async function runValues(connection: Connection, run: RunEvent, receivedAt: stri
     .eq('org_id', connection.org_id)
     .eq('connection_id', connection.id)
     .eq('engine_workflow_id', run.workflowId)
+    // a twin marked removed stays in the table (0059): two rows would refuse every report of the workflow
+    .neq('status', 'removed')
     .maybeSingle()
   if (error) throw error
   return {

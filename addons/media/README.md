@@ -353,7 +353,7 @@ n8n lets one published workflow hold a path, so the install unpublishes it first
 owner says it may be deleted. An import shuts a workflow's doors until the engine takes the publish up (about half
 a minute in all on n8n 2.47.3), and a run started then is lost. So a workflow that says the same as the one the
 engine has published is not imported again, and an edit saved in n8n's editor and never published stays as it is.
-After a change the install ends only once the doors have answered several looks in a row, or says which of them
+After a change the install ends only once the doors have answered nine looks in a row (longer than the 15 s n8n takes to read a publish), or says which of them
 do not answer yet. A publish is checked by what n8n says once it has published, and when n8n says
 the change applies only after a restart, the install says so: restart the engine when no run is in progress.
 Whether it holds one is read from n8n's own words (the credential's id, or «No credentials found» on 2.47.3);

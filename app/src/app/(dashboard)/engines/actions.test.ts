@@ -250,8 +250,10 @@ describe('syncEngineRuns', () => {
   it('upserts each run once, every row carrying this organization and connection, linked to its install', async () => {
     state.role = 'member'
     state.db.tables.workflow_installs = [
-      { id: 'install-mine', org_id: ORG, connection_id: CONN, engine_workflow_id: 'wf-1' },
-      { id: 'install-theirs', org_id: OTHER_ORG, connection_id: CONN, engine_workflow_id: 'wf-2' },
+      { id: 'install-mine', org_id: ORG, connection_id: CONN, engine_workflow_id: 'wf-1', status: 'active' },
+      // its twin, marked removed when the two were settled (0059): read after it, so it would win
+      { id: 'install-twin', org_id: ORG, connection_id: CONN, engine_workflow_id: 'wf-1', status: 'removed' },
+      { id: 'install-theirs', org_id: OTHER_ORG, connection_id: CONN, engine_workflow_id: 'wf-2', status: 'active' },
     ]
     state.adapter.listRuns.mockResolvedValue({ ok: true, value: [run('r-1', 'wf-1'), run('r-2', 'wf-2')] })
 

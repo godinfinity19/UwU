@@ -21,12 +21,14 @@ sql=$(cat)
 printf '%s\\n----\\n' "$sql" >> "$WORK/statements"
 case $sql in
   *engine_connections*) cat "$WORK/connections" ;;
-  *count*vault_consumers*) cat "$WORK/standing" ;;
-  *vault_consumer_revoke*) echo revoked ;;
+  *'select id from public.vault_consumers'*) cat "$WORK/standing" ;;
+  *vault_consumer_revoke*) [ "$(cat "$WORK/revokes")" = 0 ] || exit 3
+    echo revoked ;;
   *vault_consumer_issue*) exit "$(cat "$WORK/refuses")" ;;
 esac
 `
 const INSTALLER = `#!/usr/bin/env bash
+echo 'the installer starts'
 printf '%s\\n' "$@" > "$WORK/arguments"
 cat > "$WORK/token"
 exit "$(cat "$WORK/installs")"
@@ -36,7 +38,7 @@ exit "$(cat "$WORK/installs")"
 function server(t, given = {}) {
   const work = mkdtempSync(join(tmpdir(), 'uwu-vault-consumer-'))
   t.after(() => rmSync(work, { recursive: true, force: true }))
-  const says = { connections: `${ORGANIZATION}|${PERSON}\n`, standing: '0\n', refuses: '0', installs: '0', ...given }
+  const says = { connections: `${ORGANIZATION}|${PERSON}\n`, standing: '', refuses: '0', revokes: '0', installs: '0', ...given }
   for (const [name, text] of Object.entries(says)) writeFileSync(join(work, name), text)
   for (const folder of ['bin', 'runtime/vault/deploy', 'home/secrets']) mkdirSync(join(work, folder), { recursive: true })
   writeFileSync(join(work, 'home/secrets/inner.key'), 'made at install')
@@ -86,7 +88,7 @@ test('the consumer and its right are written in one transaction, as the server r
 for (const [how, given] of [
   ['no connection stands at the address', { connections: '' }],
   ['two organizations connected it', { connections: `${ORGANIZATION}|${PERSON}\n${PERSON}|${PERSON}\n` }],
-  ['the engine has a consumer already', { standing: '1\n' }],
+  ['the engine has a consumer already', { standing: `${PERSON}\n` }],
 ]) {
   test(`nothing is written when ${how}`, (t) => {
     const at = server(t, given)
@@ -95,6 +97,28 @@ for (const [how, given] of [
     assert.equal(at.token(), '')
   })
 }
+
+test('a standing consumer is named in the words that ask for it to be revoked', (t) => {
+  const run = server(t, { standing: `${PERSON}\n${ORGANIZATION}\n` }).issue()
+  assert.match(run.stderr, new RegExp(`has a consumer already: ${PERSON}, ${ORGANIZATION}\\b.*revoke it first`))
+})
+
+test('the consumer is named before the installer starts, so an install cut short leaves none unknown', (t) => {
+  const at = server(t)
+  const run = at.issue()
+  const [, consumer] = TOKEN.exec(at.token())
+  const named = run.stdout.indexOf(`sudo ./consumer.sh revoke ${consumer}`)
+  assert.ok(named >= 0 && named < run.stdout.indexOf('the installer starts'), run.stdout)
+})
+
+test('a consumer that could not be taken back is said to be live, by its id', (t) => {
+  const at = server(t, { installs: '1', revokes: '3' })
+  const run = at.issue()
+  assert.equal(run.status, 1)
+  const [, consumer] = TOKEN.exec(at.token())
+  assert.match(run.stderr, new RegExp(`the consumer is still live: ${consumer}`))
+  assert.match(run.stderr, /did not take its credential/)
+})
 
 test('nothing is written before the program itself is installed', (t) => {
   const at = server(t)

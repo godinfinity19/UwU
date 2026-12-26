@@ -48,5 +48,45 @@ class SignInWithGoogle(unittest.TestCase):
             self.assertTrue((folder / 'secrets.env').exists(), f'{settings!r}: {said.stderr}')
 
 
+class FilesTheServicesReadAtTheirStart(unittest.TestCase):
+    """What compose would make anew, asked of compose itself: a service's hash changing is what makes it."""
+
+    def setUp(self):
+        # one folder for both looks: compose names the mounted paths in full
+        self.folder = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder)
+        for name in ('compose.yaml', 'lib.sh'):
+            shutil.copy(STACK / name, self.folder / name)
+        shutil.copytree(STACK / 'start', self.folder / 'start')
+        (self.folder / 'settings.env').write_text('', encoding='utf-8')
+        (self.folder / 'secrets.env').write_text(f'DOOR_KEY=k\nSOCKET_FOLDER={self.folder}/socket\n', encoding='utf-8')
+
+    def hashes(self):
+        said = subprocess.run(['bash', '-c', f'set -euo pipefail; . {self.folder}/lib.sh; load; compose config --hash db,gateway,rest'],
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual(said.returncode, 0, said.stderr)
+        return dict(line.split() for line in said.stdout.splitlines())
+
+    def made_anew(self, changed):
+        before = self.hashes()
+        if changed:
+            with open(self.folder / 'start' / changed, 'a', encoding='utf-8') as file:
+                file.write('# one more line\n')
+        after = self.hashes()
+        return sorted(name for name in before if before[name] != after[name])
+
+    def test_a_change_to_who_may_reach_the_database_makes_the_database_anew(self):
+        for name in ('pg_hba.conf', 'pg_ident.conf'):
+            self.assertEqual(self.made_anew(name), ['db'], name)
+
+    def test_a_change_to_the_gateways_file_makes_the_gateway_anew(self):
+        self.assertEqual(self.made_anew('Caddyfile'), ['gateway'])
+
+    def test_an_install_that_changes_none_of_them_makes_nothing_anew(self):
+        # another folder and the same files; the roles are read at the volume's first start alone
+        self.assertEqual(self.made_anew(''), [])
+        self.assertEqual(self.made_anew('99-roles.sql'), [])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -78,8 +78,8 @@ beforeEach(() => {
   state.db.unique = { workflow_runs: ['connection_id', 'engine_run_id'] }
   state.db.tables.engine_connections = [{ id: CONN, org_id: ORG, webhook_secret_ciphertext: `sealed(${SECRET})` }]
   state.db.tables.workflow_installs = [
-    { id: 'install-mine', org_id: ORG, connection_id: CONN, engine_workflow_id: 'wf-1' },
-    { id: 'install-theirs', org_id: OTHER_ORG, connection_id: CONN, engine_workflow_id: 'wf-1' },
+    { id: 'install-mine', org_id: ORG, connection_id: CONN, engine_workflow_id: 'wf-1', status: 'active' },
+    { id: 'install-theirs', org_id: OTHER_ORG, connection_id: CONN, engine_workflow_id: 'wf-1', status: 'active' },
   ]
   state.db.tables.workflow_runs = []
 })
@@ -100,6 +100,14 @@ describe('ingestRunEvent', () => {
       }),
     ])
     expect(state.published).toEqual([{ orgId: ORG, topic: 'runs' }])
+  })
+
+  it('links a run to the live install when its twin was marked removed (0059)', async () => {
+    state.db.tables.workflow_installs?.unshift({ id: 'install-twin', org_id: ORG, connection_id: CONN, engine_workflow_id: 'wf-1', status: 'removed' })
+
+    await expect(deliver(event())).resolves.toBe('stored')
+
+    expect(state.db.tables.workflow_runs).toEqual([expect.objectContaining({ install_id: 'install-mine' })])
   })
 
   it("updates only the connection's own organisation's run, never another's of the same id", async () => {

@@ -370,16 +370,16 @@ class InstallTest(unittest.TestCase):
         said = self.install()
         self.assertIn("the engine answers at the workflow's doors", said)
         self.assertNotIn('does not answer yet', said)
-        # three looks find them shut, then five in a row find them open: a door still open from before is not believed
-        self.assertEqual(len(self.looks()), 8)
+        self.assertEqual(len(self.looks()), 12)  # three looks find them shut, then nine in a row find them open
         self.assertEqual(self.looks()[0], ' '.join(f'POST {path}' for path in DOORS))
 
     def test_doors_from_before_the_change_are_not_believed(self) -> None:
         (self.root / 'engine.live').touch()
-        (self.root / 'stale').write_text('3')  # the engine has not taken the import up yet
+        # the engine reads what its command line left every 15 s: eight looks two seconds apart may all come before it
+        (self.root / 'stale').write_text('8')
         (self.root / 'deaf').write_text('2')
         self.install()
-        self.assertEqual(len(self.looks()), 10)  # 3 answered, 2 shut, then 5 in a row from the start of the count
+        self.assertEqual(len(self.looks()), 19)  # 8 answered, 2 shut, then 9 in a row from the start of the count
 
     def test_doors_that_stay_shut_are_named(self) -> None:
         (self.root / 'engine.live').touch()

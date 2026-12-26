@@ -88,6 +88,52 @@ describe('0059 itself', () => {
     await db.close()
   }, 60_000)
 
+  it('gives advice for twins that leaves every run and automation on the one that stays', async () => {
+    const db = await freshDatabase({ through: THE_ONE_BEFORE })
+    const at = await connections(db)
+    const kept = await install(db, at, 'active')
+    const twin = await install(db, at, 'active')
+    const made = async (sql: string, values: unknown[]): Promise<string> => (await db.query<{ id: string }>(sql, values)).rows[0]?.id ?? ''
+    const account = await made(
+      `insert into public.publishing_accounts (org_id, platform, external_id, token_ciphertext) values ($1, 'youtube', 'UC1', 'v2.k1.iv.tag.data') returning id`,
+      [at.org],
+    )
+    const source = await made(
+      `insert into public.source_channels (org_id, account_id, channel_id, uploads_playlist)
+       values ($1, $2, 'UCaaaaaaaaaaaaaaaaaaaaaa', 'UUaaaa') returning id`,
+      [at.org, account],
+    )
+    const automation = (on: string, format: string) =>
+      db.query(
+        `insert into public.automations (org_id, install_id, format, enabled, source_id, rights_at, rights_version)
+         values ($1, $2, $3, true, $4, now(), 1)`,
+        [at.org, on, format, source],
+      )
+    await automation(kept, 'stories')
+    await automation(twin, 'stories')
+    await automation(twin, 'clips')
+    await db.query(
+      `insert into public.workflow_runs (org_id, connection_id, install_id, engine_run_id, engine_workflow_id, status)
+       values ($1, $2, $3, 'r-1', 'wf', 'succeeded')`,
+      [at.org, at.connection, twin],
+    )
+
+    const advice = readMigration(MIGRATION).match(/^--   (begin|update|commit)\b.*;$/gm) ?? []
+    const steps = advice.slice(0, advice.findIndex((line) => line.endsWith('commit;')) + 1)
+    await db.exec(steps.join('\n').replace(/^--   /gm, '').replaceAll('<kept>', kept).replaceAll('<twin>', twin))
+    await db.exec(readMigration(MIGRATION))
+
+    const held = async (sql: string): Promise<unknown[]> => (await db.query(sql)).rows
+    expect(await held('select install_id from public.workflow_runs')).toEqual([{ install_id: kept }])
+    expect(await held('select install_id, format, enabled from public.automations order by enabled, format')).toEqual([
+      // the kept one already had stories, one per install and format: the twin's stays behind, switched off
+      { install_id: twin, format: 'stories', enabled: false },
+      { install_id: kept, format: 'clips', enabled: true },
+      { install_id: kept, format: 'stories', enabled: true },
+    ])
+    await db.close()
+  }, 60_000)
+
   it('is one transaction that waits at most five seconds for the table', () => {
     const statements = readMigration(MIGRATION).replace(/^--.*\n/gm, '')
     expect(statements).toMatch(/^\s*begin;\n\nset local lock_timeout = '5s';\n/)
