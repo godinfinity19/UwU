@@ -60,10 +60,11 @@ env:
   NEXT_TELEMETRY_DISABLED: '1'
 
 # A job cut off by its limit deploys nothing (ISSUES W-84), so each limit leaves
-# room: the same pages took 648 to 1090 seconds from one runner to the next, and
-# the UI checks grow with every page and dialog. One after another the limits of
+# room: the same pages took 648 to 1090 seconds from one runner to the next, the
+# UI checks grow with every page and dialog, and the gates with every test (13:34
+# with 5,651 of them on 2026-12-25; 6,800 since). One after another the limits of
 # plan, build, ui and deploy make 65 minutes, inside the 75 the owner allowed the
-# whole deploy on 2026-12-05.
+# whole deploy on 2026-12-05, and the gates run beside the build and the UI checks.
 jobs:
   # Every other job waits for this one, so the two conditions stand here alone.
   plan:
@@ -124,7 +125,7 @@ jobs:
   gates:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
 
     steps:
       # The whole history (ADR-128): the secret scan reads every commit,

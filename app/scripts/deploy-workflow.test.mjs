@@ -126,6 +126,14 @@ test('the shares are skipped only when no page changed, so a run without a deplo
   assert.equal(jobs[share.name].strategy['fail-fast'], false, 'a share that fails lets the others finish and say what they found')
 })
 
+test('every job ends by a limit of its own, and the slowest way through fits what the owner allowed', () => {
+  const ALLOWED_MINUTES = 75
+  // GitHub's own limit is six hours, so a job that names none holds the deploy's turn all that time
+  const limitOf = (name) => jobs[name]['timeout-minutes'] ?? 360
+  const endsBy = (name) => limitOf(name) + Math.max(0, ...needsOf(name).map(endsBy))
+  for (const name of Object.keys(jobs)) assert.ok(endsBy(name) <= ALLOWED_MINUTES, `${name} may end after ${endsBy(name)} minutes`)
+})
+
 test('no job and no step may fail and be passed over', () => {
   for (const [name, job] of Object.entries(jobs)) {
     for (const part of [job, ...job.steps]) assert.equal(part['continue-on-error'], undefined, `${name}: ${part.name ?? 'the job'}`)
