@@ -5,6 +5,7 @@ import type { DatabaseHome } from '@/lib/database/door'
 import { readPhase, type DatabasePhase } from '@/lib/database/phase'
 import { EDITOR_KEY_NAME } from '@/lib/editor/names'
 import { META_LOGIN_CONFIG_NAME, META_REQUIRED_NAMES, type MetaRequiredName } from '@/lib/meta/names'
+import { readApiHome, type ApiHome } from '@/lib/origin/home'
 import { PINTEREST_REQUIRED_NAMES } from '@/lib/pinterest/names'
 import { SNAPCHAT_REQUIRED_NAMES } from '@/lib/snapchat/names'
 import { TIKTOK_REQUIRED_NAMES } from '@/lib/tiktok/names'
@@ -77,6 +78,11 @@ function supabaseDatabase(): DatabaseHome | null {
 /** `DATABASE_PHASE` as this process reads it (`lib/database/phase.ts`); the Worker's gate tells of a word it cannot. */
 export function databasePhase(): DatabasePhase {
   return readPhase(process.env.DATABASE_PHASE)
+}
+
+/** Where this Worker sends the product's requests (`API_HOME`, `lib/origin/home.ts`), as its gate reads it. */
+export function apiHome(): ApiHome['at'] {
+  return readApiHome(process.env).at
 }
 
 /**
