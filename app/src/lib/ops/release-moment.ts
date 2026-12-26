@@ -20,13 +20,14 @@ import { askWhetherIdle, connectionOf, engineOf, isOnItsWay, isOwnRunOpen, lastH
  * issued (`over_work`).
  *
  * What is known is the product's own word first, a start on its way or a run of its own that has not ended, and then the
- * engine's. An engine that does not answer has not said that nothing runs: one answer is soon missed, and the next one
- * names the run that was under way all along. While the minute's own check still hears it, it is up, and its runs may be.
- * Otherwise its silence holds a release until it has lasted (`SILENT_FOR_MS`, kept in `unheard_since`), and the release
- * may then be the very thing it cures. A host the last release left stuck may have an engine that is down for good, or
- * the one it had, at work as before: there a short silence is enough (`SILENT_AFTER_STUCK_MS`), and one answer missed
- * is not. Where none has ended on the disk the server has now, there is no engine of ours to wait for. A server with no
- * engine connected has nobody to ask. What the database does not say is no word either way: nothing is begun on it.
+ * engine's. One that answers that it will not say is up, and counts as at work. One that does not answer has not said
+ * that nothing runs: one answer is soon missed, and the next one names the run that was under way all along. While the
+ * minute's own check still hears it, it is up, and its runs may be. Otherwise its silence holds a release until it has
+ * lasted (`SILENT_FOR_MS`, kept in `unheard_since`), and the release may then be the very thing it cures. A host the
+ * last release left stuck may have an engine that is down for good, or the one it had, at work as before: there a short
+ * silence is enough (`SILENT_AFTER_STUCK_MS`), and one answer missed is not. Where none has ended on the disk the server
+ * has now, there is no engine of ours to wait for. A server with no engine connected has nobody to ask. What the
+ * database does not say is no word either way: nothing is begun on it.
  */
 
 /** How long a release waits for its customer's work, from when it was issued: a drain waits as long (`DRAIN_LIMIT_MS`). */

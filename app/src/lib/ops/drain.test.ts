@@ -157,6 +157,7 @@ describe('work under way on a server', () => {
 
   it.each([
     ['does not answer', () => state.isIdle.mockResolvedValue(SILENT)],
+    ['answers that the key is not its own any more', () => state.isIdle.mockResolvedValue({ ok: false, error: { kind: 'unauthorized' } })],
     ['has an address the key may not go to', () => state.refused.add('https://1.example.com')],
     ['is not one the product still holds', () => (state.db.tables.engine_connections = [])],
     ['was never connected', () => (state.db.tables.managed_servers = [{ id: FIRST, org_id: ORG, connection_id: null, status: 'ready' }])],

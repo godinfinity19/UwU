@@ -237,6 +237,7 @@ describe('a release whose server’s engine does not answer', () => {
 
   it.each([
     ['does not answer', () => answers(SILENT)],
+    ['is answered for by its tunnel, which finds nobody', () => answers({ ok: false, error: { kind: 'rejected', status: 530, detail: 'error code: 1033' } })],
     ['cannot be asked: its key does not open', () => state.isIdle.mockRejectedValue(new Error('unable to authenticate data'))],
     ['has an address its key may not go to', () => state.refused.add('https://engine.example.com')],
   ])('is held until an engine that %s has been silent for half an hour, and may then be its cure', async (_what, arrange) => {
@@ -296,9 +297,24 @@ describe('a release whose server’s engine does not answer', () => {
     expect(putOffs()).toEqual([]);
   });
 
+  it.each([
+    ['takes the product’s key no longer', { kind: 'unauthorized' }],
+    ['does not let that key ask', { kind: 'forbidden', detail: 'missing scope' }],
+  ] as const)('is held as over its work while the engine answers that it %s: whoever says so is up', async (_what, error) => {
+    keptUnheard({ kept_at: at(NOW - 5 * HOUR) });
+    answers({ ok: false, error });
+    expect(await askedAtEach([0, 15, 31, 59])).toEqual([0, 15, 31, 59].map((minute) => [minute, 'later']));
+    // it was never silent, so no silence is kept
+    expect(state.db.calls).toEqual([]);
+
+    expect(await askedAfter(60)).toBe('ended');
+    expect(endedOf(7)).toBe('customer_busy');
+  });
+
   it('is held as over its work while the minute’s own check hears the engine, which is up and does not say what it does', async () => {
     kept({ kept_at: at(NOW - 5 * HOUR) });
-    answers({ ok: false, error: { kind: 'forbidden', detail: 'missing scope' } });
+    // as n8n does that is older than a word it is asked for
+    answers({ ok: false, error: { kind: 'rejected', status: 400, detail: 'status must be one of the allowed values' } });
     for (const minute of [0, 15, 30, 45]) {
       checked('connected', -minute);
       expect({ minute, moment: await askedAfter(minute) }).toEqual({ minute, moment: 'later' });
