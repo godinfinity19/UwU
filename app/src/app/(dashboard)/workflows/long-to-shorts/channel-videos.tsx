@@ -10,6 +10,7 @@ import { lastAsked } from '@/lib/net/lanes';
 import { useLocale, useT } from '@/lib/prefs';
 import { useSteadyId } from '@/lib/steady-id';
 import type { PickedVideo } from '@/lib/templates/content-repost/find';
+import type { NotMadeWhy } from '@/lib/templates/content-repost/not-made';
 import { isolate } from '@/lib/text';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -20,7 +21,7 @@ import { SpringSelect } from '@/components/ui/SpringSelect';
 import { Empty } from '@/components/ui/States';
 
 import { useClipsSource } from '../clips-source';
-import { filterCounts, filterVideos, isNewSince, joinPages, rowStateOf, type ChannelFilter, type NotMadeWhy } from './channel-model';
+import { filterCounts, filterVideos, isNewSince, joinPages, rowStateOf, type ChannelFilter } from './channel-model';
 
 /**
  * ── The channel's videos: a tab of their own (the owner's critiques of 2026-11-29 and 2026-12-04) ──
@@ -28,11 +29,11 @@ import { filterCounts, filterVideos, isNewSince, joinPages, rowStateOf, type Cha
  * Every video of the channel full automation watches (or the one chosen), newest first, fifty at a time, as a grid of
  * cards the way a video site lays out a channel: the picture with its length on it and a "New" mark on each one that
  * came out after full automation was turned on, the title, when it came out, and under them what the video offers:
- * the clips made of it, or why it cannot be made. Nothing starts from here: a YouTube video is made from its own file,
- * which is added on the page (ADR-173), or handed over by Google where that way is open, and then the video is taken to
- * the page's one field. One filter above the grid, and nothing else. The list is kept by the control
- * plane (`readChannelVideos`), so opening the tab asks YouTube nothing it was asked in the last six hours, and a
- * picture comes through the control plane by its row.
+ * the clips made of it, the way to make it, or why it cannot be made. Nothing starts from here: the way to make it takes
+ * the video to the page's one field, where it waits for its own file (ADR-173), or for the start alone where Google
+ * hands the file over. One filter above the grid, and nothing else. The list is kept by the control plane
+ * (`readChannelVideos`), so opening the tab asks YouTube nothing it was asked in the last six hours, taking a video from
+ * it asks nothing at all, and a picture comes through the control plane by its row.
  */
 
 const WHY_KEY: Record<NotMadeWhy, MessageKey> = {
@@ -41,6 +42,7 @@ const WHY_KEY: Record<NotMadeWhy, MessageKey> = {
   'not-public': 'lts.channel.why.notPublic',
   'not-ready': 'lts.channel.why.notReady',
   gone: 'lts.channel.why.gone',
+  'no-length': 'lts.channel.why.noLength',
 };
 
 const FILTER_KEY: Record<ChannelFilter, MessageKey> = { all: 'lts.channel.f.all', new: 'lts.channel.f.new', unmade: 'lts.channel.f.unmade' };
@@ -48,7 +50,13 @@ const FILTER_KEY: Record<ChannelFilter, MessageKey> = { all: 'lts.channel.f.all'
 /** The grid's columns: one on a phone, then as many cards of about 16rem as the card holds, up to four. */
 const GRID = 'grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-3 min-[1500px]:grid-cols-4';
 
-export function ChannelVideos({ onOpen, onPick = null }: { onOpen: (runId: string) => void; /** takes a video to the field; null where its file cannot come from Google */ onPick?: ((video: PickedVideo) => void) | null }) {
+type ChannelVideosProps = {
+  onOpen: (runId: string) => void;
+  /** takes a video to the page's field; null for whoever may not start one */
+  onPick?: ((video: PickedVideo) => void) | null;
+};
+
+export function ChannelVideos({ onOpen, onPick = null }: ChannelVideosProps) {
   const t = useT();
   const { channel } = useClipsSource();
   const [page, setPage] = useState<ChannelPage | null>(null);
@@ -228,9 +236,9 @@ function pickOf(accountId: string, { id, videoId, title, seconds }: SourceVideo,
 
 /**
  * One video as a card: its picture with its length and the "New" mark on it, its title, when it came out, and what it
- * offers: the clips made of it, why it cannot be made, or, where Google hands files over, the way to make it.
+ * offers: the clips made of it, why it cannot be made, or, for whoever may start it, the way to make it.
  */
-function VideoTile({
+export function VideoTile({
   domId,
   video,
   isNew,
@@ -263,7 +271,7 @@ function VideoTile({
             {t('lts.channel.new')}
           </span>
         ) : null}
-        {video.seconds !== null ? (
+        {video.seconds ? (
           // over the picture, so on a scrim of its own
           <span className="ltr-num tnum absolute bottom-2 end-2 rounded-sm bg-ink-900/80 px-1.5 py-0.5 font-mono text-mono-xs text-white">{duration(video.seconds)}</span>
         ) : null}

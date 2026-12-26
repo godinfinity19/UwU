@@ -499,8 +499,9 @@ function previewAutomation(start: AutomationStart<StoryAutomationView> = { autom
 
 /**
  * The channel's videos tab: two YouTube channels to choose between, the first page of eight videos (two out since
- * full automation was turned on, one made already, a Short and a live stream that cannot be made) with more to load,
- * and a second page of three that ends the list, so every row's state, the filters and "Show 50 more" can be seen.
+ * full automation was turned on, one made already, and a Short, a live stream, one not public and one without a length
+ * that cannot be made) with more to load, and a second page of three that ends the list, so every row's state, the
+ * filters and "Show 50 more" can be seen.
  */
 function previewChannel(): ClipsSource['channel'] {
   const soon = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), SEND_MS));
@@ -523,8 +524,8 @@ function previewChannel(): ClipsSource['channel'] {
     row(3, 'Reading the cards live with you', '2026-11-27T19:00:00.000Z', { eligibility: 'live' }),
     row(4, 'ثلاث دقائق عن الحظ', '2026-11-26T10:00:00.000Z', { seconds: 58, eligibility: 'short' }),
     row(5, 'The tower card, explained slowly', '2026-11-24T10:00:00.000Z'),
-    row(6, 'أسئلة المتابعين: الحلقة الأولى', '2026-11-22T10:00:00.000Z'),
-    row(7, 'What the moon card asks of you', '2026-11-20T10:00:00.000Z'),
+    row(6, 'أسئلة المتابعين: الحلقة الأولى', '2026-11-22T10:00:00.000Z', { eligibility: 'not-public' }),
+    row(7, 'What the moon card asks of you', '2026-11-20T10:00:00.000Z', { seconds: 0, eligibility: 'short' }),
     row(8, 'حكاية الكارت الأخير', '2026-11-18T10:00:00.000Z', { eligibility: null }),
   ];
   const second = [

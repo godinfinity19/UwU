@@ -1,5 +1,5 @@
 import type { SourceVideo } from '@/lib/automation/sources';
-import type { Eligibility } from '@/lib/youtube/uploads';
+import { whyNotMade, type NotMadeWhy } from '@/lib/templates/content-repost/not-made';
 
 /**
  * ── The channel's videos tab, its rules (the owner's critique of 2026-11-29) ──
@@ -13,9 +13,6 @@ import type { Eligibility } from '@/lib/youtube/uploads';
 export type ChannelFilter = 'all' | 'new' | 'unmade';
 export const CHANNEL_FILTERS: readonly ChannelFilter[] = ['all', 'new', 'unmade'];
 
-/** Why a video cannot be made: what YouTube says of it, or that it left the channel. */
-export type NotMadeWhy = Exclude<Eligibility, 'eligible'>;
-
 /** What a video offers: the run made of it, a way to make one, or why it cannot be made. */
 export type ChannelRowState =
   | { readonly kind: 'made'; readonly runId: string }
@@ -28,14 +25,13 @@ export function isNewSince(video: Pick<SourceVideo, 'publishedAt'>, watchedSince
 }
 
 /**
- * What a video offers. One made already shows its run, whatever YouTube says of it now. One YouTube has not described
- * yet (its facts could not be read) can still be asked for: the server and the media service read the video again.
+ * What a video offers. One made already shows its run, whatever YouTube says of it now. One YouTube has said nothing
+ * about but its length can still be asked for: the server reads the video again at the start.
  */
-export function rowStateOf(video: Pick<SourceVideo, 'runId' | 'state' | 'eligibility'>): ChannelRowState {
+export function rowStateOf(video: Pick<SourceVideo, 'runId' | 'state' | 'eligibility' | 'seconds'>): ChannelRowState {
   if (video.runId !== null) return { kind: 'made', runId: video.runId };
-  if (video.state === 'removed') return { kind: 'not', why: 'gone' };
-  if (video.eligibility === null || video.eligibility === 'eligible') return { kind: 'ready' };
-  return { kind: 'not', why: video.eligibility };
+  const why = video.state === 'removed' ? 'gone' : whyNotMade(video.eligibility, video.seconds);
+  return why === null ? { kind: 'ready' } : { kind: 'not', why };
 }
 
 function holds(filter: ChannelFilter, video: SourceVideo, watchedSince: string | null): boolean {

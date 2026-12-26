@@ -52,10 +52,10 @@ import { useOneVideo } from './use-one-video';
  * Reached from Workflows. The page wears the platforms its clips go to: every few seconds the next one's logo
  * takes the header's tile and the pictures' plates, and the page's colours glide to its own (`PlatformTheme`;
  * the tile pauses it). A band says what the workflow is, with its picture rendered in Blender; five tabs hold
- * the rest: Add content (full automation in its place, one video by its file, how a video goes), Channel videos
- * (every video of the channel full automation watches, fifty at a time, each made one opening onto its clips from
- * its row), Automation (each automation's controls beside what it worked on), History (every video, the processed ones and the queue,
- * each opening onto its clips), Insights (the last thirty days as a chart, and where the clips went, ADR-148), and
+ * the rest: Add content (full automation in its place, one video by its link and its file, how a video goes),
+ * Channel videos (every video of the channel full automation watches, fifty at a time, each made one opening onto its
+ * clips from its row, and each one that can be made taken to the field), Automation (each automation's controls beside
+ * what it worked on), History (every video, the processed ones and the queue, each opening onto its clips), Insights (the last thirty days as a chart, and where the clips went, ADR-148), and
  * Settings (where it runs, what a run does).
  *
  * "Process video" starts the run on the file in the field, and its upload with
