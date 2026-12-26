@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Callable
 from unittest import mock
 
@@ -108,6 +110,10 @@ class DoorTest(FolderTest):
         started = mock.patch.object(youtube.subprocess, 'Popen', side_effect=AssertionError('yt-dlp was started'))
         self.popen = started.start()
         self.addCleanup(started.stop)
+        # a section asks for certifi's bundle before it reaches the door, and not every machine's Python has certifi
+        bundle = mock.patch.dict(sys.modules, {'certifi': SimpleNamespace(where=lambda: '/opt/venv/certifi/cacert.pem')})
+        bundle.start()
+        self.addCleanup(bundle.stop)
 
     def test_the_door_starts_no_call_that_reaches_youtube(self) -> None:
         self.assertEqual(self.failure(lambda: youtube.run_ytdlp(['yt-dlp', WATCH], env={}, folder=self.folder, timeout=10)),
