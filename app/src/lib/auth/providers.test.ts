@@ -73,6 +73,15 @@ describe('googleSignInState', () => {
   });
 });
 
+describe('googleSignInState in a design preview', () => {
+  it('asks nobody and reads unknown, so the page is looked at with its button (BUG-124)', async () => {
+    vi.stubEnv('UWU_DESIGN_PREVIEW', '1');
+    const fetcher = answering({ external: { google: true } });
+    expect(await googleSignInState(at(), fetcher)).toBe('unknown');
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
 describe('googleSignInState on our own database', () => {
   const OWN = { url: 'https://data.example.com', anonKey: 'own-anon', serviceKey: 'own-service', doorKey: 'own-door' };
   beforeEach(() => {

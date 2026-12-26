@@ -2,7 +2,7 @@ import 'server-only'
 
 import { z } from 'zod'
 
-import { doorHeaders, keptOnItsHost, type DatabaseHome } from '@/lib/database/door'
+import { databaseFetch, doorHeaders, type DatabaseHome } from '@/lib/database/door'
 import { isAtHome } from '@/lib/database/phase'
 import { databaseHome, databasePhase, findDatabaseHome } from '@/lib/env'
 import { reportServerTrouble } from '@/lib/observability/server'
@@ -52,7 +52,7 @@ async function ask(home: DatabaseHome, link: MailLink): Promise<Response> {
   const query = new URLSearchParams({ token: link.token, type: link.type })
   if (link.redirect_to) query.set('redirect_to', link.redirect_to)
   const headers = { apikey: home.anonKey, ...doorHeaders(home) }
-  const send = keptOnItsHost((input, init) => fetch(input, init))
+  const send = databaseFetch((input, init) => fetch(input, init))
   return send(`${home.url}/auth/v1/verify?${query.toString()}`, { headers, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) })
 }
 

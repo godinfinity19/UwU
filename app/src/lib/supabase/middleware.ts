@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import type { NextRequest, NextResponse } from 'next/server'
-import { doorHeaders, keptOnItsHost } from '@/lib/database/door'
+import { databaseFetch, doorHeaders } from '@/lib/database/door'
 import { databaseHome } from '@/lib/env'
 import { continueWith, type ForwardedHeaders } from '@/lib/net/forward'
 import { within } from '@/lib/net/within'
@@ -35,7 +35,7 @@ export async function updateSession(request: NextRequest, forwarded: ForwardedHe
     home.url,
     home.anonKey,
     {
-      global: { fetch: keptOnItsHost((input, init) => fetch(input, init)), headers: doorHeaders(home) },
+      global: { fetch: databaseFetch((input, init) => fetch(input, init)), headers: doorHeaders(home) },
       /**
        * Widen the session cookie to the whole zone so a login on the apex is
        * readable on dashboard.uwumat9.com. Without a Domain the cookie is
