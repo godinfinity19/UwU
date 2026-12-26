@@ -5,6 +5,8 @@
  * (`.github/workflows/switch.yml`) only: it asks production first, puts the value, then waits until both hosts say it.
  * The API is sent to our server only after that server has proven, to a request the Worker signed, that it can take it and
  * that a large body comes to it whole; and if the switch then does not arrive, the script puts the Worker back itself.
+ * That way back can be tried on purpose, as a drill: somebody takes our server away once it answers, and the run passes
+ * only when the Worker came back without a hand.
  */
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -182,28 +184,65 @@ async function failureOf(setting, value, edges) {
   return null
 }
 
-/** After a switch to our server that failed: the Worker is put back, and the run still ends as a failure. */
-async function backToWorker(failure, edges) {
-  if ((await failureOf('API_HOME', 'worker', edges)) === null) {
-    return stopped(failure, 'So the script put API_HOME=worker back, and both hosts say it.')
-  }
-  return stopped(failure, `Putting worker back did not work: look at /api/health on both hosts, then ${RETRY_WORKER}`)
+/** Puts the Worker back after a switch to our server that did not arrive: whether both hosts say it, and the line that tells. */
+async function backToWorker(edges) {
+  const isBack = (await failureOf('API_HOME', 'worker', edges)) === null
+  const line = isBack
+    ? 'So the script put API_HOME=worker back, and both hosts say it.'
+    : `Putting worker back did not work: look at /api/health on both hosts, then ${RETRY_WORKER}`
+  return { isBack, line }
 }
 
-export async function switchSetting({ setting, value, env }, edges) {
+/* ── the drill: that way back, tried on purpose ───────────────────────────── */
+
+/** Why this may not be tried as a drill, or null when it may: it ends by putting the Worker back, so it begins there. */
+function refusalToDrill(setting, value, { dashboard }) {
+  if (setting !== 'API_HOME' || value !== 'ovh') return 'Only API_HOME=ovh can be tried as a drill.'
+  return dashboard.servedBy === 'worker' ? null : 'A drill begins only while the Worker answers for the dashboard, for it ends by putting the Worker back.'
+}
+
+/** The same edges, which also know whether our server was gone at the last asks: the public site answered, the dashboard said nothing. */
+function watchingFor(edges) {
+  let silences = 0
+  const ask = async () => {
+    const health = await edges.ask()
+    silences = health.site.servedBy === 'worker' && health.dashboard.servedBy === undefined ? silences + 1 : 0
+    return health
+  }
+  return { edges: { ...edges, ask }, wasGone: () => silences >= AGREEMENTS_NEEDED }
+}
+
+function verdictOf(isBack, wasGone) {
+  if (!isBack) return 'The drill failed: the site did not come back by itself.'
+  return wasGone ? 'The drill passed: our server was gone, and the site came back by itself.' : 'The drill proves nothing: our server was not gone when the time was up.'
+}
+
+/** A switch to our server while somebody takes it away: whatever happens, the Worker is put back. */
+async function drillOf(edges) {
+  const watch = watchingFor(edges)
+  const failure = (await failureOf('API_HOME', 'ovh', watch.edges)) ?? 'API_HOME=ovh arrived, so nobody took our server away.'
+  const wasGone = watch.wasGone()
+  const { isBack, line } = await backToWorker(edges)
+  return { ok: isBack && wasGone, lines: [failure, line, verdictOf(isBack, wasGone)] }
+}
+
+/* ── the switch ───────────────────────────────────────────────────────────── */
+
+export async function switchSetting({ setting, value, drill = false, env }, edges) {
   if (!mayPublishProduction(env)) return stopped('This changes PRODUCTION, and only the Switch workflow on GitHub does it, from main.')
   if (!Object.hasOwn(SETTINGS, setting) || !SETTINGS[setting].includes(value)) return stopped('That setting and value are not a pair this script sets.')
 
   const health = await edges.ask()
-  const why = refusal(setting, value, health)
+  const why = (drill && refusalToDrill(setting, value, health)) || refusal(setting, value, health)
   if (why) return stopped(why, 'Nothing was changed.')
   const isToOurServer = setting === 'API_HOME' && value === 'ovh'
   const proof = isToOurServer ? await proofOf(edges) : {}
   if (proof.lack) return stopped(proof.lack, ...(proof.build ? [buildsOf(health.site.commit, proof.build)] : []), 'Nothing was changed.')
+  if (drill) return drillOf(edges)
   const previous = currentOf(setting, health)
 
   const failure = await failureOf(setting, value, edges)
-  if (failure) return isToOurServer ? backToWorker(failure, edges) : stopped(failure, goBack(setting, value, previous))
+  if (failure) return stopped(failure, isToOurServer ? (await backToWorker(edges)).line : goBack(setting, value, previous))
   const already = previous === value ? ' (it already was)' : ''
   const builds = isToOurServer ? [buildsOf(health.site.commit, proof.build)] : []
   return { ok: true, lines: [`Both hosts say ${setting}=${value}${already}.`, ...builds] }
@@ -257,8 +296,11 @@ export const edges = {
   now: () => Date.now(),
 }
 
+/** What the workflow's step asks for, as it hands it over. */
+export const askedBy = (env) => ({ setting: env.SWITCH_SETTING ?? '', value: env.SWITCH_VALUE ?? '', drill: env.SWITCH_DRILL === 'true', env })
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const result = await switchSetting({ setting: process.env.SWITCH_SETTING ?? '', value: process.env.SWITCH_VALUE ?? '', env: process.env }, edges)
+  const result = await switchSetting(askedBy(process.env), edges)
   // as annotations too: the run's log cannot be read from everywhere, its annotations can
   for (const line of result.lines) process.stdout.write(`::${result.ok ? 'notice' : 'error'} title=Switch::${line}\n`)
   process.exitCode = result.ok ? 0 : 1

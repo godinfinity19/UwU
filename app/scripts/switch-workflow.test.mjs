@@ -26,6 +26,13 @@ test('it offers the script’s settings and values and no others', () => {
   assert.deepEqual(inputs.value.options, Object.values(SETTINGS).flat())
 })
 
+test('a drill is asked for by a box of its own, empty unless ticked, and the step hands the script what was asked', () => {
+  assert.deepEqual([inputs.drill.type, inputs.drill.default, inputs.drill.required], ['boolean', false, false])
+  const step = job.steps.find((one) => one.run === 'node scripts/switch-setting.mjs')
+  const { SWITCH_SETTING, SWITCH_VALUE, SWITCH_DRILL } = step.env
+  assert.deepEqual([SWITCH_SETTING, SWITCH_VALUE, SWITCH_DRILL], ['setting', 'value', 'drill'].map((name) => `\${{ inputs.${name} }}`))
+})
+
 test('it takes production’s turn, with the least rights and a time limit', () => {
   assert.equal(job.environment.name, 'production')
   assert.deepEqual(workflow.concurrency, deploy.concurrency)

@@ -7,39 +7,9 @@ import { fileURLToPath } from 'node:url'
 
 import { CONFIG_FILES, readConfig } from './environments.mjs'
 import { SETTINGS, edges as liveEdges, putArguments, switchSetting } from './switch-setting.mjs'
+import { FIT, OWN_ON_WORKER, PROVEN, PUT_OVH_THEN_WORKER, RUNNER, both, phase, said, world } from './switch-world.mjs'
 
-const RUNNER = { GITHUB_ACTIONS: 'true' }
-const phase = (databasePhase, extra = {}) => ({ databasePhase, databaseAnswers: true, ownDatabaseAnswers: true, servedBy: 'worker', ...extra })
-const both = (site, dashboard = site) => ({ site, dashboard })
-/** What both hosts say to the signed question while our server is fit to take the API, and of the body sent with it. */
-const FIT = { servedBy: 'ovh', databasePhase: 'own', databaseAnswers: true, edgeAnswers: true, sealedOpens: true }
-const PROVEN = both({ ...FIT, sent: { status: 200, bodyArrives: true } })
-
-/**
- * A production that says `before` until the setting is put, then `after`: each entry of `after` once, the last one for
- * good. The clock is the sleeps.
- */
-function world({ before, after = [before], putFails = false, proof = [PROVEN] }) {
-  const puts = []
-  let proofs = 0
-  let clock = 0
-  let asked = 0
-  const edges = {
-    ask: async () => (puts.length === 0 ? before : after[Math.min(asked++, after.length - 1)]),
-    prove: async () => proof[Math.min(proofs++, proof.length - 1)],
-    put: async (setting, value) => {
-      puts.push([setting, value])
-      return !putFails
-    },
-    sleep: async (milliseconds) => {
-      clock += milliseconds
-    },
-    now: () => clock,
-  }
-  return { edges, puts, seconds: () => clock / 1000, asked: () => asked, proofs: () => proofs }
-}
 const turn = (setting, value, at, env = RUNNER) => switchSetting({ setting, value, env }, at.edges)
-const said = (result) => result.lines.join('\n')
 
 test('off a GitHub runner nothing is asked and nothing is set', async () => {
   for (const env of [{}, { GITHUB_ACTIONS: 'false' }]) {
@@ -213,7 +183,6 @@ test('neither setting is also a plain variable of the production file, which a d
   for (const name of Object.keys(SETTINGS)) assert.equal(Object.hasOwn(production.vars ?? {}, name), false, name)
 })
 
-const OWN_ON_WORKER = both(phase('own'))
 const lacking = (extra) => both({ ...PROVEN.site, ...extra })
 
 test('the API is not sent to our server before the signed question proves it, and the sentence says what is missing', async () => {
@@ -317,8 +286,6 @@ test('the way back does not wait on the file the proof takes its body from: a No
   const run = spawnSync(process.execPath, ['--no-experimental-strip-types', '--input-type=module', '--eval', `await import(${JSON.stringify(script)})`], { encoding: 'utf8' })
   assert.equal(run.status, 0, run.stderr)
 })
-
-const PUT_OVH_THEN_WORKER = [['API_HOME', 'ovh'], ['API_HOME', 'worker']]
 
 test('a switch that does not arrive is put back by the script, which waits until both hosts say so', async () => {
   const away = both(phase('own'), {})
