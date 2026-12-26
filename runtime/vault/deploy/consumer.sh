@@ -32,8 +32,8 @@ select e.org_id, coalesce(e.created_by, (select m.user_id from public.membership
 SQL
 }
 
-standing_consumers() { # <organization> <name>: how many of that name may still call
-  database <<<"select count(*) from public.vault_consumers where org_id = '$1' and name = '$2' and revoked_at is null;"
+standing_consumers() { # <organization> <name>: the ids of that name that may still call
+  database <<<"select id from public.vault_consumers where org_id = '$1' and name = '$2' and revoked_at is null;"
 }
 
 write_consumer() { # <consumer> <organization> <name> <digest> <person>: both rows, or neither
@@ -57,7 +57,7 @@ revoke() { # <consumer>
 }
 
 issue() { # <address> <runtime folder>
-  local address=${1%/} installer="$2/vault/deploy/install.sh" found organization person name consumer secret digest
+  local address=${1%/} installer="$2/vault/deploy/install.sh" found organization person name standing consumer secret digest state
   [[ $address =~ ^https://[a-z0-9.-]+$ ]] || stop "the engine's address is https://host"
   [ -f "$installer" ] || stop "there is no $installer"
   [ -s "${UWU_VAULT_HOME:-/opt/uwu/vault}/secrets/inner.key" ] || stop 'install the program first, without a token'
@@ -65,14 +65,18 @@ issue() { # <address> <runtime folder>
   found=$(organization_of "$address")
   [[ $found =~ ^($UUID)\|($UUID)$ ]] || stop "one n8n connection at $address was expected, and there are $(grep -c . <<<"$found" || true)"
   organization=${BASH_REMATCH[1]} person=${BASH_REMATCH[2]} name=${address#https://}
-  [ "$(standing_consumers "$organization" "$name")" = 0 ] || stop "$name has a consumer already: revoke it first, or keep it"
+  standing=$(standing_consumers "$organization" "$name")
+  [ -z "$standing" ] || stop "$name has a consumer already: ${standing//$'\n'/, } (revoke it first, or keep it)"
 
   consumer=$(new_id)
   secret=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=\n')
   digest=$(printf '%s' "$secret" | sha256sum | cut -d ' ' -f 1)
   write_consumer "$consumer" "$organization" "$name" "$digest" "$person"
+  # said before the installer starts: an install that is cut short leaves a live consumer to take back
+  echo "the consumer is $consumer. Should this end before it says so: sudo ./consumer.sh revoke $consumer"
   if ! printf '%s.%s\n' "$consumer" "$secret" | bash "$installer" "$2" "$COMPANY"; then
-    echo "the consumer is $(revoke "$consumer")" >&2
+    state=$(revoke "$consumer") || true
+    echo "the consumer is ${state:-still live}: $consumer" >&2
     stop 'the program did not take its credential'
   fi
   echo
