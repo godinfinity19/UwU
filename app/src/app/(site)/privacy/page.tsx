@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 
 import { sitePageMetadata } from '@/app/_site/metadata'
 import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
-import { databasePhase } from '@/lib/env'
+import { apiHome, databasePhase } from '@/lib/env'
 
 import { dataHomeWords, type DataHomeWords } from './data-home'
 
@@ -72,7 +72,7 @@ import { dataHomeWords, type DataHomeWords } from './data-home'
 export const metadata: Metadata = sitePageMetadata('/privacy')
 
 const CONTENT_EN = (home: DataHomeWords): string => `<h1>Privacy Policy</h1>
-<p>Last updated: ${home.updated} · Effective date: October 23, 2026</p>
+<p>Last updated: December 26, 2026 · Effective date: October 23, 2026</p>
 
 <h2>1. Who We Are</h2>
 <p><strong>UwUMat9</strong> ("we", "us", "our") is an automation control plane operated by <strong>UwU Technologies LLC</strong>. It connects the automation engine you run (such as your own n8n instance), installs workflows on it at your request, shows you the status of the runs and, when you connect accounts to publish to (a Facebook Page and the Instagram account linked to it, a YouTube channel, or a TikTok, Snapchat, X, Pinterest or Vimeo account), publishes the clips you choose to them. For any privacy question, contact us at <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a>.</p>
@@ -161,7 +161,7 @@ const CONTENT_EN = (home: DataHomeWords): string => `<h1>Privacy Policy</h1>
 <p>Questions or requests: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>`
 
 const CONTENT_AR = (home: DataHomeWords): string => `<h1>سياسة الخصوصية</h1>
-<p>آخر تحديث: ${home.updated} · تاريخ السريان: 23 أكتوبر 2026</p>
+<p>آخر تحديث: 26 ديسمبر 2026 · تاريخ السريان: 23 أكتوبر 2026</p>
 <p><em>العربية ترجمة استرشادية، والنسخة الإنجليزية هي المرجع.</em></p>
 
 <h2>1. من نحن</h2>
@@ -251,7 +251,7 @@ const CONTENT_AR = (home: DataHomeWords): string => `<h1>سياسة الخصوص
 <p>للأسئلة أو الطلبات: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>`
 
 export default function PrivacyPage() {
-  const home = dataHomeWords(databasePhase())
+  const home = dataHomeWords(databasePhase(), apiHome())
   return (
     <SitePageShell>
       <BilingualProse en={CONTENT_EN(home.en)} ar={CONTENT_AR(home.ar)} />

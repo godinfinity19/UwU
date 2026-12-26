@@ -25,7 +25,7 @@ async function sample(ascending: boolean): Promise<Sealed[]> {
   // nosemgrep: no-admin-client-query-without-org-filter — the key is the installation's: no organisation asks, and nothing read leaves
   const engines = db.from('engine_connections').select('api_key_ciphertext').order('created_at', order)
   // nosemgrep: no-admin-client-query-without-org-filter — the key is the installation's: no organisation asks, and nothing read leaves
-  const accounts = db.from('publishing_accounts').select('token_ciphertext, refresh_ciphertext').order('created_at', order)
+  const accounts = db.from('publishing_accounts').select('token_ciphertext, refresh_ciphertext').order('connected_at', order)
   const [fromEngines, fromAccounts] = await Promise.all([engines.limit(SAMPLE), accounts.limit(SAMPLE)])
   if (fromEngines.error) throw new Unread('engine_connections.api_key_ciphertext')
   if (fromAccounts.error) throw new Unread('publishing_accounts.token_ciphertext')

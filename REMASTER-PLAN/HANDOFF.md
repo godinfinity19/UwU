@@ -1,12 +1,13 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
-> ## Update, 2026-12-26 (08:20 Cairo) — our own infrastructure in one release; read this first
+> ## Update, 2026-12-26 (09:00 Cairo) — our own infrastructure in one release; read this first
 >
 > - **Goal (the owner's order, 24 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
 >   anything is filmed or sent to Google. Never say the plan is applied for what is only built, and never ask them to
 >   explain it again. **How to choose, and how to take a request:** `CLAUDE.md` §14 and §16, the three principle files
 >   (ADR-232) and the document of the area you touch (`docs/PRODUCT.md`, "The areas", ADR-240).
-> - **Live:** both hosts on `29ade220` (PR 151) until this release is deployed; `/api/health` names the commit. The
+> - **Live:** both hosts on `d4e5f55a` (PR 153) since 08:47 Cairo, and on this release once it is deployed; `/api/health`
+>   names the commit. The
 >   database, sign-in and files are on our own PostgreSQL at OVH since 03:58 Cairo on 25 December, its services at stack
 >   17, with every migration to `0060`; copies leave encrypted every hour and every night, the engines' own data in them.
 >   Media 0.20.0 on both engines. Rust Ops watches and knows no server. Beside them, serving nobody yet: the API's
@@ -29,8 +30,8 @@
 > - **Migrations:** applied: `0032` to `0060`, each after a fresh copy, run as `postgres` on our own server, its check after
 >   it and its undo ready. The next is `0061`. `0046` is undone before any build older than `29ade220` is put back; the
 >   undo of `0054` gives back all but comments and spacing in two functions.
-> - **Next, in order:** this release's Deploy; its archive for our server (`infra/api/README.md`), installed there and
->   asked from outside (`ask-door.sh`); the live switch of the API, told to the coordinator before and after, and its
+> - **Next, in order:** this release's Deploy (it mends `BUG-122`, the check that refused every server); its archive for
+>   our server (`infra/api/README.md`), installed there and asked from outside (`ask-door.sh`); the live switch of the API, told to the coordinator before and after, and its
 >   automatic return tried first; Redis turned on; Vault Runtime's key and its first real call; the agent's doors; a video
 >   of the channel through to clips; the plan against reality the second time (the first is
 >   `docs/research/2026-12-26-plan-against-reality.md`); then the filming and the letter.

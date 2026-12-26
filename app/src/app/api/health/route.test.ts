@@ -283,7 +283,7 @@ describe('whether our server’s key opens what the site sealed', () => {
       {
         token_ciphertext: sealedWith(7, 'token-secret'),
         refresh_ciphertext: refresh === null ? null : sealedWith(refresh, 'refresh-secret'),
-        created_at: at(1),
+        connected_at: at(1),
       },
     ]
   }

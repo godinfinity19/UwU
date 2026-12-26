@@ -156,19 +156,26 @@ describe("the house of a workspace's data, on the privacy policy", () => {
   const HOSTED = { en: '<strong>Supabase</strong> (database and authentication)', ar: '<strong>Supabase</strong> (قاعدة البيانات والمصادقة)' }
   const OWN = {
     en: [
-      '<strong>OVHcloud</strong> (the servers in Germany that run our database and sign-in)',
       'encrypted backups of our database',
       '<strong>Zoho</strong> (the mailbox that sends our sign-in emails)',
       'we delete the last copy left there within 7 days of the move',
       'We keep encrypted backups of our database for up to 5 days',
     ],
     ar: [
-      '<strong>OVHcloud</strong> (الخوادم التي تعمل عليها قاعدة بياناتنا وتسجيل الدخول، في ألمانيا)',
       'ونسخ احتياطية مشفّرة من قاعدة بياناتنا',
       '<strong>Zoho</strong> (البريد الذي يرسل رسائل تسجيل الدخول)',
       'ونحذف آخر نسخة باقية هناك خلال 7 أيام من النقل',
       'نحتفظ بنسخ احتياطية مشفّرة من قاعدة بياناتنا لمدة أقصاها 5 أيام',
     ],
+  }
+  /** What our server is said to run: the data alone, or the dashboard with it. */
+  const DATA_ALONE = {
+    en: '<strong>OVHcloud</strong> (the servers in Germany that run our database and sign-in)',
+    ar: '<strong>OVHcloud</strong> (الخوادم التي تعمل عليها قاعدة بياناتنا وتسجيل الدخول، في ألمانيا)',
+  }
+  const DASHBOARD_TOO = {
+    en: '<strong>OVHcloud</strong> (the servers in Germany that run our database, sign-in and dashboard)',
+    ar: '<strong>OVHcloud</strong> (الخوادم التي تعمل عليها قاعدة بياناتنا وتسجيل الدخول ولوحة التحكم، في ألمانيا)',
   }
 
   afterEach(() => {
@@ -185,6 +192,7 @@ describe("the house of a workspace's data, on the privacy policy", () => {
     for (const version of VERSIONS) {
       expect(prose[version], version).toContain(HOSTED[version])
       for (const words of OWN[version]) expect(prose[version], version).not.toContain(words)
+      expect(prose[version], version).not.toContain('OVHcloud')
     }
   })
 
@@ -193,6 +201,30 @@ describe("the house of a workspace's data, on the privacy policy", () => {
     for (const version of VERSIONS) {
       expect(prose[version], version).not.toContain(HOSTED[version])
       for (const words of OWN[version]) expect(prose[version], version).toContain(words)
+    }
+  })
+
+  it.each([
+    ['requests stay with the Worker', 'worker', 'https://origin.example.test'],
+    ['nothing says where they go', '', 'https://origin.example.test'],
+    ['our server is asked for without an address it can be reached at', 'ovh', ''],
+  ])('says our server runs the data alone while %s', (_why, home, address) => {
+    vi.stubEnv('API_HOME', home)
+    vi.stubEnv('API_ORIGIN_URL', address)
+    const prose = inPhase('own')
+    for (const version of VERSIONS) {
+      expect(prose[version], version).toContain(DATA_ALONE[version])
+      expect(prose[version], version).not.toContain(DASHBOARD_TOO[version])
+    }
+  })
+
+  it('says it runs the dashboard too from the moment requests are sent there', () => {
+    vi.stubEnv('API_HOME', 'ovh')
+    vi.stubEnv('API_ORIGIN_URL', 'https://origin.example.test')
+    const prose = inPhase('own')
+    for (const version of VERSIONS) {
+      expect(prose[version], version).toContain(DASHBOARD_TOO[version])
+      expect(prose[version], version).not.toContain(DATA_ALONE[version])
     }
   })
 

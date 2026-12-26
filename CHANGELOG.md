@@ -10,8 +10,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
-> **What is live (2026-12-26, 06:20 UTC).** Production still runs `29ade220` (PR 151) until this release is deployed.
-> Beside it, on our own server: the database's stack 17 since 21:25 UTC on 25 December, installed after a whole trial on
+> **What is live (2026-12-26, 06:48 UTC).** Production runs `d4e5f55a` (PR 153; Deploy `51909266651`, 19 min 38 s, all
+> ten jobs green), so every entry below that was on `main` at that commit, whatever "not deployed" beside it still says.
+> Both hosts name the commit and are answered by the Worker. The first signed question to our own server found `BUG-122`,
+> so the API's move waits for the release that mends it. Beside it, on our own server: the database's stack 17 since 21:25 UTC on 25 December, installed after a whole trial on
 > an isolated copy, with the site answering 60 of 60 meanwhile; every migration to `0060`, each after a fresh copy and a
 > try on an isolated copy of the real rows, with no row more or less (`0056` at 11:51 UTC on 25 December, `0058`, `0055`
 > and `0046` between 22:28 and 22:33, `0054`, `0057` and `0059` between 02:38 and 02:40 and `0060` at 03:17 on
@@ -52,6 +54,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > `6637b48a` went on answering 200 to every read and write of its minute after them.
 
 ### Fixed
+- **Our server's word on whether its vault key opens what is sealed is true again (`BUG-122` → `CL-346`).** The question
+  sorted the connected accounts by a column they do not have, so the answer was always no and the move of the API was
+  refused. A test now holds every column, function and argument the code names to the schema after every migration.
 - **One caller can no longer spend the service's sign-in mails, or guess at one account after another (`BUG-104` →
   `CL-318`).** The doors of sign-in counted "this address from here", so a new address each time met no limit. The network
   has a count of its own now, the sign-in service may send 40 mails an hour instead of 30, and the limiter's memory has
@@ -150,6 +155,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   reached production.
 
 ### Changed
+- **The privacy policy names the dashboard among what our servers in Germany run, from the minute they do (`cae3c0d2`;
+  the owner's yes of 2026-12-24).** The words follow the setting that moves the API, so they go again if it is taken back.
 - **`/faq` says what passes through us (`PRD-74` → `CL-329`; the owner's yes of 2026-12-25, 10:18 UTC).** The answer
   about workflow data said that a clip leaves only when you ask, with a key of your own.
 - **An Instagram account its Page no longer has linked is kept (`PRD-75` → `CL-321`, the owner's yes).** It stands as "not
