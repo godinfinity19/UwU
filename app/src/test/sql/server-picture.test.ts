@@ -253,6 +253,23 @@ describe('one server through its whole life', () => {
     expect((await j.row(server)).hostname, 'the address is never drawn over').toBe('203.0.113.9')
   }, 60_000)
 
+  it('says nothing more of a release that did not take, whichever way it ended, once the next one is healthy', async () => {
+    const server = await j.ordered()
+    const key = await j.letIn(server)
+    await j.released(server, key, 'healthy')
+    const ways: Record<string, () => Promise<unknown>> = {
+      update_refused: async () => j.refuse(key, await issueRelease(db, server)),
+      update_undone: () => j.released(server, key, 'rolled_back'),
+      update_failed: () => j.released(server, key, 'stuck'),
+    }
+    for (const [why, end] of Object.entries(ways)) {
+      await end()
+      expect((await j.shown(server)).last_error, 'while it is the newest').toBe(why)
+      await j.released(server, key, 'healthy')
+      expect(await j.shown(server), `the next one after ${why}`).toEqual(at('ready'))
+    }
+  })
+
   it('keeps two servers of two organizations apart', async () => {
     const mine = await j.running()
     const theirs = await j.ordered(otherOrgId)
