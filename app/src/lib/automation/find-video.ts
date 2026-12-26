@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { fail, isFailure, type Failure } from '@/lib/action-result';
+import { askableChannels } from '@/lib/automation/channels';
 import { listSource, openSource, type SourceList, type SourceVideo } from '@/lib/automation/sources';
 import { reportServerTrouble } from '@/lib/observability/server';
 import { listAccounts, reachAccount } from '@/lib/publishing/accounts';
@@ -96,14 +97,9 @@ async function channelPage(orgId: string, accountId: string, after: string | nul
   return list.videos.length === 0 && list.more ? 'nothing' : list;
 }
 
-/** The connected YouTube accounts, in one order every request of a search shares. */
 async function youtubeChannels(orgId: string): Promise<readonly string[] | Failure> {
   const accounts = await listAccounts(orgId);
-  if (isFailure(accounts)) return accounts;
-  return accounts
-    .filter((account) => account.platform === 'youtube' && account.status === 'connected')
-    .map((account) => account.id)
-    .sort();
+  return isFailure(accounts) ? accounts : askableChannels(accounts);
 }
 
 /**

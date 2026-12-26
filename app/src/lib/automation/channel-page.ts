@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { fail, isFailure, readFailed, type Failure } from '@/lib/action-result';
+import { pictureOf } from '@/lib/google-way/listed';
 import { listAccounts } from '@/lib/publishing/accounts';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
@@ -78,4 +79,15 @@ export async function channelVideoIdOf(orgId: string, rowId: string): Promise<st
   const { data, error } = await admin.from('channel_videos').select('video_id').eq('org_id', orgId).eq('id', rowId).maybeSingle();
   if (error) return readFailed('a video picture', 'channel_videos', error);
   return (data?.video_id as string | undefined) ?? null;
+}
+
+/**
+ * A video's title and picture on the lists the organisation keeps, or null when none holds it. They only dress what a
+ * caller already knows, so a read that failed costs those two, and the server's log says why.
+ */
+export async function listedVideo(orgId: string, videoId: string): Promise<{ readonly title: string; readonly picture: string } | null> {
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin.from('channel_videos').select('id, title').eq('org_id', orgId).eq('video_id', videoId).limit(1).maybeSingle();
+  if (error) readFailed('a listed video', 'channel_videos', error);
+  return data ? { title: data.title as string, picture: pictureOf(data.id as string) } : null;
 }

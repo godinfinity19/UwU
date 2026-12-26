@@ -22,6 +22,7 @@ export type ServerTroubleSite =
   | 'publishing.setup'
   | 'publishing.account'
   | 'youtube.ownership'
+  | 'youtube.link'
   | 'source.stretch'
   | 'source.whole'
   | 'engine-model.words'

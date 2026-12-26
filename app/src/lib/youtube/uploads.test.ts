@@ -162,7 +162,7 @@ describe('readVideoFacts', () => {
           items: [
             {
               id: 'v1aaaaaaaaa',
-              snippet: { title: 'First', publishedAt: '2026-11-27T10:00:00Z', liveBroadcastContent: 'none' },
+              snippet: { title: 'First', publishedAt: '2026-11-27T10:00:00Z', liveBroadcastContent: 'none', channelId: CHANNEL },
               contentDetails: { duration: 'PT12M3S' },
               status: { uploadStatus: 'processed', privacyStatus: 'public' },
             },
@@ -172,7 +172,7 @@ describe('readVideoFacts', () => {
     const answer = await readVideoFacts(TOKEN, ['v1aaaaaaaaa', 'v2aaaaaaaaa']);
     expect(answer).toEqual({
       ok: true,
-      value: [{ videoId: 'v1aaaaaaaaa', title: 'First', publishedAt: '2026-11-27T10:00:00.000Z', seconds: 723, privacy: 'public', uploadStatus: 'processed', live: 'none' }],
+      value: [{ videoId: 'v1aaaaaaaaa', title: 'First', publishedAt: '2026-11-27T10:00:00.000Z', channelId: CHANNEL, seconds: 723, privacy: 'public', uploadStatus: 'processed', live: 'none' }],
     });
     const url = new URL(calls[0]!.url);
     expect(url.origin + url.pathname).toBe('https://www.googleapis.com/youtube/v3/videos');
@@ -185,6 +185,13 @@ describe('readVideoFacts', () => {
     contentDetails: { duration: 'PT12M3S' },
     status: { uploadStatus: 'processed', privacyStatus: 'public' },
     ...(fileDetails ? { fileDetails } : {}),
+  });
+
+  it('names no channel where YouTube gave none or a word that is not one', async () => {
+    const [bare, odd] = [item('v1aaaaaaaaa'), item('v2aaaaaaaaa')];
+    fakeFetch([() => json({ items: [bare, { ...odd, snippet: { ...odd.snippet, channelId: '../someone' } }] })]);
+    const answer = await readVideoFacts(TOKEN, ['v1aaaaaaaaa', 'v2aaaaaaaaa']);
+    expect(answer.ok && answer.value.map((video) => video.channelId)).toEqual([null, null]);
   });
 
   it('asks for the file’s own size and length too when told, each a number or none', async () => {

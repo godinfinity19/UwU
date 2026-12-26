@@ -1,5 +1,6 @@
 import type { MessageKey } from '@/lib/messages';
 
+import type { NotMadeWhy } from './not-made';
 import type { ClipsQuality } from './quality';
 import type { RunFormat, StoryStyle } from './stories';
 
@@ -17,8 +18,17 @@ export type FileFacts = { readonly name: string; readonly sizeBytes: number; rea
 /** A video of a connected account, as a page shows it. */
 export type FoundVideo = { readonly videoId: string; readonly accountId: string; readonly title: string; readonly picture: string | null };
 
+/** A video named by its link or on the channel's list: the person's own word for which one, before any file is brought. */
+export type ChosenVideo = FoundVideo & { readonly seconds: number | null };
+
 /** A video picked from the channel's list (ADR-215): its file is Google's to hand over, so it is named by its row alone. */
-export type PickedVideo = FoundVideo & { readonly rowId: string; readonly seconds: number | null };
+export type PickedVideo = ChosenVideo & { readonly rowId: string };
+
+/** Why the video a link names is not taken: another channel made it, YouTube shows none, or it cannot be made. */
+export type LinkRefusal = 'not-yours' | 'not-found' | NotMadeWhy;
+
+/** Whose video a pasted link names, as YouTube says it. */
+export type LinkAnswer = { readonly state: 'yours'; readonly video: ChosenVideo } | { readonly state: 'refused'; readonly why: LinkRefusal };
 
 /** Why no video was taken: none fits, only a length does, or more than one. */
 export type FindRefusal = 'none' | 'length' | 'many';
