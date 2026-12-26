@@ -24837,3 +24837,52 @@ entries:
     evidence: >-
       ADR-240, consequences.
 ```
+
+## 2026-12-26 · claude/our-servers · the release went live, and the check before the API's move was wrong
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The first Deploy of the joined release took 19 min 38 s, all ten jobs green, and both hosts name its commit.
+    why: >-
+      The jobs' time limits had been raised on an estimate; this is the first number from GitHub's own machine.
+    evidence: >-
+      Deploy 51909266651; d4e5f55a on both hosts since 06:47 UTC, the gates about 16 minutes of it.
+  - kind: mistake
+    what: >-
+      The check that our server's vault key opens what is sealed answered no on every real database.
+    why: >-
+      It sorted the connected accounts by a column the table does not have. Its tests ran on a stand-in that takes any
+      column, and the test's own rows carried the wrong name. The rehearsals on the server could not show it, because
+      only the Worker's signed question gets the answer.
+    evidence: >-
+      ISSUES BUG-122, CL-346 and ME-401; on a real data service the old query is refused with 42703 and the mended one
+      answers 200.
+  - kind: decision
+    what: >-
+      A test reads every column, function and argument the code names in its queries and holds them to the schema after
+      every migration.
+    why: >-
+      The typed client takes any string where a column goes, so neither the compiler nor the stand-in could say. Mending
+      the one line would have left the class open.
+    evidence: >-
+      src/test/sql/queries-fit-the-schema.test.ts; it found this one fault in the whole source, and three names broken
+      on purpose turned it red. It does not read a query whose table is worked out at run time, of which there is one.
+  - kind: rejected
+    what: >-
+      Moving the API anyway, by hand, since the key itself is known to be right.
+    why: >-
+      The switch asks that question so that nobody has to be right about the key. Going round a guard on the day it first
+      speaks would leave it untried for the day it matters.
+    evidence: >-
+      The Switch workflow was not asked for; the second release carries the mend.
+  - kind: decision
+    what: >-
+      The privacy policy names the dashboard among what our servers in Germany run, only while they do.
+    why: >-
+      The owner agreed to the sentence for once the API has moved. Read from the same setting that moves it, the page is
+      true on the minute of the move and on the minute of a way back.
+    evidence: >-
+      app/(site)/privacy/data-home.ts and four cases in legal-pages.test.tsx.
+```
