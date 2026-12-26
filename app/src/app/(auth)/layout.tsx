@@ -1,4 +1,5 @@
 import { AuthAsidePanel, AuthFooterBar, AuthHeaderBar } from './_components/AuthBits';
+import { PageOutlet } from '@/components/shell/PageOutlet';
 import { readLocale } from '@/lib/locale-server';
 import { PrefsProvider } from '@/lib/prefs';
 import { appUrl } from '@/lib/urls';
@@ -31,7 +32,7 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
         {/* Centered elevated form card */}
         <main className="relative z-10 flex flex-1 items-center justify-center py-3">
           <div className="sheet w-full max-w-[440px] rounded-card p-6 sm:px-8 sm:py-6">
-            {children}
+            <PageOutlet>{children}</PageOutlet>
           </div>
         </main>
 

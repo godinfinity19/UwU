@@ -14,6 +14,7 @@ import { ScrollProgress } from '@/components/motion/ScrollProgress';
 import { CommandPalette } from '@/components/shell/CommandPalette';
 import { MobileNav } from '@/components/shell/MobileNav';
 import { Overlays } from '@/components/shell/Overlays';
+import { PageOutlet } from '@/components/shell/PageOutlet';
 import { Sidebar } from '@/components/shell/Sidebar';
 import { Topbar } from '@/components/shell/Topbar';
 import { UploadProvider, type UploadsInitial } from '@/components/uploads/upload-provider';
@@ -106,7 +107,7 @@ export function DashboardShell({
               <div className="flex min-w-0 flex-1 flex-col">
                 <Topbar onOpenPalette={() => setPaletteOpen(true)} activeOrg={activeOrg} orgs={orgs} platformAdmin={platformAdmin} />
                 <main id="main" className="mx-auto flex w-full max-w-content flex-1 flex-col gap-5 px-4 pb-24 pt-4 lg:px-8 lg:pb-16 lg:pt-6">
-                  {children}
+                  <PageOutlet>{children}</PageOutlet>
                 </main>
                 <MobileNav />
               </div>
