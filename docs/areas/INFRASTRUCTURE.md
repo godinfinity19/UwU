@@ -66,6 +66,7 @@ Cloudflare Worker and a server of ours, and code that is right in one can be wro
 | `app/src/lib/env.ts`, `app/src/lib/served-by.ts`, `app/src/middleware.ts` | Settings, which home this is, and the way each host's requests go |
 | `app/src/app/api/edge`, `app/src/app/api/health`, `app/src/app/api/internal`, `app/src/app/api/live`, `app/src/app/api/monitoring` | Their routes |
 | `infra/api` | Our server's container, its releases and its settings |
+| `infra/host` | What Docker itself is told on our server: how it ends its containers, how large a log may grow |
 | `app/wrangler.jsonc`, `app/wrangler.production.jsonc`, `app/open-next.config.ts`, `app/next.config.mjs` | What each Worker is given, and how the app is built for it |
 | `.github/workflows`, `.semgrep`, `app/scripts`, `scripts` | Deploy, Switch, the scans, and the gates before a push |
 
@@ -80,6 +81,7 @@ table, and the longer path wins.
 
 - **Every area:** a new limit or header here is felt everywhere.
 - **Its state today, with who waits for what:** `REMASTER-PLAN/HANDOFF.md`. Runbooks: `infra/api/README.md`,
+  `infra/host/README.md`,
   `infra/database/README.md`, `docs/OWNER_TASKS.md`.
 - **Traps:** search `ISSUES.md` §3 for `Cloudflare Workers`, `OpenNext`, `الـWorker`, `wrangler dev` and `Sentry`.
 
@@ -87,7 +89,7 @@ table, and the longer path wins.
 
 - `cd app && npx vitest run src/lib/{net,live,origin,edge,guardrails,observability,health} origin/`, then `npm run
   typecheck`, which reads the Worker's entry too.
-- Scripts, workflows, Wrangler files and `infra/api`: `npm run deploy:test` in `app/`.
+- Scripts, workflows, Wrangler files, `infra/api` and `infra/host`: `npm run deploy:test` in `app/`.
 - What leans on the runtime: `npm run cf:build`, then the bundle under `wrangler dev --local`.
 - Before a push: `npm run source:check` and `npm run memory`.
 - After a deploy: `/api/health` on both hosts says the commit you deployed.
