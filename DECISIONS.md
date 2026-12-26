@@ -5934,6 +5934,33 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 - Consequences: a version of n8n is tried on a copy of a server's data before it is released to that server (`W-337`).
   What still waits for a person's hands on a host is `W-361`, and its steps are in `docs/areas/CUSTOMER-SERVERS.md`.
 
+## ADR-238: the minute settles the runs nobody watches, inside the health check
+
+- Date: 2026-12-26. Status: accepted, by the owner's order of 25 December to try the whole and mend what it shows.
+- Context: a run's row learns where the run stands from a page that follows it (ADR-169) or from the automation whose
+  job it is (ADR-142). The first real video on our own server was started with no page. It ended after 6 min 45 s with
+  three clips, and its row went on saying `running` (`BUG-123`). A customer who closes the page is in the same place:
+  the clips are kept on the engine, and the dashboard's numbers, the "a run is going" question (ADR-216) and a server's
+  drain (ADR-200) read a run that is over.
+- Decision:
+  1. **After a batch of engines is checked, the ones that answered are asked about the runs of ours that are open and
+     that nobody has heard of for a minute and a half** (`lib/runs/settle.ts`, called by `/api/internal/health`). The
+     answer is kept through the same two functions a page's read uses, so a failure is told and the page is told too.
+  2. **Bounded on every side:** nine runs a batch and a minute, in turns, so one that never answers holds up no other;
+     a run nobody has heard of for seven days is left alone; an engine that is not `connected` is not asked.
+  3. **A door that says "not found" ends nothing.** It can mean the run is gone or that the workflow is switched off, and
+     the row stays as it was.
+- Extends ADR-091 rule 5, ADR-142 and ADR-169. Rejected:
+  - **A lane of its own in the Worker's minute:** a new address would fail between a release of the Worker and the
+    install of the same release on our server, once a minute, and each failure is a mail. The health check already goes
+    to the very engines that have to be asked, in batches, with its own way of being tried again.
+  - **The media service's own reports (`W-178`):** quicker and cheaper, and it needs an address and a key placed on every
+    engine's server, which waits for the owner's word. The minute stays right when a report is lost, so it is wanted
+    either way.
+  - **Asking when somebody opens the Processing page:** the drain and an automation read the row with nobody there.
+- Consequences: a run whose page was closed is settled within about two minutes of its end. An engine is asked one
+  short question more for each open run of ours every other minute.
+
 ## ADR-240: the product is divided into areas, each with one document, and the map of them is a contract the gate reads
 
 - Date: 2026-12-25. Status: accepted, the owner's order of that day (12:18 Cairo). Documents and one check; nothing a

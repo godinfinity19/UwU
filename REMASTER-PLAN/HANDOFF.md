@@ -6,11 +6,12 @@
 >   anything is filmed or sent to Google. Never say the plan is applied for what is only built, and never ask them to
 >   explain it again. **How to choose, and how to take a request:** `CLAUDE.md` §14 and §16, the three principle files
 >   (ADR-232) and the document of the area you touch (`docs/PRODUCT.md`, "The areas", ADR-240).
-> - **Live:** both hosts on `aa9a7a7e` (PR 158) since 09:54 Cairo, and on this release once it is deployed; `/api/health`
->   names the commit. The
+> - **Live:** both hosts on `852263cc` (PR 159) since 11:19 Cairo on 26 December, and on this release once it is deployed;
+>   `/api/health` names the commit. The
 >   database, sign-in and files are on our own PostgreSQL at OVH since 03:58 Cairo on 25 December, its services at stack
 >   18, with every migration to `0060`; copies leave encrypted every hour and every night, the engines' own data in them.
->   Media 0.20.0 on both engines. Rust Ops watches and knows no server. The dashboard and the
+>   Media 0.20.0 on both engines, through which a real video of 46 minutes went to three clips that day (no page, nothing
+>   published); the next media install carries `CL-349`'s step of the workflow. Rust Ops watches and knows no server. The dashboard and the
 >   API answer from the same server since 08:25 UTC on 26 December, after a drill in which it was taken away and the
 >   site came back to the Worker by itself; the public site stays with the Worker. Vault Runtime works
 >   next to customer zero's engine since 08:41 UTC that day. Rust Agent was walked
@@ -23,8 +24,8 @@
 > | `DATABASE_PHASE` | `own` | our own database; the way back loses what was written since, at the owner's word alone |
 > | `API_HOME` | `ovh` | the signed-in product is answered by our server (ADR-233); turned only by the Switch workflow, and `worker` is the way back at any time, about a minute and a half, nothing lost |
 > | `STATUS_CACHE_URL` | `redis://uwu@redis:6379`, in the server's `settings.env` alone | the dashboard's summary through Redis (ADR-235), on since 08:40 UTC on 26 December; empty turns it off, with `install.sh --again` |
-> | `VAULT_CALL_DOOR` | `1`, in the server's `settings.env` alone | the door of the vault's functions (ADR-234), open since 08:41 UTC on 26 December to one consumer, customer zero's engine: `vault://media/analyze`, 300 calls within 90 days |
-> | `OPS_COMMAND_KEY`, `OPS_START_FENCE`, `OPS_RELEASE_KEY`, `OPS_AGENT_DOOR` | unset | Rust Ops and Rust Agent, on our own server after the API's move, in this order (ADR-236, ADR-237) |
+> | `VAULT_CALL_DOOR` | `1`, sealed on our own server alone | the door of the vault's functions (ADR-234), open since 08:41 UTC on 26 December to one consumer, customer zero's engine: `vault://media/analyze`, 300 calls within 90 days |
+> | `OPS_COMMAND_KEY`, `OPS_START_FENCE`, `OPS_RELEASE_KEY`, `OPS_AGENT_DOOR` | set, sealed on our own server alone | Rust Ops and Rust Agent (ADR-236, ADR-237), open since 08:53 UTC on 26 December; the release key was made on that server and never leaves it. No server is listed |
 > | `OPS_REINSTALL`, `OPS_REGISTRY_READER` | unset | the first waits for `W-220` and `W-276`; the second for a private image |
 > | `GOOGLE_SIGN_IN` (the stack's) | `false` | sign-in with Google, after its return address is added (`INF-30`) |
 > | `DOOR_TRIALS` | nobody | the two closed YouTube ways (`PRD-69`, `PRD-72`) |
@@ -32,9 +33,9 @@
 > - **Migrations:** applied: `0032` to `0060`, each after a fresh copy, run as `postgres` on our own server, its check after
 >   it and its undo ready. The next is `0061`. `0046` is undone before any build older than `29ade220` is put back; the
 >   undo of `0054` gives back all but comments and spacing in two functions.
-> - **Next, in order:** the agent's doors; a video of the
->   channel through to clips; every release's archive for our server goes in after its Deploy (`infra/api/README.md`); the plan against reality the second time (the first is
->   `docs/research/2026-12-26-plan-against-reality.md`); then the filming and the letter.
+> - **Next, in order:** every release's archive for our server goes in after its Deploy (`infra/api/README.md`), this one's
+>   too; the owner's own look at a signed-in page and a video through the page itself; then the filming and the letter. The
+>   plan was held against reality twice (`docs/research/2026-12-26-plan-against-reality.md` and its second look, `-2`).
 > - **If our server is lost:** a new one takes the stack and the last copy (`infra/database/README.md`), which opens only
 >   with the owner's backup key. The key that opens the sealed values, `TOKEN_ENCRYPTION_KEY`, is a secret of the Worker,
 >   which does not give it back, and of that server. It stays on the Worker until the owner keeps a copy of their own

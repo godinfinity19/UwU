@@ -79,7 +79,8 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
     api/auth/signout       clears the session on both hosts
     api/live/ticket        a one-minute ticket for the page's live socket, behind the page's own gate (ADR-091)
     api/internal/health    the minute's health check — called in process by the Worker's entry only (404 from outside),
-                           like its neighbours publishing, automation, handover and vault
+                           like its neighbours publishing, automation, handover and vault; the engines that answered
+                           are then asked about the runs nobody watches (`lib/runs/settle.ts`, ADR-238)
     api/internal/handover  the minute's parts of a server's handover: its intake reported frozen (ADR-199), its work
                            under way drained (ADR-200); and what only an agent's
                            silence tells of its server, told (ADR-206, ADR-237)
