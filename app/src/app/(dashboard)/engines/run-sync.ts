@@ -68,7 +68,7 @@ function reasonOf(run: EngineRunSummary): { readonly error?: string | null } {
 
 /** The installs of a connection by their workflow at the engine. A run synced without its install would lose the link it has. */
 async function installsByWorkflow(s: Session, connectionId: string): Promise<ReadonlyMap<string, string> | Failure> {
-  const { data, error } = await s.supabase.from('workflow_installs').select('id, engine_workflow_id').eq('org_id', s.orgId).eq('connection_id', connectionId);
+  const { data, error } = await s.supabase.from('workflow_installs').select('id, engine_workflow_id').eq('org_id', s.orgId).eq('connection_id', connectionId).neq('status', 'removed');
   if (error) return readFailed('runs sync', 'workflow_installs', error);
   return new Map((data ?? []).flatMap((i) => (i.engine_workflow_id ? [[i.engine_workflow_id, i.id] as const] : [])));
 }
