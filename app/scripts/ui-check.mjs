@@ -260,7 +260,7 @@ function pageUrls(locale) {
   const inside = `${clipsPreview(locale)}&country=DE`;
   // its one field and its last screen, in every state an address opens (ADR-173)
   const states = [
-    ...['idle', 'looking', 'found', 'refused', 'nochannel', 'sample'].map((field) => `field=${field}`),
+    ...['idle', 'looking', 'found', 'refused', 'reading', 'notyours', 'chosen', 'nochannel', 'sample'].map((field) => `field=${field}`),
     ...['uploading', 'stopped', 'needsfile', 'unreachable', 'processing', 'sample'].map((last) => `last=${last}`),
     // the automatic way, open as for a workspace that tries it: a video picked from the channel, and those on their way
     ...['picked', 'waits'].map((field) => `country=DE&trial=automatic&field=${field}`),

@@ -168,6 +168,18 @@ describe('a link that is refused', () => {
     expect(state.calls).toHaveLength(1);
   });
 
+  it('leaves nothing behind when it is not theirs: no row, no line in a log, and no word of it in the answer', async () => {
+    const logged = (['log', 'info', 'warn', 'error'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => undefined));
+    state.shown = { [ACCOUNT_A]: { channel: channelIdOf(FOREIGN_ACCOUNT), title: 'A stranger’s video' } };
+    expect(await read()).toEqual({ state: 'refused', why: 'not-yours' });
+    expect(state.db.queries.map((query) => query.op)).toEqual(['select']);
+    expect(state.told).toEqual([]);
+    for (const line of logged) {
+      expect(line).not.toHaveBeenCalled();
+      line.mockRestore();
+    }
+  });
+
   it('says it was not found when no channel was shown it', async () => {
     state.shown = {};
     expect(await read()).toEqual({ state: 'refused', why: 'not-found' });
@@ -205,6 +217,7 @@ describe('a link nobody could judge', () => {
     state.refused = { [ACCOUNT_A]: { status: 403, reason: 'quotaExceeded' } };
     expect(await read()).toEqual(fail('pub.err.limit'));
     expect(state.told).toEqual([expect.objectContaining({ site: 'youtube.link', line: expect.stringContaining('quotaExceeded') })]);
+    expect(state.told[0]?.line).not.toContain(VIDEO);
   });
 
   it('goes on to a channel that can ask when the first one’s sign-in has ended', async () => {

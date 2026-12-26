@@ -41,7 +41,7 @@ import { AutomationTab, SettingsTab } from './other-tabs';
 import type { AccountsState } from './setup-parts';
 import { Slogan } from './slogan';
 import { focusField, type SourceFieldProps } from './source-field';
-import type { FieldState } from './source-field-model';
+import { takenFromList, type FieldState } from './source-field-model';
 import { TakeoutWindow } from './takeout/takeout-window';
 import { useGoogleWay } from './use-google-way';
 import { useOneVideo } from './use-one-video';
@@ -146,18 +146,16 @@ export function LongToShortsView({
   // the one video being added: which connection it is made on, and what it becomes
   const [chosen, setChosen] = useState<string>(connections[0]?.id ?? '');
   const [mode, setMode] = useState<RunFormat>('clips');
-  // a video picked on the channel's tab, until the field lets it go: the field is mounted with its tab
-  const [picked, setPicked] = useState<PickedVideo | null>(back?.picked ?? null);
   const [said, setSaid] = useState<ConsentOutcome | null>(back?.outcome ?? null);
   const isOpen = useDoorOpen();
-  const mayPick = can(useRole(), 'workflows.manage') && isOpen('automatic');
+  const mayStart = can(useRole(), 'workflows.manage');
   const googleWay = useGoogleWay(library.length);
   const video = useOneVideo({
     connections,
     chosen,
     mode,
+    first: back?.picked ? { kind: 'picked', video: back.picked } : null,
     onWaiting: () => {
-      setPicked(null);
       setSaid(null);
       googleWay.refresh();
     },
@@ -225,11 +223,20 @@ export function LongToShortsView({
     requestAnimationFrame(() => requestAnimationFrame(focusField));
   };
 
+  const takeListed = (listed: PickedVideo) => {
+    video.keep(takenFromList(listed, isOpen('automatic')));
+    setTab('add');
+    // the field is there once its tab is drawn
+    requestAnimationFrame(() => requestAnimationFrame(focusField));
+  };
+
   const field: SourceFieldProps = {
     inside,
     noChannel: video.noChannel,
     sample: video.sample,
     find: video.find,
+    readLink: video.readLink,
+    checkFile: video.checkFile,
     made: { format: mode, count: video.draft.count },
     failure: video.failure,
     cure: curedBySetUp(video.failure) ? (
@@ -242,10 +249,8 @@ export function LongToShortsView({
       />
     ) : undefined,
     busy: video.busy,
-    onReady: (ready) => {
-      if (ready?.kind !== 'picked') setPicked(null);
-      video.onReady(ready);
-    },
+    onReady: video.onReady,
+    onKept: video.keep,
     onProcess: () => void video.process(),
     onCustomise: () => setCustomising(true),
     onChannel: () => setTab('channel'),
@@ -253,7 +258,7 @@ export function LongToShortsView({
     onSampleRemoved: video.dropSample,
     onArchive: setArchive,
     // a field mounted afresh after a start is empty
-    initial: picked ? { kind: 'picked', video: picked } : video.fieldTurn === 0 ? fieldInitial : undefined,
+    initial: video.kept ?? (video.fieldTurn === 0 ? fieldInitial : undefined),
   };
 
   return (
@@ -311,15 +316,7 @@ export function LongToShortsView({
             {tab === 'channel' ? (
               <ChannelVideos
                 onOpen={setDetails}
-                onPick={
-                  mayPick
-                    ? (chosenVideo) => {
-                        setPicked(chosenVideo);
-                        setTab('add');
-                        requestAnimationFrame(() => requestAnimationFrame(focusField));
-                      }
-                    : null
-                }
+                onPick={mayStart ? takeListed : null}
               />
             ) : null}
             {tab === 'automation' ? <AutomationTab installId={firstSetUp} onChannel={() => setTab('channel')} /> : null}

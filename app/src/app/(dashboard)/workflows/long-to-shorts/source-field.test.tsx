@@ -10,8 +10,8 @@ import { OpenDoors } from '@/lib/templates/content-repost/open-doors';
 import { PlatformTheme } from '@/components/platforms/PlatformTheme';
 
 import { SourceField, type SourceFieldProps } from './source-field';
-import { Holds } from './source-field-faces';
-import type { FieldState } from './source-field-model';
+import { WayFace, type OwnRow } from './source-field-faces';
+import { waitingForFile, type FieldState } from './source-field-model';
 
 type Locale = 'en' | 'ar';
 const LOCALES = ['en', 'ar'] as const;
@@ -23,10 +23,13 @@ const PROPS: SourceFieldProps = {
   noChannel: false,
   sample: null,
   find: async () => fail('clips.err.engine'),
+  readLink: async () => fail('clips.err.engine'),
+  checkFile: async () => fail('clips.err.engine'),
   made: { format: 'clips', count: 5 },
   failure: null,
   busy: false,
   onReady: none,
+  onKept: none,
   onProcess: none,
   onCustomise: none,
   onChannel: none,
@@ -44,6 +47,11 @@ const FOUND: FieldState = {
 };
 const LOOKING: FieldState = { kind: 'looking', name: 'holiday.mp4' };
 const REFUSED: FieldState = { kind: 'refused', failure: fail('lts.refuse.many') };
+const LINK = 'https://www.youtube.com/watch?v=abc123def45';
+const VIDEO = { videoId: 'abc123def45', accountId: 'account-1', title: 'A day by the sea', picture: '/brand/sea.webp', seconds: 2776 };
+const CHOSEN: FieldState = waitingForFile(VIDEO);
+const READING: FieldState = { kind: 'reading', link: LINK };
+const NOT_THEIRS: FieldState = { kind: 'refused', failure: fail('lts.link.notYours'), link: LINK };
 const SAMPLE = { title: 'The sample talk', picture: null, fileName: 'sample.mp4' };
 
 /** React escapes these in text; the words are compared as they are read. */
@@ -73,6 +81,9 @@ const STATES: readonly { readonly name: string; readonly props: Partial<SourceFi
   { name: 'looking', props: { initial: LOOKING } },
   { name: 'found', props: { initial: FOUND } },
   { name: 'refused', props: { initial: REFUSED } },
+  { name: 'reading a link', props: { initial: READING } },
+  { name: 'a refused link', props: { initial: NOT_THEIRS } },
+  { name: 'waiting for its file', props: { initial: CHOSEN } },
   { name: 'sample', props: { sample: SAMPLE } },
   { name: 'no channel', props: { noChannel: true } },
 ];
@@ -221,35 +232,112 @@ describe('the one field', () => {
     }
   });
 
-  it('has no text or link input in any state', () => {
+  it('has one place for a link while it waits for a video, and none once it holds one', () => {
     for (const { name, props } of STATES) {
       for (const locale of LOCALES) {
         const html = markup({ inside: true, ...props }, locale);
-        const inputs = html.match(/<input[^>]*>/g) ?? [];
+        const texts = (html.match(/<input[^>]*>/g) ?? []).filter((input) => !input.includes('type="file"'));
 
-        expect(inputs, name).toHaveLength(1);
-        expect(inputs[0], name).toContain('type="file"');
+        expect(texts, name).toHaveLength(['idle', 'refused', 'reading a link', 'a refused link', 'no channel'].includes(name) ? 1 : 0);
         expect(html, name).not.toContain('<textarea');
       }
     }
   });
 });
 
+describe('the place for a link', () => {
+  const textOf = (html: string): string => html.match(/<input[^>]*type="text"[^>]*>/)?.[0] ?? '';
+  const idOf = (tag: string, attribute: string): string => tag.match(new RegExp(`${attribute}="([^"]*)"`))?.[1] ?? '';
+
+  it('is named by words of its own, and says that nothing is downloaded', () => {
+    for (const locale of LOCALES) {
+      const html = markup({}, locale);
+      const input = textOf(html);
+      const said = idOf(input, 'aria-describedby').split(' ');
+
+      expect(html).toContain(`<label for="${idOf(input, 'id')}" class="sr-only">${MESSAGES[locale]['lts.field.link']}</label>`);
+      expect(html).toMatch(new RegExp(`<p id="${said.at(-1)}"[^>]*>${MESSAGES[locale]['lts.field.linkNote']}</p>`));
+      expect(input).not.toContain('aria-invalid');
+    }
+  });
+
+  it('offers the file button while it is empty, and the check while a link is being read', () => {
+    expect(markup()).toContain(EN['lts.field.file']);
+    expect(markup()).not.toContain(EN['lts.field.linkCheck']);
+
+    const reading = markup({ initial: READING });
+    expect(textOf(reading)).toContain(`value="${LINK}"`);
+    expect(reading).toContain(EN['lts.field.reading']);
+    expect(reading).toMatch(new RegExp(`<button[^>]*aria-busy="true"[^>]*>.*?${EN['lts.field.linkCheck']}`));
+    expect(processButton(reading)).toContain('aria-disabled="true"');
+  });
+
+  it('keeps a refused link in the text, marked, with the reason above it and the file button beside it', () => {
+    for (const locale of LOCALES) {
+      const html = markup({ initial: NOT_THEIRS }, locale);
+
+      expect(textOf(html)).toContain(`value="${LINK}"`);
+      expect(textOf(html)).toContain('aria-invalid="true"');
+      expect(html).toContain(MESSAGES[locale]['lts.link.notYours']);
+      expect(html).toContain(MESSAGES[locale]['lts.field.file']);
+    }
+  });
+
+  it('is shut while no channel is connected', () => {
+    expect(textOf(markup({ noChannel: true }))).toContain('disabled=""');
+  });
+});
+
+describe('a video named before its file', () => {
+  it('stands with its picture, title and length, asks for its file, and is not ready', () => {
+    for (const locale of LOCALES) {
+      const html = markup({ initial: CHOSEN }, locale);
+
+      for (const words of ['A day by the sea', 'src="/brand/sea.webp"', '46:16', MESSAGES[locale]['lts.field.needsFile'], MESSAGES[locale]['lts.field.file'], MESSAGES[locale]['lts.field.removePicked']]) {
+        expect(html).toContain(words);
+      }
+      expect(html).toContain('data-field-button="file"');
+      expect(html).toContain('data-way-face="upload"');
+      expect(html).not.toContain(MESSAGES[locale]['lts.customise']);
+      expect(processButton(html, locale)).toContain('aria-disabled="true"');
+    }
+  });
+
+  it('stays on the field while a file is held to it, and when the file is another video’s', () => {
+    const checking = markup({ initial: { kind: 'looking', name: 'holiday.mp4', chosen: VIDEO } });
+    expect(checking).toContain('A day by the sea');
+    expect(checking).toContain(EN['lts.field.checking']);
+    expect(checking).not.toContain('holiday.mp4');
+
+    const refused = markup({ initial: waitingForFile(VIDEO, fail('clips.err.fileMismatch')) });
+    expect(refused).toContain('A day by the sea');
+    expect(refused).toContain(EN['clips.err.fileMismatch']);
+    expect(refused).toContain('data-field-button="file"');
+  });
+
+  it('names a video without a title, and prints no length where none is known', () => {
+    const html = markup({ initial: waitingForFile({ ...VIDEO, title: '', seconds: null }) });
+
+    expect(html).toContain(EN['lts.channel.untitled']);
+    expect(html).not.toContain('0:00');
+  });
+});
+
 describe('what a chosen way holds', () => {
-  const holds = (way: DoorId, noChannel = false, locale: Locale = 'en'): string =>
-    render(<Holds holds={way} shown={way} view={{ kind: 'idle' }} sample={null} noChannel={noChannel} onShow={none} onFile={none} onArchive={none} onChannel={none} onRemove={none} />, locale);
+  const holds = (way: OwnRow, locale: Locale = 'en'): string => render(<WayFace way={way} noChannel={false} onArchive={none} onChannel={none} />, locale);
   const locked = (html: string): number => (html.match(/<button[^>]*aria-disabled="true"/g) ?? []).length;
 
   it('offers a file for the upload, unless there is no channel to find it on', () => {
-    expect(holds('upload')).toContain(EN['lts.field.file']);
-    expect(locked(holds('upload'))).toBe(0);
-    expect(locked(holds('upload', true))).toBe(1);
+    // the start's own button is the other one that is locked while the field is empty
+    expect(markup()).toContain(EN['lts.field.file']);
+    expect(locked(markup())).toBe(1);
+    expect(locked(markup({ noChannel: true }))).toBe(2);
   });
 
   it('shows an unbuilt way locked and badged', () => {
     for (const locale of LOCALES) {
-      const channel = holds('automatic', false, locale);
-      const archive = holds('takeout', false, locale);
+      const channel = holds('automatic', locale);
+      const archive = holds('takeout', locale);
 
       expect(channel).toContain(MESSAGES[locale]['lts.field.channel']);
       expect(archive).toContain(MESSAGES[locale]['lts.field.archive']);
@@ -302,23 +390,23 @@ describe('a way one workspace tries before everyone', () => {
 });
 
 describe('the Google Takeout way, once open', () => {
-  const opened = (holds: DoorId, locale: Locale = 'en'): string =>
+  const opened = (locale: Locale): string =>
     render(
       <OpenDoors trial={['takeout']}>
-        <Holds holds={holds} shown={holds} view={{ kind: 'idle' }} sample={null} noChannel={false} onShow={none} onFile={none} onArchive={none} onChannel={none} onRemove={none} />
+        <WayFace way="takeout" noChannel={false} onArchive={none} onChannel={none} />
       </OpenDoors>,
       locale,
     );
 
   it.each(LOCALES)('takes an archive by the field’s own button (%s)', (locale) => {
-    const html = opened('takeout', locale);
+    const html = opened(locale);
 
     expect(html).toContain(MESSAGES[locale]['lts.field.archive']);
     expect(html).not.toContain('aria-disabled="true"');
   });
 
   it.each(LOCALES)('names the file on a phone, where nothing can be dropped (%s)', (locale) => {
-    expect(opened('takeout', locale)).toContain(MESSAGES[locale]['lts.field.archivePhone']);
+    expect(opened(locale)).toContain(MESSAGES[locale]['lts.field.archivePhone']);
   });
 
   it('has a chooser for zip files only, several at once, and only once the way is open', () => {

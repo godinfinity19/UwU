@@ -15,7 +15,7 @@ import { canProcess, hasNoChannel, targetOf } from './add-model';
 import { useChoices, videoChoices } from './customise-model';
 import type { AccountsState } from './setup-parts';
 import type { SampleVideo } from './source-field';
-import type { FieldReady } from './source-field-model';
+import type { FieldReady, KeptState } from './source-field-model';
 
 /** What a start answers when the server no longer has the sample's file. */
 const SAMPLE_GONE: MessageKey = 'lts.sample.gone';
@@ -32,19 +32,22 @@ type Start = { readonly installId: string; readonly video: StartVideo | { readon
  * ── One video, from its file to its run ─────────────────────────────────────
  *
  * What the page knows about the one video being added, kept here by the page so it outlasts the band that draws it:
- * the chosen connection's install, the accounts (read once), the choices, the sample, what the field holds, and the
- * start. The field reports what there is to start on; this starts it and begins its upload. A video that already has a
+ * the chosen connection's install, the accounts (read once), the choices, the sample, what the field holds, a video
+ * named before its file, and the start. The field reports what there is to start on; this starts it and begins its upload. A video that already has a
  * run is a question the page asks in a window of its own, and only the person's press there starts another.
  */
 export function useOneVideo({
   connections,
   chosen,
   mode,
+  first,
   onWaiting,
 }: {
   connections: readonly EngineConnection[];
   chosen: string;
   mode: RunFormat;
+  /** a video the page opens with: the one the person came back from Google for; null otherwise */
+  first: KeptState | null;
   /** a picked video was taken: it waits for Google, and its run starts by itself */
   onWaiting: () => void;
 }) {
@@ -57,6 +60,8 @@ export function useOneVideo({
   const [accounts, setAccounts] = useState<AccountsState>({ state: 'reading' });
   const [draft, change] = useChoices(install?.id ?? null, mode, accounts);
   const [ready, setReady] = useState<FieldReady | null>(null);
+  /** a video named before its file, or picked: the field leaves with its tab, and opens on it again */
+  const [kept, keep] = useState<KeptState | null>(first);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [starting, setStarting] = useState(false);
   const [question, setQuestion] = useState<Start | null>(null);
@@ -106,6 +111,12 @@ export function useOneVideo({
     if (!sampleWent) setFailure(null);
   };
 
+  /** The field mounted afresh, with nothing in it. */
+  const clearField = (): void => {
+    keep(null);
+    setFieldTurn((turn) => turn + 1);
+  };
+
   /** What the field holds, as a start; null while there is nothing that can start. */
   const startOf = (): Start | null => {
     if (!install || !ready || !canProcess(true, accounts, false)) return null;
@@ -139,7 +150,7 @@ export function useOneVideo({
       }
       if ('jobId' in res.value) {
         onWaiting();
-        setFieldTurn((turn) => turn + 1);
+        clearField();
         return;
       }
       // the upload begins from the file already chosen, before anything that holds it can leave
@@ -147,7 +158,7 @@ export function useOneVideo({
       startedAs.current = { runId: res.value.runId, count: start.choices.count };
       uploads.show(res.value.runId);
       retry();
-      setFieldTurn((turn) => turn + 1);
+      clearField();
     } catch (error) {
       setFailure(fail(isFromEarlierBuild(error) ? 'err.stale.body' : 'err.unanswered'));
       // said on the page; thrown on so the error tracker hears of it
@@ -174,11 +185,15 @@ export function useOneVideo({
     accounts,
     noChannel: hasNoChannel(accounts),
     find: source.find,
+    readLink: source.readLink,
+    checkFile: source.checkFile,
     draft,
     change,
     sample: sample?.installId === sampleInstall ? sample.video : null,
     dropSample: (): void => setSample(null),
     onReady,
+    kept,
+    keep,
     failure,
     clearFailure: (): void => setFailure(null),
     /** there is something to start on and it cannot start yet: the accounts are being read, or a start is on its way */

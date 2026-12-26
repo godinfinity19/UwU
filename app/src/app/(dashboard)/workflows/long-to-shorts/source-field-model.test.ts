@@ -16,6 +16,7 @@ import {
   readyOf,
   searchFor,
   sentenceOf,
+  takenFromList,
   takesFile,
   wayOf,
   type FieldState,
@@ -201,6 +202,19 @@ const wrongFile: FieldState = { kind: 'chosen', video: named, failure: fail('cli
 const checkingState: FieldState = { kind: 'looking', name: 'my video.mp4', chosen: named };
 const provenState: FieldState = { kind: 'found', file, facts, video, chosen: named };
 const readingState: FieldState = { kind: 'reading', link: 'https://youtu.be/abc123def45' };
+
+describe('a video taken from the channel’s list', () => {
+  const listed = { rowId: 'row-1', videoId: 'dQw4w9WgXcQ', accountId: 'account-1', title: 'A day by the sea', picture: null, seconds: 2776 };
+
+  it('waits for its file, as one named by a link does', () => {
+    const { rowId: _rowId, ...named } = listed;
+    expect(takenFromList(listed, false)).toEqual({ kind: 'chosen', video: named, failure: null });
+  });
+
+  it('needs none where Google hands it over', () => {
+    expect(takenFromList(listed, true)).toEqual({ kind: 'picked', video: listed });
+  });
+});
 
 describe('a video chosen before its file', () => {
   it('is nothing to start on until its file has come', () => {

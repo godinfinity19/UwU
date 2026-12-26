@@ -434,6 +434,14 @@ describe("what the code reads and deletes of a person's channel, said in full (P
       },
     },
     {
+      does: 'asks YouTube whose video a pasted link names, and keeps nothing of one that is not theirs (`linked-video.test.ts`)',
+      on: PRIVACY,
+      words: {
+        en: 'We do not read your followers or your messages. When you paste a video\'s link, we ask YouTube whose it is and whether we can make clips from it, and we keep nothing about a video that is not yours.',
+        ar: 'لا نقرأ متابعيك ولا رسائلك. وعندما تلصق رابط فيديو، نسأل YouTube لمن هو وهل يمكن أن نصنع منه مقاطع، ولا نحتفظ بشيء عن فيديو ليس لك.',
+      },
+    },
+    {
       does: 'hands a video’s public picture on and keeps none of it',
       on: PRIVACY,
       words: {

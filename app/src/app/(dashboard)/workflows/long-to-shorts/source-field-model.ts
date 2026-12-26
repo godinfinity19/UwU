@@ -60,7 +60,7 @@ export function chosenOf(state: FieldState): ChosenVideo | null {
 }
 
 /** A video named, and its file still to come. */
-export const waitingForFile = (video: ChosenVideo, failure: Failure | null = null): FieldState => ({ kind: 'chosen', video, failure });
+export const waitingForFile = (video: ChosenVideo, failure: Failure | null = null): Extract<FieldState, { kind: 'chosen' }> => ({ kind: 'chosen', video, failure });
 
 /** What the field holds once what it holds is put down: the file goes before the video it was held to. */
 export function letGo(state: FieldState): FieldState {
@@ -77,7 +77,12 @@ export type KeptState = Extract<FieldState, { kind: 'picked' | 'chosen' }>;
 export function keptOf(state: FieldState): KeptState | null {
   if (state.kind === 'picked') return state;
   const chosen = chosenOf(state);
-  return chosen ? (waitingForFile(chosen) as KeptState) : null;
+  return chosen ? waitingForFile(chosen) : null;
+}
+
+/** A video its person pressed "Use" on in the channel's list: it waits for its file, unless Google hands that over (ADR-215). */
+export function takenFromList({ rowId, ...video }: PickedVideo, handedOver: boolean): KeptState {
+  return handedOver ? { kind: 'picked', video: { ...video, rowId } } : waitingForFile(video);
 }
 
 /** The link the field's text holds as it opens on a state. */
