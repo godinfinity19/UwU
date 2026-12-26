@@ -2833,7 +2833,7 @@
           "conditions": [
             {
               "id": "4c7e2a10-5b3d-4f6e-9a1c-000000000098",
-              "leftValue": "={{ $json.dropped === null && Number.isInteger($json.n) }}",
+              "leftValue": "={{ $json.dropped === null && Number.isInteger($json.n) && $json.frame !== 'scene' }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
