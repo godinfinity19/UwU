@@ -18,7 +18,8 @@ finished: no step of it is run again.** The hosted project is an old copy and no
 - Its tools are `stack/move/copy.sh`, `stack/move/switch.sh`, `move/copy-role.sh` and the `DATABASE_PHASE` setting of
   the Switch workflow. `ready`, `take`, `lay`, `live` and `open` belong to the move.
 - **Going back loses whatever was written since.** `switch.sh back` refuses, and `back --lose` is the owner's word
-  alone.
+  alone. Both end with the hosted project, which is due before 1 January 2027: from then on the ways back are the
+  copies (`stack/README.md`). Nothing calls that project since the release of `CL-350`.
 - **Nothing left over is deleted until the owner agrees to it** on the list they get at the end: the row the sealed
   hand-over wrote (`org_secrets`, key `handover.sealed_settings`), the copying role on the old database, and the last
   copy there, which the privacy page says is deleted within 7 days of the move. What else is temporary is in `ISSUES.md`,
