@@ -12,9 +12,7 @@
 //! commands, no managed host and no build ever holds it, and signing is a port (`Signer`): the program that issues
 //! reaches it here today (`ReleaseKey`), and may reach it on a host of its own without this file changing.
 
-use uwu_agent::{
-    Action, Compat, Component, Hasher, Manifest, ReleaseId, Sequence, ServerId, Sha256Hasher, Stack, Version,
-};
+use uwu_agent::{Action, Compat, Hasher, Manifest, ReleaseId, Sequence, ServerId, Sha256Hasher, Stack, Version};
 
 use crate::clock::{At, OnController};
 use crate::journal::JournalFault;
@@ -118,7 +116,6 @@ impl<'a> Content<'a> {
         healthy: Option<u64>,
         now: At<OnController>,
     ) -> Result<String, NotIssued> {
-        let every = |action: fn(Component) -> Action| Component::ALL.into_iter().map(action);
         let mut artifact = self.artifact.as_bytes();
         let manifest = Manifest {
             release: name_of(sequence)?,
@@ -133,7 +130,7 @@ impl<'a> Content<'a> {
                 below: None,
             },
             rollback: healthy.map(name_of).transpose()?,
-            actions: every(Action::Install).chain(every(Action::Restart)).collect(),
+            actions: Action::all().collect(),
         };
         String::from_utf8(manifest.canonical_bytes()).map_err(|_| NotIssued::NotAStack)
     }

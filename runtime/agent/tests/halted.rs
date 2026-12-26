@@ -34,10 +34,14 @@ fn halted(why: &str, answer: &str) -> Value {
 
 /// What was said of each stop, in order.
 fn halts(said: &[u8]) -> Vec<Value> {
+    of("release_halted", said)
+}
+
+fn of(event: &str, said: &[u8]) -> Vec<Value> {
     String::from_utf8_lossy(said)
         .lines()
         .map(|line| serde_json::from_str::<Value>(line).unwrap_or_else(|e| panic!("{line}: {e}")))
-        .filter(|line| line["event"] == "release_halted")
+        .filter(|line| line["event"] == event)
         .collect()
 }
 
@@ -186,7 +190,8 @@ fn a_disk_that_takes_nothing_more_is_said_in_its_own_words() {
     }
 }
 
-/// The release that was begun is read again from the disk before it is gone on with.
+/// The release that was begun is read again from the disk before it is gone on with. One that is not there any more is
+/// nothing to wait for (`damaged.rs`).
 #[test]
 fn a_release_the_disk_lost_is_said_so() {
     let server = Server::new();
@@ -196,15 +201,54 @@ fn a_release_the_disk_lost_is_said_so() {
 
     let mut program = server.program(&mut lines);
     turns!(program, 3);
-    fs::remove_file(server.disk.home.join("releases/1/manifest")).unwrap_or_else(|e| panic!("{e}"));
+    lose_the_manifest_of(&server, 1);
     turns!(program, 2);
     drop(program);
 
+    assert_eq!(halts(&lines), [halted("step", "install engine failed")]);
+    let given_up = json!({
+        "event": "release_taken_back", "at": NOW, "release": 1, "to": "nothing",
+        "why": "disk", "answer": "No such file or directory (os error 2)"
+    });
+    assert_eq!(of("release_taken_back", &lines), [given_up]);
+    assert_eq!(server.reports(), [(1, Ended::Stuck)]);
+}
+
+fn lose_the_manifest_of(server: &Server, release: u64) {
+    let manifest = server.disk.home.join(format!("releases/{release}/manifest"));
+    fs::remove_file(manifest).unwrap_or_else(|e| panic!("{e}"));
+}
+
+/// What is done is in the journal first: a disk that lost a release and takes no word of it either has nothing undone.
+#[test]
+fn nothing_is_undone_while_the_disk_takes_no_word_of_it() {
+    let server = Server::new();
+    server.issue(1, '1', None);
+    let disk = Rc::new(Dying::default());
+    let home = Home::open(&server.disk.home, disk.clone()).unwrap_or_else(|e| panic!("{e:?}"));
+    let mut lines = Vec::new();
+    let mut program = server.program_on(home, server.host(), &mut lines);
+    turns!(program, 4);
+    server.machine.borrow_mut().fails = BTreeMap::from([("install media", 1)]);
+    server.issue(2, '2', Some(1));
+    turns!(program, 2);
+    lose_the_manifest_of(&server, 2);
+    let asked = server.asked_of_the_machine();
+
+    disk.is_dying.set(true);
+    turns!(program, 2);
+    assert_eq!(server.asked_of_the_machine(), asked);
+    disk.is_dying.set(false);
+    turns!(program, 2);
+    drop(program);
+
+    assert!(server.runs('1'));
+    assert_eq!(server.reports(), [(1, Ended::Healthy), (2, Ended::RolledBack)]);
     assert_eq!(
         halts(&lines),
         [
-            halted("step", "install engine failed"),
-            halted("disk", "No such file or directory (os error 2)")
+            halted("step", "install media failed"),
+            halted("disk", "Input/output error (os error 5)")
         ]
     );
 }

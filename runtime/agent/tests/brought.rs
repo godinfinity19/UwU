@@ -197,6 +197,35 @@ fn a_release_s_hour_begins_with_its_own_first_try() {
     assert_eq!(server.reports(), [(2, Ended::Refused(Reason::NoImages))]);
 }
 
+/// Two tries with hours between them in which nothing was asked for, since the customer was at work or the product could
+/// not be heard, say nothing of a registry.
+#[test]
+fn hours_in_which_no_image_is_asked_for_are_not_the_registry_s() {
+    let nothing_is_offered: [fn(&Server); 2] = [
+        |server| server.office.borrow_mut().is_at_work = true,
+        |server| server.office.borrow_mut().lost = vec!["newest"; 3],
+    ];
+    for (nth, begins) in nothing_is_offered.iter().enumerate() {
+        let server = Server::new();
+        server.machine.borrow_mut().fails = BTreeMap::from([("fetch engine", 2)]);
+        issue_for_a_day(&server, 1, '1');
+        let mut program = server.program(std::io::sink());
+        turn_at!(program, server, 0);
+        turn_at!(program, server, 0);
+        begins(&server);
+        for ms in [HOUR_MS / 2, HOUR_MS, 2 * HOUR_MS] {
+            turn_at!(program, server, ms);
+        }
+        server.office.borrow_mut().is_at_work = false;
+
+        for _ in 0..5 {
+            turn_at!(program, server, 2 * HOUR_MS);
+        }
+
+        assert_eq!(server.reports(), [(1, Ended::Healthy)], "{nth}");
+    }
+}
+
 /// Only images that do not come end a release so: a disk that fails is this host's own to mend, and its log says it.
 #[test]
 fn a_disk_that_keeps_no_release_is_never_taken_for_images_that_do_not_come() {

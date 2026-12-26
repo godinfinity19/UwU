@@ -31,7 +31,7 @@ pub enum Work {
     CheckHealth { step: u16 },
     /// The step was tried as often as it may be: write `Unhealthy`.
     GiveUp,
-    /// Its generation is over: write `Withdrawn`.
+    /// It is not gone on with: write `Withdrawn`.
     Withdraw,
     /// Write `GoingBack`, run the actions again with this healthy release's artifact, and once the host answers write
     /// `RolledBack`.
@@ -68,27 +68,20 @@ pub fn next_step(release: &Verified<'_>, journal: &[Entry], now_ms: u64) -> Next
     decide(release.manifest(), journal, now_ms).unwrap_or(Next::Rest(Verdict::Unexplained))
 }
 
-/// The next thing to do for the release this host left half applied under a generation that is over. It is not gone on
-/// with, however near its end it was: whoever issued it has no say over this server any more.
-pub(crate) fn next_step_back(manifest: &Manifest, journal: &[Entry]) -> Next {
-    decide_back(manifest, journal).unwrap_or(Next::Rest(Verdict::Unexplained))
+/// The next thing to do for the release this host left half applied and does not go on with, however near its end it was.
+/// The journal alone says it: what the release came as may be what the disk lost.
+pub(crate) fn next_step_back(journal: &[Entry]) -> Next {
+    decide_back(journal).unwrap_or(Next::Rest(Verdict::Unexplained))
 }
 
-fn decide_back(manifest: &Manifest, journal: &[Entry]) -> Result<Next, Unexplained> {
+fn decide_back(journal: &[Entry]) -> Result<Next, Unexplained> {
     let standing = Standing::of(journal)?;
     let last = standing.last.ok_or(Unexplained)?;
-    if manifest.sequence != last.begun.sequence || !is_the_one(manifest, last.begun) {
-        return Err(Unexplained);
-    }
     match last.progress {
         Progress::Running { .. } => Ok(Next::Do(Work::Withdraw)),
-        _ => go_on(manifest, &standing, last),
+        // none of its own steps is run any more
+        _ => go_on(&[], &standing, last),
     }
-}
-
-/// Whether the release begun under this number is this very one.
-fn is_the_one(manifest: &Manifest, begun: &Begun) -> bool {
-    manifest.release == begun.release && manifest.digest == begun.digest
 }
 
 fn decide(manifest: &Manifest, journal: &[Entry], now_ms: u64) -> Result<Next, Unexplained> {
@@ -100,8 +93,8 @@ fn decide(manifest: &Manifest, journal: &[Entry], now_ms: u64) -> Result<Next, U
         Ordering::Less => Ok(Next::Rest(Verdict::Superseded(last.begun.release.clone()))),
         Ordering::Greater if last.is_settled() => Ok(begin(manifest, &standing, now_ms)),
         Ordering::Greater => Ok(Next::Rest(Verdict::Busy(last.begun.release.clone()))),
-        Ordering::Equal if !is_the_one(manifest, last.begun) => Err(Unexplained),
-        Ordering::Equal => go_on(manifest, &standing, last),
+        Ordering::Equal if !last.begun.is_of(manifest) => Err(Unexplained),
+        Ordering::Equal => go_on(&manifest.actions, &standing, last),
     }
 }
 
@@ -117,7 +110,7 @@ fn begin(manifest: &Manifest, standing: &Standing<'_>, now_ms: u64) -> Next {
     Next::Rest(refusal)
 }
 
-fn go_on(manifest: &Manifest, standing: &Standing<'_>, last: Last<'_>) -> Result<Next, Unexplained> {
+fn go_on(actions: &[Action], standing: &Standing<'_>, last: Last<'_>) -> Result<Next, Unexplained> {
     let next = match last.progress {
         Progress::Healthy => Next::Rest(Verdict::Applied),
         Progress::RolledBack => match &last.begun.rollback {
@@ -127,12 +120,12 @@ fn go_on(manifest: &Manifest, standing: &Standing<'_>, last: Last<'_>) -> Result
         Progress::GoingBack { .. } if last.is_stuck() => Next::Rest(Verdict::Stuck),
         Progress::GoingBack { .. } => Next::Do(Work::GoBack(standing.healthy.ok_or(Unexplained)?.clone())),
         Progress::Running { .. } if last.is_spent() => Next::Do(Work::GiveUp),
-        Progress::Running { done, .. } => Next::Do(match manifest.actions.get(usize::from(done)) {
+        Progress::Running { done, .. } => Next::Do(match actions.get(usize::from(done)) {
             Some(action) => Work::Run {
                 step: done,
                 action: *action,
             },
-            None if usize::from(done) == manifest.actions.len() => Work::CheckHealth { step: done },
+            None if usize::from(done) == actions.len() => Work::CheckHealth { step: done },
             None => return Err(Unexplained),
         }),
     };

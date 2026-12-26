@@ -15,7 +15,7 @@ use crate::ask::{Answer, Ask, Ended, Envelope};
 use crate::home::{Home, Host};
 use crate::log::Log;
 use crate::prepared::Prepared;
-use crate::product::{Product, Unheard};
+use crate::product::Product;
 use crate::release::{Generation, Sequence};
 use crate::updates::{Settled, Updates};
 
@@ -85,9 +85,12 @@ impl<P: Product, H: Host, W: Write> Program<P, H, W> {
             }
             Ok(Answer::Later) => {
                 self.log.later(now)?;
-                self.settled_nothing()
+                self.was_offered_nothing()
             }
-            Err(why) => self.unheard(now, why)?,
+            Err(why) => {
+                self.log.unheard(now, why)?;
+                self.was_offered_nothing()
+            }
         };
         Ok(Turn::Again {
             wait_ms: drawn_from_upper_half(longest, now),
@@ -122,23 +125,26 @@ impl<P: Product, H: Host, W: Write> Program<P, H, W> {
             self.said = settled.clone();
         }
         Ok(match settled {
-            Settled::Ended(release, ended) => {
+            Settled::Ended { release, ended, .. } => {
                 self.untold = Some((release, ended));
                 AT_ONCE_MS
             }
             Settled::Halted { .. } => self.settled_nothing(),
             // offered now, it was offered at a moment when no work of the customer's was under way
             Settled::Brought(_) => AT_ONCE_MS,
-            // the newest one was not looked at yet
-            Settled::TakenBack(..) => AT_ONCE_MS,
+            Settled::TakenBack { .. } => {
+                self.untold = self.updates.last_ending();
+                AT_ONCE_MS
+            }
             Settled::Nothing if !self.has_asked_newest => AT_ONCE_MS,
             Settled::Nothing => self.settled(),
         })
     }
 
-    fn unheard(&mut self, now: u64, why: Unheard) -> io::Result<u64> {
-        self.log.unheard(now, why)?;
-        Ok(self.settled_nothing())
+    /// The product holds its release back, or could not be heard.
+    fn was_offered_nothing(&mut self) -> u64 {
+        self.updates.none_was_offered();
+        self.settled_nothing()
     }
 
     fn settled(&mut self) -> u64 {
