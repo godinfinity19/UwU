@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { onDatabaseWrite, type Written } from '@/lib/status-cache/writes'
+import { pageFetch } from '@/test/page-fetch'
 
 import { createSupabaseAdminClient } from './admin'
 import { IDEMPOTENT, supabaseFetch } from './fetch'
@@ -71,22 +72,8 @@ async function settle<T>(request: PromiseLike<T>): Promise<T> {
   }
 }
 
-/**
- * The global fetch as Next hands it to a page (`next/dist/server/lib/dedupe-fetch`): a read identical to one the page
- * has asked already is not sent, and gets that one's answer or its failure; a request with a signal is always sent.
- */
-function insidePage(): void {
-  const send = fetch
-  const asked = new Map<string, Promise<Response>>()
-  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
-    const { url, method, headers } = new Request(input, init)
-    if (method !== 'GET' || init?.signal) return send(input, init)
-    const key = JSON.stringify([url, [...headers.entries()]])
-    const answer = asked.get(key) ?? send(input, init)
-    asked.set(key, answer)
-    return answer.then((response) => response.clone())
-  })
-}
+/** The global fetch as Next hands it to a page, over the network that stands. */
+const insidePage = () => vi.stubGlobal('fetch', pageFetch(fetch))
 
 /** How long a request kept its caller on the faked clock, and what it came to. */
 async function timed<T>(request: () => PromiseLike<T>): Promise<{ readonly waitedMs: number; readonly result: T }> {

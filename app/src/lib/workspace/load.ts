@@ -174,8 +174,10 @@ export async function loadWorkspace(supabase: SupabaseClient<Database>, orgId: s
   let isShedding = false;
   const collections = kept
     ? kept.cache.remember({ orgId, role: kept.role }, summaryCodec(orgId, { degraded: [], failed: [] }), read, {
-        /* asked after the rows: someone put out of the organization meanwhile reads it as empty, which is not it */
-        mayKeep: async () => ((await countMembers(supabase, orgId)).count ?? 0) > 0,
+        /* asked after the rows: someone put out of the organization meanwhile reads it as empty, which is not it. It
+           carries a signal so that the database answers: Next answers a page's identical requests from the first one
+           unless they carry one, and the count below, which may have come before the rows, is the same request */
+        mayKeep: async () => ((await countMembers(supabase, orgId).abortSignal(new AbortController().signal)).count ?? 0) > 0,
         onDown: () => { isShedding = true; },
       })
     : read();

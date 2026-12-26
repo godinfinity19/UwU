@@ -125,6 +125,8 @@ export type FakeQuery = PromiseLike<unknown> & {
   filter(column: string, operator: string, value: unknown): FakeQuery
   order(column: string, opts?: { ascending?: boolean; nullsFirst?: boolean }): FakeQuery
   limit(count: number): FakeQuery
+  /** postgrest-js's; nothing here takes long enough to be cancelled */
+  abortSignal(signal: AbortSignal): FakeQuery
   maybeSingle(): Promise<{ data: Row | null; error: DbError | null }>
 }
 
@@ -432,6 +434,7 @@ export function fakeClient(db: FakeDatabase, client: ClientKind) {
           cap = count
           return builder
         },
+        abortSignal: () => builder,
         maybeSingle: async () => {
           const { data, error } = settle()
           return { data: data?.[0] ?? null, error }

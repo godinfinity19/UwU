@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createStatusCache, type StatusCache } from '@/lib/status-cache/cache'
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase } from '@/test/fake-supabase'
+import { pageFetch } from '@/test/page-fetch'
 
 /**
  * The one read behind every dashboard page. What it promises: it reads only
@@ -15,8 +16,10 @@ import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase } from '@/test/f
 
 const state = vi.hoisted(() => ({ db: null as unknown as FakeDatabase }))
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }))
+vi.mock('next/headers', () => ({ cookies: async () => ({ getAll: () => [], set: () => undefined }) }))
 
 const { loadWorkspace } = await import('./load')
+const { createSupabaseServerClient } = await import('@/lib/supabase/server')
 
 const ORG = '11111111-1111-4111-8111-111111111111'
 const OTHER_ORG = '99999999-9999-4999-8999-999999999999'
@@ -247,5 +250,61 @@ describe('loadWorkspace with a cache', () => {
   it('holds no sealed key in what it keeps', async () => {
     await through()
     expect([...kept.values()].join()).not.toMatch(/ciphertext|sealed|v2\.k1/)
+  })
+
+  /** The person's real client in a page, where Next answers a request from the identical one the page has sent. */
+  describe('inside a page', () => {
+    /** Who the database holds in the organization: one put out of it reads its rows as empty, as row security has it. */
+    let isMember: boolean
+    let counts: number
+
+    /** The database's answers, `counted` run once it has first said how many the organization holds, before any row. */
+    function database(counted: () => void): typeof fetch {
+      let first: () => void
+      const isCounted = new Promise<void>((done) => { first = done })
+      return async (input, init) => {
+        const { pathname } = new URL(input instanceof Request ? input.url : input)
+        if (init?.method === 'HEAD') {
+          counts += 1
+          const answer = new Response(null, { headers: { 'content-range': `*/${isMember ? 2 : 0}` } })
+          if (counts === 1) counted()
+          first()
+          return answer
+        }
+        await isCounted
+        return Response.json(isMember && pathname === '/rest/v1/workflow_runs' ? [run('running')] : [])
+      }
+    }
+
+    async function open(counted: () => void) {
+      vi.stubGlobal('fetch', pageFetch(database(counted)))
+      const { data } = await loadWorkspace(await createSupabaseServerClient(), ORG, { role: 'owner', cache })
+      /* the cache asks and keeps behind the page's answer */
+      await new Promise((done) => setTimeout(done, 20))
+      return data
+    }
+
+    beforeEach(() => {
+      isMember = true
+      counts = 0
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://project.supabase.co')
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon-key')
+    })
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+    })
+
+    it('keeps the rows once the database has said again that their reader is a member', async () => {
+      expect((await open(() => undefined)).runs).toHaveLength(1)
+      await vi.waitFor(() => expect(kept.size).toBe(1))
+      expect(counts).toBe(2)
+    })
+
+    it('keeps nothing for one put out of the organization after the page had counted who is in it', async () => {
+      expect(await open(() => { isMember = false })).toMatchObject({ memberCount: 2, runs: [] })
+      expect(kept.size).toBe(0)
+      expect(counts).toBe(2)
+    })
   })
 })
