@@ -4,20 +4,22 @@ component installed, then every one started again, going back to the last releas
 published test key whose public half the document gives the host (RFC 8032, `tests/contract/hosting`), or by whoever holds
 another seed.
 
-USAGE  python3 release.py <number> <the digest of the engine's image> [<another signer's seed, in hex>]
+USAGE  python3 release.py <number> <the engine's image> [<the media service's>] [--seed <in hex>]
+       an image by what it is there for (`variants.py`)
 """
 
+import argparse
 import hashlib
 import json
 import pathlib
 import subprocess
-import sys
 import tempfile
 import time
 
 HERE = pathlib.Path(__file__).parent
 GIVEN = json.loads((HERE / "given.json").read_text())
 RELEASES = HERE / "releases"
+DIGESTS = HERE / "images/digests.json"
 COMPONENTS = ("engine", "media", "vault-runtime")
 VALID_FOR_MS = 23 * 3_600_000
 # an Ed25519 private key in PKCS#8, up to its seed
@@ -53,13 +55,26 @@ def signature(text: str, seed: str) -> str:
         return subprocess.run(sign, check=True, capture_output=True).stdout.hex()
 
 
+def stack_of(engine: str, media: str | None) -> str:
+    registry, digests = GIVEN["reader"]["registry"], json.loads(DIGESTS.read_text())
+    images = [f"engine n8n {registry}/n8n-io/n8n@{digests[engine]}"]
+    if media:
+        images.append(f"media media {registry}/uwumat9/media@{digests[media]}")
+    return "\n".join(["uwu-stack 1", *images, ""])
+
+
 def main() -> None:
-    number, digest, seed = int(sys.argv[1]), sys.argv[2], (sys.argv[3:] or [GIVEN["seedHex"]])[0]
-    stack = f"uwu-stack 1\nengine n8n {GIVEN['reader']['registry']}/n8n-io/n8n@{digest}\n"
-    text = manifest(number, stack)
-    issued = RELEASES / f"{number}.json"
+    parser = argparse.ArgumentParser()
+    parser.add_argument("number", type=int)
+    parser.add_argument("engine")
+    parser.add_argument("media", nargs="?")
+    parser.add_argument("--seed", default=GIVEN["seedHex"])
+    asked = parser.parse_args()
+    stack = stack_of(asked.engine, asked.media)
+    text = manifest(asked.number, stack)
+    issued = RELEASES / f"{asked.number}.json"
     partial = issued.with_suffix(".partial")
-    partial.write_text(json.dumps({"manifest": text, "signature": signature(text, seed), "artifact": stack}))
+    partial.write_text(json.dumps({"manifest": text, "signature": signature(text, asked.seed), "artifact": stack}))
     partial.rename(issued)
 
 
