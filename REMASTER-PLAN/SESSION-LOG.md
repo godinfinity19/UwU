@@ -24886,3 +24886,34 @@ entries:
     evidence: >-
       app/(site)/privacy/data-home.ts and four cases in legal-pages.test.tsx.
 ```
+
+## 2026-12-26 · claude/our-servers · the mend's Deploy stopped at a list no page test reads
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      The second Deploy stopped at its unit tests, 1 of 6,889. The privacy page's new reader of API_HOME in lib/env.ts
+      was missing from the list of settings our own server never carries.
+    why: >-
+      Only the page's own tests were run before the push, on the ground that the Deploy runs them all. It does, and it
+      takes twelve minutes to say what a one second run says here.
+    evidence: >-
+      Deploy run 51912822563, job gates, origin/container.test.ts line 90; ISSUES ME-402. The site stayed on d4e5f55a.
+  - kind: decision
+    what: >-
+      API_HOME joins that list, and is not sealed for our server.
+    why: >-
+      Where requests are sent is decided by the Worker's gate, and the public site that tells its readers so is served
+      by the Worker. A copy on our server would be a second answer to a question the Worker alone settles.
+    evidence: >-
+      origin/container.test.ts, NOT_SET_HERE; 8 of 8 there, types and lint clean.
+  - kind: decision
+    what: >-
+      The whole restart of our server is asked for before the dashboard moves to it, and no longer after.
+    why: >-
+      The slip left half an hour free, and a server already seen to come back whole is the better one to move to. What
+      it no longer shows is the API using Redis after a restart, since Redis is not used yet.
+    evidence: >-
+      The word given to the OVH thread at 07:17 UTC; the paper is launch/restart/STEPS.md, unchanged.
+```
