@@ -27,7 +27,9 @@ Rust Agent sits on the server and installs what was signed for it.
 
 ## Its rules
 
-- **The database refuses a second order** (ADR-180). No program counts on its own memory for that.
+- **The database refuses a second order** (ADR-180). No program counts on its own memory for that. A server bought some
+  other way has no order there: while its record has an address and the provider holds nothing under the allocation's
+  name, the door refuses to buy one (`has-address`), until a person gives the server that name at the provider.
 - **One way to the hosting provider:** a signed command to the product's door, which answers from its journal (ADR-190).
   Pages, Rust Ops and the agent never speak to a provider. Another provider is an adapter behind `HostingProvider`
   (ADR-081).

@@ -291,6 +291,13 @@ describe('an order', () => {
     expect(state.provider.createServer).not.toHaveBeenCalled();
   });
 
+  it('orders nothing for a server that is there already: its record has an address, and the provider holds nothing under its name', async () => {
+    state.db.tables.managed_servers = [{ id: ALLOCATION, org_id: ORG, provider: 'contabo', region: 'EU', plan: 'V153', hostname: '203.0.113.9' }];
+    expect(await answered(request(create))).toEqual({ status: 200, body: { v: 1, answer: 'refused', why: 'has-address' } });
+    expect(state.provider.findServer).toHaveBeenCalledTimes(1);
+    expect(state.provider.createServer).not.toHaveBeenCalled();
+  });
+
   it('answers unknown when the provider may have ordered, and refused only when it certainly did not', async () => {
     const failing = (error: HostingError) => state.provider.createServer.mockReturnValueOnce(Promise.resolve({ ok: false, error }));
     failing({ kind: 'unknown', detail: 'The answer was cut off before it ended.' });
@@ -408,11 +415,13 @@ describe('the server’s address', () => {
     expect(writes().map((query) => query.filters)).toEqual([[['org_id', 'eq', ORG], ['id', 'eq', ALLOCATION]]]);
   });
 
-  it('is kept when an order finds its server made, and when it makes one that has it already', async () => {
+  it('is kept when an order finds its server made', async () => {
     found('203.0.113.9');
     await answered(request(create));
     expect(hostname()).toBe('203.0.113.9');
-    state.provider.findServer.mockReturnValue(ok<ServerByName>({ kind: 'none' }));
+  });
+
+  it('is kept when an order makes a server that has one already', async () => {
     state.provider.createServer.mockReturnValue(ok({ providerId: '9003', status: 'provisioning', ipv4: '198.51.100.7', endsOn: null }));
     await answered(request(create));
     expect(hostname()).toBe('198.51.100.7');

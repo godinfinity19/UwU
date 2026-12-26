@@ -267,7 +267,9 @@ async function carry(command: OrderCommand, org: string): Promise<Outcome> {
 
 /**
  * A create looks first: a server already named for the allocation is the order, with the host it was prepared for, and
- * two are a person's to settle. Only a server about to be ordered has its host prepared, and nothing is ordered without.
+ * two are a person's to settle. A record with an address and no server of its name at the provider stands for a server
+ * that came some other way, and a second one is never bought beside it. Only a server about to be ordered has its host
+ * prepared, and nothing is ordered without.
  */
 async function create(provider: HostingProvider, org: string, record: ServerRecord, { allocation, generation }: OrderCommand): Promise<Outcome> {
   if (!record.plan || !record.region) return refused('incomplete');
@@ -279,6 +281,7 @@ async function create(provider: HostingProvider, org: string, record: ServerReco
     return accepted(found.value.server.providerId);
   }
   if (found.value.kind === 'several') return unknown('several');
+  if (record.hostname) return refused('has-address');
   const host = await prepareHost(allocation, generation);
   if (!host.ok) return refused(host.why, host.detail);
   const made = await provider.createServer({ productId: record.plan, region: record.region, name, ...host.data });

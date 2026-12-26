@@ -53,19 +53,21 @@ export const parseCommand = (body: Uint8Array): HostingCommand | null => parseBo
 /**
  * Why an order was refused with nothing done. The journal's: no live reservation for the intent (`unreserved`), or a
  * generation that moved on (`stale`). The record's: no managed server (`no-server`), one without a product or region
- * (`incomplete`), a provider no adapter serves (`provider-unknown`), nothing ordered to end (`not-ordered`), or a read
- * that failed (`unread`). The new host's: the server is on its way to its customer (`held`), or this deployment has no
- * https address or no program to give it for its agent, or a release signer or an image reader it cannot read
- * (`agent-unset`). A reinstall's: this deployment sends none (`reinstall-off`), or the provider does not hold the
- * journal's server, and it alone, under the allocation's name (`mismatch`); asked about afterwards, it never reached
- * the provider and never will (`never-sent`). The provider's: no credentials (`provider-unset`), a refusal
- * (`provider-refused`), or no answer before anything was sent (`provider-unreachable`).
+ * (`incomplete`), one that is there already (`has-address`), a provider no adapter serves (`provider-unknown`), nothing
+ * ordered to end (`not-ordered`), or a read that failed (`unread`). The new host's: the server is on its way to its
+ * customer (`held`), or this deployment has no https address or no program to give it for its agent, or a release
+ * signer or an image reader it cannot read (`agent-unset`). A reinstall's: this deployment sends none
+ * (`reinstall-off`), or the provider does not hold the journal's server, and it alone, under the allocation's name
+ * (`mismatch`); asked about afterwards, it never reached the provider and never will (`never-sent`). The provider's: no
+ * credentials (`provider-unset`), a refusal (`provider-refused`), or no answer before anything was sent
+ * (`provider-unreachable`).
  */
 export type Refusal =
   | 'unreserved'
   | 'stale'
   | 'no-server'
   | 'incomplete'
+  | 'has-address'
   | 'provider-unknown'
   | 'not-ordered'
   | 'unread'
