@@ -6,8 +6,7 @@
 >   anything is filmed or sent to Google. Never say the plan is applied for what is only built, and never ask them to
 >   explain it again. **How to choose, and how to take a request:** `CLAUDE.md` §14 and §16, the three principle files
 >   (ADR-232) and the document of the area you touch (`docs/PRODUCT.md`, "The areas", ADR-240).
-> - **Live:** both hosts on `852263cc` (PR 159) since 11:19 Cairo on 26 December, and on this release once it is deployed;
->   `/api/health` names the commit. The
+> - **Live:** both hosts on `e44c0096` (PR 160) since 12:01 Cairo on 26 December; `/api/health` names the commit. The
 >   database, sign-in and files are on our own PostgreSQL at OVH since 03:58 Cairo on 25 December, its services at stack
 >   18, with every migration to `0060`; copies leave encrypted every hour and every night, the engines' own data in them.
 >   Media 0.20.0 on both engines, through which a real video of 46 minutes went to three clips that day (no page, nothing
@@ -33,9 +32,9 @@
 > - **Migrations:** applied: `0032` to `0060`, each after a fresh copy, run as `postgres` on our own server, its check after
 >   it and its undo ready. The next is `0061`. `0046` is undone before any build older than `29ade220` is put back; the
 >   undo of `0054` gives back all but comments and spacing in two functions.
-> - **Next, in order:** every release's archive for our server goes in after its Deploy (`infra/api/README.md`), this one's
->   too; the owner's own look at a signed-in page and a video through the page itself; then the filming and the letter. The
->   plan was held against reality twice (`docs/research/2026-12-26-plan-against-reality.md` and its second look, `-2`).
+> - **Next, in order:** every release's archive for our server goes in after its Deploy (`infra/api/README.md`);
+>   the owner's own look at a signed-in page and a video through the page itself; then the filming and the letter. The
+>   plan was held against reality three times (`docs/research/2026-12-26-plan-against-reality.md` and `-2`).
 > - **If our server is lost:** a new one takes the stack and the last copy (`infra/database/README.md`), which opens only
 >   with the owner's backup key. The key that opens the sealed values, `TOKEN_ENCRYPTION_KEY`, is a secret of the Worker,
 >   which does not give it back, and of that server. It stays on the Worker until the owner keeps a copy of their own

@@ -10,14 +10,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
-> **What is live (2026-12-26, 09:25 UTC).** Both hosts run `852263cc` (PR 159; Deploy `51924783478`, 20 min 53 s, all
+> **What is live (2026-12-26, 10:05 UTC).** Both hosts run `e44c0096` (PR 160; Deploy `51929565492`, 19 min 32 s, all
+> twelve jobs green): the public site since 09:59 from Cloudflare, the dashboard and the API since 10:01 from our own
+> server, swapped in 12 s with the dashboard never away (78 asks meanwhile, none wrong). `CL-348` proved itself there:
+> the row of the first real video, left as `running` on purpose, ended by itself about half a minute after the swap, with
+> its right end time. `CL-349`'s step of the workflow is not on the engines yet; it goes in with the next media install.
+> After the swap: twenty looks at the dashboard in a browser, both languages, wide and phone, no finding, and no new
+> error at the tracker. Not checked: a person's fresh sign-in, a signed-in page on the live data after `0046` and `0056`,
+> the same video through the page with a file sent from a computer, and how long a whole restart of the server takes now.
+>
+> **Before it (2026-12-26, 09:25 UTC).** Both hosts ran `852263cc` (PR 159; Deploy `51924783478`, 20 min 53 s, all
 > jobs green): the public site since 09:17 from Cloudflare, the dashboard and the API since 09:19 from our own server,
 > where the release before it was swapped out in 11 s with the dashboard never away. After it, in a quiet moment of the
 > server: media 0.20.0 was rebuilt on both engines with a first process that hears the order to stop, after a fresh
 > encrypted copy; each engine has 40 seconds to close and came back in 13 with its workflow published as before; and
 > Docker's own settings are the ones of `infra/host` (`W-365`). The first real video went through media 0.20.0 before
 > that: 46.3 minutes gave three clips in 6 min 45 s, nothing was published, and it showed the two faults mended below
-> (`CL-348`, `CL-349`), whose entries are not live yet. Not checked: a person's fresh sign-in, a signed-in page on the
+> (`CL-348`, `CL-349`). Not checked: a person's fresh sign-in, a signed-in page on the
 > live data after `0046` and `0056`, the same video through the page with a file sent from a computer, and how long a
 > whole restart of the server takes now.
 >
