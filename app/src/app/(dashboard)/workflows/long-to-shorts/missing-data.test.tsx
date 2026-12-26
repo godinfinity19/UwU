@@ -14,22 +14,22 @@ import { FullStoryXControls } from './full-storyx';
 import { History } from './history';
 import { Insights } from './insights';
 import { LongToShortsView } from './long-to-shorts-view';
-import { WhereRow } from './other-tabs';
+import { SettingsTab, WhereRow } from './other-tabs';
 
-const workspace = vi.hoisted(() => ({ installsUnread: false, runsUnread: false }));
+const workspace = vi.hoisted(() => ({ installsUnread: false, runsUnread: false, connectionsUnread: false }));
 vi.mock('@/lib/workspace/provider', () => ({
-  useWorkspace: () => ({ view: deriveWorkspace(EMPTY_WORKSPACE, new Date('2026-12-25T00:00:00Z')), installsUnread: workspace.installsUnread, runsUnread: workspace.runsUnread, toast: () => undefined, retry: () => undefined }),
+  useWorkspace: () => ({ view: deriveWorkspace(EMPTY_WORKSPACE, new Date('2026-12-25T00:00:00Z')), installsUnread: workspace.installsUnread, runsUnread: workspace.runsUnread, connectionsUnread: workspace.connectionsUnread, toast: () => undefined, retry: () => undefined }),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => undefined, refresh: () => undefined }), usePathname: () => '/' }));
 // the view's own parts are not under test: only what it puts above them
 vi.mock('@/components/ui/DegradedNotice', () => ({ DegradedNotice: () => 'THE-NOTICE' }));
 vi.mock('@/components/shell/WorkflowHeader', () => ({ WorkflowHeader: () => null }));
-vi.mock('@/components/platforms/PlatformTheme', () => ({ PlatformTheme: ({ children }: { children: ReactNode }) => children, PlatformTile: () => null }));
+vi.mock('@/components/platforms/PlatformTheme', () => ({ PlatformTheme: ({ children }: { children: ReactNode }) => children, PlatformTile: () => null, PlatformMark: () => null, usePlatformCycle: () => 'youtube' }));
 vi.mock('@/components/motion/Reveal', () => ({ RevealGroup: ({ children }: { children: ReactNode }) => children, RevealItem: ({ children }: { children: ReactNode }) => children }));
 vi.mock('@/components/tour/Tour', () => ({ Tour: () => null }));
 vi.mock('./add-content', () => ({ AddContent: () => null, TOUR_PARTS: {} }));
 vi.mock('./already-running', () => ({ AlreadyRunning: () => null }));
-vi.mock('./art', () => ({ HeroArt: () => null }));
+vi.mock('./art', () => ({ HeroArt: () => null, ScreenArt: () => null, StackArt: () => null }));
 vi.mock('./google-band', () => ({ GoogleBand: () => null }));
 vi.mock('./use-google-way', () => ({ useGoogleWay: () => ({ refresh: () => undefined }) }));
 vi.mock('./use-one-video', () => ({ useOneVideo: () => ({ draft: { count: 1 }, fieldTurn: 0, alreadyRunning: null, consent: null }) }));
@@ -40,6 +40,7 @@ vi.mock('@/lib/templates/content-repost/open-doors', () => ({ useDoorOpen: () =>
 beforeEach(() => {
   workspace.installsUnread = false;
   workspace.runsUnread = false;
+  workspace.connectionsUnread = false;
 });
 
 const drawn = (node: ReactNode): string =>
@@ -73,6 +74,21 @@ describe('Long to Shorts over data that could not be read', () => {
     expect(row()).toContain(MESSAGES.en['clips.module.notSetUp']);
     workspace.installsUnread = true;
     expect(row()).not.toContain(MESSAGES.en['clips.module.notSetUp']);
+  });
+
+  it('does not call the workflow not installed while the engines could not be read', async () => {
+    const { AddContent } = await vi.importActual<typeof import('./add-content')>('./add-content');
+    const field = {} as never;
+    const pages = (): string[] => [
+      drawn(<SettingsTab connections={[]} />),
+      drawn(<AddContent connections={[]} chosen="" onChosen={() => undefined} mode="clips" onMode={() => undefined} field={field} fieldTurn={0} onTour={() => undefined} onChannel={() => undefined} />),
+    ];
+    for (const page of pages()) expect(page).toContain(MESSAGES.en['clips.err.notInstalled']);
+    workspace.connectionsUnread = true;
+    for (const page of pages()) {
+      expect(page).not.toContain(MESSAGES.en['clips.err.notInstalled']);
+      expect(page).toContain(MESSAGES.en['state.incomplete.title']);
+    }
   });
 
   it('does not say no video was ever made while the videos could not be read', () => {

@@ -28,7 +28,10 @@ because each call here carries a customer's key to an address a customer typed.
 - **A key goes only to the address it was saved for.** The adapter vets the address before anything is stored
   (`resolveBaseUrl`), the action vets the network (`assertPublicHttpUrl`), and a redirect is never followed (ADR-065).
   Moving a connection means typing its key again.
-- **Every call passes `reachConnection`, or `paced` before a key is sent** (`CL-77`).
+- **Every call a person causes passes `reachConnection`, or `paced` before a key is sent** (`CL-77`). The server's
+  own calls, which no person waits on, are not counted against anyone and vet the host again all the same: the minute's
+  health look, the drain and a release's moment ask through `askEngine` (`lib/engines/unattended.ts`); full automation,
+  a scheduled publication and a platform's fetch of a clip open a run's door (`lib/publishing/run-door.ts`).
 - **An engine's answer is a stranger's.** Its size is capped, its lists have a ceiling, and a word it uses is looked up
   in a `Map` (ADR-077, `CL-48`).
 - **Status, timing and names cross over; what passed through a run does not** (ADR-061, `CL-35`). A workflow is shown as

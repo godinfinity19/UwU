@@ -66,7 +66,7 @@ const KIND_ICON: Record<RunKind, IconName> = { clips: 'scissors', hooks: 'scisso
  */
 export function RunsView({ publishing = null }: { /** the organisation's publishing, read by the page on the server; `unread` where it could not be */ publishing?: PublishingFeed | 'unread' | null }) {
   const t = useT();
-  const { view, stateOf, toast, retry, runsUnread } = useWorkspace();
+  const { view, stateOf, toast, retry, runsUnread, connectionsUnread } = useWorkspace();
   const [filter, setFilter] = useState<ProcessingFilter>('all');
   const [connectionId, setConnectionId] = useState<string | null>(null);
   const [sort, setSort] = useState<ProcessingSort>('updated');
@@ -89,6 +89,7 @@ export function RunsView({ publishing = null }: { /** the organisation's publish
     [runs, clipsInstalls],
   );
   const heard = useFollowedRuns(followed);
+  const noEngine = connections.length === 0 && !connectionsUnread;
 
   // the counts and the filters take a run whose file is not in as queued: it works on nothing yet. Each row is
   // still drawn from its own run, so its pill says what it waits for
@@ -179,8 +180,8 @@ export function RunsView({ publishing = null }: { /** the organisation's publish
               <Empty
                 icon="history"
                 headline={t('runs.none.title')}
-                body={connections.length === 0 ? t('runs.none.noEngine') : t('runs.none.body')}
-                action={connections.length === 0 ? { label: t('action.connectEngine'), href: '/engines' } : undefined}
+                body={noEngine ? t('runs.none.noEngine') : t('runs.none.body')}
+                action={noEngine ? { label: t('action.connectEngine'), href: '/engines' } : undefined}
               />
             </div>
           ) : rows.length === 0 ? (

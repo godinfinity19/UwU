@@ -47,10 +47,14 @@ type Store = {
   dropped: number;
   /** a read came back missing or failed — the details are in the server log, never on the page (ADR-087) */
   incomplete: boolean;
+  /** the engine connections could not be read: an engine may be connected though none is here */
+  connectionsUnread: boolean;
   /** the installs could not be read: a workflow may be set up though none is here */
   installsUnread: boolean;
   /** the runs could not be read: a video may have been made though none is here */
   runsUnread: boolean;
+  /** the managed servers could not be read: one may exist though none is here */
+  serversUnread: boolean;
 
   overlay: Overlay;
   openOverlay: (o: Overlay) => void;
@@ -75,16 +79,20 @@ export function WorkspaceProvider({
   data,
   dropped = 0,
   incomplete = false,
+  connectionsUnread = false,
   installsUnread = false,
   runsUnread = false,
+  serversUnread = false,
   loadedAt,
   children,
 }: {
   data: WorkspaceData;
   dropped?: number;
   incomplete?: boolean;
+  connectionsUnread?: boolean;
   installsUnread?: boolean;
   runsUnread?: boolean;
+  serversUnread?: boolean;
   /** when the server took this snapshot — pins every relative label to it */
   loadedAt?: string;
   children: ReactNode;
@@ -145,8 +153,10 @@ export function WorkspaceProvider({
       retry,
       dropped,
       incomplete,
+      connectionsUnread,
       installsUnread,
       runsUnread,
+      serversUnread,
       overlay,
       openOverlay: setOverlay,
       closeOverlay: () => setOverlay({ kind: 'none' }),
@@ -156,7 +166,7 @@ export function WorkspaceProvider({
       toast,
       dismissToast: (id: number) => setToasts((list) => list.filter((t) => t.id !== id)),
     }),
-    [view, stateOf, retry, dropped, incomplete, installsUnread, runsUnread, overlay, activityOpen, toasts, toast],
+    [view, stateOf, retry, dropped, incomplete, connectionsUnread, installsUnread, runsUnread, serversUnread, overlay, activityOpen, toasts, toast],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

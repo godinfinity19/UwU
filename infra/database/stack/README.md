@@ -37,6 +37,7 @@ containers and volumes); a second stack on one machine also needs `UWU_NETWORKS`
 Off by default. In `settings.env`, `GOOGLE_SIGN_IN=true` and `GOOGLE_CLIENT_ID=<the client id of the site's Google
 client, the one in its `YOUTUBE_OAUTH_CLIENT_ID`>`, then `install.sh`: the sign-in service starts again and takes the ID token
 the site hands it, and the site shows the button within a minute. The client secret stays with the site alone.
+`install.sh` refuses, before it changes anything, the switch on with no client id and any word but `true` or `false`.
 
 ## Secrets
 

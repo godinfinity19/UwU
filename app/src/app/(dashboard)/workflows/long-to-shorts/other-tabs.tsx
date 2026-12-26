@@ -14,7 +14,6 @@ import { Card } from '@/components/ui/Card';
 import { EngineMark } from '@/components/ui/EngineMark';
 import type { IconName } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
-import { Empty } from '@/components/ui/States';
 
 import { useWorkflowViewer } from '../../engines/use-workflow-viewer';
 import { clipsInstallOf, isSetUp } from '../clips-model';
@@ -26,6 +25,7 @@ import { FullClipsControls } from './full-clips';
 import type { AutomationHeard } from './automation-shared';
 import { AutomationActivity } from './automation-activity';
 import { FullStoryXControls } from './full-storyx';
+import { NoConnection } from './no-connection';
 
 /**
  * ── The workflow's two quieter tabs (ADR-114 #3, redrawn by ADR-148) ─────────
@@ -105,7 +105,7 @@ export function SettingsTab({ connections }: { connections: readonly EngineConne
         <PanelHead icon="server" title={t('lts.settings.where.title')} sub={t('lts.settings.where.body')} />
         {connections.length === 0 ? (
           <div className="mt-4">
-            <Empty icon="server" headline={t('clips.err.notInstalled')} action={{ label: t('nav.engines'), href: '/engines' }} compact />
+            <NoConnection />
           </div>
         ) : (
           <ul className="mt-4 flex flex-col gap-2">

@@ -350,7 +350,11 @@ engine's network, and puts the Long to Shorts workflow (named `Long-To-Shorts-Wo
 `uwuContentRepost`) and its credentials into n8n: the media key and the resume key every time, the run key only while n8n holds none. An engine installed before 0.10.0 holds a second
 workflow, "Content repost: runs and clips" (`uwuContentRepostClips`), at the paths the one workflow now answers;
 n8n lets one published workflow hold a path, so the install unpublishes it first and leaves it in n8n until the
-owner says it may be deleted. A publish is checked by what n8n says once it has published, and when n8n says
+owner says it may be deleted. An import shuts a workflow's doors until the engine takes the publish up (about half
+a minute in all on n8n 2.47.3), and a run started then is lost. So a workflow that says the same as the one the
+engine has published is not imported again, and an edit saved in n8n's editor and never published stays as it is.
+After a change the install ends only once the doors have answered several looks in a row, or says which of them
+do not answer yet. A publish is checked by what n8n says once it has published, and when n8n says
 the change applies only after a restart, the install says so: restart the engine when no run is in progress.
 Whether it holds one is read from n8n's own words (the credential's id, or «No credentials found» on 2.47.3);
 on any other answer the install stops before it gives n8n anything. An install given no `UWU_EGRESS_PROXY`,

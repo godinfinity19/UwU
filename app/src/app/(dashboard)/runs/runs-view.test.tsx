@@ -8,7 +8,7 @@ import { EMPTY_WORKSPACE } from '@/lib/workspace/types';
 
 import { RunsView } from './runs-view';
 
-const read = vi.hoisted(() => ({ runsUnread: false }));
+const read = vi.hoisted(() => ({ runsUnread: false, connectionsUnread: false }));
 vi.mock('@/lib/workspace/provider', () => ({
   useWorkspace: () => ({ view: deriveWorkspace(EMPTY_WORKSPACE, new Date('2026-12-25T00:00:00Z')), stateOf: () => 'empty', toast: () => undefined, retry: () => undefined, ...read }),
 }));
@@ -31,5 +31,14 @@ describe('Processing over runs that could not be read', () => {
     read.runsUnread = true;
     expect(drawn()).not.toContain(MESSAGES.en['runs.none.title']);
     expect(drawn()).toContain(MESSAGES.en['state.incomplete.title']);
+  });
+});
+
+describe('Processing over engines that could not be read', () => {
+  it('does not say no engine is connected', () => {
+    Object.assign(read, { runsUnread: false, connectionsUnread: false });
+    expect(drawn()).toContain(MESSAGES.en['runs.none.noEngine']);
+    read.connectionsUnread = true;
+    expect(drawn()).not.toContain(MESSAGES.en['runs.none.noEngine']);
   });
 });

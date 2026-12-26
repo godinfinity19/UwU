@@ -47,10 +47,11 @@ describe.each(migrationFiles().filter((name) => Number(name.slice(0, 4)) >= FIRS
     }
   })
 
-  it('is undone whole by the statements its header names, and may be made again', async () => {
+  // both defaults: what one project grants of itself would hide the same grant left behind by an undo
+  it.each(['today', 'announced'] as const)('is undone whole by the statements its header names, and may be made again (%s)', async (defaults) => {
     const files = migrationFiles()
-    const before = await freshDatabase({ through: files[files.indexOf(name) - 1] })
-    const db = await freshDatabase({ through: name })
+    const before = await freshDatabase({ through: files[files.indexOf(name) - 1], defaults })
+    const db = await freshDatabase({ through: name, defaults })
     const made = await shapeOf(db)
     await db.exec(undoOf(name))
     expect(await shapeOf(db)).toEqual(await shapeOf(before))

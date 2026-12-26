@@ -1357,7 +1357,7 @@ describe('the owner’s check after 0052, what an organization has installed (W-
 
 describe('the owner’s check after 0053, what a managed server is to run (W-221)', () => {
   const check = (): string => readFileSync(fileURLToPath(new URL('../../../../supabase/checks/after-0053.sql', import.meta.url)), 'utf8')
-  // Asked of the database it is run on, right after 0053: 0054 replaces a body it reads, and has a check of its own.
+  // Right after 0053 unless a test says otherwise: 0054 replaces a body it reads, and the check reads both.
   const verdictOf = async (
     prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>,
     through = '0053_ops_releases.sql',
@@ -1386,6 +1386,20 @@ describe('the owner’s check after 0053, what a managed server is to run (W-221
 
   it('reads true in every column once 0053 has run', async () => {
     expect(await verdictOf(async () => undefined)).toEqual(applied)
+  }, 60_000)
+
+  it('still reads true in every column once 0054 has run over it', async () => {
+    expect(await verdictOf(async () => undefined, '0054_ops_releases_refused.sql')).toEqual(applied)
+  }, 60_000)
+
+  it.each([
+    [' and r.generation >= v_since', ''],
+    ['g.generation into v_server, v_since', '0 into v_server, v_since'],
+  ])('after 0054, names a host heard of releases from before it was let in: %s', async (text, by) => {
+    // from the start of a line: the undo in 0054's header holds 0053's body as well
+    const body = /^create or replace function public\.ops_release_report\([\s\S]*?\n\$\$;/m.exec(readMigration('0054_ops_releases_refused.sql'))?.[0] ?? ''
+    expect(body).toContain(text)
+    expect(await verdictOf((db) => db.exec(body.replaceAll(text, by)), '0054_ops_releases_refused.sql')).toEqual(missing(PRESENT))
   }, 60_000)
 
   it('reads false in every column, and fails on nothing, before 0053 has run', async () => {
