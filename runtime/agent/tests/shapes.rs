@@ -190,6 +190,22 @@ fn the_engine_ends_by_itself_before_docker_ends_it() {
     assert!(waits.is_some_and(|waits| waits < grace), "{waits:?} of {grace} s");
 }
 
+/// A run that passed leaves nothing in n8n, but n8n only marks it, and takes the run and the pieces of the customer's
+/// file it held at its pruner's next look, which is each quarter of an hour unless said. The pruner's buffer is left as
+/// n8n has it: the mark is dated back by it (2.47.3), so it holds nothing back. A failed run is not marked, and stays
+/// its fourteen days.
+#[test]
+fn a_passed_run_leaves_the_engine_within_a_minute() {
+    let n8n = &containers(ENGINE)["n8n"];
+    let environment = under(n8n, "environment");
+    let said = "EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL: '1'";
+    assert!(environment.contains(&said), "{said} is not in {environment:?}");
+    assert!(
+        !environment.iter().any(|line| line.contains("HARD_DELETE_BUFFER")),
+        "{environment:?}"
+    );
+}
+
 /// The agent asks each component how it is on the loopback (`Systemd`), where its file has it answer.
 #[test]
 fn a_component_answers_where_the_agent_asks_it() {
