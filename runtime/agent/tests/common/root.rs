@@ -4,7 +4,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use uwu_agent::{Component, Installer, NotInstalled, NotTaken, Stack, Taker};
+use uwu_agent::{Component, Installer, NotInstalled, NotTaken, Taker};
 
 use super::issued::Issued;
 use super::machine::Disk;
@@ -52,21 +52,11 @@ impl Root {
         self.fetch(component).map_err(as_systemd_says_it)
     }
 
-    /// The same of `uwu-install@.service`.
-    pub fn install_from(&self, folder: &Path, component: Component) -> io::Result<()> {
-        self.hand_from(folder)?;
-        self.install(component).map_err(as_systemd_says_it)
-    }
-
-    /// The component started anew by that release, as the agent has it done (`Systemd`): Root tells it once more where
-    /// the power took what it was told of.
+    /// The component started anew by that release, as the agent has it done (`Systemd`): Root tells it of its images, as
+    /// `uwu-install@.service`, and its unit takes them.
     pub fn start_from(&self, folder: &Path, component: Component) -> io::Result<()> {
-        let stack = Stack::read(&fs::read(folder.join("artifact"))?).map_err(|_| io::Error::other("no stack"))?;
-        let images = stack.file_of(component);
-        let said_in = |folder: PathBuf| fs::read_to_string(folder.join(format!("{}.env", component.name()))).ok();
-        if said_in(self.told()) != images && said_in(self.stacks()) != images {
-            self.install_from(folder, component)?;
-        }
+        self.hand_from(folder)?;
+        self.install(component).map_err(as_systemd_says_it)?;
         self.take(component).map_err(as_systemd_says_it)
     }
 

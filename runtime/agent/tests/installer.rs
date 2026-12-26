@@ -179,6 +179,40 @@ fn a_component_is_told_nothing_of_images_that_cannot_be_brought() {
     assert_eq!(root.told_files(), ["engine.env 1"]);
 }
 
+/// It never took what it was told of, as where the agent was stopped before it asked for its start. Nobody asks for that
+/// one any more, and its unit starts for other reasons too: whatever Root is asked of the component next takes the word
+/// back, and whether anything comes of what it was asked.
+#[test]
+fn a_word_nobody_took_is_over_with_the_next_thing_root_is_asked_of_the_component() {
+    let artifact = stack('2', &BOTH);
+    let second = manifest(2, None, &artifact);
+    let not_its_signer_s = Issued {
+        signature: first().signature,
+        ..issue(&second, &artifact)
+    };
+    for one_shot in FETCH_AND_INSTALL {
+        for (next, is_refused) in [(&issue(&second, &artifact), false), (&not_its_signer_s, true)] {
+            let root = Root::handed(&prepared(), &first());
+            for component in BOTH {
+                root.install(component).unwrap_or_else(|e| panic!("{e:?}"));
+            }
+            root.hand(next);
+            root.docker.answers("exit 1");
+
+            let ended = one_shot(&root, Component::Engine);
+
+            assert!(
+                matches!(
+                    (&ended, is_refused),
+                    (Err(NotInstalled::Refused(_)), true) | (Err(NotInstalled::NoImages), false)
+                ),
+                "{ended:?}"
+            );
+            assert_eq!(root.told_files(), ["media.env 1"]);
+        }
+    }
+}
+
 /// The media service is spoken to with its key, and n8n seals what a customer saved with its own: another would shut out
 /// whoever holds the first, and lose the customer all of the second.
 #[test]

@@ -284,14 +284,77 @@ fn a_release_that_fails_before_its_engine_was_started_anew_goes_back_whole() {
 #[test]
 fn a_release_whose_engine_cannot_be_started_goes_back_whole() {
     let mut server = offered_a_newer_engine();
-    if let Some(root) = &server.machine.borrow().root {
-        root.docker.answers(&starts_no('2'));
-    }
+    docker_answers(&server, &starts_no('2'));
 
     server.run(9);
 
     assert_eq!(files(&server), ["engine.env 1", "media.env 1"], "{:?}", server.said);
     assert_eq!(server.reports().last(), Some(&(2, Ended::RolledBack)));
+}
+
+fn docker_answers(server: &Server, answer: &str) {
+    if let Some(root) = &server.machine.borrow().root {
+        root.docker.answers(answer);
+    }
+}
+
+/// Somebody starts Docker anew, and every component's unit is a part of it.
+fn units_start_by_themselves(server: &Server) {
+    docker_answers(server, "exit 0");
+    let machine = server.machine.borrow();
+    for component in [Engine, Media] {
+        let taken = machine.root.as_ref().map(|root| root.take(component));
+        assert!(matches!(taken, Some(Ok(()))), "{component:?}: {taken:?}");
+    }
+}
+
+/// How a server comes to a release that fails for good before its engine was started on it, and to no way back from it.
+type NoWayBack = (&'static str, fn() -> Server, &'static [&'static str]);
+
+/// Whoever hears that a release is stuck finds the engine as it was, and so does whatever starts it after that: nobody
+/// looks at how it does then, and its first start on newer images moves its data on.
+#[test]
+fn a_unit_that_starts_once_a_release_has_ended_starts_nothing_of_it() {
+    let no_way_back: [NoWayBack; 3] = [
+        (
+            "Docker brings the images of before no more",
+            || {
+                let server = offered_a_newer_engine();
+                docker_answers(&server, r#"case "$* $IMAGE_N8N" in *pull*1) exit 1;; esac"#);
+                server
+            },
+            &["engine.env 1", "media.env 1"],
+        ),
+        (
+            "the release before it is damaged on the disk",
+            || {
+                let server = offered_a_newer_engine();
+                let before = server.disk.home.join("releases/1/artifact");
+                fs::write(before, "half of it").unwrap_or_else(|e| panic!("{e}"));
+                server
+            },
+            &["engine.env 1", "media.env 1"],
+        ),
+        (
+            "there is none before it",
+            || {
+                let server = Server::new();
+                offer(&server, 2, None, &images('2', '2'));
+                server
+            },
+            &[],
+        ),
+    ];
+    for (name, comes_to_it, runs) in no_way_back {
+        let mut server = comes_to_it();
+        server.machine.borrow_mut().fails = BTreeMap::from([("install media", 99)]);
+        server.run(12);
+        assert_eq!(server.reports().last(), Some(&(2, Ended::Stuck)), "{name}");
+
+        units_start_by_themselves(&server);
+
+        assert_eq!(files(&server), runs, "{name}");
+    }
 }
 
 /// What a boot starts was seen well here, until the engine is to be started on the next: whoever is there to look at how

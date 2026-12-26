@@ -479,9 +479,8 @@ fn the_agent_runs_nothing_but_the_fixed_units_whatever_the_release_says() {
     ];
     let home = Disk::new();
     let systemctl = Recorded::new(&home.home, "systemctl", ROOT_S_UNITS);
-    let [stacks, told] = ["stacks", "told"].map(|folder| home.home.join(folder));
-    for folder in [&stacks, &told] {
-        fs::create_dir(folder).unwrap_or_else(|e| panic!("{e}"));
+    for folder in ["stacks", "told"] {
+        fs::create_dir(home.home.join(folder)).unwrap_or_else(|e| panic!("{folder}: {e}"));
     }
     let office = Rc::new(RefCell::new(Office {
         generation: 3,
@@ -489,8 +488,7 @@ fn the_agent_runs_nothing_but_the_fixed_units_whatever_the_release_says() {
     }));
     let host = Systemd {
         systemctl: systemctl.program.clone(),
-        stacks,
-        told,
+        stacks: home.home.join("stacks"),
         ..Systemd::new(home.home.clone(), Duration::ZERO)
     };
     let prepared = enrollment(Some(&signer_hex()));
@@ -522,7 +520,9 @@ fn the_agent_runs_nothing_but_the_fixed_units_whatever_the_release_says() {
     let ask = |verb: &str, component: Component| format!("--no-ask-password {verb}@{}.service", component.name());
     let fetches = Component::ALL.map(|component| ask("start uwu-fetch", component));
     let steps = Component::ALL
-        .map(|component| ["start uwu-install", "restart uwu-component"].map(|verb| ask(verb, component)))
+        .map(|component| {
+            ["start uwu-fetch", "start uwu-install", "restart uwu-component"].map(|verb| ask(verb, component))
+        })
         .concat();
     assert_eq!(ran, [&fetches[..], &steps].concat());
 }

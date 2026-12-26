@@ -1,8 +1,9 @@
 //! Root's half of an install, one run for one component: its images are brought first (`deploy/uwu-fetch@.service`), and
-//! later, when no work of the customer's is under way, it is told of them (`deploy/uwu-install@.service`). It runs by
-//! them from its next start on, and by what it did until then (`Taker`). The agent has no power over the host's files or
-//! its Docker, so it is Root that brings the images and tells of them, and Root takes nothing on the agent's word: the
-//! release handed over is checked again here at each, against the signer's key the server's first boot brought to Root.
+//! later, when no work of the customer's is under way, it is told of them right before its unit is asked to start it by
+//! them (`deploy/uwu-install@.service`). It runs by what it did until then (`Taker`). The agent has no power over the
+//! host's files or its Docker, so it is Root that brings the images and tells of them, and Root takes nothing on the
+//! agent's word: the release handed over is checked again here at each, against the signer's key the server's first boot
+//! brought to Root.
 //!
 //! What it holds: whatever becomes of the agent, a host runs only images its signer named for this server, no component
 //! goes back to a release before the newest it had, but the one that release itself goes back to (`Newest`), and an
@@ -70,6 +71,7 @@ impl Installer<'_> {
     /// Docker is asked for nothing an install would refuse, so no image comes here that the signer did not name for this
     /// server, however often this is started.
     pub fn fetch(&self, component: Component) -> Result<(), NotInstalled> {
+        self.take_back_the_word(component)?;
         let (_, _, run) = self.admitted(component)?;
         run.map_or(Ok(()), |run| self.bring_images(component, &run))
     }
@@ -81,6 +83,7 @@ impl Installer<'_> {
     /// The release's number is kept before the component is told of its images: a host that goes down between the two
     /// goes on with that release or back from it, and never forgets that it had it.
     pub fn install(&self, component: Component) -> Result<(), NotInstalled> {
+        self.take_back_the_word(component)?;
         let (manifest, newest, run) = self.admitted(component)?;
         if let Some(run) = &run {
             self.bring_images(component, run)?;
@@ -91,12 +94,21 @@ impl Installer<'_> {
             let line = Newest::of(&manifest).line();
             replace(self.disk, &self.file(component, "newest"), line.as_bytes(), PRIVATE)?;
         }
-        let told = self.told.join(format!("{}.env", component.name()));
         let Some(run) = &run else {
-            remove(&told)?;
             return self.leave(component);
         };
-        Ok(replace(self.disk, &told, run.images.as_bytes(), READABLE)?)
+        replace(self.disk, &self.word(component), run.images.as_bytes(), READABLE)?;
+        Ok(())
+    }
+
+    /// What the component was told of and never took is over, before anything here can fail. Its start never came, and the
+    /// release it was told of may have ended since: its unit starts for reasons of its own too, and would find that word.
+    fn take_back_the_word(&self, component: Component) -> io::Result<()> {
+        remove(&self.word(component))
+    }
+
+    fn word(&self, component: Component) -> PathBuf {
+        self.told.join(format!("{}.env", component.name()))
     }
 
     /// Its data stays on the disk, and so does the word of what it has run.

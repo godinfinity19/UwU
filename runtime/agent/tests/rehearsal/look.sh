@@ -293,6 +293,9 @@ loses_the_image_of() {
   docker image rm "${image%@*}@$(image_that_is "$1")"
 }
 
+# Of a release that ended a unit would take it, whenever it starts by itself.
+is_told_of_nothing() { ! compgen -G '/run/uwu-stacks/*.env'; }
+
 # A release that fails for good before its engine is started on it: while it waits for work, the image of its media
 # service is lost again, and the registry goes down.
 a_release_that_never_came_to_its_engine_is_taken_back() {
@@ -304,10 +307,13 @@ a_release_that_never_came_to_its_engine_is_taken_back() {
   touch "$HERE/registry-down"
   shows 'that of its media service is lost while it waits' loses_the_image_of mute
   rm "$HERE/busy"
-  shows 'it is begun, the media service cannot be installed, and the product hears that it is taken back' \
+  shows 'it is begun, and the images of its media service do not come' \
+    says uwu-agent '"why":"step","answer":"Job for uwu-fetch@media.service failed' 300
+  shows 'its engine has not been told of it, nor has any other' is_told_of_nothing
+  shows 'the product hears that it is taken back' \
     heard '"release": 7, "ended": "rolled_back"' $((300 + $(patience) + $(release_ends_within)))
   rm "$HERE/registry-down"
-  shows 'the engine was told of its images, and not stopped for them' is_untouched_since "$since"
+  shows 'the engine was not stopped for any of it' is_untouched_since "$since"
   shows 'the media service is what it was before it' runs media media
 }
 

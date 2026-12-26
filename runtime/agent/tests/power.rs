@@ -195,12 +195,9 @@ fn runs(component: Component, number: u8) -> Vec<String> {
     vec![format!("{}.env {number}", component.name())]
 }
 
-/// The component started on release `number`, as the agent has it done and does it again: it is told of the release
-/// unless it was, or runs by it already.
+/// The component started on release `number`, as the agent has it done and does it again.
 fn start(root: &Root, component: Component, number: u8, at: &str) {
-    if ![root.told_files(), root.files()].contains(&runs(component, number)) {
-        install(root, component, number).unwrap_or_else(|e| panic!("{at}: {e:?}"));
-    }
+    install(root, component, number).unwrap_or_else(|e| panic!("{at}: {e:?}"));
     root.take(component).unwrap_or_else(|e| panic!("{at}: {e:?}"));
 }
 

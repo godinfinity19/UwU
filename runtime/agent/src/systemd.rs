@@ -43,8 +43,6 @@ pub struct Systemd {
     pub home: PathBuf,
     /// Where Root keeps the stack file of each installed component.
     pub stacks: PathBuf,
-    /// Where Root tells a component of the images it is to run by next (`Installer`).
-    pub told: PathBuf,
     pub doors: Vec<(Component, SocketAddr)>,
     /// How long the components have to answer.
     pub patience: Duration,
@@ -61,7 +59,6 @@ impl Systemd {
             systemctl: PathBuf::from("/usr/bin/systemctl"),
             home,
             stacks: PathBuf::from("/var/lib/uwu-stacks"),
-            told: PathBuf::from("/run/uwu-stacks"),
             doors: Component::ALL.map(|component| (component, door(component))).to_vec(),
             patience,
             root_within: ROOT_WITHIN,
@@ -117,22 +114,21 @@ impl Systemd {
         Ok(jobs.is_empty())
     }
 
-    fn install(&self, component: Component, artifact: &Path) -> io::Result<()> {
+    /// Ask Root for one of its one-shots, which reads the release this artifact is of. The ask waits for the unit's job, so
+    /// this ends once that is done or failed.
+    fn have_root(&self, one_shot: &str, artifact: &Path) -> io::Result<()> {
         self.hand(artifact)?;
-        self.ask(&["start", installer(component)]).map(drop)
+        self.ask(&["start", one_shot]).map(drop)
     }
 
-    /// Have the component run by what the release says. What Root told it of stands in the host's memory, so it is told
-    /// once more where the power went since. Whether it took that is read from its stack file, which its unit writes
-    /// only as it starts it on them (`Taker`): the unit itself is up all the same, with what the component ran before.
+    /// Have the component run by what the release says. Root tells it of that here and not a step before: a release that
+    /// fails at another component has told this one nothing, so none of its words outlives it, for a unit that starts by
+    /// itself to find. Whether the component took it is read from its stack file, which its unit writes only as it starts
+    /// it on the new images (`Taker`): the unit itself is up all the same, with what the component ran before.
     fn start_anew(&self, component: Component, artifact: &Path) -> io::Result<()> {
-        let images = images_in(artifact, component)?;
-        let is_told = images.is_some() && said_in(&self.told, component)? == images;
-        if !is_told && said_in(&self.stacks, component)? != images {
-            self.install(component, artifact)?;
-        }
+        self.have_root(installer(component), artifact)?;
         self.renew(component)?;
-        if said_in(&self.stacks, component)? == images {
+        if images_said(&self.stacks, component)? == images_in(artifact, component)? {
             return Ok(());
         }
         Err(io::Error::other(format!(
@@ -216,16 +212,15 @@ impl Host for Systemd {
         Ok(Ran::of(component, &self.stacks)?.admits(&images))
     }
 
-    /// Every ask waits for the unit's job, so this ends once it is done or failed.
     fn bring(&mut self, component: Component, artifact: &Path) -> io::Result<()> {
-        self.hand(artifact)?;
-        self.ask(&["start", fetcher(component)]).map(drop)
+        self.have_root(fetcher(component), artifact)
     }
 
-    /// As above, a step ends once it is done or failed.
+    /// The installs of a release come before its restarts: until each of its components has its images for certain, brought
+    /// hours ago as they may be, nothing of the host has changed.
     fn run(&mut self, action: Action, artifact: &Path) -> io::Result<()> {
         match action {
-            Action::Install(component) => self.install(component, artifact),
+            Action::Install(component) => self.bring(component, artifact),
             Action::Restart(component) => self.start_anew(component, artifact),
         }
     }
@@ -241,9 +236,9 @@ fn images_in(artifact: &Path, component: Component) -> io::Result<Option<String>
     Ok(stack.file_of(component))
 }
 
-/// The images a file of the component's in this folder of Root's says.
-fn said_in(folder: &Path, component: Component) -> io::Result<Option<String>> {
-    kept(&folder.join(format!("{}.env", component.name())))
+/// The images the component runs by, as its stack file says them.
+fn images_said(stacks: &Path, component: Component) -> io::Result<Option<String>> {
+    kept(&stacks.join(format!("{}.env", component.name())))
 }
 
 /// The unit a component runs as.
@@ -264,7 +259,7 @@ fn fetcher(component: Component) -> &'static str {
     }
 }
 
-/// Root's one-shot that installs a component.
+/// Root's one-shot that tells a component of them.
 fn installer(component: Component) -> &'static str {
     match component {
         Component::Engine => "uwu-install@engine.service",
