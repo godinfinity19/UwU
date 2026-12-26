@@ -2139,6 +2139,8 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   7. **No second line over a drawn one.** A manual run handed the model plans its job with `hooks: false` (`planForLink`), and the gallery offers "Add the hooks" only while some clip of the run has no drawn line (`hooked`, read from the result's `hook`).
 - Alternatives considered: **the model's key in n8n's credentials** (the key is the platform's for every customer, ADR-150: a key on a customer's server is a key the customer reads, and a self-managed server can close its doors to us); **a provider token scoped to one call, minted for the engine** (Google offers none that one server can mint for another's single request); **the gateway hearing the clip's video** (a three-minute 1080 clip is about 140 MB; its sound carries the words and the voice, and Google hears audio downsampled to 16 kbit/s on one channel whatever it is sent, its audio page read 2026-12-15); **WAV for the lent sound** (three minutes is 5.8 MB, and five held at once by one Worker as bytes, base64 and JSON came near an isolate's 128 MB; Opus at 32 kbit/s keeps every word at a twentieth of the size: 34 s measured 139 KB); **the hook burned after the clips, as before** (a second encode of every clip, and the hook outside the workflow the owner reads); **retrying "Write the hook" in n8n** (the gateway's room already asks again and falls back to the plain line; a retry from n8n would spend a pass's allowance twice).
 - Consequences: a clips run handed the model calls the platform's model once a clip, from the customer's own server, on the platform's bill: per Google's price page (read 2026-12-15) a three-minute clip is 5,760 audio tokens, about 3 to 7 cents of the writer and its reader together, so 18 to 35 cents a run of five, an estimate until the gateway's log lines measure it. The pass is a bearer token for three hours: whoever reads the run's request inside the engine (its own execution data) can ask the gateway 20 times in that organisation's name, for hook lines only (`W-183`). Runs started by an automation still burn their hooks after the clips (`W-185`). n8n keeps a failed execution's data, the lent sound with it (`W-184`). The contract test does not run the lane (`W-186`).
+- Amended by ADR-241: the workflow no longer reads what a run lends. "Lend the lines" and "Lend the sound" are gone, and
+  "Write the hook" names the files for the media service to send.
 
 ## ADR-167: Long to Shorts designs, paints and letters each clip's thumbnail inside its n8n workflow: two crafts in a node, two more shapes at the gateway, and the words set by the media service on the scene the workflow hands it
 - Date: 2026-12-15
@@ -2152,6 +2154,8 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   5. **The words stand inside the feed's square, and never over a face they can avoid** (`BUG-55` → `CL-184`). The band's middle sits at 24% or 76% of the height, so the words stay inside rows 420 to 1500, the square Instagram's feed crops a vertical cover to, and clear of the top and bottom fifths a phone's buttons cover; `layout.ts` and `thumb.py` hold the same numbers, and a test reads one from the other. The painter is told to keep the face off the words' band; when it did not, the media service finds the scene's largest face as it finds a presenter (YuNet, `framing.largest_face`) and sets the words in the band that lies over less of it, keeping 2% of the height clear around the face (`band_for`, `FACE_CLEAR`), and writes the move to the run's log. A server without the face model, a scene OpenCV cannot read and a scene with no face keep the band the idea asked for; on a tie, a face that fills both bands among them, the idea's band stands. A page has no face finder, so `layout.ts` does not move the words.
 - Alternatives considered: **the scene as base64 in JSON** (a "Convert to File" node, a kind the workflow does not use, and a third more bytes through the Worker); **the frame from the rendered clip** (its burned captions and hook line are letters, and a painter shown letters paints letters, which the reader then sends back: a thumbnail lost to a fault of our own making); **the words painted by the model** (ADR-161: a painter's letters are the fault the reader looks for; ours are set by a typesetter); **the words set inside n8n** (no node draws text without running code, and the workflow runs none); **the media service asking the gateway itself** (the key would still stay on the Worker, but the lane would not be in the workflow the owner reads, which is what he asked for); **moving the words by asking the reader where the face is** (a third model call a clip for what the face finder the service already carries answers in milliseconds and for nothing).
 - Consequences: two more model calls a clip on the platform's bill: an idea (the clip heard and a reader) and a scene (a 1K painting, $0.0336 on Google's price page read 2026-12-15, and a reader; a second painting when the reader sends the first back): about 5 cents a clip on top of the hook, an estimate until the gateway's log lines measure it (`W-187`). The thumbnail is made on the customer's server and kept with the run; the dashboard neither shows it nor offers it as a cover yet (`W-189`). The pass's bearer reach now covers thumbnails too (`W-183`), and the contract test runs neither lane (`W-186`).
+- Amended by ADR-241: "Sound for the idea", "Lend the frame" and "Hand the scene" are gone. The media service sends the
+  sound and the frame and keeps the scene with the run; the lane, its crafts and each ask stay nodes the owner reads.
 
 ## ADR-168: A clip a Reel refuses goes to a Facebook Page as a Page video, through one rule the window and the server read
 - Date: 2026-12-15
@@ -2481,6 +2485,8 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
       does not exist yet. Worth weighing again when the held turn is taken up (`W-211`).
   - **Consequence:** at the two-hour cap the service's `file-late` call can arrive after n8n's own two-hour wait ended, so
     n8n may show its own message rather than the service's (`W-211`). Media service 0.15.0, not installed anywhere yet.
+- Amended by ADR-241: "Lend the chunk" and "Hand the words" are gone. The media service sends each chunk to be heard and
+  keeps the words with the run.
 
 ## ADR-174: Matt Pocock's skills live in the repository, so every agent on any account has them
 - Date: 2026-12-20
@@ -6024,3 +6030,46 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - **A map without a check:** the memory files once went stale with nobody told, which is why `memory-check` exists.
 - Consequences: a new folder joins an area's table in the commit that makes it. The notes under "CURRENT" in `CLAUDE.md`
   can move into these documents later, area by area, and leave a line behind; that is a change of its own.
+
+## ADR-241: the media service asks the model's gateway, and the workflow never holds a customer's file
+
+- Date: 2026-12-26. Status: accepted. Built on `claude/failed-run-sound` as media 0.21.0; not merged, and installed on no
+  engine, when this was written.
+- Context: n8n keeps whatever its nodes hand out for as long as it keeps a failed run, 14 days, and the owner wants that
+  record for those days (`PRD-76`). Our workflow took each lent file through a node to send it on (ADR-166, ADR-167,
+  ADR-173), so a failed run kept the source's sound, the words heard, each clip's sound and captions, a frame of it and
+  the painted scene (`W-184`). Our copies of the engine then took them too (`SEC-61`). A run that passed was only marked,
+  and the pieces of an upload stayed about a quarter of an hour after it.
+- Decision:
+  1. **The workflow names a file and the media service sends it.** `POST /v1/runs/<id>/ask` takes the gateway's address,
+     the fields, a file the run lends, its caption lines when asked and the name to keep the answer under
+     (`uwu_media/asking.py`). The service reads the file, sends it with the run's pass and hands back the answer
+     (`sending.py`). It sends to https alone, and never logs the address, since the pass is in it.
+  2. **Two answers stay with the run:** what a chunk was heard as, and a painted scene. The workflow is told how many words
+     or bytes there are. Both go when the run ends, as what was lent does.
+  3. **The lane stays in the workflow.** ADR-167 turned down a service that asks by itself, because the owner reads the
+     lane in n8n. Every ask is still a node there with its craft in clear; only the bytes take another way.
+  4. **One ask has 290 seconds in all, and a chunk is paid for twice at most.** One the gateway never took is asked again
+     after about 5, 15 and 30 seconds, or what `Retry-After` names. One that may have been heard is asked once more.
+     n8n itself asks no chunk again (`W-306`).
+  5. **n8n drops a passed run at its next minute:** `EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL=1`, in a managed
+     engine's file and by hand on our two. Its buffer stays as it is, since the mark is dated back by it.
+  6. **No copy of an engine takes a run's files, and a copy's database is written anew** with `vacuum into`
+     (`infra/database/stack/copies.py`). SQLite leaves a deleted row's bytes in the file, and a copy made page by page
+     carried them along.
+  7. **Our two engines clear those bytes in their own file as they start,** `DB_SQLITE_VACUUM_ON_STARTUP=true`, set by hand
+     with this install. A managed engine's file does not have it, on purpose: such an engine starts with this workflow,
+     which never writes a word there.
+- Rejected:
+  - **n8n not saving failed runs at all:** the owner wants the record for 14 days, and it is what finds a fault.
+  - **A clean-up job beside n8n:** a second program that deletes inside n8n's own store has to know its layout and its
+    timing, and until it runs the customer's file is there.
+  - **Taking the sound off the item once it was used,** as `W-184` first proposed: n8n keeps what each node handed out, so
+    the node that fetched it still holds it.
+- Consequences: this workflow needs this service, so the service goes in first; the workflow before it still works with the
+  new service. The service holds up to 128 connections, since 36 chunks of a six-hour video may wait on their answers
+  together. The contract test makes two runs fail and looks for their sound, words and pictures through everything the
+  engine holds, its raw database file and its log included. Left: the failed runs of 24 December keep their words in the
+  database until 7 January and in the copies until five days later, and the bytes go for good at that engine's first
+  restart after 7 January (`SEC-61`); a piece of an upload n8n died in the middle of (`W-370`); and the privacy page's
+  sentence (`PRD-77`).

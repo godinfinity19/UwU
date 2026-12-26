@@ -41,6 +41,8 @@ grants are written as if it did not.
   `app/src/test/sql/migrations.test.ts` holds it for every one written since the move. How one is run on the server:
   `supabase/README.md`.
 - **Deleting rows, a column or a table waits for the owner's own press:** `CLAUDE.md` §14.
+- **A copy of an engine holds what brings it back and no file of a run,** and its database is written anew with `vacuum
+  into`, so nothing the engine deleted goes along (`infra/database/stack/copies.py`, ADR-241).
 
 **People**
 - **The organization a person acts in is chosen, then checked:** a selection is never a claim (ADR-039). A server action
