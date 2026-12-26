@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { reportTrouble } from '@/lib/observability/client';
+import type { ChosenVideo } from '@/lib/templates/content-repost/find';
 
 import { holdTo, nameByLink, type CheckFile, type ReadLink } from './named-video';
 import {
@@ -37,7 +38,8 @@ export type FieldAsks = {
  *
  * What it holds, the text typed in it, and the one ask under way: a link being read, or a file being looked for on the
  * channel or held to the chosen video. Another ask, or letting go, ends the one before it, whose answer then changes
- * nothing. Its rules are `source-field-model.ts` and `named-video.ts`.
+ * nothing. A file that comes while a link is being read is no other ask: it waits for the video that link names. Its
+ * rules are `source-field-model.ts` and `named-video.ts`.
  */
 export function useField({ hasSample, initial, ...asks }: FieldAsks & { hasSample: boolean; initial?: FieldState }) {
   const [state, setState] = useState<FieldState>(() => initial ?? (hasSample ? SAMPLE_STATE : IDLE));
@@ -45,6 +47,8 @@ export function useField({ hasSample, initial, ...asks }: FieldAsks & { hasSampl
   // a sample that has just gone is gone at once, before the effect below has said so
   const view = state.kind === 'sample' && !hasSample ? IDLE : state;
   const asking = useRef<AbortController | null>(null);
+  /** the file that came while the link under way was still being read */
+  const waiting = useRef<File | null>(null);
 
   useEffect(() => setState((was) => afterSample(was, hasSample)), [hasSample]);
   const told = useRef(asks);
@@ -59,6 +63,7 @@ export function useField({ hasSample, initial, ...asks }: FieldAsks & { hasSampl
 
   const hold = (next: FieldState): void => {
     asking.current?.abort();
+    waiting.current = null;
     setState(next);
   };
   const ask = (meanwhile: FieldState, answer: (signal: AbortSignal) => Promise<FieldState | null>): void => {
@@ -72,6 +77,18 @@ export function useField({ hasSample, initial, ...asks }: FieldAsks & { hasSampl
     });
   };
 
+  const checking = (chosen: ChosenVideo, file: File): FieldState => ({ kind: 'looking', name: file.name, chosen });
+  const check = (chosen: ChosenVideo, file: File, signal: AbortSignal): Promise<FieldState | null> =>
+    holdTo(chosen, file, asks.checkFile, { signal, troubled: (error) => reportTrouble('source.check', error, { online: navigator.onLine }) });
+  const read = async (link: string, signal: AbortSignal): Promise<FieldState | null> => {
+    const named = await nameByLink(link, asks.readLink, { signal, troubled: (error) => reportTrouble('source.link', error, { online: navigator.onLine }) });
+    const file = waiting.current;
+    if (named?.kind !== 'chosen' || !file) return named;
+    setState(checking(named.video, file));
+    setDraft('');
+    return check(named.video, file, signal);
+  };
+
   return {
     view,
     draft,
@@ -80,15 +97,19 @@ export function useField({ hasSample, initial, ...asks }: FieldAsks & { hasSampl
       const link = text.trim();
       if (link === '') return;
       setDraft(link);
-      const troubled = (error: unknown): void => reportTrouble('source.link', error, { online: navigator.onLine });
-      ask({ kind: 'reading', link }, (signal) => nameByLink(link, asks.readLink, { signal, troubled }));
+      // a held Enter key says the same link many times a second, and each ask is one of the workspace's allowance
+      if (view.kind === 'reading' && view.link === link) return;
+      ask({ kind: 'reading', link }, (signal) => read(link, signal));
     },
     giveFile: (file: File): void => {
+      if (view.kind === 'reading') {
+        waiting.current = file;
+        return;
+      }
       const chosen = chosenOf(view);
       setDraft('');
       if (chosen) {
-        const troubled = (error: unknown): void => reportTrouble('source.check', error, { online: navigator.onLine });
-        ask({ kind: 'looking', name: file.name, chosen }, (signal) => holdTo(chosen, file, asks.checkFile, { signal, troubled }));
+        ask(checking(chosen, file), (signal) => check(chosen, file, signal));
         return;
       }
       ask({ kind: 'looking', name: file.name }, (signal) =>

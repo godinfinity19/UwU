@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 
-import { fail, ok } from '@/lib/action-result';
+import { fail, ok, type ActionResult } from '@/lib/action-result';
 import type { ChosenVideo } from '@/lib/templates/content-repost/find';
 
 import { SAMPLE_STATE, waitingForFile, type FieldState } from './source-field-model';
@@ -48,6 +48,7 @@ vi.mock('react', async (original) => ({
 vi.mock('@/lib/observability/client', () => ({ reportTrouble: host.report }));
 
 const LINK = 'https://youtu.be/dQw4w9WgXcQ';
+const OTHER_LINK = 'https://youtu.be/9bZkp7q19f0';
 const VIDEO: ChosenVideo = { videoId: 'dQw4w9WgXcQ', accountId: 'account-1', title: 'A day by the sea', picture: null, seconds: 2776 };
 const FILE = new File(['bytes'], 'sea.mp4', { type: 'video/mp4' });
 
@@ -107,6 +108,15 @@ describe('a link given to the field', () => {
     expect(render()).toMatchObject({ view: { kind: 'idle' }, draft: 'another' });
   });
 
+  it('is asked about once while it is being read, however often Enter is pressed', async () => {
+    render().giveLink(LINK);
+    render().giveLink(` ${LINK}`);
+    await settle();
+
+    expect(ask.readLink).toHaveBeenCalledOnce();
+    expect(render().view).toEqual(waitingForFile(VIDEO));
+  });
+
   it('asks nothing for an empty text', () => {
     render().giveLink('   ');
 
@@ -157,6 +167,41 @@ describe('a file given to the field', () => {
     await settle();
     expect(ask.checkFile).toHaveBeenCalledTimes(2);
     expect(render().view.kind).toBe('found');
+  });
+
+  it('waits for a link still being read, and is held to the video it names, never looked for over the channel', async () => {
+    let checked: (answer: ActionResult<{ title: string }>) => void = () => undefined;
+    ask.checkFile.mockReturnValue(new Promise((resolve) => (checked = resolve)));
+    render().giveLink(LINK);
+    render().giveFile(FILE);
+    expect(render().view.kind).toBe('reading');
+    await settle();
+
+    expect(ask.readLink).toHaveBeenCalledOnce();
+    expect(render()).toMatchObject({ view: { kind: 'looking', name: 'sea.mp4', chosen: VIDEO }, draft: '' });
+    expect(ask.onReady).toHaveBeenLastCalledWith(null);
+
+    checked(ok({ title: 'A day by the sea' }));
+    await settle();
+    expect(ask.checkFile).toHaveBeenCalledExactlyOnceWith(VIDEO, { name: 'sea.mp4', sizeBytes: 5, durationMs: null });
+    expect(ask.find).not.toHaveBeenCalled();
+    expect(render().view).toMatchObject({ kind: 'found', file: FILE, chosen: VIDEO });
+  });
+
+  it('starts nothing once the link it waited for is refused, or another took that link’s place', async () => {
+    ask.readLink.mockResolvedValueOnce(ok({ state: 'refused', why: 'not-yours' }));
+    render().giveLink(LINK);
+    render().giveFile(FILE);
+    await settle();
+    expect(render()).toMatchObject({ view: { kind: 'refused', failure: fail('lts.link.notYours') }, draft: LINK });
+
+    render().giveLink(LINK);
+    render().giveFile(FILE);
+    render().giveLink(OTHER_LINK);
+    await settle();
+    expect(render().view).toEqual(waitingForFile(VIDEO));
+    expect(ask.checkFile).not.toHaveBeenCalled();
+    expect(ask.find).not.toHaveBeenCalled();
   });
 
   it('is put down before the video it was held to, and the video after it', async () => {
