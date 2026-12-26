@@ -23,11 +23,15 @@ its access rather than one feature.
 
 ## Its rules
 
-- **The owner brings the file. A pasted link is never fetched** (ADR-173, ADR-211).
-- **YouTube says whose video it is,** and is asked again at every start (`startFromVideo`). The search on the page is
-  only a claim (ADR-211).
+- **The owner brings the file. A pasted link is never fetched** (ADR-173, ADR-211). A link, or a press in the channel's
+  list, only names a video: whose it is gets read, and it then waits in the field for its own file.
+- **One rule says why a video cannot be made** (`app/src/lib/templates/content-repost/not-made.ts`), for the link and
+  for the list, so neither offers what the other refuses. The way by a file keeps its own rule.
+- **YouTube says whose video it is,** and is asked again at every start (`startFromVideo`). The search on the page and
+  the answer to a link are only claims (ADR-211).
 - **A match is the exact size, or the length with the title.** A length alone never passes
-  (`app/src/lib/youtube/match.ts`).
+  (`app/src/lib/youtube/match.ts`). A file is held to a chosen video by the start's own check
+  (`app/src/lib/templates/content-repost/proven-video.ts`), on the page and at the start.
 - **What is read of a channel is read again or deleted within 30 days** (ADR-211, ADR-214). A new fact that is kept
   joins `app/src/lib/automation/kept-facts.ts` and the privacy page in the same commit.
 - **What nobody started asks YouTube for nothing that goes unused** (ADR-214). One quota serves every customer, so count
@@ -49,13 +53,16 @@ its access rather than one feature.
 | `app/src/lib/google-portability`, `app/src/lib/portability`, `app/src/lib/google-way` | Google's export: speaking to Google, the grant and its exports, the way as a page asks for it |
 | `app/src/lib/automation/sources.ts`, `app/src/lib/automation/watch.ts`, `app/src/lib/automation/channel-page.ts` | A channel kept as a source, its minute's look, its page of videos |
 | `app/src/lib/automation/find-video.ts`, `app/src/lib/automation/from-google.ts`, `app/src/lib/automation/kept-facts.ts` | Finding the file's video, a start from Google, the 30 days |
+| `app/src/lib/automation/linked-video.ts`, `app/src/lib/automation/channels.ts` | Whose video a link names, and the channels that can be asked |
 | `app/src/lib/templates/content-repost/doors.ts`, `app/src/lib/templates/content-repost/door-trials.ts`, `app/src/lib/templates/content-repost/open-doors.tsx` | The ways and who may try one |
 | `app/src/lib/templates/content-repost/sources.ts`, `app/src/lib/templates/content-repost/source-door.ts`, `app/src/lib/templates/content-repost/source-file.ts` | Where a video may come from, and the file's passage to the engine |
 | `app/src/lib/templates/content-repost/find.ts`, `app/src/lib/templates/content-repost/ownership.ts`, `app/src/lib/templates/content-repost/sample.ts` | The search, the ownership record, the ready sample |
+| `app/src/lib/templates/content-repost/link.ts`, `app/src/lib/templates/content-repost/not-made.ts`, `app/src/lib/templates/content-repost/proven-video.ts` | The id in a link, why a video cannot be made, a file held to its video |
 | `app/src/lib/uploads`, `app/src/components/uploads` | The upload, held by the dashboard's frame so it outlives a page |
 | `app/src/app/(dashboard)/workflows/find-actions.ts`, `app/src/app/(dashboard)/workflows/takeout-actions.ts`, `app/src/app/(dashboard)/workflows/google-actions.ts` | What the page asks the server |
 | `app/src/app/(dashboard)/workflows/long-to-shorts/takeout`, `app/src/app/(dashboard)/workflows/long-to-shorts/source-field.tsx`, `app/src/app/(dashboard)/workflows/long-to-shorts/source-field-faces.tsx` | The field and the ways inside it |
-| `app/src/app/api/channel-videos`, `app/src/app/api/google-way`, `app/src/app/api/clips/[run]/source` | Lists, the export's progress, the file's bytes |
+| `app/src/app/(dashboard)/workflows/long-to-shorts/source-field-model.ts`, `app/src/app/(dashboard)/workflows/long-to-shorts/use-field.ts`, `app/src/app/(dashboard)/workflows/long-to-shorts/field-intake.ts`, `app/src/app/(dashboard)/workflows/long-to-shorts/named-video.ts` | The field's states, its one ask at a time, what a paste or a drop is, a video named before its file |
+| `app/src/app/api/channel-videos`, `app/src/app/api/google-way`, `app/src/app/api/clips/[run]/source` | Lists, a link's answer and a file's (`link`, `check`), the export's progress, the file's bytes |
 
 On the server the file is taken in by `addons/media/uwu_media/intake.py`, or fetched from Google by
 `addons/media/uwu_media/handover.py`.
