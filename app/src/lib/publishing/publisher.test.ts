@@ -1333,3 +1333,26 @@ describe('a clip on Vimeo', () => {
     expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.quota' });
   });
 });
+
+describe('a clip whose last send was cut off half way (W-90)', () => {
+  beforeEach(() => {
+    state.db.tables.publications = [publication({ status: 'failed', error: 'pub.err.cutOff', external_id: null })];
+  });
+
+  it('goes again for a person, in its own row', async () => {
+    expect(await publishTo(who, youtubeAccount, clip, delivery(), NOW)).toMatchObject({ status: 'processing', key: null });
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toMatchObject({ id: PUBLICATION, status: 'processing', error: null });
+  });
+
+  it('is left by an automation’s timeline: it may be up, and nobody has looked', async () => {
+    expect(await publishTo(who, youtubeAccount, clip, delivery({ alone: true }), NOW)).toEqual({ accountId: CHANNEL, status: 'failed', key: 'pub.err.already' });
+    expect(state.youtube.uploadYouTubeVideo).not.toHaveBeenCalled();
+    expect(rows()[0]).toMatchObject({ status: 'failed', error: 'pub.err.cutOff' });
+  });
+
+  it('goes again on that timeline when it failed any other way', async () => {
+    Object.assign(rows()[0] ?? {}, { error: 'pub.err.unreachable' });
+    expect(await publishTo(who, youtubeAccount, clip, delivery({ alone: true }), NOW)).toMatchObject({ status: 'processing', key: null });
+  });
+});

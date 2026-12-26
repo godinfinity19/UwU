@@ -84,6 +84,7 @@ async function publishTo(who: Who, account: ReachableAccount, clip: Clip, delive
     options: prepared.keep,
     scheduledFor: at === null ? null : new Date(at).toISOString(),
     status: heldHere ? 'scheduled' : 'uploading',
+    alone: delivery.alone,
   });
   if (isFailure(claim)) return failed(claim.key);
   if (claim.kind === 'already') return { accountId: account.id, status: claim.status, key: 'pub.err.already' };

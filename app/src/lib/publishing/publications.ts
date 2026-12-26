@@ -6,7 +6,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { oneLine } from '@/lib/text';
 import type { PublicationRow, PublicationStatus } from '@/types/db';
 
-import { RECLAIMABLE } from './reclaim';
+import { mayTakeOver } from './reclaim';
 
 /**
  * ── What was published, where ────────────────────────────────────────────────
@@ -76,6 +76,8 @@ export type ClaimInput = {
   readonly scheduledFor?: string | null;
   /** `scheduled` for one the control plane holds until its time, `uploading` for one sent now */
   readonly status?: 'uploading' | 'scheduled';
+  /** whether nobody chose this publication: an automation's timeline sends it, and one cut off half way is left to a person */
+  readonly alone: boolean;
 };
 
 /** What the one who lost a claim is told: what the row is now, or that it left with its account. */
@@ -101,7 +103,7 @@ export async function claimPublication(input: ClaimInput): Promise<Claim | Failu
   const admin = createSupabaseAdminClient();
   const { data: existing, error: readError } = await admin
     .from('publications')
-    .select('id, status')
+    .select('id, status, error')
     .eq('org_id', input.orgId)
     .eq('account_id', input.accountId)
     .eq('run_id', input.runId)
@@ -123,7 +125,7 @@ export async function claimPublication(input: ClaimInput): Promise<Claim | Failu
     published_by: input.userId,
   };
   if (existing) {
-    if (!RECLAIMABLE.includes(existing.status)) return { kind: 'already', status: existing.status };
+    if (!mayTakeOver(existing, input.alone)) return { kind: 'already', status: existing.status };
     const { data: taken, error } = await admin
       .from('publications')
       .update(fresh)

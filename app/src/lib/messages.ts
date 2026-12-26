@@ -1159,6 +1159,7 @@ const en = {
   'pub.err.storyLength': 'A story is 3 to 60 seconds long, and this one is not.',
   'pub.err.already': 'This clip is already on that account.',
   'pub.err.notAsked': 'We could not ask Instagram whether this clip is already up, so it was not sent. Try again.',
+  'pub.err.cutOff': 'Sending stopped half way, and we could not see whether the clip arrived. Look at the account first, and send it again only if it is not there.',
   'pub.err.clip': 'The clip could not be read from your server.',
   'pub.err.length': 'Facebook takes a video of 1 second to 40 minutes, and this clip is not one.',
   'pub.err.reelOnly':
@@ -3228,6 +3229,7 @@ const ar = {
   'pub.err.storyLength': 'القصة من ٣ إلى ٦٠ ثانية، وهذه ليست كذلك.',
   'pub.err.already': 'هذا المقطع موجود بالفعل على ذلك الحساب.',
   'pub.err.notAsked': 'تعذّر علينا أن نسأل Instagram إن كان هذا المقطع قد نُشر، فلم نرسله. حاول مرة أخرى.',
+  'pub.err.cutOff': 'توقف الإرسال في منتصفه، ولم نعرف إن كان المقطع قد وصل. انظر في الحساب أولًا، ولا ترسله مرة أخرى إلا إذا لم تجده هناك.',
   'pub.err.clip': 'تعذّرت قراءة المقطع من خادمك.',
   'pub.err.length': 'يأخذ Facebook فيديو من ثانية إلى ٤٠ دقيقة، وهذا المقطع ليس كذلك.',
   'pub.err.reelOnly':

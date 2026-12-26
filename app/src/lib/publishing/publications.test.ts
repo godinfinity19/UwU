@@ -75,7 +75,7 @@ describe('recentPublications', () => {
 
 describe('claimPublication, when two ask for one clip at one moment', () => {
   const ask = (status?: 'scheduled') =>
-    claimPublication({ orgId: ORG, userId: 'u-1', accountId: ACCOUNT, runId: RUN, clipNumber: 7, caption: 'words', status });
+    claimPublication({ orgId: ORG, userId: 'u-1', accountId: ACCOUNT, runId: RUN, clipNumber: 7, caption: 'words', status, alone: false });
   const claimedOnce = (claims: Awaited<ReturnType<typeof ask>>[]) => claims.filter((claim) => 'kind' in claim && claim.kind === 'claimed');
 
   it('takes over a failed clip once: the other hears what the row is now', async () => {
