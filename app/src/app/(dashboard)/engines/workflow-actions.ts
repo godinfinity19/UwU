@@ -5,6 +5,7 @@ import { isEngineWorkflowId, tookNothing, type EngineError, type EngineWorkflowG
 import { engineErrorMessage } from '@/lib/engines/errors';
 import { isBuiltEngine, type BuiltEngineId, type EngineId } from '@/lib/engines/registry';
 import type { MessageKey } from '@/lib/messages';
+import { closedInside } from '@/lib/ops/closed-engine';
 import { startFenced } from '@/lib/ops/start-fence';
 
 import { engineFailure, reachConnection } from '@/lib/engines/access';
@@ -65,7 +66,8 @@ export async function listEngineWorkflows(connectionId: string): Promise<EngineW
 /**
  * One workflow's steps and how they connect, now — never its settings, never
  * what its runs carried (`EngineWorkflowGraph`). Any member may look, like the
- * list: seeing what runs on their own account is the point (ADR-075).
+ * list: seeing what runs on their own account is the point (ADR-075). On a
+ * server the company manages nobody may: its inside is closed (ADR-080).
  */
 export async function viewEngineWorkflow(connectionId: string, workflowId: string): Promise<EngineWorkflowViewAnswer> {
   const s = await session();
@@ -75,6 +77,9 @@ export async function viewEngineWorkflow(connectionId: string, workflowId: strin
 
   const reached = await reachConnection(s, connectionId);
   if (isFailure(reached)) return reached;
+
+  const closed = await closedInside({ orgId: s.orgId, connectionId: reached.row.id });
+  if (closed) return closed;
 
   const res = await reached.adapter.getWorkflow(reached.creds, workflowId);
   if (res.ok) return ok({ graph: res.value, readAt: new Date().toISOString() });

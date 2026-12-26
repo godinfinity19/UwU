@@ -58,14 +58,15 @@ because each call here carries a customer's key to an address a customer typed.
 | `app/src/lib/engines` | The port, the registry, the shared request, errors, a workflow's outline |
 | `app/src/lib/n8n`, `app/src/lib/make` | The two adapters |
 | `app/src/lib/live/health.ts`, `app/src/lib/live/run-ingest.ts`, `app/src/lib/live/run-signature.ts` | The minute's health look, and a run's report coming in, signed |
-| `app/src/app/(dashboard)/engines` | The page, its actions, and `access.ts`, where every engine action begins |
+| `app/src/app/(dashboard)/engines` | The page and its actions; every one begins in `app/src/lib/engines/access.ts` |
 | `app/src/app/api/engines`, `app/src/app/api/hooks`, `app/src/app/api/internal/health` | What a page reads of an engine, an engine's reports, the minute |
 
 ## What it touches
 
 - **Database:** `engine_connections`, which answers the server alone (ADR-204).
 - **Zapier and Albato** are "Soon": no adapter exists.
-- **The licence of n8n** decides what a customer may do on a managed engine: `PRD-11`, ADR-080.
+- **The licence of n8n** decides what a customer may do on a managed engine: `PRD-11`, ADR-080. A workflow's steps stay
+  closed on a server the company holds (`app/src/lib/ops/closed-engine.ts`), and open on an engine of the customer's own.
 - **Traps:** search `ISSUES.md` §3 for `n8n API`, `Make` and `excludePinnedData`.
 
 ## How a change is proven
