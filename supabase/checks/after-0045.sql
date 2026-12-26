@@ -2,7 +2,7 @@
 --  Run this ONCE in Supabase → SQL Editor after 0045 (a person's word ends the review of a drain, ADR-201, W-265).
 --  It changes nothing, so the agent's read-only connection runs it too. It answers one row: every column must read
 --  `true`. A `false` names what is not as the product expects; before 0045 every column reads `false`.
---  Proven on a real Postgres: app/src/test/sql/owner-check.test.ts.
+--  Proven on a real Postgres: app/src/test/sql/owner-checks/.
 -- ════════════════════════════════════════════════════════════════════════════
 with review (fn) as (
   select to_regprocedure('public.ops_review(uuid, uuid, bigint, uuid, uuid[])')

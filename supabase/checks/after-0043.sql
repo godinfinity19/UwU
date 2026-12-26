@@ -2,7 +2,7 @@
 --  Run this ONCE in Supabase → SQL Editor after 0043 (no work starts on a server its handover has begun, ADR-199,
 --  W-220). It changes nothing, so the agent's read-only connection runs it too. It answers one row: every column must
 --  read `true`. A `false` names what is not as the product expects; before 0043 every column reads `false`.
---  Proven on a real Postgres: app/src/test/sql/owner-check.test.ts.
+--  Proven on a real Postgres: app/src/test/sql/owner-checks/.
 -- ════════════════════════════════════════════════════════════════════════════
 with starts (tbl) as (
   select to_regclass('public.ops_starts')

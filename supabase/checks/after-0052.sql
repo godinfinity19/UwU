@@ -2,7 +2,7 @@
 --  Run this ONCE in Supabase → SQL Editor after 0052 (what an organization has installed under which grant, W-222).
 --  It changes nothing, so the agent's read-only connection runs it too. It answers one row: every column must read
 --  `true`. A `false` names what is not as the product expects.
---  Proven on a real Postgres: app/src/test/sql/owner-check.test.ts.
+--  Proven on a real Postgres: app/src/test/sql/owner-checks/.
 -- ════════════════════════════════════════════════════════════════════════════
 with installs (rel) as (
   select to_regclass('public.product_installs')

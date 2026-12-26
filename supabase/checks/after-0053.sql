@@ -2,7 +2,7 @@
 --  Run this ONCE in Supabase → SQL Editor after 0053 (what a managed server is to run, and what its host says of it,
 --  W-221). It changes nothing, so the agent's read-only connection runs it too. It answers one row: every column must
 --  read `true`. A `false` names what is not as Rust Ops and the product expect.
---  Proven on a real Postgres: app/src/test/sql/owner-check.test.ts.
+--  Proven on a real Postgres: app/src/test/sql/owner-checks/.
 -- ════════════════════════════════════════════════════════════════════════════
 with releases (rel) as (
   select to_regclass('public.ops_releases')

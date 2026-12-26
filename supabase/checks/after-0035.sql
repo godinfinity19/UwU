@@ -2,7 +2,7 @@
 --  Run this ONCE in Supabase → SQL Editor after 0035 (the hosting door's receipts, ADR-190). It changes nothing, so the
 --  agent's read-only connection runs it too. It answers one row: every column must read `true`. A `false` names what
 --  is not as the door expects; before 0035 every column reads `false`.
---  Proven on a real Postgres: app/src/test/sql/owner-check.test.ts.
+--  Proven on a real Postgres: app/src/test/sql/owner-checks/.
 -- ════════════════════════════════════════════════════════════════════════════
 with receipts (tbl) as (
   select to_regclass('public.ops_dispatches')

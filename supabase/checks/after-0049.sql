@@ -3,7 +3,7 @@
 --  export made under it; ADR-215). It changes nothing, so the agent's read-only connection runs it too. It answers one
 --  row: every column must read `true`. A `false` names what is not as the exports expect; before 0049 every column
 --  reads `false`.
---  Proven on a real Postgres: app/src/test/sql/owner-check.test.ts.
+--  Proven on a real Postgres: app/src/test/sql/owner-checks/.
 -- ════════════════════════════════════════════════════════════════════════════
 with kept (grants, exports) as (
   select to_regclass('public.portability_grants'), to_regclass('public.portability_exports')

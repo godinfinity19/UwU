@@ -2,7 +2,7 @@
 --  Run this ONCE in Supabase → SQL Editor after 0046 (an engine's sealed key answers the server alone, ADR-204, SEC-59).
 --  It changes nothing, so the agent's read-only connection runs it too. It answers one row: every column must read
 --  `true`. A `false` names what is not as the product expects; before 0046 the first two read `false`.
---  Proven on a real Postgres: app/src/test/sql/owner-check.test.ts.
+--  Proven on a real Postgres: app/src/test/sql/owner-checks/.
 -- ════════════════════════════════════════════════════════════════════════════
 with readable (tbl, col) as (
   select c.relname, a.attname

@@ -2,7 +2,7 @@
 --  Run this ONCE after 0057 (a managed server's row says where it stands, drawn from the journal). It changes
 --  nothing, so the agent's read-only connection runs it too. It answers one row: every column must read `true`. The
 --  last one asks every server in the journal, so it may be run again whenever a warning said a row was not drawn.
---  Proven on a real Postgres: app/src/test/sql/owner-check.test.ts.
+--  Proven on a real Postgres: app/src/test/sql/owner-checks/.
 -- ════════════════════════════════════════════════════════════════════════════
 with doors (name, fn) as (
   values

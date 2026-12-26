@@ -2,7 +2,7 @@
 --  Run this ONCE in Supabase → SQL Editor after 0021, and before the Deploy that
 --  writes it (ADR-102). It changes nothing. It answers one row: every column
 --  must read `true`. A `false` names what is not as the code expects.
---  Proven on a real Postgres: app/src/test/sql/owner-check.test.ts.
+--  Proven on a real Postgres: app/src/test/sql/owner-checks/.
 -- ════════════════════════════════════════════════════════════════════════════
 select
   exists (select 1 from information_schema.columns

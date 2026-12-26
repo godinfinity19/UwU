@@ -2,7 +2,7 @@
 --  Run this ONCE in Supabase → SQL Editor after 0038 (an account erased as the data-deletion page promises, PRD-61).
 --  It changes nothing, so the agent's read-only connection runs it too. It answers one row: every column must read
 --  `true`. A `false` names what is not as the erasure expects; before 0038 every column reads `false`.
---  Proven on a real Postgres: app/src/test/sql/owner-check.test.ts.
+--  Proven on a real Postgres: app/src/test/sql/owner-checks/.
 -- ════════════════════════════════════════════════════════════════════════════
 with doors (fn) as (
   select to_regprocedure('public.erasure_plan(uuid)')

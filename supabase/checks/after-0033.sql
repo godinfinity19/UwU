@@ -3,7 +3,7 @@
 --  agent's read-only connection runs it too. It answers one row: every column must read `true`. A `false` names what
 --  is not as Rust Ops expects; before 0033 every column reads `false`. `ops_advance`, which 0040 drops (W-256), is
 --  checked while it is there and not missed once it is gone.
---  Proven on a real Postgres: app/src/test/sql/owner-check.test.ts.
+--  Proven on a real Postgres: app/src/test/sql/owner-checks/.
 -- ════════════════════════════════════════════════════════════════════════════
 with journal (tbl) as (
   select to_regclass(name) from (values ('public.ops_allocations'), ('public.ops_intents')) as t (name)

@@ -2,7 +2,7 @@
 --  Run this ONCE in Supabase → SQL Editor after 0032 (where the automation watch stopped reading, W-216). It changes
 --  nothing, so the agent's read-only connection runs it too. It answers one row: every column must read `true`. A
 --  `false` names what is not as the product expects; before 0032 every column reads `false`.
---  Proven on a real Postgres: app/src/test/sql/owner-check.test.ts.
+--  Proven on a real Postgres: app/src/test/sql/owner-checks/.
 -- ════════════════════════════════════════════════════════════════════════════
 with watch (tbl) as (
   select to_regclass('public.automation_watch')
