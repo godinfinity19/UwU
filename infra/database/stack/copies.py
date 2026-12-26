@@ -14,9 +14,10 @@
   copies.py engine <copy> <container> <empty folder>
                                        the n8n engine's own folder as it was then, laid out there (README.md: putting it back)
 
-The n8n engines named in COPIED_ENGINES (settings.env) go along: the database and the encryption key every hour, and the
-files of their runs and their added nodes with them in every copy but the hourly. An engine that cannot be copied never holds the database's copy back: that one
-is pushed, and the run then ends as failed.
+The n8n engines named in COPIED_ENGINES (settings.env) go along: the database and the encryption key every hour, and in
+every copy but the hourly their added nodes and what they store beside their runs' files. No copy holds a run's files: they
+are a customer's material, and no engine needs one to come back. An engine that cannot be copied never holds the database's
+copy back: that one is pushed, and the run then ends as failed.
 
 Everything is sealed with gpg (AES-256) under BACKUP_KEY before it leaves this machine.
 
@@ -168,22 +169,30 @@ def snapshot(folder, runs, into):
             raise ValueError(f'its database reads {found[:80]}')
 
 
-def gather(folder, runs, into, with_runs):
-    """What holds one engine together: its database, the key its credentials are sealed with, and its runs' files if asked."""
+def files_of_runs(folder, names):
+    """n8n's storage/workflows/<workflow>/executions/<run or temp>/binary_data: what a run carried (a customer's sound, a
+    picture). No engine needs one to come back, so no copy takes them. An engine that has an older n8n's `binaryData`
+    folder goes on writing there instead (2.47.3, measured), and that folder is not gathered at all."""
+    return ['binary_data'] if pathlib.Path(folder).parent.name == 'executions' and 'binary_data' in names else []
+
+
+def gather(folder, runs, into, full):
+    """What holds one engine together: its database, the key its credentials are sealed with, and, for a full copy, what
+    else it needs to come back: its added nodes and what it stores beside its runs' files."""
     into.mkdir()
     snapshot(folder, runs, into / 'database.sqlite')
     shutil.copy2(folder / 'config', into / 'config')
     for beside in ('storage', 'nodes'):
-        if with_runs and (folder / beside).is_dir():
+        if full and (folder / beside).is_dir():
             # a run's file may go while the others are read: the copy is made of what stayed
             with contextlib.suppress(shutil.Error):
-                shutil.copytree(folder / beside, into / beside, symlinks=True)
+                shutil.copytree(folder / beside, into / beside, symlinks=True, ignore=files_of_runs)
     owner = folder.stat()
     for one in (into, *into.rglob('*')):
         os.chown(one, owner.st_uid, owner.st_gid, follow_symlinks=False)
 
 
-def take_engines(copy, with_runs):
+def take_engines(copy, full):
     """Seals them into the copy and says what went wrong with any, which is no reason to be without the others."""
     names, troubles = setting('COPIED_ENGINES').split(), []
     if not names:
@@ -193,7 +202,7 @@ def take_engines(copy, with_runs):
     try:
         for name in names:
             try:
-                gather(*engine_folder(name), laid / name, with_runs)
+                gather(*engine_folder(name), laid / name, full)
             except (subprocess.CalledProcessError, StopIteration, OSError, ValueError, sqlite3.Error) as error:
                 shutil.rmtree(laid / name, ignore_errors=True)
                 troubles.append(f'{name} is not in it: {type(error).__name__} {error}'[:200])
@@ -222,25 +231,25 @@ def pool_name(one):
     return f"files/{hashlib.sha256(one['path'].encode()).hexdigest()}.gpg"
 
 
-def take(with_runs=True):
+def take(full=True):
     """The copy's name, and what could not go into it."""
     began, copy = time.monotonic(), COPIES / time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())
     copy.mkdir(parents=True)
     try:
-        return fill(copy, with_runs, began)
+        return fill(copy, full, began)
     except BaseException:
         shutil.rmtree(copy, ignore_errors=True)
         raise
 
 
-def fill(copy, with_runs, began):
+def fill(copy, full, began):
     # as the image's own superuser, over the socket inside its container: no password is spoken
     seal(copy / SEALED[0], ['docker', 'exec', f'{STACK}-db-1', 'pg_basebackup', '-U', 'supabase_admin', '-h', '/var/run/postgresql', '-D', '-', '-Ft', '-X', 'fetch', '-c', 'fast'], ['gzip', '-1'])
     seal(copy / SEALED[1], ['tar', '-C', volume('pg-custom'), '-cf', '-', '.'])
     # after the database, so every file it names is in the list
     files = stored()
     write_list(copy, files)
-    troubles = take_engines(copy, with_runs)
+    troubles = take_engines(copy, full)
     held_in_it = write_sums(copy)
     print(f'taken {copy.name} in {time.monotonic() - began:.0f} s: {sum(one.stat().st_size for one in copy.iterdir()) / 1e6:.1f} MB, naming {len(files)} files{", with the engines" if ENGINES in held_in_it else ""}')
     return copy.name, troubles
@@ -554,7 +563,7 @@ def sent(kind):
 
 
 def hourly():
-    name, troubles = take(with_runs=False)
+    name, troubles = take(full=False)
     drop_here()  # before the push: a bucket that refuses must not fill the disk with a copy an hour
     push(name, 'hourly')
     return ended('hourly', troubles)
