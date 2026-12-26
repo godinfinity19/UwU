@@ -145,7 +145,7 @@ ends() {
 
 is_no_longer_waited_for() { ! findmnt --noheadings --output OPTIONS / | tr ',' '\n' | grep --line-regexp sync; }
 
-first_boot() {
+part_first_boot() {
   shows 'the first boot comes to its end' ends
   shows 'the disk is no longer waited for' is_no_longer_waited_for
   shows 'Docker answers, and Compose is there' docker compose ls
@@ -214,7 +214,7 @@ does_work() {
   run=$(python3 "$HERE/work.py" begin 1) && waits 60 stands "$run" success
 }
 
-bring_images() { shows 'the images its releases run are kept for the registry' sh "$HERE/images.sh" "$HERE/images"; }
+part_bring_images() { shows 'the images its releases run are kept for the registry' sh "$HERE/images.sh" "$HERE/images"; }
 
 # A release that changes what the engine runs, at a moment when a customer's work is under way: its images come, and
 # nothing of it is begun before that work has ended.
@@ -311,7 +311,7 @@ a_release_that_never_came_to_its_engine_is_taken_back() {
   shows 'the media service is what it was before it' runs media media
 }
 
-releases() {
+part_releases() {
   local since
   shows 'a release is issued' issues 1 first
   shows 'it brings the engine, and the product hears it is well' \
@@ -335,7 +335,7 @@ releases() {
 
 # A release whose engine Docker cannot start, after its first try and with more of them to come. The agent is kept from
 # the next boot, so that what that starts by itself can be seen.
-is_cut_short() {
+part_is_cut_short() {
   python3 "$HERE/work.py" begin 0 > "$HERE/cut-short"
   shows 'a release whose engine cannot be started is issued' issues 9 broken media
   shows 'Docker does not start it, as the log of its unit says' \
@@ -344,7 +344,7 @@ is_cut_short() {
   systemctl disable --quiet uwu-agent.service
 }
 
-goes_on_after_the_cut() {
+part_goes_on_after_the_cut() {
   shows 'the boot starts an engine by itself' runs_by_itself engine
   shows 'in the version that ran before that release' runs engine later
   systemctl enable --quiet --now uwu-agent.service
@@ -403,7 +403,7 @@ is_kept_from_its_port() {
   shows 'one that Docker started without its port is cured by a new start' is_cured_by_a_new_start
 }
 
-still_runs() {
+part_still_runs() {
   shows 'nothing of the first boot is done again' is_not_done_again
   shows 'what was installed runs again' answers engine
   shows 'and the media service beside it' answers media
@@ -416,7 +416,7 @@ still_runs() {
 
 # What is left to start them once a server is its customer's, who took the agent away. Nothing is asked of a unit
 # here, or this look would have started what it looks for.
-outlives_the_agent() {
+part_outlives_the_agent() {
   shows 'the agent is gone' is_gone
   shows 'what was installed runs again without it' runs_by_itself engine
   shows 'and the media service beside it' runs_by_itself media
@@ -441,10 +441,11 @@ if [ $# = 0 ]; then
   elif [ -e "$HERE/cut-short" ]; then set -- goes_on_after_the_cut
   else set -- first_boot still_runs; fi
 fi
-# Before any of them is looked at: a name typed wrong would be passed over, and said to hold.
+# Before any of them is looked at: a name typed wrong would be passed over, one of what only helps a part would be run
+# with nothing said of what it found, and either would be said to hold.
 for part in "$@"; do
-  declare -F "$part" >/dev/null || { echo "look.sh has no part named $part" >&2; exit 2; }
+  declare -F "part_$part" >/dev/null || { echo "look.sh has no part named $part" >&2; exit 2; }
 done
-for part in "$@"; do "$part"; done
+for part in "$@"; do "part_$part"; done
 [ "$missing" = 0 ] && echo "all of it holds: $*"
 exit "$missing"
