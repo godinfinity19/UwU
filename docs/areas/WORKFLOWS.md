@@ -35,6 +35,9 @@ the second, built and not offered yet.
   its name (ADR-164).
 - **n8n conducts and the media service works.** A stage is a call and a wait; no node runs code or a media command
   (ADR-163).
+- **No node holds a customer's sound, words or picture.** n8n keeps what a node hands out for the 14 days it keeps a
+  failed run, so the workflow names a file the run lends and the media service sends it, `POST /v1/runs/<id>/ask`
+  (ADR-241).
 - **A start is sent under a key made of what names it.** A start with no answer is asked about by that key before
   anything is sent again (ADR-202).
 - **A start stands inside the server's lease,** `startFenced`. A new call that starts work joins `STARTS` in

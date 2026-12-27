@@ -43,6 +43,10 @@ services:
     environment:
       N8N_ENCRYPTION_KEY_FILE: /run/uwu/engine.key
       N8N_GRACEFUL_SHUTDOWN_TIMEOUT: '120'
+      # a run that passed is only marked, and keeps the pieces of the customer's file it held until n8n's pruner next
+      # looks, each quarter of an hour unless said. It looks each minute here. The mark is dated back by the pruner's
+      # buffer, so that stays as it is; a failed run is not marked and stays its 14 days (2.47.3, measured: gone 55 s)
+      EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL: '1'
       # its own is `::`, which a container without IPv6 does not have
       N8N_LISTEN_ADDRESS: 0.0.0.0
       # nobody opens an editor on a managed server; its API and its webhooks answer as before

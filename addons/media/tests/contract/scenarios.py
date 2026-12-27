@@ -2,7 +2,8 @@
 
 Each scenario starts a run with a token signed with the run key (as `run-key.ts` signs one), follows it through the
 run door until it ends, and then reads what the engine kept in its own database: the executions it saved and the
-ledger's lines. Python's standard library only; run as root on the engine's server, beside run.sh.
+ledger's lines; and, of runs that failed after their sound was lent, looks through everything the engine holds for
+that sound and those words. Python's standard library only; run as root on the engine's server, beside run.sh.
 
     scenarios.py <run.key> <the engine's database.sqlite>
 """
@@ -23,6 +24,13 @@ from pathlib import Path
 
 ENGINE = 'http://127.0.0.1:5679'
 DOOR = f'{ENGINE}/webhook/uwu/content-repost'
+SOUND_MARK = b'uwu-the-owners-sound-7f3a'
+"""What every sound the stand-in lends holds (stand_in.py), and every word of it: neither may stay in the engine."""
+FRAME_MARK, SCENE_MARK = b'uwu-the-presenters-face-7f3a', b'uwu-a-painted-face-7f3a'
+"""What every frame it lends and every scene its model paints holds: no picture may stay in the engine either."""
+WORD_MARK = b'uwuSpokenByTheOwner7f3a'
+MODEL = {'url': 'https://gateway.invalid/api/engine-model', 'pass': 'v2.contract-pass'}
+"""A gateway no engine can reach: a run's asks of the model are made by the service, which the stand-in plays."""
 LEDGER_COLUMN = 'seconds_render'
 FOLLOW_SECONDS = 180
 STAGES = ('fetch-info', 'pick', 'fetch', 'words', 'frame', 'render', 'inspect', 'store')
@@ -85,6 +93,7 @@ class Engine:
     """What the engine kept, read from its database as it runs (read-only)."""
 
     def __init__(self, path: str) -> None:
+        self._home = Path(path).parent
         self._db = sqlite3.connect(f'file:{path}?mode=ro', uri=True, timeout=10)
 
     def _ledger_table(self) -> str | None:
@@ -102,9 +111,26 @@ class Engine:
         row = cursor.fetchone()
         return dict(zip([c[0] for c in cursor.description], row)) if row else None
 
+    def record(self, run_id: str) -> str:
+        """What the engine keeps of an execution's nodes: what each handed out, and its error."""
+        row = self._db.execute('SELECT data FROM execution_data WHERE executionId = ?', (int(run_id),)).fetchone()
+        return str(row[0]) if row else ''
+
+    def holding(self, mark: bytes) -> list[str]:
+        """The files of the engine's data folder that hold `mark`, as it is or in base64: its database, its log of
+        changes and every file it keeps a node's bytes in."""
+        forms = [mark, *(base64.b64encode((mark * 4)[start:start + 36]) for start in range(3))]
+        found = []
+        for path in sorted(self._home.rglob('*')):
+            if path.is_file():
+                held = path.read_bytes()
+                if any(form in held for form in forms):
+                    found.append(str(path.relative_to(self._home)))
+        return found
+
     def execution(self, run_id: str) -> tuple[str, int] | None:
         """An execution the engine keeps. n8n 2.47.3 marks one it will not keep with `deletedAt` the moment it ends
-        (`ExecutionPersistence.deleteInFlightExecution`) and its pruner removes it within 15 minutes."""
+        (`ExecutionPersistence.deleteInFlightExecution`) and its pruner removes it at its next look."""
         row = self._db.execute('SELECT status, finished FROM execution_entity WHERE id = ? AND deletedAt IS NULL',
                                (int(run_id),)).fetchone()
         return (row[0], row[1]) if row else None
@@ -121,8 +147,8 @@ def settled(engine: Engine, run_id: str, wants_line: bool) -> dict[str, object] 
     return engine.line(run_id)
 
 
-def start(key: str, kind: str, given: dict[str, object]) -> tuple[int, dict[str, object], float]:
-    status, body, took = door(key, '', {'kind': kind, 'input': given}, 'run')
+def start(key: str, kind: str, given: dict[str, object], model: dict[str, str] | None = None) -> tuple[int, dict[str, object], float]:
+    status, body, took = door(key, '', {'kind': kind, 'input': given, **({'model': model} if model else {})}, 'run')
     return status, said(body), took
 
 
@@ -177,6 +203,51 @@ def scenario_let_go(key: str, engine: Engine) -> None:
           f'its line says where it stopped: {line and (line.get("stopped_at"), line.get("error"))}')
     kept = engine.execution(run_id)
     check(kept is not None and kept[0] == 'error', f'its execution is kept, as failed: {kept}')
+
+
+def send_file(key: str, run_id: str, data: bytes) -> int:
+    """A run's whole file in one stretch, through the source door as the dashboard sends it."""
+    request = urllib.request.Request(f'{DOOR}/source?runId={run_id}&offset=0&total={len(data)}', data=data, method='POST',
+                                     headers={'content-type': 'application/octet-stream', 'authorization': f'Bearer {token(key, "source")}'})
+    with urllib.request.urlopen(request, timeout=30) as answer:
+        return answer.status
+
+
+def keeps_nothing_of_the_clips(engine: Engine, run_id: str, stopped: str, ran: tuple[str, ...]) -> None:
+    """A run that failed keeps its record and its error, and nothing it lent or had painted: no sound, no word and no
+    picture, anywhere."""
+    kept = engine.execution(run_id)
+    check(kept is not None and kept[0] == 'error', f'its execution is kept, as failed: {kept}')
+    record = engine.record(run_id)
+    check(stopped in record, f'with its error: {stopped}')
+    for node in ran:
+        check(node in record, f'and what "{node}" did')
+    time.sleep(3)  # what a node handed out is written behind the run
+    sound, words = engine.holding(SOUND_MARK), engine.holding(WORD_MARK)
+    check(not sound, f'none of its sound is anywhere in the engine\'s data: {sound[:4]}')
+    check(not words, f'and none of its words: {words[:4]}')
+    pictures = engine.holding(FRAME_MARK) + engine.holding(SCENE_MARK)
+    check(not pictures, f'and no frame or painted scene: {pictures[:4]}')
+
+
+def scenario_failed_clips_keep_no_sound(key: str, engine: Engine) -> None:
+    status, answer, _ = start(key, 'clips', {'stage_seconds': 0, 'count': 2, 'fail_at': 'store'}, MODEL)
+    run_id = str(answer.get('runId', ''))
+    view = follow(key, run_id)
+    check(view.get('error') == 'store: injected', f'a run that lent its clips and failed at the end: {view.get("error")}')
+    settled(engine, run_id, True)
+    keeps_nothing_of_the_clips(engine, run_id, 'store: injected', ('Write the hook', 'Design the idea', 'Paint the scene', 'clip-2-scene'))
+
+
+def scenario_failed_hearing_keeps_no_sound(key: str, engine: Engine) -> None:
+    status, answer, _ = start(key, 'clips', {'stage_seconds': 0, 'source': 'owner-file', 'fail_at': 'pick'}, MODEL)
+    run_id = str(answer.get('runId', ''))
+    check(status == 202, f'a run on its owner\'s file is started: {status} {answer}')
+    check(send_file(key, run_id, b'the whole file of a video' * 40) == 200, 'its file is sent through the source door')
+    view = follow(key, run_id)
+    check(view.get('error') == 'pick: injected', f'a run whose chunks were heard and that failed: {view.get("error")}')
+    settled(engine, run_id, True)
+    keeps_nothing_of_the_clips(engine, run_id, 'pick: injected', ('Hear the chunk', 'heard-2'))
 
 
 def stand_in(view: dict[str, object]) -> dict[str, object]:
@@ -273,7 +344,8 @@ def main() -> int:
     key = Path(sys.argv[1]).read_text(encoding='ascii').strip()
     engine = Engine(sys.argv[2])
     for scenario in (scenario_succeeds, scenario_fails, scenario_let_go, scenario_quick, scenario_asked_again, scenario_asked_too_often,
-                     scenario_burn, scenario_started_again, scenario_unknown):
+                     scenario_burn, scenario_started_again, scenario_unknown,
+                     scenario_failed_clips_keep_no_sound, scenario_failed_hearing_keeps_no_sound):
         print(f'== {scenario.__name__.removeprefix("scenario_")}', flush=True)
         scenario(key, engine)
     print(f'{len(failures)} failed' if failures else 'every check passed', flush=True)

@@ -20,9 +20,18 @@ esac
 '''
 
 
+# as n8n 2.47.3 lays them out under its own folder: in `storage`, or in `binaryData` where an older n8n left that one
+OF_RUNS = ('storage/workflows/flow/executions/12/binary_data/sound', 'storage/workflows/flow/executions/temp/binary_data/piece',
+           'binaryData/workflows/flow/executions/12/binary_data/sound')
+# what an engine holds beside its database, and needs to come back whole
+ITS_OWN = ('storage/chat-hub/sessions/1/messages/2/binary_data/attached', 'storage/workflows/flow/executions/12/execution_data/bundle.json',
+           'nodes/package.json')
+
+
 def engine(folder, workflows):
-    (folder / 'storage' / 'runs').mkdir(parents=True)
-    (folder / 'storage' / 'runs' / 'clip').write_text('a file of a run', encoding='utf-8')
+    for name in (*OF_RUNS, *ITS_OWN):
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(name, encoding='utf-8')
     (folder / 'config').write_text('{"encryptionKey":"made-up"}', encoding='utf-8')
     (folder / 'config').chmod(0o600)
     at_work = sqlite3.connect(folder / 'database.sqlite')
@@ -70,9 +79,33 @@ class EngineCopies(unittest.TestCase):
         empty, told = self.laid('one')
         self.assertIn('3 workflows, 0 credentials, 0 runs', told)
         self.assertEqual(json.loads((empty / 'config').read_text(encoding='utf-8')), {'encryptionKey': 'made-up'})
-        self.assertEqual((empty / 'storage' / 'runs' / 'clip').read_text(encoding='utf-8'), 'a file of a run')
+        self.assertEqual([(empty / name).read_text(encoding='utf-8') for name in ITS_OWN], list(ITS_OWN))
         self.assertEqual({(one.stat().st_uid, one.stat().st_gid) for one in (empty, *empty.rglob('*'))}, {(1000, 1000)})
         self.assertEqual((empty / 'config').stat().st_mode & 0o777, 0o600)
+
+    def test_the_whole_copy_holds_no_file_of_a_run(self):
+        self.assertEqual(self.copies('take').returncode, 0)
+        empty = self.laid('one')[0]
+        self.assertEqual([name for name in OF_RUNS if (empty / name).exists()], [])
+
+    def test_the_hourly_copy_holds_the_database_and_the_key_alone(self):
+        # no bucket here: the push is refused once the copy is taken
+        self.copies('hourly')
+        empty = self.laid('one')[0]
+        self.assertEqual(sorted(one.name for one in empty.iterdir()), ['config', 'database.sqlite'])
+
+    def test_a_copy_holds_nothing_the_engine_has_deleted(self):
+        # SQLite leaves a deleted row's bytes in the file, and n8n lets a run's record go by deleting its row
+        said = 'what a customer said'
+        self.one.execute('create table execution_data (id integer primary key, data text)')
+        self.one.executemany('insert into execution_data (data) values (?)', [(f'{said} ' * 2000,)] * 20)
+        self.one.commit()
+        self.one.execute('delete from execution_data')
+        self.one.commit()
+        self.one.execute('pragma wal_checkpoint(truncate)')
+        self.assertIn(said.encode(), (self.at / 'one' / 'database.sqlite').read_bytes())
+        self.copies('hourly')
+        self.assertFalse(said.encode() in (self.laid('one')[0] / 'database.sqlite').read_bytes(), 'the copy still holds it')
 
     def test_an_engine_that_is_stopped_goes_along_too(self):
         engine(self.at / 'stopped', 2).close()

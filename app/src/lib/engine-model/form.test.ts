@@ -34,14 +34,20 @@ describe('the form of an ask', () => {
     expect(sound instanceof Blob && SOUND.equals(Buffer.from(await sound.arrayBuffer()))).toBe(true);
   });
 
-  it('has room for the largest ask the workflow makes', async () => {
+  it('has room for the largest ask the workflow has the service beside it send', async () => {
     const workflow = JSON.parse(readFileSync(fileURLToPath(new URL('../templates/content-repost/n8n-workflow.json', import.meta.url)), 'utf8')) as {
-      nodes: { parameters: { contentType?: string; bodyParameters?: { parameters: { name: string }[] } } }[];
+      nodes: { parameters: { jsonBody?: string } }[];
     };
-    const asks = workflow.nodes.filter(({ parameters }) => parameters.contentType === 'multipart-form-data');
+    // the service sends the fields it is asked to (`uwu_media/asking.py`), then the lines it lends, when asked, and the file
+    const asks = workflow.nodes.flatMap(({ parameters }) => {
+      const [, fields] = /fields: \{ (.*) \} \}\) \}\}$/.exec(parameters.jsonBody ?? '') ?? [];
+      if (!fields) return [];
+      const names = [...fields.matchAll(/(?:^|, )([a-z]+):/g)].map((match) => match[1] ?? '');
+      const file = parameters.jsonBody?.includes("-frame.jpg'") ? 'frame' : 'sound';
+      return [[...names, ...(parameters.jsonBody?.includes('lines:') ? ['lines'] : []), file]];
+    });
     expect(asks).toHaveLength(4);
-    for (const { parameters } of asks) {
-      const names = parameters.bodyParameters?.parameters.map(({ name }) => name) ?? [];
+    for (const names of asks) {
       const form = await read(sent(names.map((name) => part(name, 'x'))));
       expect([...(form?.keys() ?? [])]).toEqual(names);
     }

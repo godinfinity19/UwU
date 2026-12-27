@@ -123,6 +123,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   on the 34th. The ages are 20 and 24 now, with the copies' life as one number that the tests hold against the script
   that keeps them and against the privacy policy's sentence. In History a run is named by its file, or by its date, five
   days sooner than before. Not live yet.
+- **A failed run no longer keeps your sound or transcript in n8n** (`W-184`, `W-306` → `CL-353`, ADR-241, 2026-12-26). On the
+  branch `claude/failed-run-sound`; not merged, and installed on no engine, so today a failed run still does. For 14 days it
+  kept the sound of your video, what was said in it, each clip's sound and captions, a picture from it and the painted
+  scene. It keeps its record and its error, with the short texts written for the clips. The pieces of an upload leave n8n
+  about a minute after they passed, where they stayed a quarter of an hour. Media 0.21.0 sends each file to the model
+  itself, so a chunk that failed is asked for again alone and no other is paid for twice.
+- **Our own copies of an engine no longer hold your files** (`SEC-61`, 2026-12-26). The nightly copy took a failed run's sound
+  and every copy part of its words, so either could live about five days longer. No copy takes a run's files now, and
+  the database is written anew into each copy, so what the engine deleted does not go along. True once the new `copies.py`
+  is installed.
 - **A sign-in page or a dashboard page is no longer drawn twice when one of its scripts comes late** (`BUG-126` →
   `CL-352`, and `W-309`'s mend, 2026-12-26). Next names a layout's `error.tsx` inside the page it hands that layout, so
   the whole page waits for that file; held straight in an element, React loses its place and throws the server's page

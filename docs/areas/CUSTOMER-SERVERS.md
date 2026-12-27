@@ -57,6 +57,8 @@ Rust Agent sits on the server and installs what was signed for it.
 - **What the agent may run is held to the add-on's own file.** A change to `addons/media/compose.yaml` changes
   `runtime/agent/deploy/stacks/media.yaml` too, or names what a managed host does without
   (`runtime/agent/tests/shapes.rs`).
+- **A managed engine drops a run that passed at its next minute,** `EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL` in
+  `runtime/agent/deploy/stacks/engine.yaml` (ADR-241). A failed one stays its 14 days.
 - **Secrets reach the Rust programs as systemd credentials,** settings as the environment, and neither a log line nor a
   screen names a host or an address (ADR-192, ADR-087).
 

@@ -49,8 +49,9 @@ install -d -m 700 -o 1000 -g 1000 "$DATA"
 printf 'N8N_ENCRYPTION_KEY=%s\n' "$(openssl rand -hex 24)" > "$WORK/engine.env"
 docker network create "$NETWORK" >/dev/null
 docker run -d --name "$ENGINE" --network "$NETWORK" -p 127.0.0.1:5679:5678 -v "$DATA:/home/node/.n8n" --env-file "$WORK/engine.env" \
-  -e WEBHOOK_URL=http://127.0.0.1:5679/ -e N8N_PORT=5678 -e N8N_SECURE_COOKIE=false -e N8N_DIAGNOSTICS_ENABLED=false \
-  -e N8N_RUNNERS_ENABLED=true -e N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true "$ENGINE_IMAGE" >/dev/null
+  -e WEBHOOK_URL=http://127.0.0.1:5679/ -e N8N_PORT=5678 -e N8N_LISTEN_ADDRESS=0.0.0.0 -e N8N_SECURE_COOKIE=false -e N8N_DIAGNOSTICS_ENABLED=false \
+  -e N8N_RUNNERS_ENABLED=true -e N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true \
+  -e EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL=1 "$ENGINE_IMAGE" >/dev/null
 for _ in $(seq 1 90); do curl -fsS http://127.0.0.1:5679/healthz >/dev/null 2>&1 && break; sleep 2; done
 curl -fsS http://127.0.0.1:5679/healthz >/dev/null || { echo "the engine did not start" >&2; docker logs --tail 20 "$ENGINE" >&2; exit 1; }
 

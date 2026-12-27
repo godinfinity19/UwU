@@ -114,9 +114,10 @@ MEASURED_CLIP_SECONDS = 65.0
 STAGES = ('fetch-info', 'pick', 'fetch', 'words', 'frame', 'render', 'inspect', 'store')
 LONG_GATES = 2
 """How many gates (`runs.GATE_SECONDS`) a stage waits for its ask when the workflow asks a model for something first.
-The longest it may take, every request to its own limit: 1,004 s to hear an owner's chunks before the `pick`, and 724 s
-to design and paint the thumbnails before the `store`. A gate of ten minutes let such a run go as `abandoned` while its
-workflow was still at work. The app's `media-gates.test.ts` counts both from the workflow document."""
+The longest it may take, every request to its own limit: 724 s to design and paint the thumbnails before the `store`,
+and 1,004 s to hear an owner's chunks before the `pick` in the workflow before this one, which asked every chunk up to
+three times (an engine may still run it). A gate of ten minutes let such a run go as `abandoned` while its workflow was
+still at work. The app's `media-gates.test.ts` counts both from the workflow document."""
 
 Progress = Callable[[float], None]
 

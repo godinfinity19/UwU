@@ -30,12 +30,14 @@ not answer wakes its wait with `again` and waits to be asked once more; a clips 
 at least (`seconds`), and a longer clip is encoded under a lower ceiling so its file still passes the clip door. Since
 0.12.0 (ADR-166) a stage's ask may hand the stage what it is to use (`given`, an object, `{}` when left out): `words`
 handed `{"lend": true}` leaves each clip's sound (Ogg Opus, one channel, 32 kbit/s) and its numbered caption lines where
-the workflow reads them while the run is worked (`GET /v1/runs/<id>/lent/clip-<n>-sound.ogg` and
-`clip-<n>-words.json`), and `render` handed `{"lines": [{"n", "hook", "destination"}]}` draws each clip's hook line in
+they are read from while the run is worked (`GET /v1/runs/<id>/lent/clip-<n>-sound.ogg` and
+`clip-<n>-words.json`; since 0.21.0 the workflow reads neither, but asks the service to send them: `POST
+/v1/runs/<id>/ask`), and `render` handed `{"lines": [{"n", "hook", "destination"}]}` draws each clip's hook line in
 the clip's one encode, a line it cannot read leaving its own clip without one; what was lent is removed when the run
 ends. Since 0.14.0 (ADR-173) a clips run whose input says `"source": "owner-file"` is made from the file its owner sent
-(`/v1/intake/<id>`): it plans `receive` and `hear` in place of `fetch-info`, lends its sound as `hear-<n>.mp3`, takes back
-what each chunk was heard as (`POST /v1/runs/<id>/hand/heard-<n>`, a JSON object), and cuts its sections from the file;
+(`/v1/intake/<id>`): it plans `receive` and `hear` in place of `fetch-info`, lends its sound as `hear-<n>.mp3`, keeps
+what each chunk was heard as (`heard-<n>`, a JSON object; since 0.21.0 from its own ask of the model, before that handed
+by the workflow with `POST /v1/runs/<id>/hand/heard-<n>`), and cuts its sections from the file;
 YouTube is never asked anything. A section YouTube refused at fetch is asked for once more, alone, 30 s after the others, and ffmpeg's own line
 is kept in its log (`-loglevel error`). Since 0.16.0 such a run may name a sample kept on the server as its file (`ready`,
 below), a stretch sent again after a fault of the disk is written over itself, a restart removes the whole files of the runs
@@ -44,7 +46,16 @@ video without a presenter (a table seen from above, a screen, hands at work) is 
 until then every clip of it was dropped (`no-presenter`), and the run with them (ADR-212, below). Since 0.18.0 (ADR-202) a
 start may carry a key (`start` in its input): the key begins one run, whatever run ids it comes with, and asks about that
 run as its id does. Since 0.19.0 ended runs also keep no more bytes than a ceiling, and a server under 5 GB free
-takes no new run (`no-room`). Since 0.20.0 a run made from
+takes no new run (`no-room`). Since 0.21.0 a run's
+workflow takes no sound, word or picture of it: `POST /v1/runs/<id>/ask` (`{url, fields, file, lines?, keep?}`, the url
+https alone) has the service send a lent sound or frame, with the lines when asked, to the model's gateway. A written
+answer goes back to the workflow; what a chunk was heard as, and a painted scene, are kept with the run under `keep`,
+and the workflow is told how many words or bytes it holds. An ask
+the gateway never took (no connection, `429` for too many knocks, our own `503` while the app or a server is away)
+is made again after about 5, 15 and 30 s, or what `Retry-After` asks, all inside the one ask's 290 s; one that may
+have reached the model (an answer cut or lost) is made again once at most, so no chunk is paid for three times. What was lent and kept goes when the run ends. n8n keeps
+what its nodes hand out for as long as it keeps a failed run, so the workflow of this version needs this service: the
+installer puts both in. Since 0.20.0 a run made from
 an owner's own file comes out right whatever recorded it: a file whose frames are uneven in time (a phone, a screen
 recording) keeps its sound and picture together, a file whose clock does not start at zero keeps its captions and its
 clips, a video held upright is used upright, pixels that are not square are squared before the frame is cut, a clip is

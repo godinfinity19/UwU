@@ -248,7 +248,13 @@ hands it (`POST /v1/runs/<id>/hand/clip-<n>-scene`), and the store stage sets ea
 sits under the one asked for) as `clip-<n>-thumb.jpg`, under 390 KB. Since 0.18.0 (ADR-202) a start carries a key in
 its input (`start`, made by `lib/templates/content-repost/start-key.ts` from what names the start): the service begins
 one run for each key (`uwu_media/starts.py`) and answers where that run is by it, and `sendStart` in `engine.ts` asks by
-the key whenever a start had no answer, so a lost answer never works a video twice.
+the key whenever a start had no answer, so a lost answer never works a video twice. Since 0.21.0 (ADR-241) the workflow
+holds nothing a run lends: it names the file, and the service sends it to the model's gateway and hands back the answer
+(`POST /v1/runs/<id>/ask`, `uwu_media/asking.py` and `sending.py`). What a chunk was heard as and a painted scene are kept
+with the run, and the workflow hears their count or size. A managed n8n has one new setting,
+`EXECUTIONS_DATA_PRUNE_HARD_DELETE_INTERVAL=1` (`runtime/agent/deploy/stacks/engine.yaml`): a run that passed is gone at its
+next minute, with the pieces of the upload it carried. Our two engines also get `DB_SQLITE_VACUUM_ON_STARTUP=true`, for the
+words the workflow before this one wrote to their databases.
 
 Not on `main`: `prototypes/content-repost/` lives only on the branch `prototype/content-repost-clips`
 (2026-11-11). It is a throwaway clip pipeline in Python that ran on customer zero's server to answer one

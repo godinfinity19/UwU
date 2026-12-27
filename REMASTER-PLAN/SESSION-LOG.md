@@ -25344,6 +25344,113 @@ entries:
       groups with 0 findings, the field's three new states among them.
 ```
 
+## 2026-12-26 · claude/failed-run-sound · A failed run keeps its record and nothing of the customer's
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The media service asks the model's gateway, and the workflow never holds a customer's file (ADR-241).
+    why: >-
+      n8n keeps what its nodes hand out for as long as it keeps a failed run, so whatever passes through a node stays 14
+      days. The only way to keep the record and not the sound is for the sound never to pass. The asks stay nodes, so the
+      owner still reads the whole lane in n8n.
+    evidence: >-
+      228df7f4; the contract test on a throwaway n8n 2.47.3, red on the code before it (sound in storage, words in
+      database.sqlite) and 70 of 70 after.
+  - kind: rejected
+    what: >-
+      n8n saving no failed run at all.
+    why: >-
+      The owner wants the record for 14 days, and the error and each step's answer are what find a fault.
+    evidence: >-
+      PRD-76, the owner's word of 25 December.
+  - kind: rejected
+    what: >-
+      A clean-up job beside n8n that deletes what failed runs left.
+    why: >-
+      It would have to know n8n's own store and its timing, and the customer's file would be there until it ran.
+    evidence: >-
+      ADR-241, Rejected.
+  - kind: measurement
+    what: >-
+      A passed run's file was gone after 897 seconds at n8n's own settings and after 55 with the pruner looking each minute.
+    why: >-
+      A passed run is only marked. Its pieces are a customer's video, so how long the mark waits is what the page may say.
+    evidence: >-
+      d802bb3e; one run each on a throwaway n8n 2.47.3, not on our two engines.
+  - kind: measurement
+    what: >-
+      Our copies did take a failed run's sound and words, which was an open question until the server was read.
+    why: >-
+      The nightly copy takes the folder both engines write to, and every copy takes n8n's database. With 14 days in n8n and
+      5 in the last nightly copy, a failed run's sound could live about 19 days (SEC-61).
+    evidence: >-
+      Read on the server by the OVH thread at 19:14 UTC: both engines use storage, and copy 20261226T023001Z holds the 18
+      sound files of the review engine.
+  - kind: measurement
+    what: >-
+      A row deleted from n8n's database leaves its bytes in the file, and a copy carried them along.
+    why: >-
+      SQLite frees the space and does not clear it until a VACUUM. A waiting run's data is written there, so words of runs
+      that passed may lie there too. The copy is written anew now, and our two engines are to clear their own file as they
+      start. A managed engine is not told to, since its workflow never writes a word there.
+    evidence: >-
+      6c8678df; measured by the lead with n8n 2.47.3's own library, secure_delete 0 and auto_vacuum 0; a file of about 50 MB,
+      half of it deleted records, came out with none of their bytes at DB_SQLITE_VACUUM_ON_STARTUP, and kept all without it.
+  - kind: mistake
+    what: >-
+      A figure that was read was reported as measured, 60 to 75 minutes for a piece that stays about 15.
+    why: >-
+      It was on its way to the privacy page and to a letter to Google. A figure is measured only when the command that gave
+      it can be named (ME-412).
+    evidence: >-
+      897 seconds on a throwaway n8n 2.47.3; the paper was corrected the same evening.
+  - kind: mistake
+    what: >-
+      One retry after two seconds lost a whole video when the gateway was away for four.
+    why: >-
+      The gateway is away for about twelve seconds when our server is swapped, and the wait had nothing to do with that. The
+      review found it and the builder's tests did not (ME-413).
+    evidence: >-
+      228df7f4; AGAIN_AFTER in asking.py, 5, 15 and 30 seconds, and its cases in test_asking.py.
+  - kind: mistake
+    what: >-
+      Fix commits were made before diagnosing-bugs was read, on this branch and on the one under it.
+    why: >-
+      The commit gate asks for the skill by the commit's kind, and it was met at the commit and not at the first line. It
+      repeats ME-406 of the same day.
+    evidence: >-
+      The branch's commits were written again with the skill read; the gate refused 2fdb0336 at first.
+  - kind: mistake
+    what: >-
+      W-184 had named the fault on 15 December, and five days later the owner's file lane was built on the same shape.
+    why: >-
+      The row asked for a measure nobody made, and nobody searched the register for the node the new lane was copied from.
+      The privacy page's sentence went out the same day as the lane (ME-414).
+    evidence: >-
+      W-184 of 2026-12-15; 93918244 and 742c07d2 of 2026-12-20.
+  - kind: decision
+    what: >-
+      The fault was merged into W-184, with a higher weight, and not given a second number.
+    why: >-
+      A finding that is already in the register is merged into its row. The copies are another program and another mend, so
+      they are SEC-61, and the page's words are the owner's, so they are PRD-77.
+    evidence: >-
+      CLAUDE.md, one writer per memory file.
+  - kind: measurement
+    what: >-
+      The branch was checked again on its new ground, the link branch.
+    why: >-
+      GitHub starts no job for the account's billing (INF-45), so these are the only checks there are. No page changed, so
+      the page checks were not run again.
+    evidence: >-
+      Types and lint pass; 1,480 tests in 103 files under engine-model, templates and src/test; the media suite 884, with
+      the known NormaliseTest alone; the agent's shape tests 10; Semgrep 6 findings that were there before and none new; the
+      stack's tests 72, on 6c8678df. The media suite was red in 152 at first, since the disk had less than the 5 GB the
+      service asks for, and was run again with its folder in memory.
+```
+
 ## 2026-12-27 · claude/link-and-button · What YouTube told us, and the copies nobody counted
 
 ```yaml

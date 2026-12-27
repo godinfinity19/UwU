@@ -12,7 +12,7 @@ import { isTypeTooLong } from '@/lib/net/content-type';
  * few milliseconds at the most, and an ask of ours is never near these bounds.
  */
 
-/** The most parts of one ask: a thumbnail's scene has six (`Paint the scene` in `n8n-workflow.json`). */
+/** The most parts of one ask: a thumbnail's scene has six (`Paint the scene` in `n8n-workflow.json`, as the service sends it). */
 const PARTS_MAX = 8;
 /** A part's head, which is its name, its file's name and its type. */
 const HEAD_MAX_BYTES = 1024;

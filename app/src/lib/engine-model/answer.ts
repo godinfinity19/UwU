@@ -13,8 +13,8 @@ export const SOUND_MAX_BYTES = 4 * 1024 * 1024;
 export const CRAFT_MAX = 8000;
 
 /**
- * What the gateway answers: JSON for every ask but a painted scene, which is the picture itself, so the workflow
- * takes it as a file and hands it on as it came, with no base64 to undo in a node that runs code.
+ * What the gateway answers: JSON for every ask but a painted scene, which is the picture itself, so the media service
+ * keeps it as it came (`uwu_media/asking.py`), with no base64 to undo.
  */
 export type GatewayAnswer =
   | { readonly status: number; readonly body: Readonly<Record<string, unknown>> }

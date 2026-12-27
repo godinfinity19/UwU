@@ -54,21 +54,23 @@ const QUESTIONS = ['Read the run', 'Read the clip', 'Read the finished run', 'Re
 /** The hook lane's first node (ADR-166): it decides whether the lane runs. */
 const HOOK_GATE = 'Hooks asked for?';
 /** The hook lane, between the words and the presenter, in its order. */
-const HOOK_LANE = [HOOK_GATE, 'Hook craft', 'Clips to hook', 'Clips still standing', 'Lend the lines', 'Lend the sound', 'Write the hook', 'Gather the hooks'];
+const HOOK_LANE = [HOOK_GATE, 'Hook craft', 'Clips to hook', 'Clips still standing', 'Write the hook', 'Gather the hooks'];
 /** The thumbnail lane's first node (ADR-167): it decides whether the lane runs. */
 const THUMB_GATE = 'Thumbnails asked for?';
 /** The thumbnail lane, between the checks and keeping the clips, in its order. */
-const THUMB_LANE = [THUMB_GATE, 'Thumbnail craft', 'Clips to dress', 'Clips that passed', 'Sound for the idea', 'Design the idea', 'Ideas to paint',
-  'Lend the frame', 'Paint the scene', 'Hand the scene', 'The words to set', 'Gather the thumbnails'];
-/** The calls that leave the engine's network: to the model's gateway, with the pass its run was handed. */
-const MODEL_CALLS = ['Write the hook', 'Design the idea', 'Paint the scene', 'Hear the chunk'];
+const THUMB_LANE = [THUMB_GATE, 'Thumbnail craft', 'Clips to dress', 'Clips that passed', 'Design the idea', 'Ideas to paint',
+  'Paint the scene', 'The words to set', 'Gather the thumbnails'];
+/** The asks the media service makes of the model for the engine, so that no sound or picture passes through it. */
+const ASKS = ['Write the hook', 'Design the idea', 'Paint the scene', 'Hear the chunk'];
+/** The only nodes that hold a file's bytes: the doors an owner's file comes in by and a finished clip goes out by. */
+const HOLDS_BYTES = ['Pass the stretch', 'Read the clip'];
 /** Where a clips run goes after the ledger: its owner's file, or the link (ADR-173). */
 const SOURCE_SWITCH = 'Where does the video come from?';
 /** The owner's file lane before the moments are chosen, in its order: the file, its check, its sound, each chunk heard. */
 const FILE_WAIT = { ask: 'Wait for the file', wait: 'File sent', goOn: 'Is the file whole?', stopped: 'Stopped at the file' };
 /** The whole file's check (`receive`): its wait, its decision, its stop and the note above them. */
 const FILE_CHECK = { wait: 'File checked', goOn: 'Go on after the file check?', stopped: 'Stopped at the file check', note: 'Note: the file checked' };
-const HEAR_LANE = ['Chunks to hear', 'Lend the chunk', 'Hear the chunk', 'Hand the words', 'Gather the words'];
+const HEAR_LANE = ['Chunks to hear', 'Hear the chunk', 'Gather the words'];
 /**
  * Whether a run lends what the model hears and sees: the recipe asks for hooks or thumbnails, it is not a stories
  * run, and the request carried the pass. A stories run on its owner's file carries the pass only to hear the file:
@@ -77,6 +79,9 @@ const HEAR_LANE = ['Chunks to hear', 'Lend the chunk', 'Hear the chunk', 'Hand t
 const LENDS = "($('Recipe').first().json.recipe.hooks === true || $('Recipe').first().json.recipe.thumbnails === true) && $('Run requested').first().json.body.input?.format !== 'stories' && typeof $('Run requested').first().json.body.model?.pass === 'string'";
 /** The gates' third condition: a stories run passes by the hook and thumbnail lanes. */
 const NOT_STORIES = { leftValue: "={{ $('Run requested').first().json.body.input?.format ?? '' }}", rightValue: 'stories', operator: { type: 'string', operation: 'notEquals' } };
+/** How a node asks the service to ask the model, and what it sends it. */
+const toService = { method: 'POST', url: '=http://uwu-media:8080/v1/runs/{{ $execution.id }}/ask', specifyBody: 'json', options: { timeout: 300000 } };
+const askedBy = (name: string): string => String(param(byName(name), 'jsonBody'));
 /** The model's gateway as the app holds it: what it reads of a request is read in these four. */
 const gatewaySource = (): string => ['gateway', 'answer', 'hook', 'thumbnail'].map((name) => fromRepo(`app/src/lib/engine-model/${name}.ts`)).join('\n');
 
@@ -171,8 +176,8 @@ describe('the Long to Shorts workflow for n8n', () => {
     expect(fromRepo('addons/media/uwu_media/engine.py')).toContain('bearer(key, RESUME_PURPOSE)');
   });
 
-  it('calls only the media service on the engine’s own network, through the stored media key, but for the model', () => {
-    const calls = working.filter((n) => n.type === 'n8n-nodes-base.httpRequest' && !MODEL_CALLS.includes(n.name));
+  it('calls only the media service on the engine’s own network, through the stored media key', () => {
+    const calls = working.filter((n) => n.type === 'n8n-nodes-base.httpRequest');
     for (const call of calls) {
       expect(String(param(call, 'url'))).toMatch(/^=?http:\/\/uwu-media:8080\/v1\//);
       expect(call.parameters).toMatchObject({ authentication: 'genericCredentialType', genericAuthType: 'httpHeaderAuth' });
@@ -187,8 +192,23 @@ describe('the Long to Shorts workflow for n8n', () => {
     expect(JSON.stringify(working.map((n) => n.parameters))).not.toMatch(/headerParameters|sendHeaders|x-uwu-|apiKey|password|secret|token/i);
     const credentialed = working.filter((n) => 'credentials' in n).map((n) => n.type);
     expect(new Set(credentialed)).toEqual(new Set(['n8n-nodes-base.webhook', 'n8n-nodes-base.httpRequest', 'n8n-nodes-base.wait']));
-    // the model's gateway takes the pass its run was handed, never a key of the engine's
-    expect(working.filter((n) => n.type === 'n8n-nodes-base.httpRequest' && !('credentials' in n)).map((n) => n.name)).toEqual(MODEL_CALLS);
+    expect(working.filter((n) => n.type === 'n8n-nodes-base.httpRequest' && !('credentials' in n)).map((n) => n.name)).toEqual([]);
+  });
+
+  it('never takes the owner’s sound, words or picture into the engine, which keeps what its nodes hand out with a failed run', () => {
+    // all a run lends is sent from beside the engine, and what comes back painted or heard stays there (`asking.py`)
+    const holds = working.filter((n) => /"responseFormat":"file"|formBinaryData|"contentType":"binaryData"/.test(JSON.stringify(n.parameters)));
+    expect(holds.map((n) => n.name).sort()).toEqual(HOLDS_BYTES);
+    expect(working.map((n) => String(param(n, 'url') ?? '')).filter((url) => /\/(lent|hand)\//.test(url))).toEqual([]);
+    expect(working.filter((n) => String(param(n, 'url')).endsWith('/ask')).map((n) => n.name).sort()).toEqual([...ASKS].sort());
+    // the service ends every ask before its node gives it up, so a slow model is told and not cut
+    const bound = Number(/^ASK_SECONDS = (\d+)$/m.exec(fromRepo('addons/media/uwu_media/sending.py'))?.[1]);
+    expect(bound * 1000).toBeGreaterThanOrEqual(240_000);
+    for (const name of ASKS) expect((byName(name).parameters as { options: { timeout: number } }).options.timeout, name).toBeGreaterThanOrEqual((bound + 10) * 1000);
+    expect(fromRepo('addons/media/uwu_media/api.py')).toContain("ASK_PATH = re.compile(r'/v1/runs/([A-Za-z0-9_-]{1,64})/ask')");
+    const service = fromRepo('addons/media/uwu_media/asking.py');
+    expect(service).toContain("'.jpg': ('frame', 'image/jpeg')");
+    expect(service).toContain('((HANDED_WORDS, _heard), (HANDED_FILE, _painted))');
   });
 
   it('opens a run with exactly what the service reads, stepped when it is a clips run', () => {
@@ -466,26 +486,18 @@ describe('the hook lane, where the model writes each clip\'s hook (ADR-166)', ()
     expect(param(byName('Hook craft'), 'includeOtherFields')).toBe(true);
     expect(param(byName('Clips to hook'), 'fieldToSplitOut')).toBe('body.findings.clips');
     expect(String(JSON.stringify(param(byName('Clips still standing'), 'conditions')))).toContain('$json.dropped === null');
-    expect(String(param(byName('Lend the lines'), 'url'))).toBe('=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/clip-{{ $json.n }}-words.json');
-    expect(String(param(byName('Lend the sound'), 'url'))).toBe("=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/clip-{{ $('Clips still standing').item.json.n }}-sound.ogg");
-    expect(param(byName('Lend the sound'), 'options')).toMatchObject({ response: { response: { responseFormat: 'file', outputPropertyName: 'sound' } } });
-    const call = byName('Write the hook');
-    expect(call.parameters).toMatchObject({ method: 'POST', url: "={{ $('Run requested').first().json.body.model.url }}", contentType: 'multipart-form-data' });
-    const fields = (param(call, 'bodyParameters') as { parameters: { name: string; value?: string; parameterType?: string; inputDataFieldName?: string }[] }).parameters;
-    expect(fields).toEqual([
-      { name: 'pass', value: "={{ $('Run requested').first().json.body.model.pass }}" },
-      { name: 'shape', value: 'hook' },
-      { name: 'craft', value: "={{ $('Hook craft').first().json.craft }}" },
-      { name: 'lines', value: "={{ JSON.stringify($('Lend the lines').item.json) }}" },
-      { parameterType: 'formBinaryData', name: 'sound', inputDataFieldName: 'sound' },
-    ]);
-    // the fields the gateway reads (`engine-model/`)
+    expect(byName('Write the hook').parameters).toMatchObject(toService);
+    expect(askedBy('Write the hook')).toBe(
+      "={{ JSON.stringify({ url: $('Run requested').first().json.body.model.url, file: 'clip-' + $json.n + '-sound.ogg', lines: 'clip-' + $json.n + '-words.json', "
+      + "fields: { pass: $('Run requested').first().json.body.model.pass, shape: 'hook', craft: $('Hook craft').first().json.craft } }) }}",
+    );
+    // the fields the gateway reads (`engine-model/`): the service adds the sound and the lines it lends
     const gateway = gatewaySource();
     for (const name of ['pass', 'shape', 'craft', 'lines', 'sound']) expect(gateway).toContain(`form.get('${name}')`);
   });
 
   it('never stops a run: a clip whose hook cannot be had is made without one, and the lane always hands the presenter on', () => {
-    for (const name of ['Lend the lines', 'Lend the sound', 'Write the hook']) {
+    for (const name of ['Write the hook']) {
       const node = byName(name) as { onError?: string; retryOnFail?: boolean };
       expect(node.onError, name).toBe('continueRegularOutput');
       // the model is asked once a clip: the gateway itself asks again for a passing failure
@@ -499,11 +511,6 @@ describe('the hook lane, where the model writes each clip\'s hook (ADR-166)', ()
 });
 
 describe('the thumbnail lane, where the model designs and paints each clip\'s thumbnail (ADR-167)', () => {
-  const fieldsOf = (name: string): unknown[] => (param(byName(name), 'bodyParameters') as { parameters: unknown[] }).parameters;
-  const toModel = { method: 'POST', url: "={{ $('Run requested').first().json.body.model.url }}", contentType: 'multipart-form-data' };
-  const pass = { name: 'pass', value: "={{ $('Run requested').first().json.body.model.pass }}" };
-  const asFile = (property: string): Record<string, unknown> => ({ response: { response: { responseFormat: 'file', outputPropertyName: property } } });
-
   it('runs between the checks and keeping the clips, only when the recipe says so and the run was handed the model', () => {
     expect(next('Go on after the checks?', 0)).toBe(THUMB_GATE);
     expect(conditionsOf(THUMB_GATE)).toMatchObject([
@@ -518,7 +525,7 @@ describe('the thumbnail lane, where the model designs and paints each clip\'s th
     );
   });
 
-  it('carries both crafts word for word as the room keeps them, and hands the gateway each clip\'s sound, then its sealed idea and frame', () => {
+  it('carries both crafts word for word as the room keeps them, and has the gateway sent each clip\'s sound, then its sealed idea and frame', () => {
     const craft = (param(byName('Thumbnail craft'), 'assignments') as { assignments: { name: string; value: unknown }[] }).assignments;
     expect(craft.map((field) => [field.name, field.value])).toEqual([['idea', THUMBNAIL_IDEA_CRAFT], ['picture', THUMBNAIL_PICTURE_CRAFT], ['style', 'story']]);
     expect(param(byName('Thumbnail craft'), 'includeOtherFields')).toBe(true);
@@ -527,45 +534,26 @@ describe('the thumbnail lane, where the model designs and paints each clip\'s th
     expect((param(byName('Clips that passed'), 'conditions') as { conditions: { leftValue: string }[] }).conditions[0]?.leftValue).toBe(
       "={{ $json.dropped === null && Number.isInteger($json.n) && $json.frame !== 'scene' }}",
     );
-    expect(String(param(byName('Sound for the idea'), 'url'))).toBe('=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/clip-{{ $json.n }}-sound.ogg');
-    expect(param(byName('Sound for the idea'), 'options')).toMatchObject(asFile('sound'));
-    expect(byName('Design the idea').parameters).toMatchObject(toModel);
-    expect(fieldsOf('Design the idea')).toEqual([
-      pass,
-      { name: 'shape', value: 'idea' },
-      { name: 'n', value: "={{ $('Clips that passed').item.json.n }}" },
-      { name: 'style', value: "={{ $('Thumbnail craft').first().json.style }}" },
-      { name: 'craft', value: "={{ $('Thumbnail craft').first().json.idea }}" },
-      { parameterType: 'formBinaryData', name: 'sound', inputDataFieldName: 'sound' },
-    ]);
+    expect(byName('Design the idea').parameters).toMatchObject(toService);
+    expect(askedBy('Design the idea')).toBe(
+      "={{ JSON.stringify({ url: $('Run requested').first().json.body.model.url, file: 'clip-' + $json.n + '-sound.ogg', "
+      + "fields: { pass: $('Run requested').first().json.body.model.pass, shape: 'idea', n: String($json.n), "
+      + "style: $('Thumbnail craft').first().json.style, craft: $('Thumbnail craft').first().json.idea } }) }}",
+    );
     expect(JSON.stringify(param(byName('Ideas to paint'), 'conditions'))).toContain('$json.ok === true');
-    expect(String(param(byName('Lend the frame'), 'url'))).toBe('=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/clip-{{ $json.n }}-frame.jpg');
-    expect(param(byName('Lend the frame'), 'options')).toMatchObject(asFile('frame'));
-    expect(byName('Paint the scene').parameters).toMatchObject(toModel);
-    expect(fieldsOf('Paint the scene')).toEqual([
-      pass,
-      { name: 'shape', value: 'scene' },
-      { name: 'n', value: "={{ $('Ideas to paint').item.json.n }}" },
-      { name: 'seal', value: "={{ $('Ideas to paint').item.json.seal }}" },
-      { name: 'craft', value: "={{ $('Thumbnail craft').first().json.picture }}" },
-      { parameterType: 'formBinaryData', name: 'frame', inputDataFieldName: 'frame' },
-    ]);
-    // the scene comes back as the picture itself, and goes on to the service as it came
-    expect(param(byName('Paint the scene'), 'options')).toMatchObject(asFile('scene'));
+    expect(byName('Paint the scene').parameters).toMatchObject(toService);
+    // the frame goes to the gateway from beside the engine, and the painted scene stays there under the name kept
+    expect(askedBy('Paint the scene')).toBe(
+      "={{ JSON.stringify({ url: $('Run requested').first().json.body.model.url, file: 'clip-' + $json.n + '-frame.jpg', keep: 'clip-' + $json.n + '-scene', "
+      + "fields: { pass: $('Run requested').first().json.body.model.pass, shape: 'scene', n: String($json.n), "
+      + "seal: $json.seal, craft: $('Thumbnail craft').first().json.picture } }) }}",
+    );
     const gateway = gatewaySource();
     for (const name of ['pass', 'shape', 'n', 'style', 'craft', 'sound', 'seal', 'frame']) expect(gateway).toContain(`form.get('${name}')`);
     expect(gateway).toContain('picture: { bytes: scene.bytes, type: scene.type }');
   });
 
-  it('hands each scene to the service beside the engine, and the words to set on it to the last stage', () => {
-    expect(byName('Hand the scene').parameters).toMatchObject({
-      method: 'POST',
-      url: "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/hand/clip-{{ $('Ideas to paint').item.json.n }}-scene",
-      sendBody: true,
-      contentType: 'binaryData',
-      inputDataFieldName: 'scene',
-    });
-    expect(fromRepo('addons/media/uwu_media/api.py')).toContain("HAND_PATH = re.compile(r'^/v1/runs/([A-Za-z0-9_-]{1,64})/hand/([a-z0-9.-]{1,32})$')");
+  it('hands the words to set on each scene to the last stage', () => {
     expect(fromRepo('addons/media/uwu_media/runs.py')).toContain("HANDED_FILE = re.compile(r'clip-[1-9]-scene')");
     // the words come from the idea the gateway sealed and painted; only what the service reads is handed on
     const words = (param(byName('The words to set'), 'assignments') as { assignments: { name: string; value: string; type: string }[] }).assignments;
@@ -586,7 +574,7 @@ describe('the thumbnail lane, where the model designs and paints each clip\'s th
   });
 
   it('never stops a run: a clip whose thumbnail cannot be had keeps its poster, and the lane always hands the last stage on', () => {
-    for (const name of ['Sound for the idea', 'Design the idea', 'Lend the frame', 'Paint the scene', 'Hand the scene']) {
+    for (const name of ['Design the idea', 'Paint the scene']) {
       const node = byName(name) as { onError?: string; retryOnFail?: boolean };
       expect(node.onError, name).toBe('continueRegularOutput');
       // the model is asked once a clip: the gateway and the painter's own loop are the tries
@@ -679,27 +667,28 @@ describe('the owner’s file lane, where a YouTube video comes from its owner (A
     expect(param(byName('Stopped at the moments'), 'errorMessage')).toBe("={{ $json.body?.error ?? 'Choose the moments got no answer within 15 minutes' }}");
   });
 
-  it('hears every chunk the service lent through the model’s gateway, hands back what each was heard as, and goes on to the moments', () => {
+  it('hears every chunk the service lent through the model’s gateway, leaves what each was heard as with the run, and goes on to the moments', () => {
     for (const [i, name] of HEAR_LANE.entries()) {
       if (i > 0) expect(next(HEAR_LANE[i - 1] ?? '')).toBe(name);
     }
     expect(next(HEAR_LANE.at(-1) ?? '')).toBe('Choose the moments');
     expect(param(byName('Chunks to hear'), 'fieldToSplitOut')).toBe('body.findings.chunks');
     expect(fromRepo('addons/media/uwu_media/kinds/owner_file.py')).toContain("{'chunks': [{'n': chunk.n} for chunk in self._chunks]}");
-    expect(param(byName('Lend the chunk'), 'url')).toBe('=http://uwu-media:8080/v1/runs/{{ $execution.id }}/lent/hear-{{ $json.n }}.mp3');
     const heard = byName('Hear the chunk');
-    expect(heard.parameters).toMatchObject({ method: 'POST', url: "={{ $('Run requested').first().json.body.model.url }}", contentType: 'multipart-form-data' });
+    expect(heard.parameters).toMatchObject(toService);
     expect((heard as { onError?: string }).onError).toBe('continueRegularOutput');
-    const sent = (param(heard, 'bodyParameters') as { parameters: { name: string; value?: string }[] }).parameters;
-    expect(sent.map((field) => field.name)).toEqual(['pass', 'shape', 'n', 'sound']);
-    expect(sent[1]?.value).toBe('words');
+    // n8n asks every chunk again, kept ones too, when the first one fails: the service asks that one alone again (W-306)
+    expect((heard as { retryOnFail?: boolean }).retryOnFail).toBeUndefined();
+    expect(fromRepo('addons/media/uwu_media/asking.py')).toContain('again=told_of is _heard');
+    expect(askedBy('Hear the chunk')).toBe(
+      "={{ JSON.stringify({ url: $('Run requested').first().json.body.model.url, file: 'hear-' + $json.n + '.mp3', keep: 'heard-' + $json.n, "
+      + "fields: { pass: $('Run requested').first().json.body.model.pass, shape: 'words', n: String($json.n) } }) }}",
+    );
     const words = fromRepo('app/src/lib/engine-model/words.ts');
     for (const field of ["form.get('n')", "form.get('sound')"]) expect(words).toContain(field);
     expect(fromRepo('app/src/lib/engine-model/gateway.ts')).toContain('words:');
-    expect(byName('Hand the words').parameters).toMatchObject({ method: 'POST',
-      url: "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/hand/heard-{{ $('Chunks to hear').item.json.n }}" });
     expect(fromRepo('addons/media/uwu_media/runs.py')).toContain("HANDED_WORDS = re.compile(r'heard-[1-9]\\d{0,2}')");
-    // a chunk that could not be heard is handed as what came back; the pick then stops as no-transcript, with its message
+    // nothing is kept of a chunk that could not be heard (`asking.py`); the pick then stops as no-transcript, with its message
     expect(fromRepo('addons/media/uwu_media/clips/hear.py')).toContain("raise Failed('no-transcript')");
   });
 

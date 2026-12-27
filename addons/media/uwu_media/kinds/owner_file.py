@@ -2,8 +2,9 @@
 
 A YouTube video's run is made from the file its owner sent (`intake.py`), never from its link. Its first stages are
 the lane's own: `receive` matches the file to what YouTube said of it (`clips/verify.py`), and `hear` cuts its sound
-into chunks the run lends (`hear-<n>.mp3`). The run's workflow hears each chunk through the control plane's model
-gateway (ADR-150, ADR-166) and hands back what it was heard as (`heard-<n>`); the `pick` stage stitches those words
+into chunks the run lends (`hear-<n>.mp3`). The run's workflow asks for each chunk to be heard, and this service sends
+it to the control plane's model gateway (ADR-150, ADR-166, `asking.py`) and keeps what it was heard as with the run
+(`heard-<n>`); the `pick` stage stitches those words
 on the video's clock (`clips/hear.py`) and chooses from them as it chooses from YouTube's captions. The sections are
 then cut from the file on this server (`clips/local.py`), with the same lead and tail a fetched section has, and every
 stage after that is the clips kind's own. The file is let go as the run ends, however it ends: it was the owner's.
