@@ -25667,3 +25667,57 @@ entries:
       docs/plans/2026-12-27-contabo-customer-trial.md; W-220, W-221, W-337, W-31.
 ```
 
+## 2026-12-27 · claude/install-goes-to-the-server-seat · The owner runs no blocks: the install is the server seat's
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      The install of media 0.21.0 was planned as blocks the owner pastes, while the seat that wrote its paper exists.
+    why: >-
+      Two blocks had worked that morning and the writer went on in the same way without asking which seat was alive. The
+      project's own rule sends follow-up to the thread that has the access, and the owner had already asked twice for the
+      work to be done without them. They did not run the block, and thirteen hours went by.
+    evidence: >-
+      ME-417; the owner's message of 20:48 Cairo.
+  - kind: measurement
+    what: >-
+      The writer chat cannot reach the server by any way the app allows.
+    why: >-
+      It was asked of the tools at night, not taken from memory. The chat is linked to the owner's PC through the desktop
+      app. Remote Control answers that a linked chat in an organisation with trusted devices cannot take another computer,
+      and the shell on the PC is a VM whose network follows the account's list, so a plain ssh fails there.
+    evidence: >-
+      list_computer_folders, refused as session_environment_not_supported; get_device_info, the PC online with no folder
+      connected; the description of device_bash.
+  - kind: decision
+    what: >-
+      The install goes to the server seat with a written order, goal, limits and proof, and the owner hands it over in one line.
+    why: >-
+      That seat has the key, the engines' names and the papers of the way back, and a model reads what each step says there.
+    evidence: >-
+      The project's claude/media-0.21.0-order.md; REMASTER-PLAN/HANDOFF.md, the top block.
+  - kind: rejected
+    what: >-
+      A window on the owner's PC that runs every script the writer chat leaves in a folder.
+    why: >-
+      It would give that chat root on production through a channel the app's own permissions know nothing of, round the
+      VM's network, the protected key folder and the trusted-device rule at once. The seat the platform allows exists.
+    evidence: >-
+      The owner's rule on a security setting that stops the work, ask and do not go round it.
+  - kind: rejected
+    what: >-
+      Running commands on the PC through the Blender add-on's Python, which this chat can call.
+    why: >-
+      It is the same way round the same guards, and that tool is for scenes.
+    evidence: >-
+      get_device_info lists Blender among the local servers.
+  - kind: rejected
+    what: >-
+      All domains allowed for the account and a new key for the writer chat.
+    why: >-
+      Two security settings widened for everything the account does, to replace a seat that already works.
+    evidence: >-
+      The description of device_bash on when ssh is reachable.
+```
+

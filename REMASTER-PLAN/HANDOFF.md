@@ -20,7 +20,7 @@
 > | 0 | `main`, `dee656b5` (PR 163) | a page left open over a release opens itself again; the page checks ask no database (`CL-350`, `CL-351`) | merged, not live: its Deploy stopped on `BUG-126` |
 > | 1 | `claude/our-servers`, `84735598` (PR 164) | the mend of that page (`CL-352`) | merged (PR 164) |
 > | 2 | `claude/link-and-button`, `653ea9ce` | a video's link in the one field, and a button on each listed video (`ADR-239`); what YouTube told us leaves the tables at 24 days, so that our copies are inside its 30 too (`ADR-242`) | the page and its privacy sentence approved by the owner, who is told before the Deploy that a run's title leaves five days sooner; merged (PR 165) |
-> | 3 | `claude/failed-run-sound`, `244641af` | media 0.21.0: a failed run keeps no sound, words or pictures in n8n, and no copy of an engine does (`ADR-241`, `W-184`, `SEC-61`) | reviewed twice; merged (PR 166); nothing installed yet, and its install has begun (below) |
+> | 3 | `claude/failed-run-sound`, `244641af` | media 0.21.0: a failed run keeps no sound, words or pictures in n8n, and no copy of an engine does (`ADR-241`, `W-184`, `SEC-61`) | reviewed twice; merged (PR 166); nothing installed yet: the order is with the server seat (below) |
 > | 4 | `claude/one-model-fewer-minutes` | `CLAUDE.md` §15 and §17 and the records (`ADR-243`); the mend of a test that the next Node 22 would have turned red (`BUG-127`) | merged (PR 167) |
 >
 > - **Goal (the owner's order, 24 December; carried out, live since 12:01 Cairo on 26 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
@@ -60,11 +60,15 @@
 >      than 24 days lose their video's title.
 >   3. The same release on our server: the Deploy keeps its archive (`uwu-app-release-…`) for **three days**, so it is fetched the
 >      same day (`infra/api/README.md`), with Sentry's mail rule paused around the swap (`ME-403`).
->   4. **The install of media 0.21.0 does not wait for GitHub, and it has begun (27 December).** The owner runs it from their PC
->      in blocks, the first of which only reads; the paper is the project's `STEPS.md` (`copies.py`, then the service with its
->      workflow, then n8n's two settings, with no run or upload at work). What is installed is the package made from `eb61b5d4`
->      (sha256 `8e7cf86c794d`), the same files as `6c80bfc3`, the paper's commit. If it is done before the Deploy, the privacy
->      page's sentence (`PRD-77`, the owner's yes of 27 December) goes out in that same Deploy, and never before the install.
+>   4. **The install of media 0.21.0 does not wait for GitHub. It is the server seat's to carry out:** the thread on the owner's
+>      PC that wrote the paper, or a new chat that takes their folder through Remote Control. The owner said on 27 December
+>      (20:48 Cairo) that they run no blocks themselves, and the writer chat cannot reach the server: it is linked to the
+>      owner's PC through the desktop app, whose shell is a VM without SSH, and Remote Control is refused to a linked chat
+>      (`ME-417`). The paper is the project's `STEPS.md` (`copies.py`, then the service with its workflow, then n8n's two
+>      settings, with no run or upload at work), and the writer's order for it is the project's `claude/media-0.21.0-order.md`. What
+>      is installed is the same on `main` as at `6c80bfc3`, the paper's commit. Nothing is installed yet. If it is done before
+>      the Deploy, the privacy page's sentence (`PRD-77`, the owner's yes of 27 December) goes out in that same Deploy, and
+>      never before the install.
 >   5. The owner's own look at a signed-in page and a video through the page itself; then the filming and the letter, which must be
 >      true of production on its day. The plan was held against reality three times
 >      (`docs/research/2026-12-26-plan-against-reality.md` and `-2`).
