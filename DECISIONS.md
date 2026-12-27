@@ -6024,3 +6024,30 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - **A map without a check:** the memory files once went stale with nobody told, which is why `memory-check` exists.
 - Consequences: a new folder joins an area's table in the commit that makes it. The notes under "CURRENT" in `CLAUDE.md`
   can move into these documents later, area by area, and leave a line behind; that is a change of its own.
+
+## ADR-242: what YouTube told us leaves our tables early enough for our own copies of the database to be gone by the thirtieth day
+
+- Date: 2026-12-27. Status: accepted, on the coordinator's go-ahead to prepare it. It goes out with the next release, and
+  a customer sees it in one place: a run is named by its file, or by its date, five days sooner than before.
+- Context: YouTube's developer policies (III.E.4) let an app keep what it read from the API for 30 calendar days unless
+  it is read again. `lib/automation/kept-facts.ts` read a video's facts again from their 25th day and deleted from the
+  29th what could not be read; a run forgot its title, channel and owner record at 29 days too (ADR-211). Those ages
+  counted the live tables alone. Our database is copied each hour and each night, and a copy lives for up to five days
+  (`infra/database/stack/copies.py`, the bucket's rules, and the privacy policy, which promises it), so what was deleted
+  on the 29th day stood in a copy until the 34th. The policy names no exception for copies. That it covers them is our
+  reading of its words, not a sentence of YouTube's.
+- Decision: **an age is counted with the copies' life.** Facts are read again from their 20th day and anything left is
+  deleted from its 24th, so the last copy of it is gone by the 29th, and the day left is for a stopped clock. A copy's
+  life is one constant, `COPY_LIFE_MS` in `lib/publishing/freshness.ts`, beside the policy's own limit. Tests hold the
+  deletion's age with it under 30 days, a channel's own name and picture with it (14 + 10 + 5), the number against the
+  sentence in `copies.py`, and the privacy policy's sentence against the number.
+- Rejected:
+  - **taking the facts out of the copies:** a restore would then lose part of a table, and the nightly restore could no
+    longer prove that a copy is the database;
+  - **copies that live less than five days:** they are what brings the product back, and the owner approved that length;
+  - **clearing the live rows by hand today:** the job reaches them on its first minute after the release, and a hand on
+    the live tables needs the owner.
+- Consequences: a video's facts are asked for every 20 days in place of 25, one unit for fifty videos, so a few more
+  calls a month for each channel. The first minute after the release reads again what is between 20 and 25 days old and
+  clears the older runs' titles. Two old copies stay out of the job's reach until the owner's press (`W-324`), and an
+  automatic start, closed today, would begin with a title already up to 20 days old (`W-371`).

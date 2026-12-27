@@ -117,6 +117,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ### Fixed
 
+- **What YouTube told us is gone from our own copies of the database within its 30 days as well** (`SEC-62` → `CL-354`,
+  ADR-242, 2026-12-27). A video's facts were read again from their 25th day and deleted from the 29th, and a run forgot
+  its video's title and channel at 29 days; a copy of the database lives for up to five days more, so the last of it left
+  on the 34th. The ages are 20 and 24 now, with the copies' life as one number that the tests hold against the script
+  that keeps them and against the privacy policy's sentence. In History a run is named by its file, or by its date, five
+  days sooner than before. Not live yet.
 - **A sign-in page or a dashboard page is no longer drawn twice when one of its scripts comes late** (`BUG-126` →
   `CL-352`, and `W-309`'s mend, 2026-12-26). Next names a layout's `error.tsx` inside the page it hands that layout, so
   the whole page waits for that file; held straight in an element, React loses its place and throws the server's page
