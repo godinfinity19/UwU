@@ -296,7 +296,7 @@ async function forgetChannelRuns(orgId: string, accountId: string): Promise<void
   if (error) readFailed('publishing', 'publishing_accounts', error);
   else if (account?.platform !== 'youtube') return;
   if (account && (await forgetRunsOf(orgId, account.external_id))) return;
-  console.warn(`[publishing] the runs of channel ${accountId} may keep what YouTube said of its videos until they are 29 days old`);
+  console.warn(`[publishing] the runs of channel ${accountId} may keep what YouTube said of its videos until they are 24 days old`);
 }
 
 /** Every run whose owner record names the channel, forgotten a page at a time; false when some could not be. */

@@ -92,6 +92,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > `6637b48a` went on answering 200 to every read and write of its minute after them.
 
 ### Added
+- **A video can be named before its file: by its YouTube link in the one field, or by a button on the channel's list
+  (ADR-239, `PRD-58`, 2026-12-26).** On the branch `claude/link-and-button`, approved by the owner as previewed; not merged,
+  not live. A pasted link only names a video. YouTube is asked whose it is, with the sign-in of a channel the workspace
+  connected, and one on no connected channel is refused with the reason. Each listed video that can be made has a button
+  that takes it to the same field. Either way the video then waits there for its own file, which is held to that one
+  video, also when the file arrives while its link is still being read; nothing is downloaded from YouTube. The privacy
+  policy says it in both languages in place of "nor the videos of a channel you did not connect", which was no longer true.
 - **A managed engine keeps its workflows' steps closed (ADR-080, `W-263`).** On a server the company holds, a customer
   sees settings, status and insights, never the inside of a workflow; on an engine of their own, and once the server is
   handed to them, they open the steps as before (`app/src/lib/ops/closed-engine.ts`). Nothing changes for anybody today:
@@ -110,6 +117,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ### Fixed
 
+- **What YouTube told us is gone from our own copies of the database within its 30 days as well** (`SEC-62` → `CL-354`,
+  ADR-242, 2026-12-27). A video's facts were read again from their 25th day and deleted from the 29th, and a run forgot
+  its video's title and channel at 29 days; a copy of the database lives for up to five days more, so the last of it left
+  on the 34th. The ages are 20 and 24 now, with the copies' life as one number that the tests hold against the script
+  that keeps them and against the privacy policy's sentence. In History a run is named by its file, or by its date, five
+  days sooner than before. Not live yet.
 - **A sign-in page or a dashboard page is no longer drawn twice when one of its scripts comes late** (`BUG-126` →
   `CL-352`, and `W-309`'s mend, 2026-12-26). Next names a layout's `error.tsx` inside the page it hands that layout, so
   the whole page waits for that file; held straight in an element, React loses its place and throws the server's page

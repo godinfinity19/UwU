@@ -13,7 +13,7 @@ import { LOCALE_COOKIE } from '@/lib/i18n'
 import { ORG_COOKIE } from '@/lib/org/active'
 import { CHANNELS } from '@/lib/publishing/channels'
 import type { Delivery } from '@/lib/publishing/channels/types'
-import { FORGET_AFTER_MS } from '@/lib/publishing/freshness'
+import { COPY_LIFE_MS, FORGET_AFTER_MS } from '@/lib/publishing/freshness'
 import { IDENTITY_EVERY_MS } from '@/lib/publishing/identity'
 import { META_PICK_COOKIE, META_STATE_COOKIE } from '@/lib/publishing/meta-flow'
 import {
@@ -61,6 +61,7 @@ const PRIVACY = proseOf(PrivacyPage)
 const DELETION = proseOf(DataDeletionPage)
 const TERMS = proseOf(TermsPage)
 const VERSIONS = ['en', 'ar'] as const satisfies readonly Version[]
+const DAY = 24 * 60 * 60_000
 
 /** Every platform the product publishes to. */
 const PUBLISHED_TO = Object.values(PLATFORM_REGISTRY)
@@ -160,13 +161,13 @@ describe("the house of a workspace's data, on the privacy policy", () => {
       'encrypted backups of our database',
       '<strong>Zoho</strong> (the mailbox that sends our sign-in emails)',
       'we delete the last copy left there within 7 days of the move',
-      'We keep encrypted backups of our database for up to 5 days',
+      `We keep encrypted backups of our database for up to ${COPY_LIFE_MS / DAY} days`,
     ],
     ar: [
       'ونسخ احتياطية مشفّرة من قاعدة بياناتنا',
       '<strong>Zoho</strong> (البريد الذي يرسل رسائل تسجيل الدخول)',
       'ونحذف آخر نسخة باقية هناك خلال 7 أيام من النقل',
-      'نحتفظ بنسخ احتياطية مشفّرة من قاعدة بياناتنا لمدة أقصاها 5 أيام',
+      `نحتفظ بنسخ احتياطية مشفّرة من قاعدة بياناتنا لمدة أقصاها ${COPY_LIFE_MS / DAY} أيام`,
     ],
   }
   /** What our server is said to run: the data alone, or the dashboard with it. */
@@ -257,7 +258,6 @@ describe('a program a customer authorized, on the privacy policy', () => {
 })
 
 describe('what YouTube tells us, on the privacy policy', () => {
-  const DAY = 24 * 60 * 60_000
   /** The item on the videos of a connected channel, and the one on a channel whose access stopped. */
   const VIDEOS_SAID: Record<Version, RegExp> = {
     en: /<li><strong>Your channel's videos:<\/strong>([\s\S]*?)<\/li>/,
@@ -282,10 +282,11 @@ describe('what YouTube tells us, on the privacy policy', () => {
 
   it('names every fact kept of a channel’s videos, and the thirty days the code keeps them under', () => {
     const kept = Object.keys(
-      factsOf('v1aaaaaaaaa', { videoId: 'v1aaaaaaaaa', title: 'A talk', publishedAt: '2026-11-27T10:00:00.000Z', seconds: 1200, privacy: 'public', uploadStatus: 'processed', live: 'none' }, '2026-12-23T10:00:00.000Z'),
+      factsOf('v1aaaaaaaaa', { videoId: 'v1aaaaaaaaa', title: 'A talk', publishedAt: '2026-11-27T10:00:00.000Z', channelId: null, seconds: 1200, privacy: 'public', uploadStatus: 'processed', live: 'none' }, '2026-12-23T10:00:00.000Z'),
     ).filter((column) => !OURS.includes(column))
     expect(sorted(kept)).toEqual(sorted(Object.keys(FACT_SAID)))
-    expect(DELETE_AFTER_MS).toBeLessThan(30 * DAY)
+    // the page gives no other age for our encrypted backups, so the thirty days are theirs too
+    expect(DELETE_AFTER_MS + COPY_LIFE_MS).toBeLessThan(30 * DAY)
     for (const version of VERSIONS) {
       const item = PRIVACY[version].match(VIDEOS_SAID[version])?.[1] ?? ''
       expect(kept.filter((column) => !item.includes(FACT_SAID[column]?.[version] ?? 'no words for it')), version).toEqual([])
@@ -431,6 +432,14 @@ describe("what the code reads and deletes of a person's channel, said in full (P
       words: {
         en: 'to confirm each time you start a run that the video is on your channel, to show them to you, and, when you chose the channel as an automation\'s source, to find the new ones; and, when you publish, to read YouTube\'s categories and languages and to set the cover you chose.',
         ar: 'ولنتأكد في كل مرة تبدأ فيها تشغيلًا أن الفيديو على قناتك، ولنعرضها لك، ولمعرفة الجديد منها حين تختار القناة مصدرًا لأتمتة؛ وعند النشر لقراءة تصنيفات YouTube ولغاته ووضع الغلاف الذي اخترته.',
+      },
+    },
+    {
+      does: 'asks YouTube whose video a pasted link names, and keeps nothing of one that is not theirs (`linked-video.test.ts`)',
+      on: PRIVACY,
+      words: {
+        en: 'We do not read your followers or your messages. When you paste a video\'s link, we ask YouTube whose it is and whether we can make clips from it, and we keep nothing about a video that is not yours.',
+        ar: 'لا نقرأ متابعيك ولا رسائلك. وعندما تلصق رابط فيديو، نسأل YouTube لمن هو وهل يمكن أن نصنع منه مقاطع، ولا نحتفظ بشيء عن فيديو ليس لك.',
       },
     },
     {

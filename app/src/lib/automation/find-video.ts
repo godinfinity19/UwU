@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { fail, isFailure, type Failure } from '@/lib/action-result';
+import { askableChannels } from '@/lib/automation/channels';
 import { listSource, openSource, type SourceList, type SourceVideo } from '@/lib/automation/sources';
 import { reportServerTrouble } from '@/lib/observability/server';
 import { listAccounts, reachAccount } from '@/lib/publishing/accounts';
@@ -96,14 +97,9 @@ async function channelPage(orgId: string, accountId: string, after: string | nul
   return list.videos.length === 0 && list.more ? 'nothing' : list;
 }
 
-/** The connected YouTube accounts, in one order every request of a search shares. */
 async function youtubeChannels(orgId: string): Promise<readonly string[] | Failure> {
   const accounts = await listAccounts(orgId);
-  if (isFailure(accounts)) return accounts;
-  return accounts
-    .filter((account) => account.platform === 'youtube' && account.status === 'connected')
-    .map((account) => account.id)
-    .sort();
+  return isFailure(accounts) ? accounts : askableChannels(accounts);
 }
 
 /**
@@ -115,7 +111,7 @@ const mayBeAsLong = (seconds: number | null, durationMs: number | null): boolean
 
 /**
  * Add to `files` what the videos not measured yet measure, asked in one call; with none left, YouTube is not asked. The
- * title each has now, by its id: the one kept may be 25 days old.
+ * title each has now, by its id: the one kept may be 20 days old, or older on a channel that could not be asked.
  */
 async function measureRest(orgId: string, accountId: string, videos: readonly SourceVideo[], files: Map<string, VideoFile>): Promise<ReadonlyMap<string, string> | Failure> {
   const ids = videos.map((video) => video.videoId).filter((id) => !files.has(id));

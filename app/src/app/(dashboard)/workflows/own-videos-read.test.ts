@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fail, ok } from '@/lib/action-result'
 
 import { CHANNEL_READ_LIMIT_MS } from './channel-read'
-import { findOverHttp, walkOverHttp } from './own-videos-read'
+import { checkOverHttp, findOverHttp, linkOverHttp, walkOverHttp } from './own-videos-read'
 
 /**
  * The two reads of the workspace's own videos that go on a page at a time (ADR-169). What is promised: each step is a
@@ -54,5 +54,36 @@ describe('a step of the search, and of the walk', () => {
       await step
       expect(fetcher.mock.calls[0]?.[1]?.signal).toBeUndefined()
     })
+  })
+})
+
+describe('whose video a link names, and whether a file is a chosen video', () => {
+  const VIDEO = { videoId: 'v0000000000', accountId: 'a1', title: 'Episode', picture: null, seconds: 1200 }
+
+  it('are each one request, naming the link or the video and never both', async () => {
+    const fetcher = vi.fn<typeof fetch>(async (address) => json(ok(String(address).endsWith('/link') ? { state: 'yours', video: VIDEO } : { title: 'Episode' })))
+    expect(await linkOverHttp(fetcher)('https://youtu.be/v0000000000')).toEqual(ok({ state: 'yours', video: VIDEO }))
+    expect(await checkOverHttp(fetcher)(VIDEO, FILE)).toEqual(ok({ title: 'Episode' }))
+
+    const asked = await Promise.all(fetcher.mock.calls.map(async ([address, init]) => [address, init?.method, JSON.parse(await (init?.body as Blob).text())]))
+    expect(asked).toEqual([
+      ['/api/channel-videos/link', 'POST', { link: 'https://youtu.be/v0000000000' }],
+      ['/api/channel-videos/check', 'POST', { video: { videoId: VIDEO.videoId, accountId: VIDEO.accountId }, file: FILE }],
+    ])
+  })
+
+  it('hand a refusal on', async () => {
+    expect(await linkOverHttp(async () => json(ok({ state: 'refused', why: 'not-yours' })))('x')).toEqual(ok({ state: 'refused', why: 'not-yours' }))
+    expect(await checkOverHttp(async () => json(fail('clips.err.fileMismatch')))(VIDEO, FILE)).toEqual(fail('clips.err.fileMismatch'))
+  })
+
+  it.each([
+    ['a gateway’s page', () => new Response('<html>', { status: 502 })],
+    ['a state nobody knows', () => json(ok({ state: 'lost' }))],
+    ['a video that is not there', () => json(ok({ state: 'yours' }))],
+    ['a value that is not one', () => json(ok(null))],
+  ])('take %s for no answer', async (_what, response) => {
+    await expect(linkOverHttp(async () => response())('x')).rejects.toMatchObject({ name: 'NoAnswerError' })
+    await expect(checkOverHttp(async () => response())(VIDEO, FILE)).rejects.toMatchObject({ name: 'NoAnswerError' })
   })
 })

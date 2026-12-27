@@ -31,11 +31,13 @@ import type { ClipsRunView } from '@/app/(dashboard)/workflows/clips-actions';
 import { clipFiles, type ClipsAnswer } from '@/app/(dashboard)/workflows/clips-model';
 import { ClipsSourceProvider, type ClipsSource } from '@/app/(dashboard)/workflows/clips-source';
 import { LongToShortsView } from '@/app/(dashboard)/workflows/long-to-shorts/long-to-shorts-view';
-import type { FieldState } from '@/app/(dashboard)/workflows/long-to-shorts/source-field-model';
+import { waitingForFile, type FieldState } from '@/app/(dashboard)/workflows/long-to-shorts/source-field-model';
 import type { RunPublishing } from '@/app/(dashboard)/workflows/publish-actions';
 import type { SampleView } from '@/app/(dashboard)/workflows/sample-actions';
 import type { PublishedByRun } from '@/lib/publishing/published';
 import type { DoorId } from '@/lib/templates/content-repost/doors';
+import type { ChosenVideo } from '@/lib/templates/content-repost/find';
+import { youtubeVideoId } from '@/lib/templates/content-repost/link';
 import { OpenDoors } from '@/lib/templates/content-repost/open-doors';
 import type { PublishingPlatform } from '@/types/db';
 
@@ -497,8 +499,9 @@ function previewAutomation(start: AutomationStart<StoryAutomationView> = { autom
 
 /**
  * The channel's videos tab: two YouTube channels to choose between, the first page of eight videos (two out since
- * full automation was turned on, one made already, a Short and a live stream that cannot be made) with more to load,
- * and a second page of three that ends the list, so every row's state, the filters and "Show 50 more" can be seen.
+ * full automation was turned on, one made already, and a Short, a live stream, one not public and one without a length
+ * that cannot be made) with more to load, and a second page of three that ends the list, so every row's state, the
+ * filters and "Show 50 more" can be seen.
  */
 function previewChannel(): ClipsSource['channel'] {
   const soon = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), SEND_MS));
@@ -521,8 +524,8 @@ function previewChannel(): ClipsSource['channel'] {
     row(3, 'Reading the cards live with you', '2026-11-27T19:00:00.000Z', { eligibility: 'live' }),
     row(4, 'ثلاث دقائق عن الحظ', '2026-11-26T10:00:00.000Z', { seconds: 58, eligibility: 'short' }),
     row(5, 'The tower card, explained slowly', '2026-11-24T10:00:00.000Z'),
-    row(6, 'أسئلة المتابعين: الحلقة الأولى', '2026-11-22T10:00:00.000Z'),
-    row(7, 'What the moon card asks of you', '2026-11-20T10:00:00.000Z'),
+    row(6, 'أسئلة المتابعين: الحلقة الأولى', '2026-11-22T10:00:00.000Z', { eligibility: 'not-public' }),
+    row(7, 'What the moon card asks of you', '2026-11-20T10:00:00.000Z', { seconds: 0, eligibility: 'short' }),
     row(8, 'حكاية الكارت الأخير', '2026-11-18T10:00:00.000Z', { eligibility: null }),
   ];
   const second = [
@@ -586,8 +589,17 @@ function previewGoogle(view = NOTHING_FROM_GOOGLE): ClipsSource['google'] {
   };
 }
 
+const FIELD_FILE = 'a-whole-year-of-the-podcast.mp4';
+const FIELD_SIZE = 1_840_000_000;
+/** The video the field's states are about, as YouTube names it. */
+const FIELD_VIDEO: ChosenVideo = { videoId: 'previewVid1', accountId: FIXTURE_YOUTUBE_ACCOUNT, title: 'A whole year of the podcast', picture: STILL, seconds: 2776 };
+/** The one video that is on another channel. */
+const ANOTHERS_VIDEO = 'anotherVid1';
+const ANOTHERS_LINK = `https://www.youtube.com/watch?v=${ANOTHERS_VIDEO}`;
+
 function previewSource(writerReady = true): ClipsSource {
   let reads = 0;
+  const soon = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), SEND_MS));
   const burned = new Set<string>();
   return {
     automation: previewAutomation(),
@@ -633,6 +645,9 @@ function previewSource(writerReady = true): ClipsSource {
     takeout: previewTakeout(STILL),
     find: async () =>
       ok({ state: 'found' as const, video: { videoId: 'previewVid1', accountId: FIXTURE_YOUTUBE_ACCOUNT, title: 'A whole year of the podcast', picture: STILL } }),
+    // any video's link is theirs but one, and only the field's own file is that video's, so each answer can be tried by hand
+    readLink: async (link) => soon(ok(youtubeVideoId(link) === ANOTHERS_VIDEO ? { state: 'refused' as const, why: 'not-yours' as const } : { state: 'yours' as const, video: FIELD_VIDEO })),
+    checkFile: async (video, { name }) => soon(name === FIELD_FILE ? ok({ title: video.title }) : fail('clips.err.fileMismatch')),
     sample: async () => ok(null),
     destinations: async () => ok({ accounts: PUBLISHING.accounts }),
     picture: () => STILL,
@@ -725,10 +740,7 @@ const PREVIEW_PUBLISHED: PublishedByRun = {
 };
 
 /** A state of the one field, as `?field=` names it. */
-export type PreviewField = 'idle' | 'looking' | 'found' | 'already' | 'refused' | 'nochannel' | 'sample' | 'picked' | 'waits';
-
-const FIELD_FILE = 'a-whole-year-of-the-podcast.mp4';
-const FIELD_SIZE = 1_840_000_000;
+export type PreviewField = 'idle' | 'looking' | 'found' | 'already' | 'refused' | 'reading' | 'notyours' | 'chosen' | 'nochannel' | 'sample' | 'picked' | 'waits';
 
 /** The video the install keeps on its server, for `?field=sample`. */
 const FIELD_SAMPLE: SampleView = { title: 'A whole year of the podcast', picture: STILL, fileName: FIELD_FILE, sizeBytes: FIELD_SIZE };
@@ -768,7 +780,13 @@ function fieldStateOf(field: PreviewField | null): FieldState | undefined {
         video: { videoId: 'previewVid1', accountId: FIXTURE_YOUTUBE_ACCOUNT, title: 'A whole year of the podcast', picture: STILL },
       };
     case 'picked':
-      return { kind: 'picked', video: { rowId: 'preview-row', videoId: 'previewVid1', accountId: FIXTURE_YOUTUBE_ACCOUNT, title: 'A whole year of the podcast', picture: STILL, seconds: 2776 } };
+      return { kind: 'picked', video: { ...FIELD_VIDEO, rowId: 'preview-row' } };
+    case 'reading':
+      return { kind: 'reading', link: `https://www.youtube.com/watch?v=${FIELD_VIDEO.videoId}` };
+    case 'chosen':
+      return waitingForFile(FIELD_VIDEO);
+    case 'notyours':
+      return { kind: 'refused', failure: fail('lts.link.notYours'), link: ANOTHERS_LINK };
     case 'refused':
       return { kind: 'refused', failure: fail('lts.refuse.none') };
     default:

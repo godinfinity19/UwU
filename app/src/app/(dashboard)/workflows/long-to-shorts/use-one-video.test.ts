@@ -6,6 +6,7 @@ import type { EngineConnection, WorkflowInstall } from '@/lib/workspace/types';
 
 import type * as Choices from './customise-model';
 import { EMPTY_DRAFT } from './setup-model';
+import { waitingForFile, type KeptState } from './source-field-model';
 import { useOneVideo } from './use-one-video';
 
 /**
@@ -22,7 +23,7 @@ const host = vi.hoisted(() => ({
   due: [] as Array<() => void>,
   said: [] as string[],
   installs: [] as unknown[],
-  source: { destinations: vi.fn(), sample: vi.fn(), start: vi.fn(), find: vi.fn(), google: { start: vi.fn() } },
+  source: { destinations: vi.fn(), sample: vi.fn(), start: vi.fn(), find: vi.fn(), readLink: vi.fn(), checkFile: vi.fn(), google: { start: vi.fn() } },
   waiting: vi.fn(),
   uploads: { start: vi.fn(), show: vi.fn() },
   retry: vi.fn(),
@@ -73,11 +74,11 @@ const FILE = { name: 'talk.mp4', size: 100 } as File;
 const FACTS = { name: 'talk.mp4', sizeBytes: 100, durationMs: 60_000 };
 const READY = { kind: 'file', file: FILE, facts: FACTS, video: { videoId: 'dQw4w9WgXcQ', accountId: 'acc', title: 'A talk', picture: '' } } as const;
 
-const render = (chosen = SECOND) => {
+const render = (chosen = SECOND, first: KeptState | null = null) => {
   host.slot = 0;
   host.effect = 0;
   const hook = useOneVideo;
-  const out = hook({ connections: CONNECTIONS, chosen, mode: 'clips', onWaiting: host.waiting });
+  const out = hook({ connections: CONNECTIONS, chosen, mode: 'clips', first, onWaiting: host.waiting });
   for (const effect of host.due.splice(0)) effect();
   return out;
 };
@@ -371,5 +372,51 @@ describe('a video picked from the channel', () => {
   it('says any other refusal in the field', async () => {
     host.source.google.start.mockResolvedValue(fail('google.why.not-public'));
     expect((await press()).failure).toEqual(fail('google.why.not-public'));
+  });
+});
+
+describe('a video named before its file', () => {
+  const CHOSEN = { videoId: 'dQw4w9WgXcQ', accountId: 'acc', title: 'A talk', picture: null, seconds: 60 };
+  const PICKED: KeptState = { kind: 'picked', video: { ...CHOSEN, rowId: 'row-1' } };
+
+  it('is kept for the next mounting of the field, until the field says otherwise', () => {
+    render().keep(waitingForFile(CHOSEN));
+    expect(render().kept).toEqual(waitingForFile(CHOSEN));
+
+    render().keep(null);
+    expect(render().kept).toBeNull();
+  });
+
+  it('is there from the first when the person came back with one', () => {
+    expect(render(SECOND, PICKED).kept).toBe(PICKED);
+  });
+
+  it('goes once its run starts, so the field is mounted afresh with nothing in it', async () => {
+    render().keep(waitingForFile(CHOSEN));
+    render().onReady(READY);
+    await settle();
+    await render().process();
+
+    const after = render();
+    expect([after.fieldTurn, after.kept]).toEqual([1, null]);
+  });
+
+  it('goes once Google is asked for it', async () => {
+    render(SECOND, PICKED).onReady(PICKED);
+    await settle();
+    await render(SECOND, PICKED).process();
+
+    const after = render(SECOND, PICKED);
+    expect([after.fieldTurn, after.kept]).toEqual([1, null]);
+  });
+
+  it('stays when its start is refused', async () => {
+    host.source.start.mockResolvedValue(fail('clips.err.fileMismatch'));
+    render().keep(waitingForFile(CHOSEN));
+    render().onReady(READY);
+    await settle();
+    await render().process();
+
+    expect(render().kept).toEqual(waitingForFile(CHOSEN));
   });
 });

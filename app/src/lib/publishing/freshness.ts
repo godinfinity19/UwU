@@ -20,7 +20,8 @@ import { revokeGrant } from './sign-in';
  * revoked at Google too, which is harmless for a grant Google already withdrew. The channel on YouTube is not touched.
  *
  * A revoked grant is learnt when a token is next renewed: at the latest at the channel's fresh read, every
- * `IDENTITY_EVERY_MS`. That read plus these ten days stays inside the policy's 30 (a test holds the sum).
+ * `IDENTITY_EVERY_MS`. That read plus these ten days stays inside the policy's 30, our own copies with them
+ * (`COPY_LIFE_MS`; a test holds the sum).
  *
  * No person is present: the read of what is due runs across organisations, and each channel is then removed within
  * its own. A channel already fallen when 0030 was applied took its last update as the time it fell (0030 wrote it),
@@ -30,8 +31,14 @@ import { revokeGrant } from './sign-in';
 
 /** How long a channel whose sign-in stopped working is kept before it is forgotten. */
 export const FORGET_AFTER_MS = 10 * 24 * 60 * 60_000;
-/** The policy's limit, from the revocation to the deletion. */
+/** The policy's limit, from the revocation to the deletion, and for anything read from the API that is not read again. */
 export const POLICY_DELETE_WITHIN_MS = 30 * 24 * 60 * 60_000;
+/**
+ * The longest a copy of our database lives (`infra/database/stack/copies.py`, and the privacy policy says it). What a
+ * minute deletes here stays in the last copies taken before it for that long, and the policy names no exception for
+ * them, so whatever YouTube told us is deleted here this much sooner than the policy's limit.
+ */
+export const COPY_LIFE_MS = 5 * 24 * 60 * 60_000;
 /** The most channels one minute forgets; the rest go first the next minute. */
 export const FORGETS_PER_MINUTE = 5;
 

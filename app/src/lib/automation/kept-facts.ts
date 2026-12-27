@@ -19,25 +19,27 @@ import { factsOf, releaseAfter, takeReading, tokenFor } from './sources';
  * YouTube's developer policies (III.E.4) let an app keep what it read from the API for 30 days unless it reads it
  * again (a channel's own name and picture are `publishing/identity.ts`'s). Each minute, in four parts, each of them
  * whatever became of the one before it:
- *   · the kept videos whose facts are 25 days old are asked about again, a few channels a minute and fifty videos of
+ *   · the kept videos whose facts are 20 days old are asked about again, a few channels a minute and fifty videos of
  *     each, one `videos.list` call a channel. Channel by channel, so one with a long list cannot fill the minute, and
  *     the longest untouched first: taking and releasing a channel's reading touches its row, which sends it to the
  *     back. A video YouTube no longer returns is deleted, and the list's reading stays where it is, since there is
  *     nothing of that video to read again. A channel that is busy, signed out or failing is left for a later minute;
- *   · whatever still has facts 29 days old, for any reason, is deleted, and the lists it was on are read again from
+ *   · whatever still has facts 24 days old, for any reason, is deleted, and the lists it was on are read again from
  *     their first page when next opened;
- *   · a run started 29 days ago forgets the title, the channel and the owner record it was started with;
- *   · a draft that waited 29 days in our plain words, which carry its video's title, is set aside.
- * The day between 29 and 30 is what a stopped database or a missed cron may cost before the policy is broken.
+ *   · a run started 24 days ago forgets the title, the channel and the owner record it was started with;
+ *   · a draft that waited 24 days in our plain words, which carry its video's title, is set aside.
+ * What is deleted here stays for up to five days in the copies of our database (`COPY_LIFE_MS`), and the policy names
+ * no exception for copies: gone here at 24 days, it is gone everywhere at 29. The day left is what a stopped database
+ * or a missed cron may cost before the policy is broken.
  *
  * No person is present: what is due is read across organisations, and every write is within the row's own.
  */
 
 const DAY_MS = 24 * 60 * 60_000;
 /** How old a video's facts are when YouTube is asked again: four days of tries before they are deleted. */
-export const REREAD_AFTER_MS = 25 * DAY_MS;
-/** How old anything YouTube told us may become. */
-export const DELETE_AFTER_MS = 29 * DAY_MS;
+export const REREAD_AFTER_MS = 20 * DAY_MS;
+/** How old anything YouTube told us may become in the live tables: with a copy's life, a day inside the policy's 30. */
+export const DELETE_AFTER_MS = 24 * DAY_MS;
 /** The most channels one minute asks about; the rest go first the next minute. */
 export const SOURCES_PER_MINUTE = 3;
 /** How long one minute may spend asking YouTube; what is left goes first the next minute. */
@@ -208,7 +210,7 @@ async function deleteAged(nowMs: number): Promise<number> {
     deleted += await deleteVideos(orgId, ids);
   }
   // asking again normally keeps them from this age: a line here says a channel could not be asked about for four days
-  if (bySource.size > 0) console.warn(`[automation] ${deleted} kept videos of ${bySource.size} channels passed 29 days unread and were deleted; their lists start again`);
+  if (bySource.size > 0) console.warn(`[automation] ${deleted} kept videos of ${bySource.size} channels passed ${DELETE_AFTER_MS / DAY_MS} days unread and were deleted; their lists start again`);
   return deleted;
 }
 

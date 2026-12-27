@@ -25276,3 +25276,112 @@ entries:
       4, waits 7, forms 9, oldtab 4, no finding. 6,930 tests in 544 files, 299 of the Deploy's, 140 of the gates'. The loop
       once more on this build: 0 of 200.
 ```
+
+## 2026-12-26 · claude/link-and-button · A link names a video, its owner brings the file, and what a second reading found
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A pasted link, or a press in the channel's list, names a video before its file; the link is never a source (ADR-239).
+    why: >-
+      Whoever knows the video first had no way to say it, and the file was looked for over the whole channel. The owner had
+      asked for the opposite twice, no link and no picking before a file, and changed both wishes on seeing the page. What
+      ADR-173 forbids stays forbidden: nothing is read from the link, and the file still comes from its owner.
+    evidence: >-
+      b344418b, 1e22b7f5; lib/automation/linked-video.test.ts asserts one GET of videos.list and nothing else.
+  - kind: decision
+    what: >-
+      The start's own check of a file against its video became one module that the page asks too.
+    why: >-
+      A second matching beside the first would drift from it, and the page would promise what the start refuses. The start
+      still proves ownership and the match again, so the page's answer is worth nothing to somebody who forges it.
+    evidence: >-
+      2bfa761a; proven-video.ts, used by startFromVideo and checkOwnFile.
+  - kind: mistake
+    what: >-
+      A file dropped while a link was still being read ended that ask and was looked for over the whole channel.
+    why: >-
+      The field could then be ready on another video of the channel than the one the person had named, which is the one
+      thing this change promises cannot happen. Its tests tried a late answer and typing over it, and never a file in the
+      same moment. A held Enter key also asked about the same link many times a second, out of an allowance of 120 (ME-410).
+    evidence: >-
+      2fdb0336; use-field.test.ts, three cases seen red first, and each of the four guards broken once.
+  - kind: decision
+    what: >-
+      The privacy policy's sentence changed inside the commit that gives the field its link, and two tests hold it.
+    why: >-
+      The old sentence said no video of another channel is read, and asking whose a pasted video is made it untrue. The new
+      one promises that nothing is kept about a video that is not theirs, so a test reads the code for it: one read of the
+      accounts, no write, nothing in a log, and no title in the answer.
+    evidence: >-
+      legal-pages.test.tsx and linked-video.test.ts; the owner's words of 26 December, 17:41 UTC, as the lead handed them on.
+  - kind: rejected
+    what: >-
+      Mending in this release the two sentences the review found weak.
+    why: >-
+      The words for a used-up allowance speak of engines, and a refused link that may be asked again has no button for it.
+      Both change what a customer reads, and the owner approved the page as shown and nothing more. They are W-368 and W-369.
+    evidence: >-
+      find-actions.ts, asker; link-row.tsx, the button's words.
+  - kind: mistake
+    what: >-
+      The Worker's build failed, my script recorded it as passed, and the page checks waited 28 minutes on nothing.
+    why: >-
+      The tree's node_modules was a link to another tree's, a trap ISSUES already holds and I had not read for this step.
+      The build script ended with the time, so its exit code was the clock's and not the build's (ME-411).
+    evidence: >-
+      The build repeated on a real copy of the modules ended with exit 0 and a worker.js before any page check began.
+  - kind: measurement
+    what: >-
+      The whole branch was checked here, since GitHub starts no job for the account's billing (INF-45).
+    why: >-
+      Local checks are the only ones there are until the owner lifts it. They do not replace ci.yml, and nothing here has
+      met the real YouTube or a real phone.
+    evidence: >-
+      2fdb0336: types and lint pass, 7,089 tests in 555 files, deploy:test 299, memory:test 140, Semgrep 6 findings that were
+      there before and none new, no dead class, no leak, a build, and the whole page gate in en and ar: 1,476 checks in ten
+      groups with 0 findings, the field's three new states among them.
+```
+
+## 2026-12-27 · claude/link-and-button · What YouTube told us, and the copies nobody counted
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The live release does refresh or delete what YouTube told us by itself, and only in the live tables.
+    why: >-
+      The coordinator asked before the oldest rows reached 30 days. The job runs each minute behind Cloudflare's cron, and
+      the thread that holds the server read the tables: the run of 27 November had already lost its title, so it works.
+      What it cannot reach is a copy, and that was the question nobody had asked.
+    evidence: >-
+      kept-facts.ts and api/internal/publishing/route.ts in e44c0096; the server's tables as the OVH thread read them on
+      27 December at 3:40 in Cairo.
+  - kind: decision
+    what: >-
+      An age is counted with the life of a copy: facts are read again from 20 days and deleted from 24 (ADR-242).
+    why: >-
+      A copy of the database lives five days, so a title deleted on the 29th day stood in a copy until the 34th. The policy
+      names no exception for copies. Four days of tries stay between the two ages, as before, and one day stays for a
+      stopped clock.
+    evidence: >-
+      kept-facts.test.ts, freshness.test.ts and legal-pages.test.tsx, 23 cases seen red before the numbers changed, and
+      five guards each broken once and caught.
+  - kind: rejected
+    what: >-
+      Leaving the facts out of the copies, shortening the copies' life, or clearing the live rows by hand.
+    why: >-
+      A copy without part of a table is not the database, and the nightly restore could no longer prove it. The copies are
+      what brings the product back. A hand on the live tables needs the owner, and the job does it on its first minute.
+    evidence: >-
+      ADR-242, its rejected options; copies.py.
+  - kind: mistake
+    what: >-
+      I listed the old copies out of the job's reach and left one out, a whole unencrypted copy on the server's disk.
+    why: >-
+      I looked inside databases, where I had looked before, and not at the files the move itself had written, though the
+      script that writes them is in this repository. The OVH thread found it. The lesson is ME-415.
+    evidence: >-
+      infra/database/stack/move/copy.sh, the picture it takes; W-324 names all of them with their dates.
+```

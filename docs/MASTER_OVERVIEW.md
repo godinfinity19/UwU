@@ -31,7 +31,10 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            band, six tabs (add, channel, automation, history, insights, settings), one video
                            by one field and one button (ADR-211: source-field.tsx over source-field-model.ts,
                            add-model.ts and use-one-video.ts; which video of the channel a file is in
-                           find-actions.ts, lib/automation/find-video.ts and lib/youtube/match.ts; the Customise
+                           find-actions.ts, lib/automation/find-video.ts and lib/youtube/match.ts; a video
+                           named first, by its link or on the channel's list, in named-video.ts and
+                           lib/automation/linked-video.ts, its file held to it by
+                           lib/templates/content-repost/proven-video.ts (ADR-239); the Customise
                            window in customise-window.tsx over customise-model.ts; the last screen in
                            last-screen.tsx and started.tsx; a ready sample in sample-actions.ts and
                            lib/templates/content-repost/sample.ts; the upload held by the dashboard shell in
@@ -65,7 +68,7 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            shown or chosen (src/components/ui/ChannelIdentity.tsx, ADR-146);
                            the first-open tour of a workflow's page is one component, src/components/tour/
     api/clips/[run]        where a run is, for a page that follows it: readClips over GET (ADR-169); …/publishing: where its clips went, and the move of what a platform holds; …/editor/[ask]: the editor asked for a clip's words, hook line or cover (CL-250)
-    api/engines/[id]/…     what a page reads of a customer's engine as it opens: clips (can it make them), workflows (its own list), workflows/[workflow] (one's steps); api/channel-videos: a page of a channel's videos (CL-251)
+    api/engines/[id]/…     what a page reads of a customer's engine as it opens: clips (can it make them), workflows (its own list), workflows/[workflow] (one's steps); api/channel-videos: a page of a channel's videos (CL-251), which video a file is, whose video a link names and whether a file is the chosen one (find, link, check; ADR-239)
     api/clips/[run]/[name] a clip, its still or its small copy, streamed from the run's engine (ADR-105); the last two kept a day by the browser (CL-248)
     api/clips/[run]/picture  the picture of the run's video, read by the control plane (ADR-114)
     api/clip-fetch/[file]  a clip Meta fetches itself, opened by the ticket in the address's query alone (ADR-172), and

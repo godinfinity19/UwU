@@ -3,7 +3,7 @@
 import { z } from 'zod';
 
 import { isFailure, ok, readFailed, type ActionResult } from '@/lib/action-result';
-import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { listedVideo } from '@/lib/automation/channel-page';
 import { sampleOf } from '@/lib/templates/content-repost/sample';
 
 import { session } from '@/lib/org/session';
@@ -46,19 +46,8 @@ export async function readSample(installId: string): Promise<ActionResult<Sample
   const listed = await listedVideo(s.orgId, sample.videoId);
   return ok({
     title: listed?.title || sample.fileName,
-    picture: listed ? `/api/channel-videos/${encodeURIComponent(listed.id)}/picture` : null,
+    picture: listed?.picture ?? null,
     fileName: sample.fileName,
     sizeBytes: sample.fileSizeBytes,
   });
-}
-
-/**
- * A video's row on this organization's kept lists, or null when none holds it. It gives the sample its title and
- * picture and nothing more, so a read that failed costs only those, and the server's log says why.
- */
-async function listedVideo(orgId: string, videoId: string): Promise<{ readonly id: string; readonly title: string } | null> {
-  const admin = createSupabaseAdminClient();
-  const { data, error } = await admin.from('channel_videos').select('id, title').eq('org_id', orgId).eq('video_id', videoId).limit(1).maybeSingle();
-  if (error) console.warn(`[clips sample] its video could not be read from the lists: ${error.code ?? ''} ${error.message}`);
-  return data ?? null;
 }
