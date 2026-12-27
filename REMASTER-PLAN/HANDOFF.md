@@ -1,6 +1,6 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
-> ## Update, 2026-12-26 (22:10 Cairo) — our own infrastructure is live, three branches wait for GitHub; read this first
+> ## Update, 2026-12-27 (04:04 Cairo) — our own infrastructure is live, three branches wait for GitHub; read this first
 >
 > - **Read this file, `ISSUES.md` and the other records on `claude/failed-run-sound`,** the newest branch: it holds `main`
 >   and the two branches under it, whole. On `main` they are half a day older.
@@ -15,7 +15,7 @@
 > |---|---|---|---|
 > | 0 | `main`, `dee656b5` (PR 163) | a page left open over a release opens itself again; the page checks ask no database (`CL-350`, `CL-351`) | merged, not live: its Deploy stopped on `BUG-126` |
 > | 1 | `claude/our-servers`, `84735598` (PR 164) | the mend of that page (`CL-352`) | open; waits for `ci.yml` |
-> | 2 | `claude/link-and-button`, `efe56f21` | a video's link in the one field, and a button on each listed video (`ADR-239`) | the page and its privacy sentence approved by the owner; no PR yet |
+> | 2 | `claude/link-and-button`, `653ea9ce` | a video's link in the one field, and a button on each listed video (`ADR-239`); what YouTube told us leaves the tables at 24 days, so that our copies are inside its 30 too (`ADR-242`) | the page and its privacy sentence approved by the owner, who is told before the Deploy that a run's title leaves five days sooner; no PR yet |
 > | 3 | `claude/failed-run-sound`, this branch | media 0.21.0: a failed run keeps no sound, words or pictures in n8n, and no copy of an engine does (`ADR-241`, `W-184`, `SEC-61`) | reviewed twice; no PR yet; nothing installed |
 >
 > - **Goal (the owner's order, 24 December; carried out, live since 12:01 Cairo on 26 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
@@ -36,7 +36,7 @@
 >
 > | Switch | Today | What it opens |
 > |---|---|---|
-> | `DATABASE_PHASE` | `own` | our own database; the way back loses what was written since, at the owner's word alone, and ends when the owner deletes the old project (due before 1 January 2027): after that only the copies bring a database back |
+> | `DATABASE_PHASE` | `own` | our own database; the way back loses what was written since, at the owner's word alone, and ends when the owner deletes the old project (best before 28 December, 01:53 Cairo, when its oldest facts from YouTube are 30 days old; the privacy page's own limit is 1 January 2027): after that only the copies bring a database back |
 > | `API_HOME` | `ovh` | the signed-in product is answered by our server (ADR-233); turned only by the Switch workflow, and `worker` is the way back at any time, about a minute and a half, nothing lost |
 > | `STATUS_CACHE_URL` | `redis://uwu@redis:6379`, in the server's `settings.env` alone | the dashboard's summary through Redis (ADR-235), on since 08:40 UTC on 26 December; empty turns it off, with `install.sh --again` |
 > | `VAULT_CALL_DOOR` | `1`, sealed on our own server alone | the door of the vault's functions (ADR-234), open since 08:41 UTC on 26 December to one consumer, customer zero's engine: `vault://media/analyze`, 300 calls within 90 days |
@@ -50,7 +50,8 @@
 >   undo of `0054` gives back all but comments and spacing in two functions.
 > - **Next, in order, once GitHub runs again:**
 >   1. `ci.yml` on branch 1, its four jobs read to the end (`ME-407`), and the merge of PR 164. The same for branch 2, with a PR.
->   2. One Deploy for both. An open tab from before it still needs one reload by hand.
+>   2. One Deploy for both. An open tab from before it still needs one reload by hand. In its first minutes the runs older
+>      than 24 days lose their video's title.
 >   3. The same release on our server: the Deploy keeps its archive (`uwu-app-release-…`) for **three days**, so it is fetched the
 >      same day (`infra/api/README.md`), with Sentry's mail rule paused around the swap (`ME-403`).
 >   4. `ci.yml` on branch 3, its PR and merge. It needs no Deploy: the control plane's code changes in comments alone. Then
@@ -65,7 +66,9 @@
 >   (`OWNER_TASKS` د-٧٧). Without that copy the new server gets it the way this one did: put back what `0e3e9347` took
 >   away, deploy once, and one press on `/platform` seals it to the new server's key.
 > - **Waits for the owner's own hand:** `docs/OWNER_TASKS.md` د-٧٥ and د-٧٧, and every deletion, by their press on a card:
->   nothing is deleted before it, what goes is moved to an archive (`/opt/uwu/archive` on the server, with its list).
+>   nothing is deleted before it, what goes is moved to an archive (`/opt/uwu/archive` on the server, with its list). Two
+>   have a date, for they hold what YouTube told us and no job reaches them: the schema `launch_backup_20261224` and the
+>   move's own picture of the old database (`W-324`), from 28 December, 01:53 Cairo.
 > - **Who does what:** one thread writes to the repository; the servers are installed by the thread on the owner's PC,
 >   through the coordinator. Everything written is on GitHub. A new seat starts to write only when the owner says that thread has
 >   stopped, runs `npm run setup` after cloning (it installs the hooks), and gets the install papers from the owner: they are
