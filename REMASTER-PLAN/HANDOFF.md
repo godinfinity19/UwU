@@ -1,11 +1,11 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
-> ## Update, 2026-12-27 (04:04 Cairo) — our own infrastructure is live, three branches wait for GitHub; read this first
+> ## Update, 2026-12-27 (06:00 Cairo) — our own infrastructure is live, four branches wait for GitHub; read this first
 >
-> - **Read this file, `ISSUES.md` and the other records on `claude/failed-run-sound`,** the newest branch: it holds `main`
->   and the two branches under it, whole. On `main` they are half a day older.
-> - **What blocks:** GitHub starts no Actions job for the account since 14:54 UTC on 26 December (billing, `INF-45`). It is
->   the owner's to lift. Until they say it is, start no run (a refused one mails them), and deploy nothing by hand. The Switch
+> - **Read this file, `ISSUES.md` and the other records on `claude/one-model-fewer-minutes`,** the newest branch: it holds `main`
+>   and the three branches under it, whole. On `main` they are older.
+> - **What blocks:** GitHub starts no Actions job for the account since 14:54 UTC on 26 December (billing, `INF-45`): the plan's
+>   $18 is spent, it renews about 1 January 2027, and the owner chose on 27 December to wait. Until then start no run (a refused one mails them), and deploy nothing by hand. The Switch
 >   workflow stands still too, so `API_HOME=worker` below cannot be turned; on the server `infra/api/install.sh --back` still can
 >   put `852263cc` back. PR 164's one green check is GitGuardian's; its `ci.yml` was refused three times and never ran.
 > - **Code that is finished and waits,** each branch standing on the one before it, so they are merged in this order and with a
@@ -16,7 +16,8 @@
 > | 0 | `main`, `dee656b5` (PR 163) | a page left open over a release opens itself again; the page checks ask no database (`CL-350`, `CL-351`) | merged, not live: its Deploy stopped on `BUG-126` |
 > | 1 | `claude/our-servers`, `84735598` (PR 164) | the mend of that page (`CL-352`) | open; waits for `ci.yml` |
 > | 2 | `claude/link-and-button`, `653ea9ce` | a video's link in the one field, and a button on each listed video (`ADR-239`); what YouTube told us leaves the tables at 24 days, so that our copies are inside its 30 too (`ADR-242`) | the page and its privacy sentence approved by the owner, who is told before the Deploy that a run's title leaves five days sooner; no PR yet |
-> | 3 | `claude/failed-run-sound`, this branch | media 0.21.0: a failed run keeps no sound, words or pictures in n8n, and no copy of an engine does (`ADR-241`, `W-184`, `SEC-61`) | reviewed twice; no PR yet; nothing installed |
+> | 3 | `claude/failed-run-sound`, `244641af` | media 0.21.0: a failed run keeps no sound, words or pictures in n8n, and no copy of an engine does (`ADR-241`, `W-184`, `SEC-61`) | reviewed twice; no PR yet; nothing installed |
+> | 4 | `claude/one-model-fewer-minutes`, this branch | words only: `CLAUDE.md` §15 and §17, and the records (`ADR-243`) | no PR yet |
 >
 > - **Goal (the owner's order, 24 December; carried out, live since 12:01 Cairo on 26 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
 >   anything is filmed or sent to Google. Never say the plan is applied for what is only built, and never ask them to
@@ -49,12 +50,13 @@
 >   it and its undo ready. The next is `0061`. `0046` is undone before any build older than `29ade220` is put back; the
 >   undo of `0054` gives back all but comments and spacing in two functions.
 > - **Next, in order, once GitHub runs again:**
->   1. `ci.yml` on branch 1, its four jobs read to the end (`ME-407`), and the merge of PR 164. The same for branch 2, with a PR.
->   2. One Deploy for both. An open tab from before it still needs one reload by hand. In its first minutes the runs older
+>   1. One `ci.yml` on the last branch, which holds them all (`ADR-243`), its four jobs read to the end (`ME-407`). Green: PR 164 and
+>      then a PR for each branch above it are merged in order. Red: branch by branch, from the first.
+>   2. One Deploy for all of them. An open tab from before it still needs one reload by hand. In its first minutes the runs older
 >      than 24 days lose their video's title.
 >   3. The same release on our server: the Deploy keeps its archive (`uwu-app-release-…`) for **three days**, so it is fetched the
 >      same day (`infra/api/README.md`), with Sentry's mail rule paused around the swap (`ME-403`).
->   4. `ci.yml` on branch 3, its PR and merge. It needs no Deploy: the control plane's code changes in comments alone. Then
+>   4. Branch 3 adds nothing to the Deploy: the control plane's code changes in comments alone. What it needs is an install:
 >      `copies.py`, media 0.21.0 with its workflow, and n8n's two settings go onto our server, service before workflow, with no run
 >      or upload at work. After that the privacy page's sentence, at the owner's word (`PRD-77`).
 >   5. The owner's own look at a signed-in page and a video through the page itself; then the filming and the letter, which must be
@@ -62,8 +64,8 @@
 >      (`docs/research/2026-12-26-plan-against-reality.md` and `-2`).
 > - **If our server is lost:** a new one takes the stack and the last copy (`infra/database/README.md`), which opens only
 >   with the owner's backup key. The key that opens the sealed values, `TOKEN_ENCRYPTION_KEY`, is a secret of the Worker,
->   which does not give it back, and of that server. It stays on the Worker until the owner keeps a copy of their own
->   (`OWNER_TASKS` د-٧٧). Without that copy the new server gets it the way this one did: put back what `0e3e9347` took
+>   which does not give it back, and of that server. The owner said on 27 December that they keep a copy of
+>   both keys (`OWNER_TASKS` د-٧٧, `W-346`). Without that copy the new server gets it the way this one did: put back what `0e3e9347` took
 >   away, deploy once, and one press on `/platform` seals it to the new server's key.
 > - **Waits for the owner's own hand:** `docs/OWNER_TASKS.md` د-٧٥ and د-٧٧, and every deletion, by their press on a card:
 >   nothing is deleted before it, what goes is moved to an archive (`/opt/uwu/archive` on the server, with its list). Two

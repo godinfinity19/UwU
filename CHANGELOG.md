@@ -108,6 +108,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   down with it instead of leaving them behind.
 
 ### Changed
+- **`CLAUDE.md`: one model works alone in a thread, the owner's working principles are §17, and GitHub Actions minutes have
+  rules (ADR-243, 2026-12-27).** On the branch `claude/one-model-fewer-minutes`; words only, no code, no workflow and no gate changed.
 - **The Deploy runs the app's own tests on two machines, side by side (`W-364` → `CL-347`).** They were 14 min 36 s of the 23 on one. Nothing
   is run less: the two parts together are the whole suite.
 - **The privacy page says what a program that asks for the best moments of a video sends, and for how long we keep it,**

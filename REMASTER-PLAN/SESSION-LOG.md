@@ -25492,3 +25492,63 @@ entries:
     evidence: >-
       infra/database/stack/move/copy.sh, the picture it takes; W-324 names all of them with their dates.
 ```
+
+## 2026-12-27 · claude/one-model-fewer-minutes · One model in a thread, and where the Actions minutes go
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      One model works alone in a thread, and the four helpers of ADR-232 end (ADR-243).
+    why: >-
+      The owner's order. A delegation mode or a skill that starts subagents had been read as leave to use them.
+    evidence: >-
+      CLAUDE.md §15; the owner's principle 23.
+  - kind: measurement
+    what: >-
+      The Deploy spends 86 % of December's Actions minutes, and CI 10 %.
+    why: >-
+      The rules were first written for ci.yml. The count moved them to the number of Deploys, which is where a minute can be
+      saved without weakening a gate.
+    evidence: >-
+      gh api over the jobs of the 100 runs listed since 1 December; Deploy 2,205 of 2,548 minutes, CI 263, Switch 20.
+  - kind: rejected
+    what: >-
+      Another CI provider, or the old Contabo server as a runner.
+    why: >-
+      The Deploy stays on GitHub with the site's keys, so the cost stays too, and another party would read the code.
+    evidence: >-
+      ADR-243, Rejected.
+  - kind: decision
+    what: >-
+      Nothing runs on GitHub until the plan renews, about 1 January 2027.
+    why: >-
+      The owner's word, wait and do not pay. The letter to Google is due on 8 January, so about a week is left after it.
+    evidence: >-
+      The owner's billing page at 03:55 Cairo, 18.00 of 18.00 dollars, renewing in five days (INF-45).
+  - kind: mistake
+    what: >-
+      Savings for ci.yml and a time for another server were offered before the file was opened or a run measured.
+    why: >-
+      All three were already in ci.yml, and the time had no basis. A saving is named after the file is read and
+      the runs are counted (ME-416).
+    evidence: >-
+      ci.yml lines 14 to 21; the owner's question about the estimate.
+  - kind: measurement
+    what: >-
+      No fact in the live channel_videos table is past 25 days, and the server's services are up.
+    why: >-
+      The job had been read in the code and nobody had looked at the table. It covers the live tables alone, not the two old
+      copies of W-324, which have a date of their own.
+    evidence: >-
+      Read on production by the owner's own hand at 03:10 UTC, read only; 77 rows, the oldest facts_at of 3 December
+      22:13 UTC, and no run older than 29 days holding a title or an owner record.
+  - kind: mistake
+    what: >-
+      I told the owner that nothing of YouTube's was due on 28 December, from the live tables alone.
+    why: >-
+      The branch had been fetched an hour before and not again, and its newer commits name two copies whose oldest run is 30
+      days old on 28 December at 01:53 Cairo. A fetch comes before an answer that a date depends on (ME-416).
+    evidence: >-
+      244641af, pushed at 02:08 UTC; W-324.
+```
