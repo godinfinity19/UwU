@@ -25450,3 +25450,45 @@ entries:
       stack's tests 72, on 6c8678df. The media suite was red in 152 at first, since the disk had less than the 5 GB the
       service asks for, and was run again with its folder in memory.
 ```
+
+## 2026-12-27 · claude/link-and-button · What YouTube told us, and the copies nobody counted
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The live release does refresh or delete what YouTube told us by itself, and only in the live tables.
+    why: >-
+      The coordinator asked before the oldest rows reached 30 days. The job runs each minute behind Cloudflare's cron, and
+      the thread that holds the server read the tables: the run of 27 November had already lost its title, so it works.
+      What it cannot reach is a copy, and that was the question nobody had asked.
+    evidence: >-
+      kept-facts.ts and api/internal/publishing/route.ts in e44c0096; the server's tables as the OVH thread read them on
+      27 December at 3:40 in Cairo.
+  - kind: decision
+    what: >-
+      An age is counted with the life of a copy: facts are read again from 20 days and deleted from 24 (ADR-242).
+    why: >-
+      A copy of the database lives five days, so a title deleted on the 29th day stood in a copy until the 34th. The policy
+      names no exception for copies. Four days of tries stay between the two ages, as before, and one day stays for a
+      stopped clock.
+    evidence: >-
+      kept-facts.test.ts, freshness.test.ts and legal-pages.test.tsx, 23 cases seen red before the numbers changed, and
+      five guards each broken once and caught.
+  - kind: rejected
+    what: >-
+      Leaving the facts out of the copies, shortening the copies' life, or clearing the live rows by hand.
+    why: >-
+      A copy without part of a table is not the database, and the nightly restore could no longer prove it. The copies are
+      what brings the product back. A hand on the live tables needs the owner, and the job does it on its first minute.
+    evidence: >-
+      ADR-242, its rejected options; copies.py.
+  - kind: mistake
+    what: >-
+      I listed the old copies out of the job's reach and left one out, a whole unencrypted copy on the server's disk.
+    why: >-
+      I looked inside databases, where I had looked before, and not at the files the move itself had written, though the
+      script that writes them is in this repository. The OVH thread found it. The lesson is ME-415.
+    evidence: >-
+      infra/database/stack/move/copy.sh, the picture it takes; W-324 names all of them with their dates.
+```

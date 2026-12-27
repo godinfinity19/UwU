@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeClient, fakeDatabase, type FakeDatabase, type Row } from '@/test/fake-supabase';
@@ -36,12 +39,13 @@ vi.mock('@/lib/publishing/accounts', async (importOriginal) => ({
 }));
 
 const { DELETE_AFTER_MS, keepFactsFresh, REREAD_AFTER_MS, SOURCES_PER_MINUTE } = await import('./kept-facts');
+const { COPY_LIFE_MS, POLICY_DELETE_WITHIN_MS } = await import('@/lib/publishing/freshness');
 const { listSource } = await import('./sources');
 
 /**
  * What YouTube told us, never kept past 30 days (Developer Policies III.E.4), at the minute's seam: a video's facts
- * are asked again from their 25th day, source by source, and one YouTube no longer returns leaves the list without
- * restarting its reading; whatever could not be asked about by its 29th day is deleted and its list read again when
+ * are asked again from their 20th day, source by source, and one YouTube no longer returns leaves the list without
+ * restarting its reading; whatever could not be asked about by its 24th day is deleted and its list read again when
  * next opened; a run forgets the title, the channel and the owner record it was started with, and a draft still in our
  * plain words, which carry that title, is set aside. A channel that is busy, signed out or failing never holds up
  * another, and nothing here ever throws. `fetch` is a fake that answers like the Data API, by the token it is sent.
@@ -136,17 +140,17 @@ afterEach(() => {
 });
 
 describe('a video’s facts, asked again', () => {
-  it('asks YouTube again about a video at 26 days, keeps what it is now, and leaves the reading free and where it was', async () => {
+  it('asks YouTube again about a video at 21 days, keeps what it is now, and leaves the reading free and where it was', async () => {
     const calls = youtube();
     state.db.tables.source_channels = [source(1)];
-    state.db.tables.channel_videos = [video(1, 26), video(2, 24)];
+    state.db.tables.channel_videos = [video(1, 21), video(2, 19)];
     const before = positionOf(sources()[0]);
 
     expect(await keepFactsFresh({ now: NOW })).toEqual({ reread: 1, gone: 0, aged: 0, runs: 0, drafts: 0 });
 
     expect(calls).toEqual([{ token: `token-${accountId(1)}`, ids: [videoId(1)] }]);
     expect(videos()[0]).toMatchObject({ title: `New title of ${videoId(1)}`, seconds: 1260, privacy: 'unlisted', eligibility: 'not-public', facts_at: new Date(NOW).toISOString() });
-    expect(videos()[1]).toMatchObject({ title: 'Old title 2', facts_at: ago(24) });
+    expect(videos()[1]).toMatchObject({ title: 'Old title 2', facts_at: ago(19) });
     expect(positionOf(sources()[0])).toEqual(before);
     expect(sources()[0]).toMatchObject({ reading_until: null });
   });
@@ -154,7 +158,7 @@ describe('a video’s facts, asked again', () => {
   it('deletes a video YouTube no longer returns, and the channel’s reading goes on from where it stopped', async () => {
     const calls = youtube({ [`token-${accountId(1)}`]: [videoId(2)] });
     state.db.tables.source_channels = [source(1)];
-    state.db.tables.channel_videos = [video(1, 26), video(2, 26), video(3, 2)];
+    state.db.tables.channel_videos = [video(1, 21), video(2, 21), video(3, 2)];
     const before = positionOf(sources()[0]);
 
     expect(await keepFactsFresh({ now: NOW })).toMatchObject({ reread: 1, gone: 1, aged: 0 });
@@ -171,8 +175,8 @@ describe('a video’s facts, asked again', () => {
     const calls = youtube();
     state.db.tables.source_channels = [source(1), source(2, { org_id: OTHER_ORG })];
     state.db.tables.channel_videos = [
-      ...Array.from({ length: 200 }, (_, i) => video(i + 1, 25.5 + (i % 100) / 100)),
-      video(1, 26, { org_id: OTHER_ORG }, 2),
+      ...Array.from({ length: 200 }, (_, i) => video(i + 1, 20.5 + (i % 100) / 100)),
+      video(1, 21, { org_id: OTHER_ORG }, 2),
     ];
 
     expect(await keepFactsFresh({ now: NOW })).toMatchObject({ reread: 51 });
@@ -192,13 +196,13 @@ describe('a video’s facts, asked again', () => {
   ])('goes on to the next channel when %s', async (_why, break1) => {
     youtube();
     state.db.tables.source_channels = [source(1), source(2)];
-    state.db.tables.channel_videos = [video(1, 26), video(1, 26, {}, 2)];
+    state.db.tables.channel_videos = [video(1, 21), video(1, 21, {}, 2)];
     break1();
 
     expect(await keepFactsFresh({ now: NOW })).toMatchObject({ reread: 1, gone: 0, aged: 0 });
 
     // the first is as it was, due again next minute; the second was read
-    expect(videos()[0]).toMatchObject({ title: 'Old title 1', facts_at: ago(26) });
+    expect(videos()[0]).toMatchObject({ title: 'Old title 1', facts_at: ago(21) });
     expect(videos()[1]).toMatchObject({ facts_at: new Date(NOW).toISOString() });
     expect(positionOf(sources()[0])).toEqual(positionOf(source(1)));
   });
@@ -206,7 +210,7 @@ describe('a video’s facts, asked again', () => {
   it('asks nothing when another delivery of the minute took the reading first', async () => {
     const calls = youtube();
     state.db.tables.source_channels = [source(1)];
-    state.db.tables.channel_videos = [video(1, 26)];
+    state.db.tables.channel_videos = [video(1, 21)];
     state.db.beforeWrite = (query) => {
       if (query.table !== 'source_channels') return;
       Object.assign(sources()[0] ?? {}, { updated_at: new Date(NOW).toISOString() });
@@ -222,7 +226,7 @@ describe('a video’s facts, asked again', () => {
     const calls = youtube();
     const idle = source(9, { updated_at: ago(20) });
     state.db.tables.source_channels = [source(5), source(4), source(3), source(2), idle];
-    state.db.tables.channel_videos = [2, 3, 4, 5].map((n) => video(1, 26, {}, n));
+    state.db.tables.channel_videos = [2, 3, 4, 5].map((n) => video(1, 21, {}, n));
 
     expect(await keepFactsFresh({ now: NOW })).toMatchObject({ reread: SOURCES_PER_MINUTE });
     expect(calls.map((call) => call.token)).toEqual([2, 3, 4].map((n) => `token-${accountId(n)}`));
@@ -231,7 +235,7 @@ describe('a video’s facts, asked again', () => {
   it('stops asking once the minute’s time is spent, says so, and still deletes what is past its age', async () => {
     const calls = youtube();
     state.db.tables.source_channels = [source(1), source(2)];
-    state.db.tables.channel_videos = [video(1, 26), video(1, 29.5, {}, 2)];
+    state.db.tables.channel_videos = [video(1, 21), video(1, 24.5, {}, 2)];
     let tick = 0;
     const clock = (): number => (tick += 6000);
 
@@ -244,11 +248,11 @@ describe('a video’s facts, asked again', () => {
   it('keeps a video it could not write as it was, so the next minute asks again, and deletes nothing it was told of', async () => {
     youtube();
     state.db.tables.source_channels = [source(1)];
-    state.db.tables.channel_videos = [video(1, 26)];
+    state.db.tables.channel_videos = [video(1, 21)];
     state.db.failures['channel_videos:update'] = { code: '57014', message: 'canceling statement due to statement timeout' };
 
     expect(await keepFactsFresh({ now: NOW })).toMatchObject({ reread: 0, gone: 0 });
-    expect(videos()[0]).toMatchObject({ facts_at: ago(26) });
+    expect(videos()[0]).toMatchObject({ facts_at: ago(21) });
     expect(sources()[0]).toMatchObject({ reading_until: null });
   });
 });
@@ -267,15 +271,15 @@ function signInThrows(): void {
 }
 
 describe('a video’s facts, past their age', () => {
-  it('deletes them at 29 days while the channel is always busy, and has only that channel’s list read again', async () => {
+  it('deletes them at 24 days while the channel is always busy, and has only that channel’s list read again', async () => {
     const calls = youtube();
     state.db.tables.source_channels = [source(1, { reading_until: '2999-01-01T00:00:00.000Z', list_complete: true, next_page_token: null }), source(2)];
-    state.db.tables.channel_videos = [video(1, 29.01), video(2, 28), video(1, 3, {}, 2)];
+    state.db.tables.channel_videos = [video(1, 24.01), video(2, 23), video(1, 3, {}, 2)];
 
     expect(await keepFactsFresh({ now: NOW })).toMatchObject({ reread: 0, gone: 0, aged: 1 });
 
     expect(calls).toEqual([]);
-    expect(videos().map((row) => row.id)).toEqual([video(2, 28).id, video(1, 3, {}, 2).id]);
+    expect(videos().map((row) => row.id)).toEqual([video(2, 23).id, video(1, 3, {}, 2).id]);
     expect(positionOf(sources()[0])).toEqual({ first_page_at: null, next_page_token: null, list_complete: false });
     expect(positionOf(sources()[1])).toEqual(positionOf(source(2)));
   });
@@ -295,10 +299,10 @@ describe('a video’s facts, past their age', () => {
     expect(videos()).toEqual([]);
   });
 
-  it('deletes a video whose facts were never asked 29 days after it was listed, and no younger one', async () => {
+  it('deletes a video whose facts were never asked 24 days after it was listed, and no younger one', async () => {
     youtube();
     state.db.tables.source_channels = [source(1)];
-    state.db.tables.channel_videos = [video(1, null, { created_at: ago(29.5) }), video(2, null, { created_at: ago(28) })];
+    state.db.tables.channel_videos = [video(1, null, { created_at: ago(24.5) }), video(2, null, { created_at: ago(23) })];
 
     expect(await keepFactsFresh({ now: NOW })).toMatchObject({ aged: 1 });
     expect(videos().map((row) => row.video_id)).toEqual([videoId(2)]);
@@ -321,8 +325,8 @@ describe('a video’s facts, past their age', () => {
 });
 
 describe('what a run was told of its video', () => {
-  it('loses the title, the channel and the owner record at 31 days, keeps the video’s id, the file and the choices, and tells the open pages', async () => {
-    state.db.tables.workflow_runs = [run('run-1', 31), run('run-2', 28), run('run-3', 31, { org_id: OTHER_ORG })];
+  it('loses the title, the channel and the owner record at 24 days, keeps the video’s id, the file and the choices, and tells the open pages', async () => {
+    state.db.tables.workflow_runs = [run('run-1', 24.1), run('run-2', 23), run('run-3', 24.1, { org_id: OTHER_ORG })];
 
     expect(await keepFactsFresh({ now: NOW })).toMatchObject({ runs: 2 });
 
@@ -364,9 +368,9 @@ describe('what a run was told of its video', () => {
 });
 
 describe('a draft in our plain words', () => {
-  it('is set aside at 29 days, and one the writer wrote, one sent and a younger one stay', async () => {
-    const kept = [draft('d2', 30, { written: true }), draft('d3', 30, { status: 'sent' }), draft('d4', 28)];
-    state.db.tables.clip_drafts = [draft('d1', 30), ...kept.map((row) => ({ ...row })), draft('d5', 30, { org_id: OTHER_ORG })];
+  it('is set aside at 24 days, and one the writer wrote, one sent and a younger one stay', async () => {
+    const kept = [draft('d2', 25, { written: true }), draft('d3', 25, { status: 'sent' }), draft('d4', 23)];
+    state.db.tables.clip_drafts = [draft('d1', 24.1), ...kept.map((row) => ({ ...row })), draft('d5', 30, { org_id: OTHER_ORG })];
 
     expect(await keepFactsFresh({ now: NOW })).toMatchObject({ drafts: 2 });
 
@@ -377,8 +381,8 @@ describe('a draft in our plain words', () => {
   });
 
   it('goes with its run’s title when the run is past its age and the draft is not: the title is as old as the run', async () => {
-    state.db.tables.workflow_runs = [run('run-1', 29.1)];
-    state.db.tables.clip_drafts = [draft('d1', 27), draft('d2', 27, { clip: 2, written: true }), draft('d3', 27, { run_id: 'run-2' })];
+    state.db.tables.workflow_runs = [run('run-1', 24.1)];
+    state.db.tables.clip_drafts = [draft('d1', 22), draft('d2', 22, { clip: 2, written: true }), draft('d3', 22, { run_id: 'run-2' })];
 
     await keepFactsFresh({ now: NOW });
 
@@ -386,8 +390,8 @@ describe('a draft in our plain words', () => {
   });
 
   it('that could not be set aside keeps its run’s facts for the next minute, which finds both again', async () => {
-    state.db.tables.workflow_runs = [run('run-1', 29.1)];
-    state.db.tables.clip_drafts = [draft('d1', 27)];
+    state.db.tables.workflow_runs = [run('run-1', 24.1)];
+    state.db.tables.clip_drafts = [draft('d1', 22)];
     state.db.failures['clip_drafts:update'] = { code: '57014', message: 'canceling statement due to statement timeout' };
     expect(await keepFactsFresh({ now: NOW })).toMatchObject({ runs: 0 });
 
@@ -398,9 +402,15 @@ describe('a draft in our plain words', () => {
 });
 
 describe('the thirty days', () => {
-  it('leaves a day before them: read again from 25 days, gone from 29', () => {
-    expect(REREAD_AFTER_MS).toBe(25 * DAY);
-    expect(DELETE_AFTER_MS).toBe(29 * DAY);
+  it('leave room for our own copies of the database, and a day more: read again from 20 days, gone from 24', () => {
+    expect(REREAD_AFTER_MS).toBe(20 * DAY);
+    expect(DELETE_AFTER_MS).toBe(24 * DAY);
+    expect(DELETE_AFTER_MS + COPY_LIFE_MS).toBeLessThan(POLICY_DELETE_WITHIN_MS);
+  });
+
+  it('count a copy’s life as the server’s own script keeps it', () => {
+    const kept = /No copy lives longer than (\d+) days/.exec(readFileSync(path.join(process.cwd(), '../infra/database/stack/copies.py'), 'utf8'));
+    expect(Number(kept?.[1]) * DAY).toBe(COPY_LIFE_MS);
   });
 
   it('are never reached by any fact, hour after hour, on a channel that answers, one always busy and one that always fails', async () => {
@@ -420,7 +430,8 @@ describe('the thirty days', () => {
       if (JSON.stringify([runs(), drafts()]).includes('A talk')) oldest = Math.max(oldest, now - start);
     }
 
-    expect(oldest).toBeLessThan(30 * DAY);
+    // a copy taken in a fact's last hour here still holds it for its own life
+    expect(oldest + COPY_LIFE_MS).toBeLessThan(POLICY_DELETE_WITHIN_MS);
     // the one that answers was read again and is still listed; nothing of the other two is left
     expect(videos().map((row) => row.source_id)).toEqual([sourceId(1)]);
     expect(runs()[0]?.request).toEqual(FORGOTTEN);

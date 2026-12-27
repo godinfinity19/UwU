@@ -28,8 +28,8 @@ export type ProvenVideo = { readonly record: OwnerRecord; readonly facts: { read
  * What YouTube and the workspace say of a brought video, or what stops it: the channel owns it (`checkOwnership`), the
  * file is it, by its very size or as Studio's download of it (`matchKind`; a length alone never is), and for a Studio
  * download no second video of the organization fits it as well. The title and the channel's name are that answer's own,
- * never the account's, which may be 15 days old already: a run keeps both for 29 days, and YouTube's words may be kept
- * for 30 (`lib/automation/kept-facts.ts`).
+ * never the account's, which may be 15 days old already: a run keeps both for 24 days and a copy of it five more, and
+ * YouTube's words may be kept for 30 (`lib/automation/kept-facts.ts`).
  */
 export async function provenVideo(orgId: string, { videoId, accountId, file }: NamedVideo): Promise<ProvenVideo | Failure> {
   const owned = await checkOwnership(orgId, accountId, videoId);

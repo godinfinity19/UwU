@@ -33,8 +33,10 @@ its access rather than one feature.
 - **A match is the exact size, or the length with the title.** A length alone never passes
   (`app/src/lib/youtube/match.ts`). A file is held to a chosen video by the start's own check
   (`app/src/lib/templates/content-repost/proven-video.ts`), on the page and at the start.
-- **What is read of a channel is read again or deleted within 30 days** (ADR-211, ADR-214). A new fact that is kept
-  joins `app/src/lib/automation/kept-facts.ts` and the privacy page in the same commit.
+- **What is read of a channel is read again or deleted within 30 days, our own copies of the database included**
+  (ADR-211, ADR-214, ADR-242). So an age in the live tables is counted with `COPY_LIFE_MS`: read again from 20 days,
+  deleted from 24. A new fact that is kept joins `app/src/lib/automation/kept-facts.ts` and the privacy page in the same
+  commit.
 - **What nobody started asks YouTube for nothing that goes unused** (ADR-214). One quota serves every customer, so count
   the units of a new call before you write it.
 - **A way is a door with a state.** `doors.ts` and `sources.ts` hold built or soon. A way on trial is open to the

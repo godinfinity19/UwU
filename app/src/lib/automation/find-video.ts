@@ -111,7 +111,7 @@ const mayBeAsLong = (seconds: number | null, durationMs: number | null): boolean
 
 /**
  * Add to `files` what the videos not measured yet measure, asked in one call; with none left, YouTube is not asked. The
- * title each has now, by its id: the one kept may be 25 days old.
+ * title each has now, by its id: the one kept may be 20 days old, or older on a channel that could not be asked.
  */
 async function measureRest(orgId: string, accountId: string, videos: readonly SourceVideo[], files: Map<string, VideoFile>): Promise<ReadonlyMap<string, string> | Failure> {
   const ids = videos.map((video) => video.videoId).filter((id) => !files.has(id));

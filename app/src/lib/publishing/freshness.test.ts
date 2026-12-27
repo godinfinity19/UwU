@@ -39,8 +39,8 @@ vi.mock('./sign-in', () => ({
   },
 }));
 
-const { forgetFallenChannels, FORGET_AFTER_MS, POLICY_DELETE_WITHIN_MS, FORGETS_PER_MINUTE } = await import('./freshness');
-const { IDENTITY_EVERY_MS } = await import('./identity');
+const { COPY_LIFE_MS, forgetFallenChannels, FORGET_AFTER_MS, POLICY_DELETE_WITHIN_MS, FORGETS_PER_MINUTE } = await import('./freshness');
+const { IDENTITY_DUE_AFTER_MS, IDENTITY_EVERY_MS } = await import('./identity');
 
 /**
  * A fallen YouTube channel forgotten at its seam (W-150): ten days after its sign-in stopped working it is removed
@@ -76,6 +76,8 @@ describe('forgetFallenChannels', () => {
   it('keeps the policy: a grant learnt withdrawn at the latest fresh read is forgotten inside 30 days', () => {
     expect(FORGET_AFTER_MS).toBe(10 * DAY);
     expect(IDENTITY_EVERY_MS + FORGET_AFTER_MS).toBeLessThanOrEqual(POLICY_DELETE_WITHIN_MS);
+    // and our own copies of the database with it, from the day the read is due
+    expect(IDENTITY_DUE_AFTER_MS + FORGET_AFTER_MS + COPY_LIFE_MS).toBeLessThan(POLICY_DELETE_WITHIN_MS);
   });
 
   it('removes a channel fallen ten days ago within its own organisation, then revokes its grant', async () => {

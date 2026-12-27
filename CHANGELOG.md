@@ -117,6 +117,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ### Fixed
 
+- **What YouTube told us is gone from our own copies of the database within its 30 days as well** (`SEC-62` → `CL-354`,
+  ADR-242, 2026-12-27). A video's facts were read again from their 25th day and deleted from the 29th, and a run forgot
+  its video's title and channel at 29 days; a copy of the database lives for up to five days more, so the last of it left
+  on the 34th. The ages are 20 and 24 now, with the copies' life as one number that the tests hold against the script
+  that keeps them and against the privacy policy's sentence. In History a run is named by its file, or by its date, five
+  days sooner than before. Not live yet.
 - **A failed run no longer keeps your sound or transcript in n8n** (`W-184`, `W-306` → `CL-353`, ADR-241, 2026-12-26). On the
   branch `claude/failed-run-sound`; not merged, and installed on no engine, so today a failed run still does. For 14 days it
   kept the sound of your video, what was said in it, each clip's sound and captions, a picture from it and the painted
