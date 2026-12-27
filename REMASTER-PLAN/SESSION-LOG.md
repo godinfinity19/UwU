@@ -25552,3 +25552,26 @@ entries:
     evidence: >-
       244641af, pushed at 02:08 UTC; W-324.
 ```
+
+## 2026-12-27 · claude/one-model-fewer-minutes · The three old copies are gone
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The owner deleted the schema launch_backup_20261224 and the picture of the old database from our server.
+    why: >-
+      Both held facts from YouTube that no job reaches, and the oldest would have been 30 days old on 28 December. The command
+      showed them first, refused if anything live needed them, and waited for the owner to type the word.
+    evidence: >-
+      The owner's screen; 37 tables with 491 rows and a file of 760K before, none after, and the 53 live tables with 491 rows
+      both times.
+  - kind: decision
+    what: >-
+      The way back to Supabase has ended, and only the encrypted copies bring a database back.
+    why: >-
+      The owner deleted the old project from their own account, as the privacy page promises. Its phases and scripts are dead
+      code now, and they wait for a change of their own because no Action can check one before the plan renews.
+    evidence: >-
+      The owner's word, not seen by anyone else; W-329.
+```
