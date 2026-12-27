@@ -25575,3 +25575,95 @@ entries:
     evidence: >-
       The owner's word, not seen by anyone else; W-329.
 ```
+
+## 2026-12-27 · claude/one-model-fewer-minutes · Work not held for ci.yml: its jobs on the machine, four merges, a look before an install
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Work is not held for ci.yml while GitHub starts no job, and the four branches were merged without it.
+    why: >-
+      The owner's word at 06:55 Cairo. Goods that come in unchecked are checked on their way out, they said, and the Deploy
+      does run every gate before it publishes. The check itself is theirs to start by hand, when they choose.
+    evidence: >-
+      PRs 164 to 167, a merge commit each; ADR-243, amended.
+  - kind: deviation
+    what: >-
+      The jobs of ci.yml were run in the sandbox before the merges, though the owner had said not to spend on the check.
+    why: >-
+      Their reason holds for the Deploy, whose gates stand before production. Nothing stands before main, and the media
+      install has no Deploy in front of it at all. The run cost no GitHub minute and went on beside other work.
+    evidence: >-
+      On eb61b5d4, Semgrep 1.172.0 with its self-test and no finding on the 72 changed files; memory 140, batch 12, egress 67,
+      stack 72; media 884 with the one red main has too, this machine's ffmpeg 6.1.1; the app's 7,091 tests with one red;
+      lint clean. Not run, the build, the dead-class check and the UI checks.
+  - kind: measurement
+    what: >-
+      The one red test of the app fails only under zone rules newer than the ones inside the Deploy's Node.
+    why: >-
+      Four other causes were ruled out one at a time before it was believed, the branches, the machine's own zone, the Node
+      version and chance. The sandbox reads rules 2026f from a folder of its own, and Node 22.24.0 carries 2026e, under which
+      the file passes.
+    evidence: >-
+      env -u ICU_TIMEZONE_FILES_DIR npx vitest run src/lib/templates/daily-report/calendar.test.ts, green; the same with the
+      folder, red at 24 hours for 25; the Deploy's own log of 26 December names v22.24.0.
+  - kind: decision
+    what: >-
+      The 25-hour day of the test is 2 November 2025, a change that has passed, in place of 1 November 2026.
+    why: >-
+      The next Node 22 will carry the newer rules, .nvmrc names the major only, and a release comes every three or four weeks,
+      so the first Deploy after it would have stopped at its tests, perhaps in the week of the letter to Google.
+    evidence: >-
+      BUG-127, CL-355; green under both sets of rules after the change.
+  - kind: rejected
+    what: >-
+      Pinning .nvmrc to one Node version so that the test stays green.
+    why: >-
+      It holds back Node's own security releases, and the test would still say a thing about Cuba that is no longer so.
+    evidence: >-
+      The trap in ISSUES section 3.
+  - kind: rejected
+    what: >-
+      Publishing before the plan renews by any way round GitHub, a deploy by hand or a release for our server built off the
+      Deploy.
+    why: >-
+      The owner's own rules, and the Deploy is itself a job GitHub will not start. Skipping the check does not open it. The
+      one honest way sooner is a budget on the account, about half a dollar a Deploy at GitHub's 0.006 dollars a minute, and
+      that is the owner's to choose.
+    evidence: >-
+      docs.github.com, Actions runner pricing, read 27 December 2026; the Deploy's 70 to 95 billed minutes in ADR-243.
+  - kind: decision
+    what: >-
+      Media 0.21.0 is installed by blocks the owner runs from their PC, and the first block only reads.
+    why: >-
+      Only that PC reaches the server, and the install needs no GitHub. The paper's commands were never run as written, and
+      the engines' names and compose files are not in the repository, so they are read before a block that changes anything
+      is written.
+    evidence: >-
+      The project's STEPS.md; the package from eb61b5d4, sha256 8e7cf86c794d, with the same files as 6c80bfc3.
+  - kind: rejected
+    what: >-
+      One unattended block for the whole install.
+    why: >-
+      A dropped connection in the middle of a restart would leave an engine without its service, and nobody would be reading
+      what a step said.
+    evidence: >-
+      addons/media/install/install.sh restarts the service, and part C of the paper restarts n8n.
+  - kind: decision
+    what: >-
+      The privacy sentence about failed runs goes out in the one Deploy, if the install is done before it.
+    why: >-
+      It is true only once media 0.21.0 runs on both engines, and a Deploy of its own would cost 70 to 95 minutes more.
+    evidence: >-
+      PRD-77; the owner's yes of 27 December.
+  - kind: decision
+    what: >-
+      The trial on the old Contabo server is written as a proposal in seven stages, and nothing of it is carried out.
+    why: >-
+      Four of the stages can run on the code that exists. The reinstall through our door, a real run and a handover each need
+      something built first, and the owner chooses how far to go before the letter of 8 January.
+    evidence: >-
+      docs/plans/2026-12-27-contabo-customer-trial.md; W-220, W-221, W-337, W-31.
+```
+

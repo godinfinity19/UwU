@@ -6133,3 +6133,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 - Consequences: until the renewal nothing is deployed, and `API_HOME=worker` cannot be turned. Work is pushed with the commit and
   push gates on and no full check, so what was not checked is said. A long task takes longer in wall time with one model. Whether
   the rules save anything is measured in January, the same way: minutes by workflow, and Deploys a week.
+- Amended 2026-12-27 (06:55 Cairo), the owner's word: work is not held for `ci.yml` while GitHub starts no job. They start it by
+  hand when they choose, and the four branches were merged without it (PRs 164 to 167). In its place its jobs are run on the
+  machine before a merge, as decision 3 asks before a Deploy, and the Deploy still runs every gate on the commit before it
+  publishes. No gate was removed. The first such run found a test that the next Node 22 would have turned red (`BUG-127`).
