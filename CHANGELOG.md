@@ -122,6 +122,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ### Fixed
 
+- **A test of the daily report would have stopped the first Deploy after the next Node 22 release (`BUG-127` → `CL-355`).** It
+  held 1 November 2026 in Havana to 25 hours, which the zone rules inside Node 22.24.0 (2026e) say and the newer ones (2026f) do
+  not. It now holds a change that has passed, 2 November 2025, and is green under both. No product code changed.
 - **What YouTube told us is gone from our own copies of the database within its 30 days as well** (`SEC-62` → `CL-354`,
   ADR-242, 2026-12-27). A video's facts were read again from their 25th day and deleted from the 29th, and a run forgot
   its video's title and channel at 29 days; a copy of the database lives for up to five days more, so the last of it left

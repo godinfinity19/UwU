@@ -71,7 +71,8 @@ describe('the moments a day covers', () => {
     expect(spanOf('2026-10-29', 'Africa/Cairo')).toEqual({ from: at('2026-10-28T21:00:00Z'), until: at('2026-10-29T22:00:00Z') });
     expect(hours('Africa/Cairo', '2026-12-24')).toBe(24);
     expect(hours('America/New_York', '2026-03-08')).toBe(23);
-    expect(hours('America/Havana', '2026-11-01')).toBe(25);
+    // A change both sets of zone rules know: 2026f has none for Cuba in November 2026, where 2026e had one.
+    expect(hours('America/Havana', '2025-11-02')).toBe(25);
   });
 
   it('leave no moment out and count none twice, through every change', () => {
