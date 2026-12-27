@@ -25492,3 +25492,178 @@ entries:
     evidence: >-
       infra/database/stack/move/copy.sh, the picture it takes; W-324 names all of them with their dates.
 ```
+
+## 2026-12-27 · claude/one-model-fewer-minutes · One model in a thread, and where the Actions minutes go
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      One model works alone in a thread, and the four helpers of ADR-232 end (ADR-243).
+    why: >-
+      The owner's order. A delegation mode or a skill that starts subagents had been read as leave to use them.
+    evidence: >-
+      CLAUDE.md §15; the owner's principle 23.
+  - kind: measurement
+    what: >-
+      The Deploy spends 86 % of December's Actions minutes, and CI 10 %.
+    why: >-
+      The rules were first written for ci.yml. The count moved them to the number of Deploys, which is where a minute can be
+      saved without weakening a gate.
+    evidence: >-
+      gh api over the jobs of the 100 runs listed since 1 December; Deploy 2,205 of 2,548 minutes, CI 263, Switch 20.
+  - kind: rejected
+    what: >-
+      Another CI provider, or the old Contabo server as a runner.
+    why: >-
+      The Deploy stays on GitHub with the site's keys, so the cost stays too, and another party would read the code.
+    evidence: >-
+      ADR-243, Rejected.
+  - kind: decision
+    what: >-
+      Nothing runs on GitHub until the plan renews, about 1 January 2027.
+    why: >-
+      The owner's word, wait and do not pay. The letter to Google is due on 8 January, so about a week is left after it.
+    evidence: >-
+      The owner's billing page at 03:55 Cairo, 18.00 of 18.00 dollars, renewing in five days (INF-45).
+  - kind: mistake
+    what: >-
+      Savings for ci.yml and a time for another server were offered before the file was opened or a run measured.
+    why: >-
+      All three were already in ci.yml, and the time had no basis. A saving is named after the file is read and
+      the runs are counted (ME-416).
+    evidence: >-
+      ci.yml lines 14 to 21; the owner's question about the estimate.
+  - kind: measurement
+    what: >-
+      No fact in the live channel_videos table is past 25 days, and the server's services are up.
+    why: >-
+      The job had been read in the code and nobody had looked at the table. It covers the live tables alone, not the two old
+      copies of W-324, which have a date of their own.
+    evidence: >-
+      Read on production by the owner's own hand at 03:10 UTC, read only; 77 rows, the oldest facts_at of 3 December
+      22:13 UTC, and no run older than 29 days holding a title or an owner record.
+  - kind: mistake
+    what: >-
+      I told the owner that nothing of YouTube's was due on 28 December, from the live tables alone.
+    why: >-
+      The branch had been fetched an hour before and not again, and its newer commits name two copies whose oldest run is 30
+      days old on 28 December at 01:53 Cairo. A fetch comes before an answer that a date depends on (ME-416).
+    evidence: >-
+      244641af, pushed at 02:08 UTC; W-324.
+```
+
+## 2026-12-27 · claude/one-model-fewer-minutes · The three old copies are gone
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The owner deleted the schema launch_backup_20261224 and the picture of the old database from our server.
+    why: >-
+      Both held facts from YouTube that no job reaches, and the oldest would have been 30 days old on 28 December. The command
+      showed them first, refused if anything live needed them, and waited for the owner to type the word.
+    evidence: >-
+      The owner's screen; 37 tables with 491 rows and a file of 760K before, none after, and the 53 live tables with 491 rows
+      both times.
+  - kind: decision
+    what: >-
+      The way back to Supabase has ended, and only the encrypted copies bring a database back.
+    why: >-
+      The owner deleted the old project from their own account, as the privacy page promises. Its phases and scripts are dead
+      code now, and they wait for a change of their own because no Action can check one before the plan renews.
+    evidence: >-
+      The owner's word, not seen by anyone else; W-329.
+```
+
+## 2026-12-27 · claude/one-model-fewer-minutes · Work not held for ci.yml: its jobs on the machine, four merges, a look before an install
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Work is not held for ci.yml while GitHub starts no job, and the four branches were merged without it.
+    why: >-
+      The owner's word at 06:55 Cairo. Goods that come in unchecked are checked on their way out, they said, and the Deploy
+      does run every gate before it publishes. The check itself is theirs to start by hand, when they choose.
+    evidence: >-
+      PRs 164 to 167, a merge commit each; ADR-243, amended.
+  - kind: deviation
+    what: >-
+      The jobs of ci.yml were run in the sandbox before the merges, though the owner had said not to spend on the check.
+    why: >-
+      Their reason holds for the Deploy, whose gates stand before production. Nothing stands before main, and the media
+      install has no Deploy in front of it at all. The run cost no GitHub minute and went on beside other work.
+    evidence: >-
+      On eb61b5d4, Semgrep 1.172.0 with its self-test and no finding on the 72 changed files; memory 140, batch 12, egress 67,
+      stack 72; media 884 with the one red main has too, this machine's ffmpeg 6.1.1; the app's 7,091 tests with one red;
+      lint clean. Not run, the build, the dead-class check and the UI checks.
+  - kind: measurement
+    what: >-
+      The one red test of the app fails only under zone rules newer than the ones inside the Deploy's Node.
+    why: >-
+      Four other causes were ruled out one at a time before it was believed, the branches, the machine's own zone, the Node
+      version and chance. The sandbox reads rules 2026f from a folder of its own, and Node 22.24.0 carries 2026e, under which
+      the file passes.
+    evidence: >-
+      env -u ICU_TIMEZONE_FILES_DIR npx vitest run src/lib/templates/daily-report/calendar.test.ts, green; the same with the
+      folder, red at 24 hours for 25; the Deploy's own log of 26 December names v22.24.0.
+  - kind: decision
+    what: >-
+      The 25-hour day of the test is 2 November 2025, a change that has passed, in place of 1 November 2026.
+    why: >-
+      The next Node 22 will carry the newer rules, .nvmrc names the major only, and a release comes every three or four weeks,
+      so the first Deploy after it would have stopped at its tests, perhaps in the week of the letter to Google.
+    evidence: >-
+      BUG-127, CL-355; green under both sets of rules after the change.
+  - kind: rejected
+    what: >-
+      Pinning .nvmrc to one Node version so that the test stays green.
+    why: >-
+      It holds back Node's own security releases, and the test would still say a thing about Cuba that is no longer so.
+    evidence: >-
+      The trap in ISSUES section 3.
+  - kind: rejected
+    what: >-
+      Publishing before the plan renews by any way round GitHub, a deploy by hand or a release for our server built off the
+      Deploy.
+    why: >-
+      The owner's own rules, and the Deploy is itself a job GitHub will not start. Skipping the check does not open it. The
+      one honest way sooner is a budget on the account, about half a dollar a Deploy at GitHub's 0.006 dollars a minute, and
+      that is the owner's to choose.
+    evidence: >-
+      docs.github.com, Actions runner pricing, read 27 December 2026; the Deploy's 70 to 95 billed minutes in ADR-243.
+  - kind: decision
+    what: >-
+      Media 0.21.0 is installed by blocks the owner runs from their PC, and the first block only reads.
+    why: >-
+      Only that PC reaches the server, and the install needs no GitHub. The paper's commands were never run as written, and
+      the engines' names and compose files are not in the repository, so they are read before a block that changes anything
+      is written.
+    evidence: >-
+      The project's STEPS.md; the package from eb61b5d4, sha256 8e7cf86c794d, with the same files as 6c80bfc3.
+  - kind: rejected
+    what: >-
+      One unattended block for the whole install.
+    why: >-
+      A dropped connection in the middle of a restart would leave an engine without its service, and nobody would be reading
+      what a step said.
+    evidence: >-
+      addons/media/install/install.sh restarts the service, and part C of the paper restarts n8n.
+  - kind: decision
+    what: >-
+      The privacy sentence about failed runs goes out in the one Deploy, if the install is done before it.
+    why: >-
+      It is true only once media 0.21.0 runs on both engines, and a Deploy of its own would cost 70 to 95 minutes more.
+    evidence: >-
+      PRD-77; the owner's yes of 27 December.
+  - kind: decision
+    what: >-
+      The trial on the old Contabo server is written as a proposal in seven stages, and nothing of it is carried out.
+    why: >-
+      Four of the stages can run on the code that exists. The reinstall through our door, a real run and a handover each need
+      something built first, and the owner chooses how far to go before the letter of 8 January.
+    evidence: >-
+      docs/plans/2026-12-27-contabo-customer-trial.md; W-220, W-221, W-337, W-31.
+```
+

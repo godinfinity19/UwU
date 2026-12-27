@@ -2553,7 +2553,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     handoff. This keeps ADR-047: one writer at a time.
   - **Every task is stamped** in the task log of `ROADMAP.md` (Current focus) when it opens and when it closes, in
     Cairo time, as the owner writes them: the hour `(7:00)` and the date `(يوم 20 شهر 12)`.
-- Amended by ADR-232: helpers are allowed again since the owner's order of 2026-12-24.
+- Amended by ADR-232: helpers are allowed again since the owner's order of 2026-12-24. Ended by ADR-243 (2026-12-27).
 - Supersedes: the subagent allowances in the project instructions (§٤.5 and §١٥). The owner changes the instructions
   text himself; until then this ADR is what holds.
 - Consequences: research that a subagent ran in parallel now runs in the thread, so a long task takes longer in wall
@@ -5752,7 +5752,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   6. **A deletion takes the owner's own press** on a card that names what goes and whether it can come back; a typed
      yes never counts, earlier ones included (their order of 04:23 Cairo the same day; `CLAUDE.md` §14).
   7. **Helpers are allowed again,** at most four at once, reviewers included (their order of 2026-12-24). Each gets an
-     order in the form of point 4, and one session still writes the memory files (ADR-047).
+     order in the form of point 4, and one session still writes the memory files (ADR-047). **Ended by ADR-243.**
 - Amends ADR-176 (point 7), and ADR-045, which kept no `SECURITY.md`: the old file described guards that did not
   exist. This one names, beside each promise, the file or test that holds it, and marks what is only built. How to
   report a weakness stays in `README.md`, and the new file's first lines send a reader there, because GitHub shows
@@ -6100,3 +6100,40 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   calls a month for each channel. The first minute after the release reads again what is between 20 and 25 days old and
   clears the older runs' titles. Two old copies stay out of the job's reach until the owner's press (`W-324`), and an
   automatic start, closed today, would begin with a title already up to 20 days old (`W-371`).
+
+## ADR-243: one model works alone in a thread, the owner's principles stand in `CLAUDE.md`, and Actions minutes are spent on fewer Deploys
+
+- Date: 2026-12-27. Status: accepted, the owner's orders of that day. Words only: no code, workflow or gate changes.
+- Context: two orders. The owner ended the helpers ADR-232 had allowed three days before, and sent the 23 principles they
+  work by. Then GitHub stopped starting jobs (`INF-45`): their billing page showed $18.00 of $18.00 used, renewing in five
+  days. They chose to wait and not to pay, and asked for rules that spend less and check faster at the same quality.
+- Measured, from the jobs of the 100 runs GitHub lists since 1 December, each job rounded up to a whole minute: 2,548 minutes.
+  - **Deploy: 39 runs, 2,205 minutes (86 %).** CI: 21 runs, 263. Switch: 8 runs, 20.
+  - The dearest Deploys took 71 to 94 minutes, since ADR-213 puts six runners on the page checks. On 24 December alone there
+    were 12 Deploys (671 minutes), on the 26th six (515).
+  - Of 23 red Deploys, 15 (737 minutes) stopped at the step that publishes, which can turn red after it published
+    (`INF-19`). The eight that a gate stopped cost 317 minutes, 241 of them at the page checks.
+  - Not measured: GitHub's own bill. At its $0.006 a minute 2,548 minutes are $15.29, and the page says $18.00.
+- Decision:
+  1. **One model works alone in a thread,** reviews and research included, unless the owner asks for more in the request
+     itself. A delegation mode or a skill that starts subagents is not that request.
+  2. **`CLAUDE.md` §17 holds the principles it did not say yet,** each with its number in the owner's list. The rest stay
+     where they already were.
+  3. **Fewer Deploys, each asked for once its gates are green on the machine.** Finished work ships together. That is where
+     the minutes are: the average Deploy cost as much as four or five runs of CI.
+  4. **One `ci.yml` for a stack of branches,** on the last, which holds them all; branch by branch only when it is red.
+  5. **No gate is removed, narrowed or skipped** to save a minute.
+- Rejected:
+  - **Paying past the plan:** the owner's word.
+  - **Moving the checks to another provider or to our own machine now:** the Deploy, which is the cost, stays on GitHub with
+    the site's keys, so little is saved, and another company would read the code.
+  - **New `concurrency`, timeouts, or CI on demand:** `ci.yml` already has all three (`ME-416`).
+  - **Fewer runners for the page checks:** the same minutes, and a Deploy of an hour again (ADR-213).
+- Ends point 7 of ADR-232 and stands by ADR-176. Builds on ADR-128 and ADR-213.
+- Consequences: until the renewal nothing is deployed, and `API_HOME=worker` cannot be turned. Work is pushed with the commit and
+  push gates on and no full check, so what was not checked is said. A long task takes longer in wall time with one model. Whether
+  the rules save anything is measured in January, the same way: minutes by workflow, and Deploys a week.
+- Amended 2026-12-27 (06:55 Cairo), the owner's word: work is not held for `ci.yml` while GitHub starts no job. They start it by
+  hand when they choose, and the four branches were merged without it (PRs 164 to 167). In its place its jobs are run on the
+  machine before a merge, as decision 3 asks before a Deploy, and the Deploy still runs every gate on the commit before it
+  publishes. No gate was removed. The first such run found a test that the next Node 22 would have turned red (`BUG-127`).

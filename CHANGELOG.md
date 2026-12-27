@@ -20,6 +20,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > the same video through the page with a file sent from a computer, and how long a whole restart of the server takes now.
 > **Nothing has been released since:** the Deploy of `dee656b5` (PR 163, `51943319862`) stopped before publishing, at
 > 12:04 UTC, on one page of its checks (`BUG-126`). So `CL-350`, `CL-351` and the mend of that page, `CL-352`, are not live.
+> On 27 December PRs 164 to 167 were merged into `main` at the owner's word, without `ci.yml` (`INF-45`); none of it is live either.
 >
 > **Before it (2026-12-26, 09:25 UTC).** Both hosts ran `852263cc` (PR 159; Deploy `51924783478`, 20 min 53 s, all
 > jobs green): the public site since 09:17 from Cloudflare, the dashboard and the API since 09:19 from our own server,
@@ -108,6 +109,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   down with it instead of leaving them behind.
 
 ### Changed
+- **The four branches that waited are in `main` (2026-12-27, PRs 164 to 167), merged without `ci.yml` at the owner's word (ADR-243,
+  amended).** Its jobs were run in a sandbox first, on `eb61b5d4`: gitleaks, Semgrep 1.172.0 (no finding on the 72 changed files), the
+  memory, batch, egress and stack suites, the media suite (884, its one known red), the app's 7,091 tests (one red, `BUG-127`, mended)
+  and lint. Not run: the build, the dead-class check, the UI checks. Nothing is live: the Deploy waits for GitHub (`INF-45`).
+- **A proposal, not a plan in force:** the old Contabo server as a customer's server, a trial of Rust Ops and Rust Agent in seven
+  stages, with what each needs built first (`docs/plans/2026-12-27-contabo-customer-trial.md`).
+- **The last old copies of the database are gone (2026-12-27).** The owner deleted `launch_backup_20261224` and the move's
+  unencrypted picture from our server, and the old Supabase project from their own account (`W-324`, `W-329`). The way back
+  to Supabase ended with it. The live tables were counted before and after: 53 tables, 491 rows.
+- **`CLAUDE.md`: one model works alone in a thread, the owner's working principles are §17, and GitHub Actions minutes have
+  rules (ADR-243, 2026-12-27).** On the branch `claude/one-model-fewer-minutes`; words only, no code, no workflow and no gate changed.
 - **The Deploy runs the app's own tests on two machines, side by side (`W-364` → `CL-347`).** They were 14 min 36 s of the 23 on one. Nothing
   is run less: the two parts together are the whole suite.
 - **The privacy page says what a program that asks for the best moments of a video sends, and for how long we keep it,**
@@ -117,6 +129,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ### Fixed
 
+- **A test of the daily report would have stopped the first Deploy after the next Node 22 release (`BUG-127` → `CL-355`).** It
+  held 1 November 2026 in Havana to 25 hours, which the zone rules inside Node 22.24.0 (2026e) say and the newer ones (2026f) do
+  not. It now holds a change that has passed, 2 November 2025, and is green under both. No product code changed.
 - **What YouTube told us is gone from our own copies of the database within its 30 days as well** (`SEC-62` → `CL-354`,
   ADR-242, 2026-12-27). A video's facts were read again from their 25th day and deleted from the 29th, and a run forgot
   its video's title and channel at 29 days; a copy of the database lives for up to five days more, so the last of it left

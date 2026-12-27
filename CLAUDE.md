@@ -190,7 +190,7 @@ A token that enters the context is paid for when it is written, and again, at a 
   - **Dashboard:** `vercel-react-best-practices`, `vercel-composition-patterns`, `webapp-testing`, with the four design skills above.
   - **Tests beyond examples:** `property-based-testing`, `mutation-testing`. **A missing capability:** `find-skills`, then the review in ADR-175 before anything is added.
 - **When, in the order of a task (ADR-179), and the line that proves it.** Opening or resuming: `uwu-project-memory`. Before deciding a non-trivial change: `grilling` (`grill-with-docs` where the area has docs), `domain-modeling` for a new term, the routing rows above; a capability the list lacks: `find-skills` first. Shaping a module: `codebase-design` and `architecture-patterns`; reshaping one: `improve-codebase-architecture`. Every behaviour: `tdd`, red first, each cycle; every failure: `diagnosing-bugs` before a hypothesis. A new boundary or secret: `security-requirement-extraction`, `stride-analysis-patterns`, `sharp-edges`. Before a pull request: `code-review`, and `differential-review` inline. An incident: `incident-runbook-templates`, then `postmortem-writing`; a thread's end: `handoff`. **Each commit names the skills its work loaded in a trailer line, `Skills: tdd, rust-best-practices`**: `memory-check` (pre-push) refuses a branch commit with none, with a name that is not a folder of `.claude/skills/`, or without the skill its kind needs (`SKILL_RULES` in `scripts/skill-gate.mjs`: `tdd` for `feat`/`fix`/`perf`, `diagnosing-bugs` for `fix`, a module skill for `refactor`, `rust-best-practices` for Rust, a Postgres skill for a migration, an n8n skill for the workflow, a UI skill for a page). The trailer is the author's word, so naming a skill not loaded is a mistake for `ISSUES.md` §5.
-- **One thread per task (the owner's order, 2026-12-20; ADR-176).** Helpers are allowed again since their order of 2026-12-24 (ADR-232): at most four at once, reviewers included, two of them on the larger model, each in a worktree of its own and with an order in the form of §16, while one session keeps the memory files and the branch that is pushed. A thread holds one task to its end and closes; the next task opens in a new thread with the handoff. Each task is stamped in the task log of `ROADMAP.md` when it opens and closes, Cairo time, as `(7:00)` and `(يوم 20 شهر 12)`.
+- **One thread per task (the owner's order, 2026-12-20; ADR-176).** **One model works alone in it: no subagents and no agent workflows, reviews and research included** (their order of 2026-12-27, ADR-243; it ends the four helpers of ADR-232). The one exception is the owner asking for them in the request itself, and it covers that request only. A delegation mode that is on, or a skill that starts subagents, is not that request: carry out the skill's steps yourself. An outside researcher (Gemini, ChatGPT) follows the same rule. A thread holds one task to its end and closes; the next task opens in a new thread with the handoff. Each task is stamped in the task log of `ROADMAP.md` when it opens and closes, Cairo time, as `(7:00)` and `(يوم 20 شهر 12)`.
 - **No batch path (ADR-160).** Nothing here goes through a batch API, Anthropic's Message Batches, Gemini's Batch API or any other provider's: the owner works on a Claude subscription and cancelled the path for good on 2026-12-11. Bulk model work runs through ordinary calls, and only when the work needs it.
 - **Claude Desktop runs on the Claude API and is configured from `docs/CLAUDE_DESKTOP.md` (ADR-092):** house rules in its `organizationInstructions`, Sonnet 5.5 at medium as the default, skills from the private marketplace `godinfinity19/uwumat9-claude-plugins`. Its house skills are copies of `.agents/skills/` here: change the source first. Code that calls the Claude API follows the `claude-api-design` skill.
 - **Effort is the main cost dial, and it can change mid-session.** On models with per-message effort (Opus 5.5 and 5, Sonnet 5.5, Haiku 5.5, Fable and Mythos 5.1), OpenCode sends a changed variant as a mid-conversation system message, so the prompt cache survives the switch: `max` or `xhigh` for design and hard debugging, `high` for ordinary coding, `medium` or `low` for mechanical edits, docs and git. Changing the *model* restarts the cache; choose it at the start.
@@ -207,6 +207,40 @@ The owner gives the goal and a first sketch of the way, and expects us to comple
   - sign-in, roles, an organization's data, a secret, a typed address, a public route, a server, a dependency or a migration, and before calling something a vulnerability: `docs/SECURITY.md`.
 - **Take the bigger version, end to end:** the cause everywhere it lives, with its tests, words and docs. Bring the owner only money, deleting (§14), sending in their name, security settings, what a customer will see or be promised, a new dependency, a changed goal, or an architecture that is dear to undo: once, with a recommendation, while the rest goes on.
 - **An order to a thread, a routine or a plan's step states the goal, the limits and the proof,** and leaves the way to whoever carries it out. Write a step only where the order itself matters.
+
+## 17) Working principles (the owner's, 2026-12-27; ADR-243)
+These add to the sections above and repeat none of them. The number in brackets is the principle's number in the owner's list; the ones not here already live in §0 (6), §1 (9), §14 and A4 (8), §15 (19, 23) and §16 (22).
+
+**Before building**
+- **Look for a skill first (1).** A new area, environment or third party: search `.claude/skills/`, the claude.ai skills, skills.sh and GitHub before planning (`find-skills`, §15).
+- **Sources have an order (2).** Anything not certain from an official source: the official docs, then the tool's repository, its issues, then the community. A search engine's summary is a claim.
+- **Research before anything new (5).** Best practice, how the community does it, and the best-known repositories and their logic. The thread's own model does it; the result is a claim, kept in `docs/research/`.
+- **Look for a ready part before writing one (4).** A trusted open-source library, skill or plugin: check its upkeep, licence, dependencies and what it runs. Installing anything new takes the owner's word.
+- **Check, do not assume (10).** The environment, the versions, the real shape of the data, the platform's limits.
+- **A platform's number, limit or API comes from its own page (16),** with the link and the date.
+- **Agent-Reach (3)** (`github.com/Panniantong/agent-reach`) is for the web, GitHub and RSS only, and is installed with the owner's word. Never its YouTube path (it uses yt-dlp), never a path with cookies.
+
+**Design**
+- **Reuse in this order (7):** the code that exists, the standard library, the platform itself (CSS, a database constraint, a queue), a dependency already here, one line, then the least code that works.
+- **No second system beside a working one (15).** Join what exists: the same port, registry and queue.
+- **Design the failure first (13).** Every integration fails: a timeout, a bounded retry, a fallback.
+- **Think of customer 1,000 (14).** Does the design hold without being redone, and what does it cost then?
+- **Call a pattern by its academic name (17)** when it has one: Saga, Outbox, Circuit Breaker, Bulkhead.
+- **A product workflow's output (21):** the same running time, deeper and better work.
+
+**While working**
+- **The safe fast way (11).** Long jobs run in the background; read parts, not whole files; search by symbol.
+- **Every log line is structured and carries the job's id (18),** so that any step can be traced.
+- **Measure before and after (12).** No "faster" and no "saved" without numbers.
+- **A smart addition is a proposal (20),** at most 50 a week, built only on the owner's word. It says seven things: its benefit; its full cost; whether it is smart, wanted and unique; whether it is an innovation; its academic name; whether it is common or your own idea; how hard it is.
+
+**GitHub Actions minutes: fewer, with no gate removed or weakened.** The Deploy is the cost, not CI: 70 to 95 billed minutes each time a page changed, 86 % of December's (ADR-243). A run still needs the owner's word.
+- **Finished changes ship in one Deploy,** an urgent fix excepted.
+- **A Deploy is asked for once its gates are green here:** the tests, types, lint, `memory:strict`, and `ui:check:worker` when a page changed.
+- Stacked branches: one `ci.yml` run on the last branch, which holds them all. If it fails, check them one by one.
+- `ci.yml` runs once, on code ready to merge. Code that passed and has not changed is not checked again.
+- One job failed: find the cause, then re-run that job only.
+- Before a run, look at what is left of the plan. At 50 % used, tell the owner; at 80 %, keep the rest for Deploy and Switch.
 
 ## Agent skills
 
