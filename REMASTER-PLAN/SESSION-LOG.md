@@ -25721,3 +25721,44 @@ entries:
       The description of device_bash on when ssh is reachable.
 ```
 
+## 2026-12-27 · claude/one-handoff-for-the-server-seat · One handoff for the server seat, and the Deploy on a wake-up
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Everything the writer needs done on the server up to the letter of 8 January is one file for the seat, six tasks.
+    why: >-
+      The owner asked for it at 21:21 Cairo so that they hand over once. Each task says when it is due, its goal, its limits
+      and its proof, and the three that change something are named to the owner in Arabic at the top, since handing the file
+      over is their word for them.
+    evidence: >-
+      The project's claude/server-seat-handoff.md; its tasks are the install, the look at the facts from 29 December, part
+      D, the release swap, the old copies on 2 January, and the failed runs with one restart on 7 or 8 January.
+  - kind: decision
+    what: >-
+      The two chats talk through two files of the project, and the owner says one word when a task is due.
+    why: >-
+      Neither chat can write to the other. The writer keeps one section of the handoff current and the seat appends to its
+      own log, so nothing has to be explained twice.
+    evidence: >-
+      Section 2 and section 5 of that file; claude/server-seat-log.md.
+  - kind: decision
+    what: >-
+      The writer starts the one Deploy itself on 1 January at 11:00 Cairo, by a wake-up it set, unless the owner says to wait.
+    why: >-
+      The owner agreed to that Deploy on 27 December and asked that evening for the work to go on without them. The Worker
+      and our server may stand one release apart, so the swap does not have to follow in the same hour.
+    evidence: >-
+      infra/api/README.md, A new release; the wake-up names its own conditions, the gates green on the machine first and
+      the privacy sentence only once both engines run media 0.21.0.
+  - kind: decision
+    what: >-
+      What the Deploy has not been checked for runs on the machine on 28 December at 03:00 Cairo, by a wake-up.
+    why: >-
+      The build, the dead-class check and the UI gate are the likeliest to stop a Deploy, as the last one did, and the
+      sandbox has the browser for them. Nobody waits at that hour.
+    evidence: >-
+      /opt/pw-browsers/chromium-1243 and playwright 1.63.0 in the sandbox; BUG-126.
+```
+
