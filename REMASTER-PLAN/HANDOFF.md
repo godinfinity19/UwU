@@ -56,7 +56,9 @@
 > - **Next, in order, once GitHub runs again:**
 >   1. The gates on the machine before the Deploy is asked for (`CLAUDE.md` §17): the build, the dead-class check and
 >      `ui:check:worker` have not run on `main` as it is. `ci.yml` is the owner's to start, when they choose.
->   2. One Deploy for all of them. An open tab from before it still needs one reload by hand. In its first minutes the runs older
+>   2. One Deploy for all of them, which the writer starts itself on 1 January at 11:00 Cairo by a wake-up it set (the owner's
+>      yes of 27 December, 3:42, and their word that evening to carry it out without them), unless they say to wait.
+>      An open tab from before it still needs one reload by hand. In its first minutes the runs older
 >      than 24 days lose their video's title.
 >   3. The same release on our server: the Deploy keeps its archive (`uwu-app-release-…`) for **three days**, so it is fetched the
 >      same day (`infra/api/README.md`), with Sentry's mail rule paused around the swap (`ME-403`).
@@ -65,7 +67,13 @@
 >      (20:48 Cairo) that they run no blocks themselves, and the writer chat cannot reach the server: it is linked to the
 >      owner's PC through the desktop app, whose shell is a VM without SSH, and Remote Control is refused to a linked chat
 >      (`ME-417`). The paper is the project's `STEPS.md` (`copies.py`, then the service with its workflow, then n8n's two
->      settings, with no run or upload at work), and the writer's order for it is the project's `claude/media-0.21.0-order.md`. What
+>      settings, with no run or upload at work), and the writer's order for it is the project's `claude/media-0.21.0-order.md`.
+>      **Everything the seat is asked for up to the letter of 8 January is one file of the project,
+>      `claude/server-seat-handoff.md`** (the owner asked for it on 27 December, 21:21 Cairo): the install, a look from
+>      29 December that what YouTube told us is asked again, the paper's part D, the release swap after the Deploy, a look on
+>      2 January that the copies from before the deletions are gone, and on 7 or 8 January a look that the failed runs of
+>      24 December left, with one restart of each engine to pack its database. The writer keeps its section 2 current and the
+>      seat answers in `claude/server-seat-log.md`. What
 >      is installed is the same on `main` as at `6c80bfc3`, the paper's commit. Nothing is installed yet. If it is done before
 >      the Deploy, the privacy page's sentence (`PRD-77`, the owner's yes of 27 December) goes out in that same Deploy, and
 >      never before the install.
