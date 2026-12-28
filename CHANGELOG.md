@@ -21,6 +21,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > **Nothing has been released since:** the Deploy of `dee656b5` (PR 163, `51943319862`) stopped before publishing, at
 > 12:04 UTC, on one page of its checks (`BUG-126`). So `CL-350`, `CL-351` and the mend of that page, `CL-352`, are not live.
 > On 27 December PRs 164 to 167 were merged into `main` at the owner's word, without `ci.yml` (`INF-45`); none of it is live either.
+> On 28 December the Deploy's gates were run on the machine: one fault was found and mended (`BUG-128`, PR 170), and all six
+> shares of the UI checks pass on the mended build. Not live.
 >
 > **Before it (2026-12-26, 09:25 UTC).** Both hosts ran `852263cc` (PR 159; Deploy `51924783478`, 20 min 53 s, all
 > jobs green): the public site since 09:17 from Cloudflare, the dashboard and the API since 09:19 from our own server,

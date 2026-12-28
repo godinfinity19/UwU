@@ -43,7 +43,7 @@ interface without touching the core.
   Cairo on 25 December (ADR-229). The rest is live since 12:01 Cairo on 26 December: the API's second home (ADR-233), the vault's door
   (ADR-234), the summary's cache (ADR-235), Rust Agent on a whole machine twice (ADR-236, ADR-237), and the mends of a
   whole adversarial review (`CL-315` to `CL-345`). **Now:** the four finished branches are in `main` since 27 December (PRs 164 to 167, the owner's word: not held for `ci.yml`), and their one Deploy waits for GitHub's included minutes to
-  renew, about 1 January 2027 (`INF-45`: wait, do not pay). Media 0.21.0's install does not wait: its order is with the server seat on the owner's PC. What is next, and every switch's place today, is the top of `REMASTER-PLAN/HANDOFF.md`. The GPU server
+  renew, about 1 January 2027 (`INF-45`: wait, do not pay). Media 0.21.0's install does not wait: its order is with the server seat on the owner's PC. The Deploy's gates were rehearsed on the machine on 28 December: one fault found and mended (`BUG-128`, PR 170), and all six shares of the UI checks pass on the mended build. What is next, and every switch's place today, is the top of `REMASTER-PLAN/HANDOFF.md`. The GPU server
   is out, it is a purchase. What needs the owner's hand is one list, `OWNER_TASKS` د-٧٥ and د-٧٧.
 - **2026-12-24, 20:39 Cairo, the owner's order: New Vision Rust is on production before the letter to Google (ADR-228), live and tried by 26 December. Live since 22:42 Cairo: `e2ca267d`.** Both engines run media 0.18.0, Rust Ops is installed and stopped, and the review sample ran whole: three clips in 6 min 22 s. Left: one run in the owner's own workspace, which needs their sign-in. The order and the way back are `OWNER_TASKS` د-٧٣; what the launch leaves behind and takes away after is `W-324`.
 - **2026-12-24, New Vision Rust goes on (`claude/new-vision-rust`, its own thread).** `main` is merged into the branch. The check of a rebuilt server is built (ADR-220, `0050`), and so are the moves that belong to a person (ADR-221, `0051`), what an organization installed under its grants with its part of `/billing` (ADR-222, `0052`), and plans D, F and I as tested code behind no door: releases and a second product (ADR-223), two builds of one source (ADR-224), the calls of paid functions (ADR-225) and the workflow builder (ADR-226). A managed server's releases are signed, offered, applied and answered for (ADR-227, `0053`), on stand-ins of the machine. What is next: a first real server (`W-221`), then what `W-314` to `W-322` name, most of it waiting on the owner's decisions (`PRD-73`).
@@ -166,7 +166,7 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 | Media 0.21.0 on both engines, by the server seat (the project's `STEPS.md` and `claude/media-0.21.0-order.md`) | (6:55) (يوم 27 شهر 12) | open: the owner runs no blocks (20:48, `ME-417`); the order waits for them to hand it to the server seat; then the privacy sentence |
 | One handoff for the server seat, all its work up to the letter of 8 January (the project's `claude/server-seat-handoff.md`) | (21:21) (يوم 27 شهر 12) | (21:27) (يوم 27 شهر 12) |
 | A trial of Rust Ops and Rust Agent on the old Contabo server (`docs/plans/2026-12-27-contabo-customer-trial.md`) | (6:55) (يوم 27 شهر 12) | open: proposed; the owner says which stages and when |
-| Pre-flight of the one Deploy, on the machine: the build, the dead-class check and the UI checks' six shares; `BUG-128` mended (ADR-244) | (3:00) (يوم 28 شهر 12) | open: the six shares run on the mended build |
+| Pre-flight of the one Deploy, on the machine: the build, the dead-class check and the UI checks' six shares; `BUG-128` mended (ADR-244) | (3:00) (يوم 28 شهر 12) | (5:35) (يوم 28 شهر 12): PR 170; all six shares pass on the mended build |
 
 **Before (2026-12-18, later): 🩹 Production runs `24d4150`; Meta fetched clip 1 from our address for the first time, but each fetch opened with `Range: bytes=0-0`, which the address answered with the whole 144 MB, and the upload was refused. So the address answers a part with 206, and an Instagram container takes the clip's address as `video_url` with no upload request (`5ae3146`, ADR-172 amended); next, its deploy, then clip 1 sent again once its row has ended (the container `18327477313303797` is stuck `IN_PROGRESS`: Meta ends it within a day, or the owner lets the row be marked failed).** Then, in order: the thumbnail in the dashboard (`W-189`), Facebook's caption options under "Advanced", and his word on P2 (`W-178`).
 
@@ -796,6 +796,17 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - [ ] **Idea, at the owner's word (2026-11-20, «سجّلها فكرة»), after TikTok's first app review: TikTok Minis.** Small games and short dramas that run inside TikTok; the organisation that publishes one earns from ads inside it (rewarded and interstitial) and from purchases through TikTok's payments, once it is verified and has signed TikTok's contracts and given its tax and bank details; TikTok publishes no revenue share. Open today to approved partners only; the regions TikTok lists differ by page (mini dramas: Japan and the United States; mini games: also Indonesia, Turkey, Saudi Arabia, Thailand, Brazil, Malaysia, the Philippines and Vietnam), and Egypt is in neither. The nearest fit is mini dramas made from a creator's long videos by the clips pipeline, published through `minis.public.upsert`, which is not added to the app until this is built (`PRD-35`). First step: ask TikTok whether the company can join the partner program, in which regions, and on what share. Sources: TikTok's monetization overview, mini games introduction and Minis preparation stage, read 2026-11-20 — L
 
 ## Done log (newest first)
+- **2026-12-28 — The one Deploy's gates rehearsed on the machine, and a page React threw away for a reader outside the
+  server's zone mended (`BUG-128` → `CL-356`, ADR-244; PR 170; not live).**
+  - **Run in a sandbox on `main` at `6dde5ebd`:** the agent's program, the build for Workers, the dead-class check (none),
+    and the pages group in both languages, which stopped on the Processing page with a publication that waits.
+  - **Mended:** a time by the reader's own clock is drawn once React has taken the page over (`useOwnClock`), in the five
+    places that show one, and the UI gate's browser keeps a clock that is never the server's.
+  - **On the mended build:** all six shares of the UI checks (1,492 looks, no finding), the app's 7,094 tests, lint, types,
+    the scripts' 303 tests, Semgrep on what the branch brings, the release for our own server packed and started once, and
+    every checked page opened once in a browser a day behind the server (218, none thrown away).
+  - **Not run:** TruffleHog; the media, batch, egress and stack suites again (27 December, on `eb61b5d4`; nothing of theirs
+    has changed since); anything on GitHub.
 - **2026-12-26 — Our own infrastructure in one release, and a whole review's mends (ADR-233 to ADR-237, ADR-240;
   `CL-310` to `CL-347`; live, the API included).**
   - **Built and rehearsed:** the same build in two homes, chosen by `API_HOME` at every request, with a signed passage
@@ -1429,6 +1440,9 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - 2026-07-09 — Established engineering constitution & project governance (docs + tooling config, no feature code) — CLAUDE.md, ROADMAP.md, DECISIONS.md, CHANGELOG.md, CONVENTIONS.md, ARCHITECTURE.md, README.md, docs/*, tsconfig/eslint/prettier/editorconfig/gitignore/gitattributes/commitlint/.env.example/package.json/Makefile — commit: b903eb4
 
 ## Lessons learned
+- **A check sees only what differs between its reader and the server.** The UI gate's browser sat in the runner's zone,
+  which is the server's, so a time drawn by the machine's clock passed every Deploy and reached production. A check's
+  reader is set apart from the server in whatever a page can read off the machine: its clock, today (`BUG-128`, ADR-244).
 - **An answer that is neither yes nor no is an answer of its own.** Read as no, a clip Instagram still had in hand could go
   up twice; read as yes, a release would wait for ever on an engine that is off. Each place that asks says what it does
   with the third answer (`CL-321`, `CL-334`).
@@ -1657,6 +1671,10 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - 2026-07-09 — Governance and the memory loop are set up before any feature code, so every future session starts by reading `CLAUDE.md` + `ROADMAP.md` + `DECISIONS.md` and ends by updating them. Keep this discipline; it is what keeps the codebase coherent.
 
 ## Gotchas & tech debt
+- 2026-12-28 — **In a sandbox with no route to the error tracker, a page error shows in the UI gate as "did not load"**,
+  90 seconds later: the report of the error never returns, so the network never goes idle. Read the "tried again after"
+  line, and open the page in two browsers set to two zones, before looking for a loading fault (`BUG-128`). That
+  sandbox's clock is Cairo's, which is how the fault showed there and would not have on GitHub.
 - 2026-12-21 — **A Rust test file behind `#![cfg(feature = …)]` is skipped without a word by a `cargo test` that does
   not name the feature**: `npm run runtime:test` listed none of the hosting command's tests until it named
   `uwu-ops/command` (`cargo test -- --list`: 0 of two named tests without it, 2 with it). A new feature's tests go
