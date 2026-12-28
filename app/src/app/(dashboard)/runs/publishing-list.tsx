@@ -4,9 +4,10 @@ import { motion } from 'framer-motion';
 import { Fragment, useMemo } from 'react';
 
 import { cn } from '@/lib/cn';
-import { inOwnClock, since } from '@/lib/format';
+import { since } from '@/lib/format';
 import { SPRING } from '@/lib/motion';
 import { nowInstant } from '@/lib/now';
+import { useOwnClock } from '@/lib/own-clock';
 import { useLocale, useT } from '@/lib/prefs';
 import { useWorkspace } from '@/lib/workspace/provider';
 import { useReduce } from '@/components/motion/reduce';
@@ -54,6 +55,7 @@ export function PublishingList({ feed }: { feed: PublishingFeed }) {
   const t = useT();
   const locale = useLocale();
   const reduce = useReduce();
+  const ownClock = useOwnClock(locale);
   const { view } = useWorkspace();
   const rows = useMemo(() => feedRows(feed.publications, feed.accounts, nowInstant().getTime()), [feed]);
 
@@ -100,7 +102,11 @@ export function PublishingList({ feed }: { feed: PublishingFeed }) {
                   </StatusPill>
                 </motion.span>
                 <span className="shrink-0 text-xs tabular-nums text-ink-600 sm:min-w-[7rem] sm:text-end">
-                  {publication.status === 'scheduled' && publication.scheduledFor ? t('pub.at', { time: inOwnClock(publication.scheduledFor, locale) }) : since(publication.updatedAt, locale)}
+                  {publication.status !== 'scheduled' || !publication.scheduledFor
+                    ? since(publication.updatedAt, locale)
+                    : ownClock
+                      ? t('pub.at', { time: ownClock.full(publication.scheduledFor) })
+                      : null}
                 </span>
                 {publication.permalink ? (
                   <a

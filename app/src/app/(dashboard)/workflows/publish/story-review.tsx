@@ -1,6 +1,6 @@
 'use client';
 
-import { inOwnClock, inOwnDayTime } from '@/lib/format';
+import { useOwnClock } from '@/lib/own-clock';
 import { usePrefs, useT } from '@/lib/prefs';
 import { Icon } from '@/components/ui/Icon';
 import { PlatformLogo, platformNameOf } from '@/components/ui/PlatformLogo';
@@ -40,14 +40,14 @@ export type StoryReviewProps = {
 /** A story's time in the list: "Now" for one sent as the button is held, its day and time otherwise. */
 function SlotTime({ slot }: { slot: Slot }) {
   const t = useT();
-  const { locale } = usePrefs();
-  return <span className="ms-auto shrink-0 text-sm tabular-nums text-ink-800">{slot.when.mode === 'now' ? t('pub.when.now') : inOwnDayTime(slot.when.at, locale)}</span>;
+  const ownClock = useOwnClock(usePrefs().locale);
+  return <span className="ms-auto shrink-0 text-sm tabular-nums text-ink-800">{slot.when.mode === 'now' ? t('pub.when.now') : ownClock?.dayTime(slot.when.at)}</span>;
 }
 
 /** The stories in the order they go, each with its time, and the last one's time with its clock named. */
 function Timeline({ timed, left }: { timed: Timed; left: readonly number[] }) {
   const t = useT();
-  const { locale } = usePrefs();
+  const ownClock = useOwnClock(usePrefs().locale);
   const last = timed.ok ? timed.slots.at(-1) : undefined;
   return (
     <section className="flex flex-col gap-2">
@@ -71,7 +71,7 @@ function Timeline({ timed, left }: { timed: Timed; left: readonly number[] }) {
           {t(timed.key)}
         </p>
       ) : null}
-      {last && last.when.mode === 'schedule' ? <p className="text-xs text-ink-700">{t('pub.story.last', { time: inOwnClock(last.when.at, locale) })}</p> : null}
+      {last && last.when.mode === 'schedule' && ownClock ? <p className="text-xs text-ink-700">{t('pub.story.last', { time: ownClock.full(last.when.at) })}</p> : null}
       {left.map((n) => (
         <p key={n} className="text-xs text-warning-ink">
           {t('pub.story.leftOut', { n })}

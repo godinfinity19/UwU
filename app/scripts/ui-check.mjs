@@ -101,6 +101,7 @@ import { SITE_PAGES } from '../src/lib/site-paths.ts';
 
 import { brokenIds } from './ui-check-ids.mjs';
 import { oldTabFindings } from './ui-check-old-tab.mjs';
+import { openContext } from './ui-check-reader.mjs';
 import { REST_LOOKS, comesToRest, standing } from './ui-check-rest.mjs';
 import { firstLine, measuredOnceMore } from './ui-check-tries.mjs';
 import { answered } from './ui-check-waits.mjs';
@@ -623,7 +624,7 @@ async function launch() {
 
 /** @param {import('playwright-core').Browser} browser @param {'en' | 'ar'} locale @param {number} width */
 async function newContext(browser, locale, width) {
-  const context = await browser.newContext({ viewport: { width, height: HEIGHT }, reducedMotion: 'reduce' });
+  const context = await openContext(browser, { viewport: { width, height: HEIGHT }, reducedMotion: 'reduce' });
   await context.addCookies([{ name: LOCALE_COOKIE, value: locale, url: BASE }]);
   // An init script is injected by the browser itself, so the page's CSP — a nonce per request — does not apply to it.
   await context.addInitScript({ content: AXE_SOURCE });
@@ -1586,7 +1587,7 @@ const PICKER_LIST_MS = 1_000;
  * @param {import('playwright-core').Browser} browser @param {'en' | 'ar'} locale @param {number} width
  */
 async function movingContext(browser, locale, width) {
-  const context = await browser.newContext({ viewport: { width, height: HEIGHT }, reducedMotion: 'no-preference' });
+  const context = await openContext(browser, { viewport: { width, height: HEIGHT }, reducedMotion: 'no-preference' });
   await context.addCookies([{ name: LOCALE_COOKIE, value: locale, url: BASE }]);
   await context.addInitScript({ content: AXE_SOURCE });
   return context;
@@ -1771,7 +1772,7 @@ async function checkMotion(browser) {
   const failures = [];
   let count = 0;
   for (const locale of LOCALES) {
-    const context = await browser.newContext({ viewport: { width: WIDTHS[0], height: HEIGHT }, reducedMotion: 'no-preference' });
+    const context = await openContext(browser, { viewport: { width: WIDTHS[0], height: HEIGHT }, reducedMotion: 'no-preference' });
     await context.addCookies([{ name: LOCALE_COOKIE, value: locale, url: BASE }]);
     await context.addInitScript({ content: AXE_SOURCE });
     const page = await context.newPage();
@@ -1791,7 +1792,7 @@ async function checkMotion(browser) {
   }
   for (const locale of LOCALES) {
     for (const size of [{ width: WIDTHS[0], height: HEIGHT }, STAGE_WIDE]) {
-      const context = await browser.newContext({ viewport: size, reducedMotion: 'no-preference' });
+      const context = await openContext(browser, { viewport: size, reducedMotion: 'no-preference' });
       await context.addCookies([{ name: LOCALE_COOKIE, value: locale, url: BASE }]);
       const page = await context.newPage();
       const where = `/ [${locale} ${size.width}x${size.height}, stage]`;
@@ -1827,7 +1828,7 @@ async function checkWide(browser) {
   const failures = [];
   let count = 0;
   for (const locale of LOCALES) {
-    const context = await browser.newContext({ viewport: STAGE_WIDE, reducedMotion: 'reduce' });
+    const context = await openContext(browser, { viewport: STAGE_WIDE, reducedMotion: 'reduce' });
     await context.addCookies([{ name: LOCALE_COOKIE, value: locale, url: BASE }]);
     for (const id of WIDE_PAGES) {
       const page = await context.newPage();

@@ -26,13 +26,20 @@
             "importNames": ["useReducedMotion"],
             "message": "Branch a render on useReduce() from @/components/motion/reduce: framer-motion's hook reads the media query during render, so the server and the first client render disagree (React #418, ISSUES ME-128)."
           }
+        ],
+        "patterns": [
+          {
+            "group": ["**/format"],
+            "importNames": ["inOwnClock", "inOwnDayTime"],
+            "message": "Draw the reader's own clock with useOwnClock() from @/lib/own-clock: a server writes the hour by its own clock and the browser by the reader's, so a time drawn in a render is another hour on each side (React #418, ISSUES BUG-128)."
+          }
         ]
       }
     ]
   },
   "overrides": [
     {
-      "files": ["src/components/motion/reduce.ts"],
+      "files": ["src/components/motion/reduce.ts", "src/lib/own-clock.ts"],
       "rules": { "no-restricted-imports": "off" }
     },
     {

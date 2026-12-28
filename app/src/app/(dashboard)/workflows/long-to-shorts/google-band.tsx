@@ -4,7 +4,8 @@ import { useState } from 'react';
 
 import type { Failure } from '@/lib/action-result';
 import type { ConsentOutcome, GoogleGrant, GoogleWait } from '@/lib/google-way/view';
-import { fullDate, inOwnClock } from '@/lib/format';
+import { fullDate } from '@/lib/format';
+import { useOwnClock } from '@/lib/own-clock';
 import { useRole } from '@/lib/org/role-context';
 import { can } from '@/lib/org/types';
 import { useLocale, useT } from '@/lib/prefs';
@@ -73,11 +74,12 @@ export function GoogleBand({ way, said, onAddFile }: { way: GoogleWay; said: Con
 /** One video that waits, or that will not come this way. */
 function Wait({ wait, onAddFile }: { wait: GoogleWait; onAddFile: () => void }) {
   const t = useT();
-  const locale = useLocale();
+  const ownClock = useOwnClock(useLocale());
   const { standing } = wait;
   const name = wait.title || t('lts.channel.untitled');
-  const words =
-    standing.kind === 'stopped' ? t(standing.why) : t(`google.wait.${standing.kind}`, { when: isolate(standing.until ? inOwnClock(standing.until, locale) : '') });
+  // A sentence that names an hour waits for the reader's clock: undefined while there is an hour to say and no clock yet.
+  const when = standing.kind === 'stopped' || !standing.until ? '' : ownClock?.full(standing.until);
+  const words = standing.kind === 'stopped' ? t(standing.why) : when === undefined ? null : t(`google.wait.${standing.kind}`, { when: isolate(when) });
   return (
     <li className="flex flex-wrap items-center gap-3 rounded-in border border-ink-150 bg-white/70 p-3">
       <Icon name={standing.kind === 'stopped' ? 'alert' : 'clock'} size={18} className="shrink-0 text-ink-500" />

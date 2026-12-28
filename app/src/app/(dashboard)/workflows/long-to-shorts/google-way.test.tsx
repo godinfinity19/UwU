@@ -19,6 +19,18 @@ import { GoogleConsent } from './google-consent';
 const LOCALES = ['en', 'ar'] as const;
 type Locale = (typeof LOCALES)[number];
 const state = vi.hoisted(() => ({ role: 'owner' as MemberRole, confirm: null as unknown }));
+/**
+ * The band is drawn from what a read brings back, so in the browser, after the page was taken over. The tests have no
+ * document to hydrate in: `useSyncExternalStore` is told to answer as it does there (as `steady-id.test.ts` does).
+ */
+const page = vi.hoisted(() => ({ takenOver: true }));
+
+vi.mock('react', async (original) => {
+  const react = await original<typeof import('react')>();
+  const useStore: typeof react.useSyncExternalStore = (subscribe, inBrowser, onServer) =>
+    page.takenOver ? inBrowser() : react.useSyncExternalStore(subscribe, inBrowser, onServer);
+  return { ...react, useSyncExternalStore: useStore };
+});
 
 vi.mock('@/lib/org/role-context', () => ({ useRole: () => state.role }));
 vi.mock('../clips-source', async (original) => ({ ...(await original<typeof Sources>()), useClipsSource: () => ({ google: {} }) }));
@@ -47,6 +59,7 @@ const none = (): void => {};
 
 beforeEach(() => {
   state.role = 'owner';
+  page.takenOver = true;
 });
 
 describe('the window before Google’s own', () => {
@@ -87,6 +100,18 @@ describe('what stands under the field', () => {
       if (hasHour) expect(html).toMatch(/\d{2}:\d{2}/);
       expect(html).toContain(MESSAGES[locale]['google.waits.close']);
       expect(html).not.toContain(MESSAGES[locale]['google.waits.add']);
+    }
+  });
+
+  it('writes neither an hour nor a sentence with a gap in it where a server draws the band: the hour is the reader’s clock', () => {
+    page.takenOver = false;
+    for (const locale of LOCALES) {
+      const html = band(waits({ kind: 'preparing', until: '2026-12-31T12:00:00.000Z' }), locale);
+      expect(html).toContain('Opening day');
+      expect(html).not.toMatch(/\d{2}:\d{2}/);
+      expect(html).not.toContain(MESSAGES[locale]['google.wait.preparing'].split('{when}')[0]);
+      // a wait that names no hour has nothing to wait for
+      expect(band(waits({ kind: 'soon', until: null }), locale)).toContain(MESSAGES[locale]['google.wait.soon']);
     }
   });
 

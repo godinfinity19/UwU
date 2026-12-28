@@ -45,6 +45,8 @@ export const hooks = {
   useImperativeHandle: (ref: { current: unknown } | null | undefined, make: () => unknown) => {
     if (ref) ref.current = make();
   },
+  // the host holds a component in the browser, after the page was taken over
+  useSyncExternalStore: (_subscribe: unknown, inBrowser: () => unknown) => inBrowser(),
 };
 
 /** Forgets the component that was held. */
