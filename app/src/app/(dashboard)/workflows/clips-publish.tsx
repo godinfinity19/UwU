@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { cn } from '@/lib/cn';
 import { joinNames } from '@/lib/engines/names';
-import { inOwnClock } from '@/lib/format';
+import { useOwnClock } from '@/lib/own-clock';
 import { useRole } from '@/lib/org/role-context';
 import { can } from '@/lib/org/types';
 import { usePrefs, useT } from '@/lib/prefs';
@@ -113,7 +113,7 @@ export function draftAccountsOf(state: RunPublishing, seconds: number | null): D
 /** A publication waiting for its time: when, in the reader's own clock, and "Call off" with its question. */
 export function WaitingLine({ publication, name, mayCancel, onCalledOff }: { publication: Publication; name: string; mayCancel: boolean; onCalledOff: (publications: readonly Publication[]) => void }) {
   const t = useT();
-  const { locale } = usePrefs();
+  const ownClock = useOwnClock(usePrefs().locale);
   const { toast } = useWorkspace();
   const { publishing } = useClipsSource();
   const [asking, setAsking] = useState(false);
@@ -131,7 +131,7 @@ export function WaitingLine({ publication, name, mayCancel, onCalledOff }: { pub
   }, [asking]);
 
   if (!publication.scheduledFor) return null;
-  const at = t('pub.at', { time: inOwnClock(publication.scheduledFor, locale) });
+  const at = ownClock ? t('pub.at', { time: ownClock.full(publication.scheduledFor) }) : null;
   const why = waitingWords(publication.status, publication.error);
 
   const callOff = () =>

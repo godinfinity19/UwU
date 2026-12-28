@@ -25762,3 +25762,112 @@ entries:
       /opt/pw-browsers/chromium-1243 and playwright 1.63.0 in the sandbox; BUG-126.
 ```
 
+## 2026-12-28 · claude/own-clock-after-takeover · The Deploy's gates rehearsed on the machine, and a reader's clock that broke the Processing page
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The Deploy's gates were run in the sandbox on main at 6dde5ebd. The build passed, no class was dead, and the pages
+      group stopped on one page in both languages.
+    why: >-
+      The build, the dead-class check and the UI checks had never run on what was merged on 27 December, and a Deploy that
+      stops costs the owner money and a day. Their word was to go on without them.
+    evidence: >-
+      agent:build 28 s and cf:build 165 s, exit 0; check-dead-classes, 0 dead of 712; pages en, 436 checked, 8 findings;
+      pages ar, 436 checked, 9 findings; every finding on /design-preview/runs?state=active.
+  - kind: measurement
+    what: >-
+      The page is thrown away by React (#418) in a browser whose zone is not UTC, and the one line that differs is the
+      scheduled publication's time.
+    why: >-
+      The findings read as a page that did not load, which pointed at the network. A loop that could go red on the page
+      itself came first, and it split by zone at once.
+    evidence: >-
+      The same page on the built Worker in three browsers. UTC, no error. Africa/Cairo and America/Los_Angeles, React
+      #418, the browser's text differing from the server's only in the line "At Fri 23 Oct, 21:30 EEST".
+  - kind: decision
+    what: >-
+      A time by the reader's own clock is drawn through one hook, useOwnClock, which gives no clock until React has taken
+      the page over, and a sentence that names such a time waits whole.
+    why: >-
+      The server cannot know the reader's clock, so whatever it writes there is another hour than the browser's. The
+      house already had the two renders in useTakenOver, and one hook with a lint rule closes the kind, not the one page.
+    evidence: >-
+      app/src/lib/own-clock.ts; five call sites; the lint pattern for inOwnClock and inOwnDayTime, which refused an
+      import by the alias and one by a relative path.
+  - kind: rejected
+    what: >-
+      suppressHydrationWarning on the line, which the vercel-react-best-practices skill gives for a date.
+    why: >-
+      React then leaves the server's text as it is, so a reader in Cairo would keep reading the server's hour.
+    evidence: >-
+      react.dev, hydrateRoot, read 2026-12-28, "React will not attempt to patch mismatched text content"; the conflict
+      is written in .claude/skills/README.md.
+  - kind: rejected
+    what: >-
+      Showing the time in the product's pinned zone, or carrying the reader's zone to the server in a cookie.
+    why: >-
+      The person typed the time by their own clock, so a second clock beside it misleads. A cookie is something new kept
+      about a reader, which the cookie policy would name and the owner approve, for one line of a waiting row.
+    evidence: >-
+      ADR-244, Rejected.
+  - kind: decision
+    what: >-
+      The UI gate's browser is a reader whose clock is never the server's. Every context opens through one door, in
+      Asia/Kolkata, and a test refuses a script of the gate that opens a context itself.
+    why: >-
+      The gate could not see this fault on GitHub. Its browser kept the runner's zone, which is UTC, as a Worker's is,
+      so the Deploy would have passed with the fault in it. It showed here only because the sandbox's clock is Cairo's.
+    evidence: >-
+      app/scripts/ui-check-reader.mjs and its test, broken four ways and red each time; the zone stands five and a half
+      hours from UTC in every month.
+  - kind: rejected
+    what: >-
+      TZ in the browser's environment at launch, which was the first form written.
+    why: >-
+      One line, but whether Chromium reads it differs by system, and it was not tried on Windows, where the owner runs
+      the gate. Playwright documents timezoneId, and the probe of the fault had already shown it to work.
+    evidence: >-
+      The option's own words in playwright-core, types.d.ts; replaced before any commit.
+  - kind: mistake
+    what: >-
+      In the Long to Shorts wait line the hour was withheld and its sentence left, so a server would have drawn
+      "It will be done by  at the latest". The tests of the two files touched last were not run before building on them.
+    why: >-
+      The four other places withheld the whole sentence, and this one was changed by pattern without reading it. The
+      whole suite caught it before any commit, six red tests in two files (ME-418).
+    evidence: >-
+      The first whole run, 6 failed of 7,092; google-way.test.tsx now holds a server-drawn band to neither an hour nor
+      a sentence with a gap, and that guard went red when broken once.
+  - kind: decision
+    what: >-
+      The test host for hooks answers useSyncExternalStore as a browser does, and the page tests play the taken-over
+      moment by React's own hook, as steady-id.test.ts does.
+    why: >-
+      Mocking useOwnClock in each test would hide the hook the fault was in. The host holds a component after a press,
+      which is always after takeover.
+    evidence: >-
+      app/src/test/hook-host.ts; publishing-list.test.tsx and google-way.test.tsx; the hook broken both ways and the
+      waiting sentence once, 3 of 3 guards red.
+  - kind: measurement
+    what: >-
+      On the mended build every gate of the Deploy that can run in the sandbox passes.
+    why: >-
+      The pre-flight is worth its hours only if what it says of the Deploy is measured on the code that will ship.
+    evidence: >-
+      Six shares with the reader in Asia/Kolkata, pages 436 and 436, contrast 218 and 218, the rest 92 and 92, no
+      finding; the Processing page in four zones and two languages, no error; vitest 7,094 of 7,094; lint; types;
+      scripts 303; Semgrep 7 rules on 12 files, 0 findings; release:pack tried once; 218 pages opened a day behind the
+      server, none thrown away.
+  - kind: decision
+    what: >-
+      TruffleHog and Graphify were not installed in the sandbox, and the media, batch, egress and stack suites were not
+      run again.
+    why: >-
+      A new tool needs the owner's word. The four suites ran on 27 December and nothing of theirs has changed since,
+      and code that passed and has not changed is not checked again.
+    evidence: >-
+      git diff --name-only eb61b5d4 HEAD lists nothing under addons, infra, scripts, runtime or supabase. The one media
+      test red in the sandbox fails on its ffmpeg 6.1.1, and its file is unchanged since the Deploy of 26 December passed.
+```

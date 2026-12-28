@@ -1,6 +1,6 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
-> ## Update, 2026-12-27 (07:37 Cairo) — our own infrastructure is live, the four branches are in `main`, the Deploy waits for GitHub; read this first
+> ## Update, 2026-12-28 (05:35 Cairo) — our own infrastructure is live, five branches are in `main` and not live, the Deploy's gates were rehearsed on the machine and waits for GitHub; read this first
 >
 > - **Read this file, `ISSUES.md` and the other records on `main`:** the four branches that waited were merged there on
 >   27 December (PRs 164 to 167), each with a merge commit.
@@ -11,8 +11,18 @@
 > - **`ci.yml` has never run on what was merged.** The owner's word of 27 December (06:55 Cairo): work is not held for it, and
 >   they start it by hand when they choose (ADR-243, amended). Its jobs were run in a sandbox on `eb61b5d4` first: gitleaks,
 >   Semgrep, the memory, batch, egress, stack and media suites, the app's 7,091 tests and lint. They found `BUG-127`, mended
->   (`CL-355`). Not run anywhere on this code: the build, the dead-class check and the UI checks; the Deploy runs every gate
->   before it publishes.
+>   (`CL-355`). The build, the dead-class check and the UI checks ran on the machine on 28 December (next point); the Deploy
+>   runs every gate before it publishes.
+> - **The Deploy's gates were rehearsed in a sandbox on 28 December (03:00 to 05:35 Cairo).** On `main` at `6dde5ebd`: the agent's
+>   program and the build passed, the dead-class check found none, and the pages group stopped in both languages on one page, the
+>   Processing page with a publication that waits, which React threw away for a reader whose clock is not the server's (`BUG-128`).
+>   Mended in PR 170 (`CL-356`, ADR-244): such a time is drawn once the page is taken over, and the gate's browser is now a reader
+>   in another zone, so GitHub's runners, which are on UTC as a Worker is, see this kind too. On the mended build: all six shares
+>   of the UI checks (1,492 looks, no finding), the app's 7,094 tests, lint, types, the scripts' 303 tests, Semgrep on what the
+>   branch brings, the release for our own server packed and started once, and every checked page opened in a browser a day behind
+>   the server (218, none thrown away). **Not run:** TruffleHog, which is not in the sandbox; the media, batch, egress and stack
+>   suites again (27 December; nothing of theirs has changed since); anything on GitHub. In that sandbox one media test is red on
+>   its ffmpeg 6.1.1 (`test_clips_media.NormaliseTest`); its file has not changed since the Deploy of 26 December passed it.
 > - **Code that is finished, merged and not live:**
 >
 > | | Branch and head | What it is | State |
@@ -22,6 +32,7 @@
 > | 2 | `claude/link-and-button`, `653ea9ce` | a video's link in the one field, and a button on each listed video (`ADR-239`); what YouTube told us leaves the tables at 24 days, so that our copies are inside its 30 too (`ADR-242`) | the page and its privacy sentence approved by the owner, who is told before the Deploy that a run's title leaves five days sooner; merged (PR 165) |
 > | 3 | `claude/failed-run-sound`, `244641af` | media 0.21.0: a failed run keeps no sound, words or pictures in n8n, and no copy of an engine does (`ADR-241`, `W-184`, `SEC-61`) | reviewed twice; merged (PR 166); nothing installed yet: the order is with the server seat (below) |
 > | 4 | `claude/one-model-fewer-minutes` | `CLAUDE.md` §15 and §17 and the records (`ADR-243`); the mend of a test that the next Node 22 would have turned red (`BUG-127`) | merged (PR 167) |
+> | 5 | `claude/own-clock-after-takeover` | the Processing page no longer thrown away for a reader outside the server's zone (`BUG-128`, `ADR-244`); the UI gate's browser keeps another clock than the server | merged (PR 170) |
 >
 > - **Goal (the owner's order, 24 December; carried out, live since 12:01 Cairo on 26 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
 >   anything is filmed or sent to Google. Never say the plan is applied for what is only built, and never ask them to
@@ -54,8 +65,8 @@
 >   it and its undo ready. The next is `0061`. `0046` is undone before any build older than `29ade220` is put back; the
 >   undo of `0054` gives back all but comments and spacing in two functions.
 > - **Next, in order, once GitHub runs again:**
->   1. The gates on the machine before the Deploy is asked for (`CLAUDE.md` §17): the build, the dead-class check and
->      `ui:check:worker` have not run on `main` as it is. `ci.yml` is the owner's to start, when they choose.
+>   1. The gates ran on the machine on 28 December and pass on `main` (above). Before the Deploy is asked for, run again only
+>      what a later change touches (`CLAUDE.md` §17). `ci.yml` is the owner's to start, when they choose.
 >   2. One Deploy for all of them, which the writer starts itself on 1 January at 11:00 Cairo by a wake-up it set (the owner's
 >      yes of 27 December, 3:42, and their word that evening to carry it out without them), unless they say to wait.
 >      An open tab from before it still needs one reload by hand. In its first minutes the runs older

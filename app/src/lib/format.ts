@@ -207,8 +207,8 @@ const ownClockFmt = memo(
 
 /**
  * An instant in the reader's own clock, the clock named ("Fri 20 Nov, 18:30 GMT+2"): for a time a person chose in a
- * `datetime-local` field, which is their own clock and not the product's pinned zone (`TZ`). Client-only: a server
- * has no reader's clock, so it is never rendered there.
+ * `datetime-local` field, which is their own clock and not the product's pinned zone (`TZ`). A server has no reader's
+ * clock, so a page draws it only through `useOwnClock()` (`lib/own-clock.ts`), and the lint refuses another import.
  */
 export function inOwnClock(iso: string, locale: Locale = DEFAULT_LOCALE): string {
   return ownClockFmt(locale).format(new Date(iso));
@@ -220,7 +220,7 @@ const ownDayTimeFmt = memo(
 
 /**
  * An instant in the reader's own clock as its day and time ("Fri 18:30"): for a list of times beside one that names the
- * clock in full (`inOwnClock`), as a timeline of stories is. Client-only, as `inOwnClock` is.
+ * clock in full (`inOwnClock`), as a timeline of stories is. Drawn only through `useOwnClock()`, as `inOwnClock` is.
  */
 export function inOwnDayTime(iso: string, locale: Locale = DEFAULT_LOCALE): string {
   return ownDayTimeFmt(locale).format(new Date(iso));

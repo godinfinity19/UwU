@@ -21,6 +21,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > **Nothing has been released since:** the Deploy of `dee656b5` (PR 163, `51943319862`) stopped before publishing, at
 > 12:04 UTC, on one page of its checks (`BUG-126`). So `CL-350`, `CL-351` and the mend of that page, `CL-352`, are not live.
 > On 27 December PRs 164 to 167 were merged into `main` at the owner's word, without `ci.yml` (`INF-45`); none of it is live either.
+> On 28 December the Deploy's gates were run on the machine: one fault was found and mended (`BUG-128`, PR 170), and all six
+> shares of the UI checks pass on the mended build. Not live.
 >
 > **Before it (2026-12-26, 09:25 UTC).** Both hosts ran `852263cc` (PR 159; Deploy `51924783478`, 20 min 53 s, all
 > jobs green): the public site since 09:17 from Cloudflare, the dashboard and the API since 09:19 from our own server,
@@ -129,6 +131,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ### Fixed
 
+- **The Processing page was drawn twice for a reader whose clock is not the server's, when a publication waited for its
+  time (`BUG-128` → `CL-356`, ADR-244, 2026-12-28).** The waiting row's time is in the reader's own clock and was written
+  while the page rendered, so the server wrote one hour and the browser another, and React threw the server's page away
+  (#418). Such a time is drawn through `useOwnClock()` now, once the page has been taken over, in the five places that
+  show one, and a sentence that names it waits whole; the lint refuses another way. The Deploy's own checks could not
+  see it, since their browser kept the runner's zone, which is the server's: every context of the UI gate now opens in a
+  zone five and a half hours from UTC (`scripts/ui-check-reader.mjs`). Found by running the Deploy's gates in a sandbox
+  whose clock is Cairo's. Not live.
 - **A test of the daily report would have stopped the first Deploy after the next Node 22 release (`BUG-127` → `CL-355`).** It
   held 1 November 2026 in Havana to 25 hours, which the zone rules inside Node 22.24.0 (2026e) say and the newer ones (2026f) do
   not. It now holds a change that has passed, 2 November 2025, and is green under both. No product code changed.

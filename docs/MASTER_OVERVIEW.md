@@ -118,7 +118,8 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            waited for in time and in frames, `ui-check-waits.mjs`, CL-252; every form refused
                            once, its fields read after, CL-258; a tab from before a release opens itself again
                            once, `ui-check-old-tab.mjs`, CL-351; a stand-in database stops the run when a page asks
-                           one, `ui-check-database.mjs`, CL-350) ·
+                           one, `ui-check-database.mjs`, CL-350; its browser keeps a clock that is never the
+                           server's, `ui-check-reader.mjs`, ADR-244) ·
                            og-card/ (the share card's template + `npm run og:card`) · eco-factory/ (the
                            hero, ADR-086: factory/ builds it in Blender from code, render.py renders it
                            headless, encode.mjs publishes the still + loop — `npm run eco:hero`; README) ·

@@ -1,6 +1,6 @@
 'use client';
 
-import { inOwnClock } from '@/lib/format';
+import { useOwnClock } from '@/lib/own-clock';
 import { usePrefs, useT } from '@/lib/prefs';
 import { useSteadyId } from '@/lib/steady-id';
 import { Icon } from '@/components/ui/Icon';
@@ -29,7 +29,7 @@ export type WhenWords = { readonly legend?: string; readonly nowHint?: string; r
 
 export function WhenSection({ value, onChange, nowMs, words = {} }: { value: WhenDraft; onChange: (next: WhenDraft) => void; nowMs: number; words?: WhenWords }) {
   const t = useT();
-  const { locale } = usePrefs();
+  const ownClock = useOwnClock(usePrefs().locale);
   const id = useSteadyId();
   const statusId = useSteadyId();
   const hintId = useSteadyId();
@@ -63,7 +63,7 @@ export function WhenSection({ value, onChange, nowMs, words = {} }: { value: Whe
           />
           <p id={statusId} role="status" className={problem ? 'flex items-center gap-1.5 text-xs font-medium text-critical-ink' : 'flex items-center gap-1.5 text-xs font-medium text-ink-800'}>
             {problem || Number.isFinite(at) ? <Icon name={problem ? 'alert' : 'clock'} size={12} className="shrink-0" /> : null}
-            {problem ? t(problem) : Number.isFinite(at) ? t('pub.when.goes', { time: inOwnClock(new Date(at).toISOString(), locale) }) : ''}
+            {problem ? t(problem) : Number.isFinite(at) && ownClock ? t('pub.when.goes', { time: ownClock.full(new Date(at).toISOString()) }) : ''}
           </p>
           <p id={hintId} className="text-xs leading-relaxed text-ink-600">
             {words.hint ?? t('pub.when.hint')}

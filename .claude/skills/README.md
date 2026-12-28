@@ -30,6 +30,9 @@ registry, with no cap. The routing (which skill for which work) is `CLAUDE.md` Â
 - `differential-review` may hand a phase to a plugin subagent. Here it runs inline: no subagents (ADR-176).
 - `github-actions-templates` and `deployment-pipeline-design` describe automatic deploys. Here any GitHub Action,
   and every deploy, needs the owner's word for that run.
+- `vercel-react-best-practices` (`rendering-hydration-suppress-warning`) quiets a date that differs between server and
+  browser with `suppressHydrationWarning`. Here such a value is drawn once React has taken the page over
+  (`useOwnClock`, `useTakenOver`): the attribute leaves the server's words on the screen (ADR-244).
 
 **Refused:** `rust-review` (trailofbits; it only works through three plugin subagents) and
 `supply-chain-risk-auditor` (runs network collectors with its own Python lockfile; a new tool needs its own
