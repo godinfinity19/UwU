@@ -6137,3 +6137,36 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   hand when they choose, and the four branches were merged without it (PRs 164 to 167). In its place its jobs are run on the
   machine before a merge, as decision 3 asks before a Deploy, and the Deploy still runs every gate on the commit before it
   publishes. No gate was removed. The first such run found a test that the next Node 22 would have turned red (`BUG-127`).
+
+## ADR-244: a time by the reader's own clock is drawn once React has taken the page over, and the UI gate's browser keeps a clock that is not the server's
+
+- Date: 2026-12-28. Status: accepted (the pre-flight of the one Deploy; `BUG-128` → `CL-356`). Not live.
+- Context: a time a person chose in a `datetime-local` field is shown back by their own clock (`inOwnClock` and
+  `inOwnDayTime` in `lib/format.ts`, which name no `timeZone`). Five client components called them in a render. A client
+  component is rendered on the server too, where the clock is the server's, so the server sent one hour and the browser
+  drew another, and React threw the server's page away (#418) for every reader whose clock is not the server's, on the
+  Processing page with a publication that waits. The UI gate never saw it: its browser kept the zone of the machine it
+  ran on, and GitHub's runners are on UTC, as a Worker is.
+- Decision:
+  1. **A time by the reader's clock is drawn through `useOwnClock()`** (`lib/own-clock.ts`): no clock on the server and
+     while React takes the page over, the clock from then on (`useTakenOver`: one render that repeats the server's, then
+     the browser's own). A sentence that names such a time waits whole, so none is drawn with a
+     gap. ESLint refuses any other import of the two formatters.
+  2. **The UI gate's browser is a reader whose clock is never the server's.** Every context opens through `openContext`
+     (`app/scripts/ui-check-reader.mjs`) with Playwright's `timezoneId` set to `Asia/Kolkata`, which stands five and a
+     half hours from UTC all year, so an hour and a minute both differ. A test refuses a script of the gate that opens a
+     context itself.
+- Rejected:
+  - **`suppressHydrationWarning` on the line,** which `vercel-react-best-practices` gives for a date: React then leaves
+    the server's words as they are ([`hydrateRoot`](https://react.dev/reference/react-dom/client/hydrateRoot), read
+    2026-12-28), so the reader keeps the server's hour;
+  - **the product's pinned zone, as every other time has:** the person typed this time by their own clock, and a second
+    clock beside the field it was typed in is how a post goes out at an hour nobody meant;
+  - **the reader's zone in a cookie, so that the first byte is right:** something new kept about a reader, which the
+    cookie policy would name and the owner approve, for one line of a row that waits;
+  - **`TZ` in the browser's environment at launch:** one line, but whether Chromium reads it differs by system and was
+    not tried on Windows, where the owner runs the gate. `timezoneId` is the option Playwright documents.
+- Consequences: such a time appears a moment after its page, and the row stands without it until then. The gate's pages
+  group fails from now on wherever a server's render and a browser's first one differ by the clock. A new time by the
+  reader's clock takes the hook, and a new script of the gate takes the door. The zone our own server keeps was not read:
+  a release sets none.

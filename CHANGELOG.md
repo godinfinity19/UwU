@@ -129,6 +129,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ### Fixed
 
+- **The Processing page was drawn twice for a reader whose clock is not the server's, when a publication waited for its
+  time (`BUG-128` → `CL-356`, ADR-244, 2026-12-28).** The waiting row's time is in the reader's own clock and was written
+  while the page rendered, so the server wrote one hour and the browser another, and React threw the server's page away
+  (#418). Such a time is drawn through `useOwnClock()` now, once the page has been taken over, in the five places that
+  show one, and a sentence that names it waits whole; the lint refuses another way. The Deploy's own checks could not
+  see it, since their browser kept the runner's zone, which is the server's: every context of the UI gate now opens in a
+  zone five and a half hours from UTC (`scripts/ui-check-reader.mjs`). Found by running the Deploy's gates in a sandbox
+  whose clock is Cairo's. Not live.
 - **A test of the daily report would have stopped the first Deploy after the next Node 22 release (`BUG-127` → `CL-355`).** It
   held 1 November 2026 in Havana to 25 hours, which the zone rules inside Node 22.24.0 (2026e) say and the newer ones (2026f) do
   not. It now holds a change that has passed, 2 November 2025, and is green under both. No product code changed.
