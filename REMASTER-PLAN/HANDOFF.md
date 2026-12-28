@@ -1,13 +1,16 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
-> ## Update, 2026-12-28 (05:35 Cairo) — our own infrastructure is live, five branches are in `main` and not live, the Deploy's gates were rehearsed on the machine and waits for GitHub; read this first
+> ## Update, 2026-12-28 (05:35 Cairo) — our own infrastructure is live, five branches are in `main` and not live, the Deploy's gates were rehearsed on the machine, and the Deploy waits for GitHub; read this first
 >
 > - **Read this file, `ISSUES.md` and the other records on `main`:** the four branches that waited were merged there on
 >   27 December (PRs 164 to 167), each with a merge commit.
 > - **What blocks:** GitHub starts no Actions job for the account since 14:54 UTC on 26 December (billing, `INF-45`): the plan's
 >   $18 is spent, it renews about 1 January 2027, and the owner chose on 27 December to wait. Until then start no run (a refused one mails them), and deploy nothing by hand. The Switch
 >   workflow stands still too, so `API_HOME=worker` below cannot be turned; on the server `infra/api/install.sh --back` still can
->   put `852263cc` back.
+>   put `852263cc` back. On 28 December at 01:45 UTC GitHub ran a job of its own on `main` (Dependabot's update of the dependency graph
+>   for pip, `update-pip-graph`, 43 seconds, success). Such a job is not billed and passes Actions' own switches (GitHub's pages
+>   "Dependabot on GitHub Actions runners" and "How the dependency graph recognizes dependencies", read 2026-12-28), so it
+>   does not show that the account starts jobs again. Nobody started it, and nothing was started to find out.
 > - **`ci.yml` has never run on what was merged.** The owner's word of 27 December (06:55 Cairo): work is not held for it, and
 >   they start it by hand when they choose (ADR-243, amended). Its jobs were run in a sandbox on `eb61b5d4` first: gitleaks,
 >   Semgrep, the memory, batch, egress, stack and media suites, the app's 7,091 tests and lint. They found `BUG-127`, mended
