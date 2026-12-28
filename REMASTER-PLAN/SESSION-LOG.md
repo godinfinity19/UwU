@@ -25871,3 +25871,29 @@ entries:
       git diff --name-only eb61b5d4 HEAD lists nothing under addons, infra, scripts, runtime or supabase. The one media
       test red in the sandbox fails on its ffmpeg 6.1.1, and its file is unchanged since the Deploy of 26 December passed.
 ```
+
+## 2026-12-28 · claude/graph-job-note · A job GitHub ran by itself, and a sentence of the billing row left untrue
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      GitHub ran one job on main on 28 December at 01:45 UTC, Dependabot's update of the dependency graph for pip, and it
+      succeeded. It does not show that the account starts jobs again.
+    why: >-
+      The next reader of the Actions list could take it for an opened account and start a Deploy that is refused and
+      mails the owner. GitHub's own pages say such a job is not billed and passes Actions' switches.
+    evidence: >-
+      The run of event dynamic, job update-pip-graph, 43 s, on 6dde5ebd; docs.github.com, Dependabot on GitHub Actions
+      runners, and How the dependency graph recognizes dependencies, read 2026-12-28. Nothing was started to find out.
+  - kind: mistake
+    what: >-
+      The billing row of the register still said that the build, the dead-class check and the UI checks had run nowhere,
+      after the pull request that ran them was merged.
+    why: >-
+      The two passes of the records changed the rows the fault touched, and the register was not searched for the
+      sentence the pre-flight made untrue (ME-419).
+    evidence: >-
+      ISSUES.md, INF-45, its last sentence as merged in 61fe69d8; mended in this commit, after a search of the records
+      for the same claim in both languages found no other.
+```
