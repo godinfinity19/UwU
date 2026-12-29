@@ -19,7 +19,7 @@ test('our Contabo address has the shape of a failure', () => {
   assert.equal(a2.remedy, REFUND)
   // Announced by AS51167 since 2026-05-31: 163 days on 2026-11-10.
   assert.equal(checkRouteAge({ continuousDays: 163 }).verdict, AMBER)
-  assert.equal(checkReverseDns({ names: ['vmi3719217.contaboserver.net'], asName: 'Contabo GmbH' }).verdict, FAIL)
+  assert.equal(checkReverseDns({ names: ['vmi1234567.contaboserver.net'], asName: 'Contabo GmbH' }).verdict, FAIL)
   assert.equal(checkGeo({ ordered: 'DE', countries: { ipinfo: 'FR', scamalytics: 'DE' } }).verdict, AMBER)
   assert.equal(checkScamalytics({ score: 16 }).verdict, PASS)
   assert.equal(checkGreyNoise({ status: 404, noise: false, riot: false }).verdict, PASS)

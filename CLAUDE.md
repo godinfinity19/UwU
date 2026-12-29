@@ -136,6 +136,7 @@ This platform is an **engine-agnostic automation control plane** — "the automa
 ## 8) Security
 - **No secrets in code or git.** Everything via env (`.env`, documented in `.env.example`).
 - Least privilege. Validate & sanitize all inputs. Encrypt sensitive data at rest (tokens). Privileged operations are server-only.
+- **The repository is public, by the owner's choice (2026-12-29): every file, commit message, pull request and run log is read by strangers.** No server's address in it, nor the name its provider gives it, which leads to the address (say whose server it is, and where the address is read), and no sentence that explains a hole still open: such a row says what to do and who does it. A workflow starts only by hand, reads the repository and no more, and runs on GitHub's machines, never on one of ours (`workflow-access.test.mjs`).
 
 ## 9) Performance & scalability
 - Avoid premature optimization, but avoid obvious footguns (N+1 queries, unbounded loops, huge payloads).

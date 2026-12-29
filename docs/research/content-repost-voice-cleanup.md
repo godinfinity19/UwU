@@ -8,7 +8,7 @@
 > **How it was gathered.** One read-only researcher on Opus 5.5 read primary pages only (repositories,
 > licence files, release assets through GitHub's API, papers' abstracts, vendor documentation). The main
 > session then re-read the claims the decision rests on, each on its own source, and they are marked
-> **[re-read]** below. Everything measured was measured by the main session on `vmi3719217`. Dates are as
+> **[re-read]** below. Everything measured was measured by the main session on `<contabo-server>`. Dates are as
 > of 2026-11-11.
 
 ## The recommendation

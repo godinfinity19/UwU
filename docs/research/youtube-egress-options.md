@@ -206,14 +206,14 @@ decision are tested in CI (`npm run egress:test`, 64 tests, none on the network)
 > unchanged. "The run on the Linux server" below has what ran and what it measured; the PowerShell
 > steps in this section stay as the Windows form of the same test.
 
-**Measured on 2026-11-10** against our own address, 13.140.173.48. The tool gives the shape of a
+**Measured on 2026-11-10** against our own address, <the server's address, in Contabo's panel>. The tool gives the shape of a
 failure, so a bought address must look the opposite:
 
 | Check | Control result |
 |---|---|
 | A2 | FAIL: ipinfo AS type Hosting, Scamalytics datacenter (the remedy is a refund) |
 | A4 | AMBER: routed 163 days |
-| A5 | FAIL: `vmi3719217.contaboserver.net` |
+| A5 | FAIL: `<contabo-server>` |
 | A6 | AMBER: ipinfo says FR |
 | R6 | FAIL: Hosting detected |
 | A1, A3, R4 (score 16), R5 (404) | PASS |
@@ -304,7 +304,7 @@ $Run = "C:\uwu\egress\$(Get-Date -Format yyyyMMdd-HHmm)"
    `--aup` takes `yes` or `no` for the vendor's written answer, or `waived` when the owner decides not
    to wait for one (he did for the first address, 2026-11-11, ADR-097): a waiver is kept in the verdict
    as a note, and a written no is still a refund.
-2. **The meter**, for the whole window. The proxy is set to allow-list `13.140.173.48`, so its URL
+2. **The meter**, for the whole window. The proxy is set to allow-list `<the server's address, in Contabo's panel>`, so its URL
    carries no password:
 
 ```powershell

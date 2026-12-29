@@ -514,7 +514,7 @@
 > - **Built (`T1`, `T2`):** `app/src/lib/progress/`, migration `0019`, the run event's `progress`, the bar on
 >   the Runs page, `/design-preview/progress`; `addons/media/` (Python's standard library and ffmpeg) with
 >   the server check; `app/src/lib/templates/content-repost/n8n-workflow.json`.
-> - **On customer zero (`vmi3719217`):** the service is the container `uwu-media-media-1` on `n8n_default`
+> - **On customer zero (`<contabo-server>`):** the service is the container `uwu-media-media-1` on `n8n_default`
 >   (compose project in `/opt/uwu/media/app`, keys under `/opt/uwu/media`, a source copy in
 >   `/opt/uwu/media-src`). The workflow `uwuContentRepost` is published in n8n with three credentials.
 >   Start a run: `python3 /opt/uwu/media-src/addons/media/install/start-run.py check`. After a change:
@@ -555,10 +555,10 @@
 >
 > Where this file and the block below differ, the block wins; `ISSUES.md` wins over both.
 >
-> - **Customer zero is Linux again.** The owner reinstalled `vmi3719217` from Contabo's panel as Ubuntu
+> - **Customer zero is Linux again.** The owner reinstalled `<contabo-server>` from Contabo's panel as Ubuntu
 >   24.04.5 with Contabo's n8n app: n8n (stable) behind Caddy, both in Docker, files in `/opt/n8n`, served
->   as `vmi3719217.contaboserver.net`. §4b's Windows rows are history. `SEC-49` closed as `CL-103`.
-> - **Access:** `ssh -i ~/.ssh/contabo_ed25519 root@13.140.173.48` (key only; `00-uwu-hardening.conf`).
+>   as `<contabo-server>`. §4b's Windows rows are history. `SEC-49` closed as `CL-103`.
+> - **Access:** `ssh -i ~/.ssh/contabo_ed25519 root@<the server's address, in Contabo's panel>` (key only; `00-uwu-hardening.conf`).
 >   Contabo's firewall "MY Home" admits TCP 22 and 3389 from the owner's address only, so ports 80 and 443
 >   do not answer from outside and n8n opens only from a browser on the server. The owner has a desktop
 >   (XFCE, xrdp, user `uwu`). VNC Control in Contabo's panel is the way in when his address changes.
@@ -690,7 +690,7 @@ n8n and Make adapters, live statuses (ADR-091) and the operators' `/platform` pa
    bundle that serves is still that hand build (`/api/health` answers `"commit":null`), and it carries
    the values of `app/.env.local` (`SEC-48`). One Deploy replaces it, and that waits on a token scoped to
    the new account (`OWNER_TASKS` د-٢٩).
-2. **Customer zero** moves from the AWS server to the Contabo VPS `vmi3719217`, which the owner turned
+2. **Customer zero** moves from the AWS server to the Contabo VPS `<contabo-server>`, which the owner turned
    into a Windows server himself. n8n is not installed on it yet, the agent's key is not on it (د-٣٠), and
    `n8n-zero.uwumat9.com` does not resolve (`INF-13`).
 3. **YouTube egress** for the first template (`content-repost`) is one bought, dedicated static ISP
@@ -724,7 +724,7 @@ and `INF-16` are current):
 | Production | "Support@uwumat9.com's Account" (`453f163f870a488f15968e131648c1c2`, the `account_id` in `app/wrangler.production.jsonc`), Worker `uwumat9-app`, hosts `uwumat9.com` and `dashboard.uwumat9.com`. It serves the hand-built bundle of 2026-11-03 (`/api/health` → `"commit":null`, re-measured 2026-11-06 09:48 UTC) with the five secrets the owner set by hand (version `921ed393`, 2026-11-05 12:59 UTC). The live socket answers 426, so the vault key is set; a `wrangler tail` at about 20:01 UTC on 2026-11-05 saw the minute's cron and the queue `uwumat9-engine-health` end `ok` |
 | Last Deploy | run `40514322219`, 2026-10-27 13:41 UTC, shipped `0cc0213` to the **old** account. None since |
 | Old account | the personal account `3a2f73a9…`. Its cron is empty (`schedules: []`); its last invocations were in the 14:00 UTC hour of 2026-11-05. It still holds the UwU leftovers: the old Worker with 10 secrets, its Queue, its Durable Object namespace, the Tunnel `customer-zero`, and the R2 bucket `reels-clips` (empty, kept on the owner's word). Each leftover is deleted only after an explanation and his yes; `reels-clips` never |
-| Customer zero | Contabo `vmi3719217`, Windows (§4b). The AWS server of 2026-10-25 is history (§4b) |
+| Customer zero | Contabo `<contabo-server>`, Windows (§4b). The AWS server of 2026-10-25 is history (§4b) |
 | Owner's checkout | `D:\n8n ERP ZAC CODES` on `main` at `10496cf`, one commit behind `origin/main` (`git worktree list`, 2026-11-06). Untracked there and his, never to be committed (as listed on 2026-10-27; the 2026-11-05 sweep saw the same kind of files): his personal and company PDFs, `.kiro/`, `n8n/`, `New Vision UwUMat9/`, a root `package-lock.json` (it makes Next pick the repo root as the workspace root and warn), and the production pack `UwUMat9_Blender_Production_Pack/` (with `07_DELIVERY/`, the factory's deliverables). Stage files by name. Claude Code sessions also work in worktrees under `.claude/worktrees/` (2026-11-05/06: `claude/akhbar-360b68`, pushed with `git push origin HEAD:main`) |
 | Owner's git identity | `godinfinity19`; `core.hooksPath = scripts/hooks`, the hooks of the main checkout |
 | Hosts | `uwumat9.com` (site) · `dashboard.uwumat9.com` (dashboard), one Worker `uwumat9-app` |
@@ -892,14 +892,14 @@ presses Start MCP Server in Blender's N panel (state as of 2026-10-25).
 
 ### 4b · Customer zero
 
-**Now: the Contabo VPS `vmi3719217`** (bought 2026-11-05).
+**Now: the Contabo VPS `<contabo-server>`** (bought 2026-11-05).
 
 | What | State |
 |---|---|
-| Server | "Cloud VPS 6 (2026)", region EU, `13.140.173.48`. Ordered with a Linux image (the panel showed user `root`); the owner then installed Windows on it himself, replacing Linux (his words, 2026-11-06). Edition and licence unknown: a VPS ordered with Linux carries no Windows licence from Contabo, and that is his call. It sits in the owner's Contabo account; our Contabo adapter did not order it, since its four API values are not set yet (د-١٨, `W-31`) |
+| Server | "Cloud VPS 6 (2026)", region EU, `<the server's address, in Contabo's panel>`. Ordered with a Linux image (the panel showed user `root`); the owner then installed Windows on it himself, replacing Linux (his words, 2026-11-06). Edition and licence unknown: a VPS ordered with Linux carries no Windows licence from Contabo, and that is his call. It sits in the owner's Contabo account; our Contabo adapter did not order it, since its four API values are not set yet (د-١٨, `W-31`) |
 | Ports | Measured 2026-11-06 09:18 UTC from the owner's line: 22 answers `OpenSSH_for_Windows_10.4 Win32-OpenSSH-GitHub` (methods publickey, password, keyboard-interactive); 3389 (RDP) accepts TCP; 5678 times out. Whether 22 and 3389 are open to the whole internet or only to his address is unknown, because the probe ran from his line |
 | Access | There is no `root` on Windows, which is why every root password and key attempt was refused (`ME-74`, `ME-75`). The agent's key (§3) is not on the server. His Windows account was locked when he tried RDP at 00:11:03 UTC on 2026-11-06 (`0xd07`, too many logon attempts; who made them is unknown; `SEC-49`) |
-| The way in (د-٣٠; guidance given, not confirmed done) | 1) Contabo's network firewall allows TCP 3389 and 22 from his address only, attached to `vmi3719217` (his panel shows NETWORK → Firewall; Contabo's help calls it Network Services → Firewall). A public RDP port draws password-guessing bots that lock the account. 2) The lockout: wait it out (a Windows default is often about 10 minutes; not verified on this server) or use Contabo's VNC console (VNC Control on the VPS: enable, reboot, set a VNC password, connect with TightVNC or RealVNC; whether a console logon escapes the lockout is not verified). 3) In an elevated PowerShell, append the agent's public key to `C:\ProgramData\ssh\administrators_authorized_keys` (an administrator's key goes there, not in `~/.ssh/authorized_keys`), then `icacls` it with `/inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"`, because Windows ignores the file when others can write it. 4) He sends the Windows username only (probably `Administrator`; not verified). Contabo's "Reset Credentials" is meant for Contabo's own images and likely does not apply to his install (inference) |
+| The way in (د-٣٠; guidance given, not confirmed done) | 1) Contabo's network firewall allows TCP 3389 and 22 from his address only, attached to `<contabo-server>` (his panel shows NETWORK → Firewall; Contabo's help calls it Network Services → Firewall). A public RDP port draws password-guessing bots that lock the account. 2) The lockout: wait it out (a Windows default is often about 10 minutes; not verified on this server) or use Contabo's VNC console (VNC Control on the VPS: enable, reboot, set a VNC password, connect with TightVNC or RealVNC; whether a console logon escapes the lockout is not verified). 3) In an elevated PowerShell, append the agent's public key to `C:\ProgramData\ssh\administrators_authorized_keys` (an administrator's key goes there, not in `~/.ssh/authorized_keys`), then `icacls` it with `/inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"`, because Windows ignores the file when others can write it. 4) He sends the Windows username only (probably `Administrator`; not verified). Contabo's "Reset Credentials" is meant for Contabo's own images and likely does not apply to his install (inference) |
 | After the key works (the agent) | Turn off password SSH. Install Tailscale (he bought Tailscale Business for one year on 2026-11-05) and have him approve the device once from the link; then close 22 and 3389 to the internet. Install n8n natively on Windows as on AWS (`W-35`: n8n warns that native installs are deprecated, and customer servers are meant to be Linux + Docker; he kept Windows), cloudflared, and a new Tunnel `customer-zero` on Support@ with ingress `n8n-zero.uwumat9.com → http://localhost:5678`. Send him the Tunnel id for the CNAME (د-٢٨). Check `https://n8n-zero.uwumat9.com/healthz` and the `Manual N8N` card. Likely, though no register records it: a new n8n owner account and API key on this n8n (his, as on AWS), then "Replace key" on the card (ADR-071). The n8n settings that worked on AWS: `N8N_HOST`, `WEBHOOK_URL`, `N8N_PROTOCOL=https`, a secure cookie, `N8N_PROXY_HOPS=1` |
 | `n8n-zero.uwumat9.com` | NXDOMAIN (2026-11-05 20:19 UTC and 2026-11-06 09:48 UTC). Its old CNAME pointed at the Tunnel on the old account, and a `cfargotunnel.com` target serves DNS records on its own account only. `Manual N8N` read error at its check of 2026-11-04 23:16 UTC (`INF-13`, high) |
 
@@ -936,7 +936,7 @@ The owner's EC2 instance played customer zero: Windows Server 2025 Datacenter, `
   about $2.70 (a single IP may cost about $4). **Backup:** Oxylabs Dedicated ISP Germany ($3.30 per IP;
   self-service purchases are non-refundable). **Before paying** (د-٣١): written support answers on the
   exact price, prior assignment, the ISP and ASN, YouTube under the AUP (IPRoyal §3.2–3.3) and extending
-  24 h to 30 days with the same IP. Access by IP allow-list of `13.140.173.48`, never a proxy password.
+  24 h to 30 days with the same IP. Access by IP allow-list of `<the server's address, in Contabo's panel>`, never a proxy password.
 - **Acceptance, from the engine server, within the refund window and under 400 MB:** the ASN, the
   reputation, YouTube. The command-level steps live only in the research run's output, outside the repo,
   in Linux commands (`iptables` counters, `dig`, `whois`, `jq`, `/usr/bin/time`, `sed`);
@@ -976,7 +976,7 @@ The owner's EC2 instance played customer zero: Windows Server 2025 Datacenter, `
    Tunnel before the key, so د-٢٨ can run beside د-٣٠, was suggested by the 2026-11-05 sweep and not
    taken: د-٣٠ keeps the Tunnel after the key.
 4. **The ISP address:** write the Windows acceptance steps → د-٣١ (support's written answers, then his
-   purchase by card with `13.140.173.48` allow-listed) → the acceptance test from the Contabo server
+   purchase by card with `<the server's address, in Contabo's panel>` allow-listed) → the acceptance test from the Contabo server
    within 24 h and under 400 MB → extend to 30 days with auto-renew, or ask for the replacement or the
    refund inside 24 h.
 5. **`content-repost` v1:** draft the spec and its open questions, then a grilling session with the owner
