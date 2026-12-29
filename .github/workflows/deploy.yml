@@ -1,14 +1,9 @@
 name: Deploy
 
 # Production deploys happen HERE, from a commit on `main` — never from someone's
-# working tree (ADR-059). Two reasons, both learned the hard way:
-#   · what is live used to be "whatever was on the owner's disk when he ran
-#     cf:deploy", committed or not (ISSUES §3 "النشر");
-#   · the cloud sandbox this project is maintained from cannot reach Google Fonts,
-#     so a bundle built there carries mocked font files and must never be shipped
-#     (ISSUES §3 "next/font").
-# A GitHub runner has neither problem, and every deploy is then a commit hash the
-# repository can point at.
+# working tree (ADR-059). What is live used to be "whatever was on the owner's disk
+# when he ran cf:deploy", committed or not (ISSUES §3 "النشر"). Built on a GitHub
+# runner, every deploy is a commit hash the repository can point at.
 #
 # MANUAL ON PURPOSE. `workflow_dispatch` only, with a typed confirmation — a push
 # never deploys by itself. The constitution says ask before touching production;

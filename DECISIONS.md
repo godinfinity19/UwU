@@ -6197,3 +6197,27 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     a pull request from outside cannot write the cache of `main`.
 - Consequences: if the repository is made private again, minutes are counted again and ADR-243's rules come back with them.
   Two switches of GitHub's own, Secret scanning and Push protection, are the owner's to turn on (`OWNER_TASKS` د-٧٩).
+
+## ADR-246: the product's face is two files in the tree, and no build asks anybody for a font
+
+- Date: 2026-12-29. Status: accepted.
+- Context: `next/font/google` asks Google for the font at every build. Eight answers of 240 measured here named the files
+  without an ending, on which Next.js's loader stops the build (`52596070801`; the same code in 15.5.29 and 15.5.31): about
+  one build in thirty for a reason that is not ours. No published page was found that names the fault.
+- Decision:
+  1. **Rubik's two files stand in `app/src/app/fonts/` with their licence** (SIL Open Font License 1.1, which allows it):
+     Google's own cuts of version 31, the very files the builds took, 32 KB for the Arabic and 35 KB for the Latin.
+  2. **They are read with `next/font/local`, a family for each script,** each with the letters Google gives it, joined
+     under `--font-ar` in `globals.css`, with one stand-in after both that has the measures the site had before.
+  3. **A test fails when anything imports `next/font/google`** (`rubik.test.ts`).
+- Rejected:
+  - **Trying the build again when it stops:** a gate that is started until it is green hides the next real fault.
+  - **Google's answers kept in the runner's cache:** the cache is empty after seven days without a run, and the first build
+    asks again.
+  - **One file for both scripts, cut by us:** a phone that reads English would load the Arabic letters too, and the file
+    would be nobody's published release.
+  - **The stand-in `next/font/local` makes by itself:** it measures the lightest weight of a variable file, so it would be
+    2 % narrower than the words it holds the place of.
+- Consequences: a new release of Rubik is taken by hand, when somebody wants it. A machine without a way to Google builds
+  the site as GitHub does, so the mocked font of the sandbox is gone. The look is the same: all 1,077 lines of words
+  of four pages, in both languages, have the width and height they have on the live site, to a tenth of a pixel.

@@ -10,7 +10,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
-> **What is live (2026-12-26, 10:05 UTC).** Both hosts run `e44c0096` (PR 160; Deploy `51929565492`, 19 min 32 s, all
+> **What is live (2026-12-29, 20:15 UTC).** Both hosts run `58f30d5a` (PR 172; Deploy `52599524788`, 13 min 29 s, all twelve
+> jobs green, on GitHub's free machines): the public site since 19:58 from Cloudflare, the dashboard and the API since 20:03
+> from our own server, swapped in 12 s (83 asks meanwhile, none wrong). It carries PRs 163 to 172, so `CL-350` to `CL-352`, `CL-354`,
+> `CL-356`, `CL-359`, `CL-361` and the link in the one field (ADR-239) are live. Media 0.21.0, its workflow and n8n's two settings
+> are on both engines since 19:15, and the new copies take no file of a run (`W-184`, `SEC-61`); the first whole run on it, 20:08 to
+> 20:14, made three clips in 5 min 56 s, published nothing and left no file in the engine. After the Deploy, in a browser: 48 looks at the
+> pages open without a sign-in on both hosts, both languages, wide and phone, no finding; 150 loads of the sign-in pages with a
+> file held back, none drawn twice (`W-309`); a tab from the release before opened itself again once; no new production error at the
+> tracker. Not checked: a signed-in page, a real link in the field, and a file sent through the page. Merged later and not live: the
+> font kept in the tree (`CL-362`).
+>
+> **Before it (2026-12-26, 10:05 UTC).** Both hosts ran `e44c0096` (PR 160; Deploy `51929565492`, 19 min 32 s, all
 > twelve jobs green): the public site since 09:59 from Cloudflare, the dashboard and the API since 10:01 from our own
 > server, swapped in 12 s with the dashboard never away (78 asks meanwhile, none wrong). `CL-348` proved itself there:
 > the row of the first real video, left as `running` on purpose, ended by itself about half a minute after the swap, with
@@ -18,13 +29,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > After the swap: twenty looks at the dashboard in a browser, both languages, wide and phone, no finding, and no new
 > error at the tracker. Not checked: a person's fresh sign-in, a signed-in page on the live data after `0046` and `0056`,
 > the same video through the page with a file sent from a computer, and how long a whole restart of the server takes now.
-> **Nothing has been released since:** the Deploy of `dee656b5` (PR 163, `51943319862`) stopped before publishing, at
-> 12:04 UTC, on one page of its checks (`BUG-126`). So `CL-350`, `CL-351` and the mend of that page, `CL-352`, are not live.
-> On 27 December PRs 164 to 167 were merged into `main` at the owner's word, without `ci.yml` (`INF-45`); none of it is live either.
-> **On the server since (2026-12-29, 19:15 UTC):** media 0.21.0 with its workflow and n8n's two settings on both engines, each away
-> for 15 seconds, and the new copies, which take no file of a run (`W-184`, `SEC-61`). No real video has gone through it yet.
-> On 28 December the Deploy's gates were run on the machine: one fault was found and mended (`BUG-128`, PR 170), and all six
-> shares of the UI checks pass on the mended build. Not live.
+> Nothing was released between it and 29 December: the Deploy of `dee656b5` (PR 163, `51943319862`) stopped before publishing on one
+> page of its checks (`BUG-126`), and from that afternoon to 29 December GitHub started no job (`INF-45`).
 >
 > **Before it (2026-12-26, 09:25 UTC).** Both hosts ran `852263cc` (PR 159; Deploy `51924783478`, 20 min 53 s, all
 > jobs green): the public site since 09:17 from Cloudflare, the dashboard and the API since 09:19 from our own server,
@@ -98,8 +104,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ### Added
 - **A video can be named before its file: by its YouTube link in the one field, or by a button on the channel's list
-  (ADR-239, `PRD-58`, 2026-12-26).** On the branch `claude/link-and-button`, approved by the owner as previewed; not merged,
-  not live. A pasted link only names a video. YouTube is asked whose it is, with the sign-in of a channel the workspace
+  (ADR-239, `PRD-58`, 2026-12-26).** Approved by the owner as previewed. A pasted link only names a video. YouTube is asked whose it is, with the sign-in of a channel the workspace
   connected, and one on no connected channel is refused with the reason. Each listed video that can be made has a button
   that takes it to the same field. Either way the video then waits there for its own file, which is held to that one
   video, also when the file arrives while its link is still being read; nothing is downloaded from YouTube. The privacy
@@ -115,9 +120,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 ### Changed
 - **The privacy page says what a run that fails leaves on the engine (`PRD-77` → `CL-361`, 2026-12-29).** One sentence in both
   languages, approved by the owner on 27 December: its record for up to 14 days, with the error and the clips' short texts, and
-  not the video, its sound, its transcript or a picture from it. True since media 0.21.0 is on both engines; not live yet.
+  not the video, its sound, its transcript or a picture from it. True since media 0.21.0 is on both engines.
 - **Next.js is 15.5.31, the patch release of 15 December (`SEC-60` → `CL-359`, 2026-12-29).** The lockfile changes in Next's own
-  packages alone, and its signatures were checked. Not live yet.
+  packages alone, and its signatures were checked.
 - **The repository is public by the owner's choice, and the tree is written for that (ADR-245, 2026-12-29).** `ci.yml` and `ui.yml` ask
   for `contents: read` and nothing else, as the Deploy and the Switch did; no file names a server of ours; two tests hold both. GitHub's
   machines are free for it, and run jobs again (`INF-45` → `CL-360`).
@@ -141,6 +146,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ### Fixed
 
+- **A build no longer asks Google for the font (`W-372` → `CL-362`, ADR-246, 2026-12-29; not live).** About three answers in a
+  hundred stopped it. Rubik's two files are in the tree with their licence, and the pages look as they did.
 - **A test of the engines' copies passed on one machine and would have stopped the first Deploy (`ME-420`, 2026-12-29).** Ubuntu builds
   SQLite to wipe deleted bytes, GitHub's machines included, so the test now asks for the engine's way by name.
 - **The Processing page was drawn twice for a reader whose clock is not the server's, when a publication waited for its
@@ -150,7 +157,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   show one, and a sentence that names it waits whole; the lint refuses another way. The Deploy's own checks could not
   see it, since their browser kept the runner's zone, which is the server's: every context of the UI gate now opens in a
   zone five and a half hours from UTC (`scripts/ui-check-reader.mjs`). Found by running the Deploy's gates in a sandbox
-  whose clock is Cairo's. Not live.
+  whose clock is Cairo's.
 - **A test of the daily report would have stopped the first Deploy after the next Node 22 release (`BUG-127` → `CL-355`).** It
   held 1 November 2026 in Havana to 25 hours, which the zone rules inside Node 22.24.0 (2026e) say and the newer ones (2026f) do
   not. It now holds a change that has passed, 2 November 2025, and is green under both. No product code changed.
@@ -159,7 +166,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   its video's title and channel at 29 days; a copy of the database lives for up to five days more, so the last of it left
   on the 34th. The ages are 20 and 24 now, with the copies' life as one number that the tests hold against the script
   that keeps them and against the privacy policy's sentence. In History a run is named by its file, or by its date, five
-  days sooner than before. Not live yet.
+  days sooner than before.
 - **A failed run no longer keeps your sound or transcript in n8n** (`W-184`, `W-306` → `CL-353`, ADR-241, 2026-12-26). On the
   branch `claude/failed-run-sound`; not merged, and installed on no engine, so today a failed run still does. For 14 days it
   kept the sound of your video, what was said in it, each clip's sound and captions, a picture from it and the painted

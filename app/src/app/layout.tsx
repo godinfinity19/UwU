@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from 'next'
-import { Rubik } from 'next/font/google'
 import { headers } from 'next/headers'
 import Script from 'next/script'
 import { SITE_META } from '@/app/_site/content'
 import { OPEN_GRAPH_BASE, SITE_NAME, TWITTER_BASE } from '@/app/_site/metadata'
+import { RUBIK_CLASS } from '@/app/fonts/rubik'
 import { MascotProvider } from '@/components/uwu/useMascot'
 import { errorReportingSettings } from '@/lib/env'
 import { DEFAULT_LOCALE } from '@/lib/i18n'
@@ -12,35 +12,6 @@ import { ERROR_REPORTING_META, readDsn } from '@/lib/observability/error-reporti
 import { PrefsProvider } from '@/lib/prefs'
 import { SITE_ORIGIN } from '@/lib/seo/crawlers'
 import './globals.css'
-
-/**
- * ONE face for the entire product: Rubik, both scripts (ADR-147, the owner's
- * choice on 2026-12-04 of a soft face for English and Arabic alike; IBM Plex
- * Sans Arabic before it). Its rounded corners are the softness; its Arabic and
- * its Latin were drawn as one family, so a line that mixes them keeps one
- * colour and one height.
- *
- * `latin` is in the subset list and is not optional. Loaded with `['arabic']`
- * alone, next/font emits a `unicode-range` covering Arabic only — so every Latin
- * letter and every digit falls straight past this font to whatever the OS
- * offers, and the product ends up in two typefaces while appearing to declare
- * one. The family does carry a full Latin set; it just has to be asked for.
- *
- * 400/500/600/700 are the weights the type ladder uses: `font-semibold` is a
- * real 600 for headings, and 700 because every KPI number is `font-bold`.
- * The variable keeps its old name, `--font-ar`, which the Tailwind families
- * and `globals.css` read.
- *
- * next/font self-hosts under /_next/static/media/, which the live CSP already
- * permits via `font-src 'self'` — so this needs no CSP edit, and the request to
- * fonts.googleapis.com disappears.
- */
-const arabic = Rubik({
-  subsets: ['arabic', 'latin'],
-  display: 'swap',
-  variable: '--font-ar',
-  weight: ['400', '500', '600', '700'],
-})
 
 /**
  * The defaults every page starts from. Each public page replaces the title,
@@ -78,7 +49,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const errorDsn = readDsn(reporting.dsn)
 
   return (
-    <html lang="en" dir="ltr" className={arabic.variable} suppressHydrationWarning>
+    <html lang="en" dir="ltr" className={RUBIK_CLASS} suppressHydrationWarning>
       <head>
         {/* The browser's error reporting (ADR-130): `instrumentation-client.ts` reads this tag; without it the page loads none of the SDK. */}
         {errorDsn ? (

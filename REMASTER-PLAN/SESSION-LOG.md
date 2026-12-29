@@ -25982,3 +25982,67 @@ entries:
     evidence: >-
       ISSUES.md, W-184 and CL-361.
 ```
+
+## 2026-12-29 · claude/after-the-release · the release of everything finished, and the font in the tree
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The two files of Rubik that every build fetched from Google are kept in the tree, with their licence, and read as local fonts
+      (ADR-246).
+    why: >-
+      Eight of 240 answers named the files in a way Next.js cannot read, and the build stops on it. A step that asks a stranger at
+      every release makes the release wait for the stranger, and trying again until it is green would hide a real fault.
+    evidence: >-
+      Run 52596070801; a whole build with every way out of the machine shut; 1,077 lines of words of four pages, English and
+      Arabic, of the same width and height as on the live site.
+  - kind: rejected
+    what: >-
+      The stand-in face that next/font makes by itself for a local file.
+    why: >-
+      It measures the lightest weight of a variable file. The words would be drawn 2 percent narrower until the face arrives, and move
+      when it does. The one the site had is written in globals.css instead, after both files.
+    evidence: >-
+      The size-adjust of the live site's stylesheet is 104.98 percent, and of a build with the automatic one 102.64.
+  - kind: measurement
+    what: >-
+      The first Deploy on the open repository took 13 minutes and 29 seconds, all twelve jobs green, and cost nothing.
+    why: >-
+      The one before it, on 26 December, took 19 minutes and 32 seconds and was paid for by the minute. It is also the first Deploy that
+      ended since then.
+    evidence: >-
+      Run 52599524788, 19:44:56 to 19:58:26 UTC; /api/health of both hosts names 58f30d5a, our own server since 20:03:17.
+  - kind: measurement
+    what: >-
+      A page left open over this release opened itself again, once, and said so.
+    why: >-
+      CL-351 had been tried on our copies only. A person who comes back to an old tab no longer meets a dead end at the first press; at
+      a second press the page says that it is from an earlier version and asks for the reload, so it cannot go round.
+    evidence: >-
+      A browser on the live sign-in page with an action of the old build, 20:06 UTC.
+```
+
+## 2026-12-29 · claude/after-the-release · the first whole run on media 0.21.0
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The first real video on media 0.21.0 gave three clips in 5 minutes and 56 seconds and left no file in the engine (W-184).
+    why: >-
+      The version exists so that a run leaves nothing of a customer's video behind. Until now that was shown by the contract tests and
+      on two runs failed on purpose, not on an engine that serves.
+    evidence: >-
+      The server thread's report, run c890677b on the review engine, 20:08 to 20:14 UTC. Hearing 21 s, cutting 17, words 4,
+      framing 24, render 204, check 7; memory at most 3 GB of 11.7; two minutes later neither a file nor a record of the run.
+  - kind: decision
+    what: >-
+      The misspelt caption words get a row of their own (W-373), with a measurement before any correction.
+    why: >-
+      Two real runs three days apart showed them, and a viewer reads them on the finished clip. No figure says how many words are
+      wrong, so a correction step built now could not be judged.
+    evidence: >-
+      The word for reading, burned with a kaf in place of its qaf, in a clip of run c890677b; no step of the media service
+      changes a heard word (clips/captions.py says so at its head).
+```
