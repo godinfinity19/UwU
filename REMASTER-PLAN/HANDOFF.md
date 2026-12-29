@@ -6,8 +6,9 @@
 >   27 December (PRs 164 to 167), each with a merge commit.
 > - **Nothing blocks the Deploy.** The owner opened the repository on 28 December and leaves it open, so GitHub's standard machines are
 >   free for it: `ci.yml` ran whole on `claude/open-repository` on 29 December, after three days of refused jobs (`INF-45` →
->   `CL-360`). Its first run (`52593256242`) stopped on one test of ours, about the Next.js of that branch (`ME-421`), mended; the
->   run on the mended branch is `52596070801`. The Switch workflow, the quick way back of the API, runs on
+>   `CL-360`). Its first run (`52593256242`) stopped on one test of ours, about the Next.js of that branch (`ME-421`), mended; in the
+>   second (`52596070801`) every test passed and the build stopped on an odd answer of Google Fonts, about three in a hundred
+>   (`W-372`: run the job that stopped again). The Switch workflow, the quick way back of the API, runs on
 >   the same machines and has not been tried since. Never deploy by hand; no machine of ours takes a job of this repository (ADR-245).
 > - **Everything here is read by strangers:** `CLAUDE.md` §8 says what never goes into a file, a commit, a pull request or a log.
 > - **Who writes:** since 29 December, 17:57 Cairo, the owner has the work in one place again, and that seat pushes, merges and
