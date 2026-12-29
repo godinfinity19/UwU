@@ -110,6 +110,9 @@ POST /v1/runs/<id>/steps/<stage>  { "resumeUrl", "try": 1-6, "last": true | fals
                                                             a stepped run's next stage, asked for: 202 { "runId", "step", "status" },
                                                             200 when that try was asked for before (n8n's retries start nothing twice)
 POST /v1/runs/<id>/abandon        {}                        a stepped run let go: it fails at its next gate and wakes nobody
+POST /v1/runs/<id>/cancel         {}                        a run stopped at a person's word: 200 { "runId", "status" } once it has ended,
+                                                            202 { "runId", "status": "stopping" } while its work comes to a stop;
+                                                            404 `not-found`, 409 `ended` for one that had ended before
 GET  /v1/runs/<id>                                          where the run is; once ended, its result (after a restart too).
                                                             <id> is the run's id, or the key it was started under
 GET  /v1/files/<id>/<name>                                  a file an ended run made: clip-<n>.mp4, its poster clip-<n>.jpg,
@@ -151,6 +154,15 @@ since their workflow asks a model for something first: the `pick` of an owner's 
 (1,004 s when every request takes its whole limit), and every `store`, before which the thumbnails are designed and painted
 (724 s). The one longer wait is for an owner's file (below). A stepped run keeps its turn while it waits at a gate, so runs
 are still worked one at a time and whole.
+
+**A run stopped at a person's word (since 0.22.0, ADR-248).** `/cancel` ends a run that is still in the line at once, and
+one under way at the next thing it does: its next gate, its next word on how far it is, or the wait it is in. An encode
+is stopped where it is; a clip whose words are being read, or whose presenter is looked for, is finished first and no
+other is begun. The run says `"stopping": true` until it has ended. It ends
+`cancelled`, never `failed`, with no error and an empty result, and everything it made is removed: its clips, its scratch,
+its owner's file. A clip kept before the stop is not handed out after it. The workflow's last wait is woken with
+`"outcome": "cancelled", "ended": true`, and a stage asked for afterwards is refused `ended`. The word is kept with the
+run, so a restart in between ends it `cancelled` too. Asking twice is one stop.
 
 **Waiting for an owner's file (since 0.15.0).** The workflow of an `owner-file` run registers its waiting address at
 `POST /v1/intake/<id>/wait` and waits at `File sent` while the file's stretches arrive at `POST /v1/intake/<id>`. With a

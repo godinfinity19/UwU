@@ -40,9 +40,10 @@ import shutil
 import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Callable, Mapping
+from typing import Callable, Iterator, Mapping
 
 from ..asking import Send
 from ..clips import captions, clock, edl, framing, hook, inspect, media, pick, poster, render, thumb, timeline, voice, youtube
@@ -263,9 +264,20 @@ def _in_turn(work: Work, stage_id: str, alive: list[Clip], step: Step) -> None:
         progress(1.0)
 
 
+@contextmanager
+def _lanes(count: int, name: str) -> Iterator[ThreadPoolExecutor]:
+    """`count` pieces of work at a time. Left by a stop, what is under way is finished and nothing in line is begun."""
+    with ThreadPoolExecutor(max_workers=count, thread_name_prefix=name) as pool:
+        try:
+            yield pool
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
+
+
 def _side_by_side(work: Work, stage_id: str, alive: list[Clip], step: Step, at_once: int) -> None:
     """`at_once` clips at a time. The stage's share is the clips that have finished: a step is not asked how far it is."""
-    with ThreadPoolExecutor(max_workers=at_once, thread_name_prefix=f'clip-{stage_id}') as pool:
+    with _lanes(at_once, f'clip-{stage_id}') as pool:
         asked = {pool.submit(step, clip, lambda fraction: None): clip for clip in alive}
         for done, future in enumerate(as_completed(asked), start=1):
             try:
@@ -393,7 +405,7 @@ class Clips:
                 clip.fetch_tries = 1
             wanted = [(clip, False, clip.folder / 'section.mkv', youtube.section_picture(lines)) for clip in clips]
             wanted += [(clip, True, clip.folder / SMALL / 'section.mkv', youtube.SMALL_PICTURE) for clip in clips]
-            with ThreadPoolExecutor(max_workers=FETCHED_AT_ONCE) as pool:
+            with _lanes(FETCHED_AT_ONCE, 'fetch') as pool:
                 asked = {}
                 for clip, small, target, picture in wanted:
                     asked[pool.submit(youtube.fetch_section, video, clip.file_start, clip.file_end, target, self._proxy,

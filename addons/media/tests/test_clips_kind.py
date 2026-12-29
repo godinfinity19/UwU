@@ -20,7 +20,7 @@ from uwu_media.clips.edl import Interval
 from uwu_media.clips.timeline import Timeline
 from uwu_media.kinds import clips as kind
 from uwu_media.progress import Plan
-from uwu_media.runs import Failed, Run, Work
+from uwu_media.runs import Cancelled, Failed, Run, Work
 from uwu_media.sending import Answer
 from uwu_media.steps import Steps as Gates
 
@@ -342,6 +342,24 @@ class ClipsKindTest(unittest.TestCase):
         with self.assertRaises(Failed) as failed:
             clips.do(work)
         self.assertEqual((failed.exception.code, run.plan.stopped_in()), ('proxy-unreadable', 'frame'))
+
+    def test_a_light_stage_stopped_half_way_begins_none_of_the_clips_still_in_line(self):
+        told, begun = threading.Event(), []
+
+        def stop(_share):
+            told.set()
+            raise Cancelled()
+
+        def step(clip, _progress):
+            begun.append(clip.n)
+            if clip.n > 1:  # at work while the stop comes: it is finished, and nothing after it is begun
+                told.wait(5)
+                time.sleep(0.05)
+
+        clips = [SimpleNamespace(n=n) for n in range(1, 7)]
+        with self.assertRaises(Cancelled):
+            kind._side_by_side(SimpleNamespace(at=stop), 'frame', clips, step, 1)
+        self.assertEqual(begun, [1, 2])
 
     def test_a_clip_that_fails_is_dropped_and_the_others_go_on(self):
         clips, run, folder, work = self.start(Steps(fail={('render', 2): 'ffmpeg-stopped'}))

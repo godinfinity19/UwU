@@ -10,6 +10,7 @@
     GET  /v1/runs/<id>                   where a run is, asked about by its id or by the key it was started under
     POST /v1/runs/<id>/steps/<stage>     a stepped run's next stage, and the wait its end wakes (ADR-163)
     POST /v1/runs/<id>/abandon           let a stepped run go: its workflow failed
+    POST /v1/runs/<id>/cancel            stop a run at a person's word, by its id or its start key
     GET  /v1/files/<id>/<name>           a file an ended run made: `clip-<n>.mp4` or its poster `clip-<n>.jpg`
     GET  /v1/runs/<id>/lent/<name>       a file a run lends while it is worked: a clip's sound `clip-<n>-sound.ogg`,
                                          its lines `clip-<n>-words.json`, a frame of it `clip-<n>-frame.jpg` (ADR-166),
@@ -55,7 +56,7 @@ from .asking import Send, ask
 from .engine import KEY_HEADER, is_waiting_address
 from .handover import Handovers, export_of
 from .intake import STEP, STRETCH_MAX_BYTES, Intake, out_of_time
-from .runs import HANDED_MAX_BYTES, Refused, Runs
+from .runs import FINISHED, HANDED_MAX_BYTES, Refused, Runs
 from .sending import send_form
 
 MAX_BODY_BYTES = 64 * 1024
@@ -66,6 +67,7 @@ asked of the model together, each held for the minutes its answer takes (`asking
 engine's other calls."""
 RUN_PATH = re.compile(r'^/v1/runs/([A-Za-z0-9_-]{1,64})$')
 STEP_PATH = re.compile(r'/v1/runs/([A-Za-z0-9_-]{1,64})/steps/([a-z][a-z0-9-]{0,31})')
+CANCEL_PATH = re.compile(r'/v1/runs/([A-Za-z0-9_-]{1,64})/cancel')
 ABANDON_PATH = re.compile(r'/v1/runs/([A-Za-z0-9_-]{1,64})/abandon')
 ASK_PATH = re.compile(r'/v1/runs/([A-Za-z0-9_-]{1,64})/ask')
 FILE_PATH = re.compile(r'^/v1/files/([A-Za-z0-9_-]{1,64})/([a-z0-9.-]{1,32})$')
@@ -261,10 +263,23 @@ class Handler(BaseHTTPRequestHandler):
         letting_go = ABANDON_PATH.fullmatch(self.path)
         if letting_go:
             return lambda body: (200, {'runId': runs.abandon(letting_go.group(1)).id, 'abandoned': True})
+        stopping = CANCEL_PATH.fullmatch(self.path)
+        if stopping:
+            return lambda body: self._cancel(stopping.group(1))
         waiting = INTAKE_WAIT_PATH.fullmatch(self.path)
         if waiting and self.server.intake is not None:
             return lambda body: self._wait_for_file(waiting.group(1), body)
         return None
+
+    def _cancel(self, run_id: str) -> tuple[int, dict[str, object]]:
+        """Stop a run (`Runs.cancel`): 200 once it has ended, 202 while the work it is at comes to a stop."""
+        run = self.server.runs.cancel(run_id)
+        if run.status not in FINISHED:
+            return 202, {'runId': run.id, 'status': 'stopping'}
+        # A run stopped in the line never began the work that lets its owner's file go.
+        if self.server.intake is not None:
+            self.server.intake.let_go(run.id)
+        return 200, {'runId': run.id, 'status': run.status}
 
     def _hand(self, run_id: str, name: str) -> None:
         """Keep what a stepped run's workflow handed it (`Runs.hand`), the body read whole: its shape is the run's to read."""

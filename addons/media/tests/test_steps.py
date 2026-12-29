@@ -1,6 +1,7 @@
 """A stepped run (ADR-163): the engine's workflow asks for each stage in turn, and each stage wakes that stage's own
 Wait node when it ends. The run's heavy state stays here; the workflow decides whether it goes on."""
 
+import io
 import json
 import tempfile
 import threading
@@ -16,6 +17,7 @@ from tests.run_lifetime import ClosingRuns, release
 from uwu_media import runs as runs_module
 from uwu_media.api import Server
 from uwu_media.engine import KEY_HEADER, ResumeError, is_waiting_address, resume_target
+from uwu_media.intake import Intake
 from uwu_media.progress import Stage
 from uwu_media.reporting import EventLog
 from uwu_media.runs import Failed, Refused, Run, Work
@@ -85,7 +87,9 @@ def opening(run_id: str = '41', stepped: object = True) -> dict[str, object]:
                                      'resumeUrl': waiting(run_id)}, 'input': {}, 'stepped': stepped}
 
 
-class SteppedRunsTest(unittest.TestCase):
+class SteppedService(unittest.TestCase):
+    """A service with one stepped kind, what it woke and what it ended. No test of its own."""
+
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -124,6 +128,8 @@ class SteppedRunsTest(unittest.TestCase):
             self.assertTrue(self.turn.wait_for(lambda: len(self.ended) >= count, 5), 'the run did not end')
         return self.ended[-1]
 
+
+class SteppedRunsTest(SteppedService):
     def test_no_stage_starts_until_the_workflow_asks_for_it(self) -> None:
         self.runs.accept(opening())
         self.assertFalse(self.kind.in_render.wait(0.3))
@@ -544,9 +550,10 @@ class StepAddressesTest(unittest.TestCase):
     def setUp(self) -> None:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
+        self.home = Path(folder.name)
         self.kind = Three()
         self.kind.hold.clear()
-        runs = ClosingRuns(Path(folder.name), {'three': self.kind}, lambda run: None, lambda run: None)
+        runs = ClosingRuns(self.home, {'three': self.kind}, lambda run: None, lambda run: None)
         runs.start()
         self.addCleanup(release, runs, '41')
         self.addCleanup(self.kind.hold.set)
@@ -619,6 +626,28 @@ class StepAddressesTest(unittest.TestCase):
         self.assertEqual(self.call('/v1/runs/41/abandon', {}), (200, {'runId': '41', 'abandoned': True}))
         self.assertEqual(self.call('/v1/runs/9/abandon', {}), (404, {'error': 'not-found'}))
         self.assertEqual(declared(self.server, '/v1/runs/41/abandon', 2, key=None), (401, {'error': 'unauthorized'}))
+
+
+    def test_a_run_is_stopped_through_its_own_address(self) -> None:
+        self.call('/v1/runs', opening())
+        self.assertIn(self.call('/v1/runs/41/cancel', {}), ((202, {'runId': '41', 'status': 'stopping'}),
+                                                           (200, {'runId': '41', 'status': 'cancelled'})))
+        until = time.monotonic() + 5
+        while self.call('/v1/runs/41/cancel', {})[0] == 202 and time.monotonic() < until:
+            time.sleep(0.01)
+        self.assertEqual(self.call('/v1/runs/41/cancel', {}), (200, {'runId': '41', 'status': 'cancelled'}))
+        self.assertEqual(self.call('/v1/runs/9/cancel', {}), (404, {'error': 'not-found'}))
+        self.assertEqual(declared(self.server, '/v1/runs/41/cancel', 2, key=None), (401, {'error': 'unauthorized'}))
+
+    def test_a_run_stopped_in_the_line_leaves_no_file_of_its_owner(self) -> None:
+        self.server.intake = Intake(self.home, wake=lambda *_: None)
+        self.call('/v1/runs', opening())
+        self.call('/v1/runs', opening('42'))
+        self.server.intake.receive('42', 0, 4, io.BytesIO(b'clip').read, 4)
+        kept = self.home / 'intake' / '42'
+        self.assertTrue(kept.exists())
+        self.assertEqual(self.call('/v1/runs/42/cancel', {}), (200, {'runId': '42', 'status': 'cancelled'}))
+        self.assertFalse(kept.exists())
 
 
 if __name__ == '__main__':

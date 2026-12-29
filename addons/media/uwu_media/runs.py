@@ -82,7 +82,7 @@ UploadState = tuple[Literal['pending', 'whole'], float] | tuple[Literal['lost'],
 while nobody waits for a file."""
 Patience = Callable[[float | None], UploadState]
 """Asks for that at a moment of the wall clock, or now for None (`intake.Intake.patience`)."""
-FINISHED = ('succeeded', 'failed')
+FINISHED = ('succeeded', 'failed', 'cancelled')
 RESULT = 'result.json'
 """A run's result, written whole as the run ends and before its end is said: a run asked about after a restart is read
 back from its folder, this file and its log's last event."""
@@ -129,6 +129,10 @@ class Failed(Exception):
         self.code = code if ERROR_CODE.fullmatch(code) else 'unexpected'
 
 
+class Cancelled(Exception):
+    """The run was asked to stop (`Runs.cancel`). Not a stage's failure, so nothing that holds a `Failed` holds it."""
+
+
 class Kind(Protocol):
     """One kind of run: how it is planned on this server, and how it is done."""
 
@@ -164,6 +168,9 @@ class Run:
     abandoned_at: float | None = None
     """When its workflow let it go in so many words (`Runs.abandon`), by the wall clock; None when it never did. A run
     let go while in line is judged by how its file stood then, not by how it stands when its turn comes."""
+    cancelled: bool = False
+    """Somebody asked for it to stop (`Runs.cancel`): it ends as `cancelled` at the nearest place its work can stop,
+    whatever that work did meanwhile."""
     last_try: bool = True
     """Whether the try its workflow asked for last is that stage's last: a failure of it is then the run's,
     whatever it failed for. True until a workflow says otherwise, as one older than tries never does."""
@@ -290,22 +297,32 @@ class Work:
         self._say_done(stage_id, (lambda: findings(answer)) if findings else None)
         return answer
 
+    def _heed_cancel(self) -> None:
+        """Stop here when the run was asked to: called wherever its work can stop."""
+        if self._run.cancelled:
+            raise Cancelled()
+
     def _asked_again(self, stage_id: str, word: str) -> bool:
         """Have the workflow ask for the stage's next try, and wait until it has. False when no next try will be
         asked for: the run is not stepped, the try that failed was its last, or the stage has had its tries."""
+        self._heed_cancel()
         run, steps = self._run, self._run.steps
         if steps is None or self._again is None or run.abandoned or run.last_try:
             return False
         following = steps.again(stage_id)
         if following is None:
+            self._heed_cancel()  # its gates were closed by whoever asked it to stop
             return False
         self._again(stage_id, word, following - 1)
-        if steps.wait(stage_id, GATE_SECONDS, following):
+        asked = steps.wait(stage_id, GATE_SECONDS, following)
+        self._heed_cancel()
+        if asked:
             return True
         run.abandoned = True  # the workflow let the run go, or never asked: nothing is woken
         raise Failed('abandoned')
 
     def _wait_turn(self, stage_id: str, patience: Patience | None = None, gates: int = 1) -> None:
+        self._heed_cancel()
         steps, lost = self._run.steps, None
         if steps is None:
             return
@@ -313,6 +330,7 @@ class Work:
             asked = steps.wait(stage_id, GATE_SECONDS * gates)
         else:
             asked, lost = self._outlast(steps, stage_id, patience)
+        self._heed_cancel()  # even when it was asked for: a gate already let through stays open once closed
         if asked:
             return
         if lost is None:
@@ -350,7 +368,8 @@ class Work:
                 return False, 'file-late' if left <= 0 and upload is not None and upload[0] == 'pending' else None
 
     def _say_done(self, stage_id: str, findings: Findings | None) -> None:
-        if self._run.steps is None or self._woke is None or self._run.abandoned or stage_id == self._plan.names()[-1]:
+        if self._run.steps is None or self._woke is None or self._run.abandoned or self._run.cancelled \
+                or stage_id == self._plan.names()[-1]:  # a cancelled run wakes this wait with its end
             return
         try:
             found = findings() if findings else {}
@@ -361,7 +380,9 @@ class Work:
 
     def at(self, fraction: float) -> None:
         """How far the running stage is. Only noted here: the run's beat is the one voice that reports it,
-        so a stage may call this a thousand times a second and the control plane still hears one report a beat."""
+        so a stage may call this a thousand times a second and the control plane still hears one report a beat.
+        A run asked to stop ends here."""
+        self._heed_cancel()
         self._plan.at(fraction)
 
     def skip(self, stage_id: str) -> None:
@@ -436,7 +457,7 @@ def _about(run: Run) -> dict[str, object]:
     """What a run's folder keeps of it (`run.json`), to end it properly if a restart cuts it short. Never what it was asked."""
     return {'id': run.id, 'kind': run.kind, 'workflowId': run.workflow_id, 'workflowName': run.workflow_name,
             'resumeUrl': run.resume_url, 'acceptedAt': run.accepted_at, 'stepped': run.stepped, 'resumeStep': run.resume_step,
-            START: run.start_key}
+            'cancelled': run.cancelled, START: run.start_key}
 
 
 def _about_in(about_file: Path) -> dict[str, object]:
@@ -490,10 +511,12 @@ def _cut_short(
             # a folder written before stepped runs were (0.9.0 and older) is a single run's
             stepped=about.get('stepped') is True,
             resume_step=_step_name(about.get('resumeStep')),
+            cancelled=about.get('cancelled') is True,
         )
     except (OSError, ValueError, LookupError, TypeError, PlanError):
         return None  # a folder that cannot be read is left as it is: there is no run to end
-    run.status, run.error = 'failed', f'{plan.stopped_in() or "run"}: interrupted'
+    run.status, run.error = \
+        ('cancelled', None) if run.cancelled else ('failed', f'{plan.stopped_in() or "run"}: interrupted')
     # its start is the one it reported, so the control plane's record of it does not move
     run.started_at = (_moment(last.get('startedAt')) if last else None) or run.accepted_at
     run.finished_at = time.time()
@@ -730,6 +753,36 @@ class Runs:
             run.steps.close()
         return run
 
+    def cancel(self, run_id: str) -> Run:
+        """Stop a run at a person's word, by its id or by the key it was started under: one still in line ends at once
+        and is never worked; one at work ends as `cancelled` at the nearest place its work can stop (a gate, or its next
+        word on how far it is); what it made goes with it. Asked twice it is answered twice; one that ended otherwise is
+        refused as `ended`."""
+        if not RUN_ID.fullmatch(run_id):
+            raise Refused('not-found')
+        with self._lock:
+            named = self._starts.run_of(run_id)
+            run = self._runs.get(named)
+            if run is None:  # one that ended before this service last started is known by its folder alone
+                raise Refused('ended' if (self._home / 'runs' / named / ENDED).is_file() else 'not-found')
+            if run.cancelled:
+                return run
+            if run.status in FINISHED:
+                raise Refused('ended')
+            in_line = run.status == 'queued'
+            run.cancelled = True
+            if in_line:
+                run.status, run.finished_at = 'cancelled', time.time()  # its turn, when it comes, passes it by
+            self._note(run)  # a restart from here on ends it as cancelled too
+            if run.steps is not None:
+                run.steps.close()
+        if in_line:
+            try:
+                self._end(run, 'cancelled')
+            finally:  # on a thread of its own: waking its workflow may take retries, and whoever asked is waiting
+                threading.Thread(target=self._close, args=(run,), name='cancelled', daemon=True).start()
+        return run
+
     def _note(self, run: Run) -> None:
         """Keep a stepped run's newest wait in its folder, whole or not at all: a restart wakes that wait. One that
         cannot be kept is noted in this service's log; a restart then wakes the wait before it, which no longer waits."""
@@ -849,7 +902,7 @@ class Runs:
                 self._runs[run.id] = run
             self._keep_result(run)
             self._say(run)
-            for left in (WORK, LENT, HANDED):
+            for left in (WORK, LENT, HANDED, *((OUT,) if run.cancelled else ())):
                 shutil.rmtree(self._home / 'runs' / run.id / left, ignore_errors=True)
             self._mark_ended(run.id)
         self._prune()
@@ -863,7 +916,7 @@ class Runs:
 
         A run this service holds in mind is answered from there; one that ended before it last started is read back
         from its folder. The folder is read under the lock a run is taken under, so a run started again under the
-        same id is never read half replaced."""
+        same id is never read half replaced. One asked to stop says `stopping` until it has."""
         if not RUN_ID.fullmatch(run_id):
             return None
         with self._lock:
@@ -871,7 +924,9 @@ class Runs:
             run = self._runs.get(run_id)
             if run is None:
                 return _ended_view(self._home / 'runs' / run_id)
-        return {**run.event(), 'kind': run.kind, 'result': run.result if run.status in FINISHED else {}}
+        ended = run.status in FINISHED
+        return {**run.event(), 'kind': run.kind, 'result': run.result if ended else {},
+                **({'stopping': True} if run.cancelled and not ended else {})}
 
     def finished_file(self, run_id: str, name: str) -> Path | None:
         """A file an ended run made, by its plain name (`clip-2.mp4`, `clip-2.jpg`); None for anything else.
@@ -909,8 +964,11 @@ class Runs:
 
     def _do(self, run: Run) -> None:
         folder = self._home / 'runs' / run.id
+        with self._lock:
+            if run.status != 'queued':
+                return  # it was asked to stop while it was in line, and has ended already
+            run.status, run.started_at = 'running', time.time()
         folder.mkdir(parents=True, exist_ok=True)
-        run.status, run.started_at = 'running', time.time()
         self._say(run)
         stop = threading.Event()
         beat = threading.Thread(target=self._beat, args=(run, stop), name='beat', daemon=True)
@@ -922,6 +980,8 @@ class Runs:
                         lambda step, word, attempt: self._woke_again(run, step, word, attempt))
             result = self._kinds[run.kind].do(work)
             status, error = 'succeeded', None
+        except Cancelled:
+            pass  # `_end` says so, as it does of a run whose work met something else on its way to a stop
         except Failed as failure:
             error = f'{run.plan.stopped_in() or "run"}: {failure.code}'
         except Exception:  # noqa: BLE001 - whatever a stage raises, the run ends as failed and says where
@@ -931,25 +991,32 @@ class Runs:
             stop.set()
             if beat.ident is not None:
                 beat.join()
-            # The beat is silent now, so the end is set in one piece and said once: no event shows a run
-            # ended without its end time, or failed without its error.
-            run.status, run.error, run.result, run.finished_at = status, error, result, time.time()
-            run.given, run.handed = {}, {}  # what was asked for, and handed to its stages, is not kept once the work is over
-            with self._lock:  # after any hand at work, and every later one finds the run ended
-                for left in (LENT, HANDED):
-                    shutil.rmtree(folder / left, ignore_errors=True)  # and nothing it lent, or was handed, outlives it
-            if run.steps is not None:
-                run.steps.close()  # a stage asked for from now on is refused as `ended`; one asked again is known
-            # On disk before it is said: a restart after the end is said finds the result beside the event saying it.
-            self._keep_result(run)
-            self._say(run)
             try:
-                self._mark_ended(run.id)
-                self._forget_old()
+                self._end(run, status, error, result)  # the beat is silent now: nothing speaks over the end
             finally:
                 # Last, so whoever waits for the run finds the rest of its end done. Whatever the bookkeeping meets
                 # still reaches the worker's log, but never leaves the workflow to wait out its whole limit.
                 self._close(run)
+
+    def _end(self, run: Run, status: str, error: str | None = None, result: dict[str, object] | None = None) -> None:
+        """End a run: its end set in one piece, what goes with it removed, its result kept, and its end said once and
+        noted. A run asked to stop ends as cancelled and keeps nothing it made, whatever its work did meanwhile."""
+        folder = self._home / 'runs' / run.id
+        with self._lock:  # after any hand at work or any word to stop, and every later one finds the run ended
+            if run.cancelled:
+                status, error, result = 'cancelled', None, None
+            # in one piece: no event shows a run ended without its end time, or failed without its error
+            run.status, run.error, run.result, run.finished_at = status, error, result or {}, time.time()
+            run.given, run.handed = {}, {}  # what was asked for, and handed to its stages, is not kept once the work is over
+            for left in (LENT, HANDED, *((OUT, WORK) if run.cancelled else ())):
+                shutil.rmtree(folder / left, ignore_errors=True)  # and nothing it lent, or was handed, outlives it
+        if run.steps is not None:
+            run.steps.close()  # a stage asked for from now on is refused as `ended`; one asked again is known
+        # On disk before it is said: a restart after the end is said finds the result beside the event saying it.
+        self._keep_result(run)
+        self._say(run)
+        self._mark_ended(run.id)
+        self._forget_old()
 
     def _forget_old(self) -> None:
         """Keep the newest finished runs in mind and forget the older, whose folders answer for them: a service runs
