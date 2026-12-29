@@ -10,7 +10,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
-> **What is live (2026-12-29, 20:15 UTC).** Both hosts run `58f30d5a` (PR 172; Deploy `52599524788`, 13 min 29 s, all twelve
+> **What is live (2026-12-29, 21:35 UTC).** Both hosts run `73e7e6c6` (PR 174; Deploy `52614963870`, about 14 minutes, all twelve
+> jobs green): the public site since 21:27 from Cloudflare, the dashboard and the API since 21:31 from our own server, swapped in
+> 12 s with no wrong answer. It adds one thing to the release under it, the font kept in the tree (`CL-362`). After it, in a
+> browser: 48 looks at the pages open without a sign-in on both hosts, no finding, the public site's words drawn in Rubik from two
+> files of its own address, and no production error at the tracker. Not checked, as before: a signed-in page, a real link in the field,
+> and a file sent through the page.
+>
+> **Before it (2026-12-29, 20:15 UTC).** Both hosts ran `58f30d5a` (PR 172; Deploy `52599524788`, 13 min 29 s, all twelve
 > jobs green, on GitHub's free machines): the public site since 19:58 from Cloudflare, the dashboard and the API since 20:03
 > from our own server, swapped in 12 s (83 asks meanwhile, none wrong). It carries PRs 163 to 172, so `CL-350` to `CL-352`, `CL-354`,
 > `CL-356`, `CL-359`, `CL-361` and the link in the one field (ADR-239) are live. Media 0.21.0, its workflow and n8n's two settings
@@ -18,8 +25,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > 20:14, made three clips in 5 min 56 s, published nothing and left no file in the engine. After the Deploy, in a browser: 48 looks at the
 > pages open without a sign-in on both hosts, both languages, wide and phone, no finding; 150 loads of the sign-in pages with a
 > file held back, none drawn twice (`W-309`); a tab from the release before opened itself again once; no new production error at the
-> tracker. Not checked: a signed-in page, a real link in the field, and a file sent through the page. Merged later and not live: the
-> font kept in the tree (`CL-362`).
+> tracker. Not checked: a signed-in page, a real link in the field, and a file sent through the page.
 >
 > **Before it (2026-12-26, 10:05 UTC).** Both hosts ran `e44c0096` (PR 160; Deploy `51929565492`, 19 min 32 s, all
 > twelve jobs green): the public site since 09:59 from Cloudflare, the dashboard and the API since 10:01 from our own
@@ -146,7 +152,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ### Fixed
 
-- **A build no longer asks Google for the font (`W-372` → `CL-362`, ADR-246, 2026-12-29; not live).** About three answers in a
+- **A build no longer asks Google for the font (`W-372` → `CL-362`, ADR-246, 2026-12-29; live since 21:27 UTC that day).** About three answers in a
   hundred stopped it. Rubik's two files are in the tree with their licence, and the pages look as they did.
 - **A test of the engines' copies passed on one machine and would have stopped the first Deploy (`ME-420`, 2026-12-29).** Ubuntu builds
   SQLite to wipe deleted bytes, GitHub's machines included, so the test now asks for the engine's way by name.

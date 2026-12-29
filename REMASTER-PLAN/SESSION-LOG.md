@@ -26046,3 +26046,27 @@ entries:
       The word for reading, burned with a kaf in place of its qaf, in a clip of run c890677b; no step of the media service
       changes a heard word (clips/captions.py says so at its head).
 ```
+
+## 2026-12-29 · claude/font-release-live · the font kept in the tree goes live
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The release that carries only the font (CL-362) is live on both hosts, and the live site draws its words in Rubik from its own files.
+    why: >-
+      The record said it would wait for a release with something for a person in it. It went out the same evening instead, so nothing finished is left waiting now, and the next build cannot stop on an answer of Google's.
+    evidence: >-
+      Run 52614963870, 21:13 to 21:27 UTC, twelve jobs green; /api/health of both hosts names 73e7e6c6, our own server since 21:31.
+      48 looks in a browser without a finding; the browser names the face of the heading as Rubik in both languages and asks for two font
+      files, both at the site's own address; no production error in the three hours around it.
+  - kind: decision
+    what: >-
+      The open update requests of the libraries wait until the screencast for the review is filmed.
+    why: >-
+      Thirteen packages at once, the error tracker and the Worker's own tools among them, change what is filmed and gain nothing a
+      person sees. No known fault asks for them.
+    evidence: >-
+      npm audit of the packages that ship, 21:16 UTC, found 0 vulnerabilities; pull requests 173, 155, 154, 107 and 3 read by their titles
+      and version steps only.
+```
