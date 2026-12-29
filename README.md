@@ -71,8 +71,8 @@ committed or not, and OpenNext bakes the local `.env*` files into the bundle (`I
 `npm run cf:deploy` stops anywhere but a GitHub runner. Work that is not merged goes to the development
 environment instead (ADR-101): `cd app && npm run cf:deploy:dev` publishes the checked-out commit to its
 own Worker on workers.dev. `app/wrangler.jsonc` is that Worker; production's file is
-`app/wrangler.production.jsonc`, and a wrangler command for production names it. Never deploy from the cloud sandbox: it cannot reach Google Fonts and its builds carry
-mocked font files (`ISSUES.md` §3).
+`app/wrangler.production.jsonc`, and a wrangler command for production names it. Never deploy from the cloud sandbox
+either: a release is a commit of `main` that a GitHub runner built.
 
 Secrets are Worker secrets (`wrangler secret put …`, which in `app/` sets the development Worker's unless
 it says `--config wrangler.production.jsonc`); local ones live in `app/.dev.vars`, which

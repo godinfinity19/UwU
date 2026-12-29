@@ -754,7 +754,7 @@ latest) → `docs/OWNER_TASKS.md` (Arabic, what only the owner can do; د-٢٨ t
   (`gh workflow run deploy.yml --ref main -f confirm=deploy`, or the Actions page). **Never
   `npm run cf:deploy` from a machine:** OpenNext bakes the local `.env*` files into the bundle (`SEC-48`).
   `README.md`, ISSUES §3 "النشر", `docs/OWNER_TASKS.md` د-٦ and `CLAUDE.md`'s hosting notes still call the
-  laptop path a fallback; ADR-095 forbids it. Never deploy a build made in a sandbox without Google Fonts.
+  laptop path a fallback; ADR-095 forbids it. Never deploy a build made in a sandbox.
 - **Ask before `wrangler tail` or the dashboard's "Begin log stream"**: the dashboard's stream restarts
   the Worker's Durable Objects and drops every open page's live socket (ISSUES §3), and a tail likely does
   the same. A tail ran on production at about 20:01 UTC on 2026-11-05 without asking; its effect was not
@@ -1067,8 +1067,8 @@ Remind the owner of `PRD-11`'s licence e-mail to n8n and of د-١٨.
 
 ### 8 · What exists only in the cloud sandbox (and how to redo it locally)
 
-- **Google Fonts mock** (`NEXT_FONT_GOOGLE_MOCKED_RESPONSES`). The sandbox could not reach Google
-  Fonts. Locally you do not need it; never deploy a build made with it.
+- **Google Fonts mock:** gone. The two files of Rubik are in the tree since ADR-246 (`app/src/app/fonts/`), so a
+  build asks nobody for a font, here or anywhere.
 - **Blender** was the `bpy` wheel in a virtualenv (bpy 5.2.3 on Python 3.13). Locally: real
   Blender, or `pip install bpy` in the Python version the wheel targets.
 - **A contrast replay tool** was a scratch script. It lifted `textRuns`, `contrastOf` and

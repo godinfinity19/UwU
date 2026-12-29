@@ -141,6 +141,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ### Fixed
 
+- **A build no longer asks Google for the font (`W-372` → `CL-362`, ADR-246, 2026-12-29; not live).** About three answers in a
+  hundred stopped it. Rubik's two files are in the tree with their licence, and the pages look as they did.
 - **A test of the engines' copies passed on one machine and would have stopped the first Deploy (`ME-420`, 2026-12-29).** Ubuntu builds
   SQLite to wipe deleted bytes, GitHub's machines included, so the test now asks for the engine's way by name.
 - **The Processing page was drawn twice for a reader whose clock is not the server's, when a publication waited for its

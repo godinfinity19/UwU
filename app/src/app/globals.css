@@ -19,8 +19,21 @@
    fallbacks, declared ONCE at the bottom of this file: no `backdrop-filter`
    support → solid white; `prefers-reduced-transparency` → solid white, no blur.
    ══════════════════════════════════════════════════════════════════════════ */
+/* Arial, stretched to the measures of Rubik at 400, so a line keeps its place when the face arrives. */
+@font-face {
+  font-family: 'Rubik Stand-in';
+  src: local('Arial');
+  ascent-override: 89.06%;
+  descent-override: 23.81%;
+  line-gap-override: 0%;
+  size-adjust: 104.98%;
+}
+
 :root {
   color-scheme: light;
+
+  /* the one face, both scripts: each file for its own letters (`fonts/rubik.ts`), then the stand-in */
+  --font-ar: var(--font-rubik-arabic), var(--font-rubik-latin), 'Rubik Stand-in';
 
   /* motion — Apple's standard curve; `EASE` in lib/motion.ts and `ease-brand`
      in the config carry the same four numbers */
