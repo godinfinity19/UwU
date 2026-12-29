@@ -311,6 +311,20 @@ describe('what YouTube tells us, on the privacy policy', () => {
   })
 })
 
+describe('a run that failed', () => {
+  /** What n8n keeps of it once the media service hands no file on through n8n (ADR-241). */
+  const SAID: Record<Version, string> = {
+    en: 'If a run fails, your engine keeps its record for up to 14 days, with the error and the short texts written for the clips, but not the video, its sound, its transcript or a picture from it.',
+    ar: 'إذا فشل تشغيل، يحتفظ محرّكك بسجلّه حتى 14 يومًا، ومعه الخطأ والنصوص القصيرة المكتوبة للمقاطع، دون الفيديو أو صوته أو نصّه أو صورة منه.',
+  }
+  const ENGINE = path.resolve(process.cwd(), '../runtime/agent/deploy/stacks/engine.yaml')
+
+  it('is said to leave its record on the engine for the days n8n keeps one, which our stack does not change', () => {
+    for (const version of VERSIONS) expect(PRIVACY[version], version).toContain(SAID[version])
+    expect(readFileSync(ENGINE, 'utf8')).not.toContain('EXECUTIONS_DATA_MAX_AGE')
+  })
+})
+
 describe('a clip’s draft', () => {
   it('is said to go when it is set aside, and to stay with its publication alone once published, as `settleDraft` leaves it', () => {
     expect(PRIVACY.en).toContain('When you set a draft aside, we delete its words and options. When you publish it, it is kept with that publication.</li>')
