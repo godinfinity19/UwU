@@ -14,9 +14,9 @@
 >   page inside an account, a real link in the field, a file sent through the page.
 > - **The rest of what runs:** the database, sign-in and files are on our own PostgreSQL at OVH since 03:58 Cairo on 25 December, its
 >   services at stack 18, with every migration to `0060`; copies leave encrypted every hour and every night, the engines' own data
->   in them. Media 0.21.0 with its workflow and n8n's two settings on both engines since 21:15 Cairo on 29 December; the last real
->   video, 46 minutes to three clips on 26 December (no page, nothing published), went through 0.20.0. Rust Ops watches and knows no
->   server. The public site stays with the Worker. Vault Runtime works next to customer zero's engine since 26 December. Rust Agent was
+>   in them. Media 0.21.0 with its workflow and n8n's two settings on both engines since 21:15 Cairo on 29 December; the first
+>   whole run on it, 22:08 to 22:14 that evening, made three clips in 5 min 56 s from the ready sample on the review engine (no
+>   page, nothing published) and left no file there two minutes later. Rust Ops watches and knows no server. The public site stays with the Worker. Vault Runtime works next to customer zero's engine since 26 December. Rust Agent was
 >   walked whole on a machine at OVH twice, the second time twelve proofs of twelve, and runs on no customer's server.
 > - **The repository is public, by the owner's choice, and stays so.** GitHub's standard machines are free for it (`INF-45` →
 >   `CL-360`), so a release no longer waits for a month's renewal. **Everything here is read by strangers:** `CLAUDE.md` §8 says what
@@ -49,9 +49,9 @@
 >   undo of `0054` gives back all but comments and spacing in two functions.
 > - **Next, in order:**
 >   1. **On the server, by the thread on the owner's PC** (this seat cannot reach it, and the owner runs no blocks themselves,
->      `ME-417`): one real run on media 0.21.0 with the ready sample on the review engine, nothing published; on 2 January a look
->      that the copies from before the deletions are gone; on 7 or 8 January a look that the failed runs of 24 December left, with
->      one restart of each engine to pack its database.
+>      `ME-417`): on 2 January a look that the copies from before the deletions are gone; on 7 or 8 January a look that the failed
+>      runs of 24 December left, with one restart of each engine to pack its database. Not tried on media 0.21.0: a run on customer
+>      zero's engine, and one that fails (`W-184`).
 >   2. The owner's own look at a signed-in page and a video through the page itself; then the filming and the letter, which must be
 >      true of production on its day. The plan was held against reality three times
 >      (`docs/research/2026-12-26-plan-against-reality.md` and `-2`).

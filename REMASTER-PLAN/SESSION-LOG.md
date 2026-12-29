@@ -26022,3 +26022,27 @@ entries:
     evidence: >-
       A browser on the live sign-in page with an action of the old build, 20:06 UTC.
 ```
+
+## 2026-12-29 · claude/after-the-release · the first whole run on media 0.21.0
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The first real video on media 0.21.0 gave three clips in 5 minutes and 56 seconds and left no file in the engine (W-184).
+    why: >-
+      The version exists so that a run leaves nothing of a customer's video behind. Until now that was shown by the contract tests and
+      on two runs failed on purpose, not on an engine that serves.
+    evidence: >-
+      The server thread's report, run c890677b on the review engine, 20:08 to 20:14 UTC. Hearing 21 s, cutting 17, words 4,
+      framing 24, render 204, check 7; memory at most 3 GB of 11.7; two minutes later neither a file nor a record of the run.
+  - kind: decision
+    what: >-
+      The misspelt caption words get a row of their own (W-373), with a measurement before any correction.
+    why: >-
+      Two real runs three days apart showed them, and a viewer reads them on the finished clip. No figure says how many words are
+      wrong, so a correction step built now could not be judged.
+    evidence: >-
+      The word for reading, burned with a kaf in place of its qaf, in a clip of run c890677b; no step of the media service
+      changes a heard word (clips/captions.py says so at its head).
+```

@@ -14,7 +14,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > jobs green, on GitHub's free machines): the public site since 19:58 from Cloudflare, the dashboard and the API since 20:03
 > from our own server, swapped in 12 s (83 asks meanwhile, none wrong). It carries PRs 163 to 172, so `CL-350` to `CL-352`, `CL-354`,
 > `CL-356`, `CL-359`, `CL-361` and the link in the one field (ADR-239) are live. Media 0.21.0, its workflow and n8n's two settings
-> are on both engines since 19:15, and the new copies take no file of a run (`W-184`, `SEC-61`). After it, in a browser: 48 looks at the
+> are on both engines since 19:15, and the new copies take no file of a run (`W-184`, `SEC-61`); the first whole run on it, 20:08 to
+> 20:14, made three clips in 5 min 56 s, published nothing and left no file in the engine. After the Deploy, in a browser: 48 looks at the
 > pages open without a sign-in on both hosts, both languages, wide and phone, no finding; 150 loads of the sign-in pages with a
 > file held back, none drawn twice (`W-309`); a tab from the release before opened itself again once; no new production error at the
 > tracker. Not checked: a signed-in page, a real link in the field, and a file sent through the page. Merged later and not live: the

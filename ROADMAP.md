@@ -802,7 +802,9 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
     Cairo, our own server since 22:03, swapped in 12 seconds with no wrong answer.
   - **Looked at after it, in a browser:** 48 looks at the pages open without a sign-in on both hosts; 150 loads of the sign-in
     pages with a file held back, none drawn twice (`W-309`); an old tab that opened itself again. No production error.
-  - **Left:** a real video on media 0.21.0, a signed-in page by the owner's own eye, a real link in the field.
+  - **A real video went through media 0.21.0 the same evening:** three clips in 5 min 56 s on the review engine, nothing
+    published, and no file of the run left there two minutes later (`W-184`). Some caption words are still misspelt (`W-373`).
+  - **Left:** a signed-in page by the owner's own eye, a real link in the field, a file sent through the page.
 - **2026-12-29 — The repository is public by the owner's choice, and what that asks for is in place (ADR-245; live the same evening).**
   - **GitHub starts jobs again, free** (`CL-360`): the first run on the open repository went through its steps at once.
   - **What strangers read and may start:** no file names a server of ours, every workflow is started by hand and reads
