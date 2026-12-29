@@ -8,7 +8,7 @@ import { ABOUT_STEPS, DELIVERY_LINKS, DELIVERY_STEPS, TRIGGER_LINKS, TRIGGER_STE
  * ── Long to Shorts as a product source ──────────────────────────────────────
  *
  * The workflow file as it is, the company's build of it step for step, and the few steps a copy on a customer's own
- * engine has otherwise (`NewVisionRust/MASTER-PLAN.md` §7). The three doors only the dashboard knocks at are points: a
+ * engine has otherwise (`NewVisionRust/MASTER-PLAN.md` §7). The doors only the dashboard knocks at are points: a
  * copy has no dashboard, so it has none of them.
  */
 
@@ -33,7 +33,17 @@ export const SHORTS_SOURCE: ProductSource = {
     ],
     delivery: ['Done', 'Clip asked for', 'Read the clip', 'Is the clip there?', 'Answer with the clip', 'Answer: no clip', 'Note: one clip'],
     publisher: [],
-    identity: ['Run asked about', 'Read the run', 'Answer with the run', 'Note: where a run is', 'Note: about this workflow'],
+    identity: [
+      'Run asked about',
+      'Read the run',
+      'Answer with the run',
+      'Note: where a run is',
+      'Cancel asked for',
+      'Cancel the run',
+      'Answer the cancel',
+      'Note: stop a run',
+      'Note: about this workflow',
+    ],
     updates: [],
   },
   portable: {

@@ -3,8 +3,8 @@ import 'server-only';
 /**
  * ── The run key: what the engine's content-repost doors take ────────────────
  *
- * Each of the template's three doors on the engine (start a run, where a run
- * is, one of its clips) opens only to a JSON Web Token signed with the run key,
+ * Each of the template's doors on the engine (start a run, where a run is, one
+ * of its clips, stop a run) opens only to a JSON Web Token signed with the run key,
  * which the engine checks with its stored credential. The control plane keeps
  * no new secret for it: the key is derived from the connection's own webhook
  * secret, so the connection that signs a run's events is the one that can start

@@ -924,8 +924,8 @@ describe('the doors, as the one workflow document opens them', () => {
 
   it('are the paths the calls knock on, each opened only with the run key credential', () => {
     expect(doors.map((n) => (n.parameters as { path?: string }).path)).toEqual(['uwu/content-repost', 'uwu/content-repost/run', 'uwu/content-repost/clip',
-      'uwu/content-repost/source', 'uwu/content-repost/source/state']);
-    // the owner's file comes through the last two (`source-door.ts`)
+      'uwu/content-repost/source', 'uwu/content-repost/source/state', 'uwu/content-repost/cancel']);
+    // the owner's file comes through the two of its own (`source-door.ts`)
     const sourceDoor = fromRepo('app/src/lib/templates/content-repost/source-door.ts');
     for (const path of ["'/webhook/uwu/content-repost/source'", "'/webhook/uwu/content-repost/source/state'"]) expect(sourceDoor).toContain(path);
     for (const node of doors) {

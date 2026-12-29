@@ -87,7 +87,7 @@ describe('the portable build, step by step', () => {
 
   it('is refused at the very step where a door of the dashboard is left', () => {
     const doors = FILE.nodes.filter((step) => ['webhook', 'respondToWebhook'].includes(kindOf(step)));
-    expect(doors).toHaveLength(12);
+    expect(doors).toHaveLength(14);
     for (const door of doors) expect(scanPackage(withStep(0, door), SHORTS_SOURCE), door.name).toContainEqual({ kind: 'internal-helper', at: 'workflow.json/nodes/0/type' });
   });
 

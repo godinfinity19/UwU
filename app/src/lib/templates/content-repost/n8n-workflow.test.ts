@@ -11,7 +11,7 @@ import { RUN_KEY_CREDENTIAL_ID, RUN_WORKFLOW_NAME } from './engine';
 import document from './n8n-workflow.json';
 
 /**
- * Long to Shorts as n8n runs it (ADR-115, ADR-163): one workflow that holds the template's three doors and
+ * Long to Shorts as n8n runs it (ADR-115, ADR-163): one workflow that holds the template's doors and
  * conducts every stage of a clips run, each stage a call, a wait and a decision, while the media service beside
  * the engine does the heavy work. These tests hold the rules a later edit would break without noticing: no node
  * that runs code or commands, no secret typed into a node, no address but the media service's, the stages in
@@ -45,12 +45,16 @@ const ALLOWED = ['webhook', 'httpRequest', 'respondToWebhook', 'wait', 'if', 'sw
 /** The engine's own settings (ADR-165): the one node that sets values, and the stage its tries are for. */
 const RECIPE = 'Recipe';
 const ASKED_AGAIN = { stage: 'fetch-info', pause: 'Wait before asking again' };
-const DOORS = ['uwu/content-repost', 'uwu/content-repost/run', 'uwu/content-repost/clip', 'uwu/content-repost/source', 'uwu/content-repost/source/state'];
+const DOORS = ['uwu/content-repost', 'uwu/content-repost/run', 'uwu/content-repost/clip', 'uwu/content-repost/source', 'uwu/content-repost/source/state',
+  'uwu/content-repost/cancel'];
 const ENDED = 'How did the run end?';
+/** What a box that stops the run says: a person's cancel by its name, else the service's own word, else that nothing came. */
+const stoppedWords = (unanswered: string): string =>
+  `={{ $json.body?.outcome === 'cancelled' ? 'Stopped at a person\\'s word' : ($json.body?.error ?? '${unanswered}') }}`;
 const LEDGER_OPENED = 'Open the ledger';
 const LINE_WRITERS = ["Write the run's line", "Write the failed run's line"];
 /** The calls that only ask: none of them may fail the execution, or every poll of the dashboard could. */
-const QUESTIONS = ['Read the run', 'Read the clip', 'Read the finished run', 'Read the failed run', 'Pass the stretch', 'Read what came in'];
+const QUESTIONS = ['Read the run', 'Read the clip', 'Read the finished run', 'Read the failed run', 'Pass the stretch', 'Read what came in', 'Cancel the run'];
 /** The hook lane's first node (ADR-166): it decides whether the lane runs. */
 const HOOK_GATE = 'Hooks asked for?';
 /** The hook lane, between the words and the presenter, in its order. */
@@ -154,7 +158,7 @@ describe('the Long to Shorts workflow for n8n', () => {
     expect(new Set(nodes.map((n) => n.id)).size).toBe(nodes.length);
   });
 
-  it('holds the template’s three doors, each opened only with the run key, with a token that expires', () => {
+  it('holds the template’s doors, each opened only with the run key, with a token that expires', () => {
     const doors = working.filter((n) => n.type === 'n8n-nodes-base.webhook');
     expect(doors.map((n) => param(n, 'path'))).toEqual(DOORS);
     for (const door of doors) {
@@ -330,7 +334,7 @@ describe('the Long to Shorts workflow for n8n', () => {
       expect(stopped.name).toMatch(/^Stopped at /);
       // the service's own word when it gave one; otherwise which call went unanswered, and for how long
       const { resumeAmount, resumeUnit } = wait.parameters as { resumeAmount: number; resumeUnit: string };
-      expect(param(stopped, 'errorMessage')).toBe(`={{ $json.body?.error ?? '${ask.name} got no answer within ${resumeAmount} ${resumeUnit}' }}`);
+      expect(param(stopped, 'errorMessage')).toBe(stoppedWords(`${ask.name} got no answer within ${resumeAmount} ${resumeUnit}`));
     }
     const last = stages.at(-1);
     expect(last?.goOn).toBeNull();
@@ -391,6 +395,27 @@ describe('the Long to Shorts workflow for n8n', () => {
       const asked = String(param(byName(name), 'url')).match(/\{\{.*?\}\}/g) ?? [];
       expect(asked.every((value) => value.includes('encodeURIComponent(String($json.body.'))).toBe(true);
     }
+  });
+
+  it('hands a person’s stop to the service under the run it names, and answers as the service answers', () => {
+    expect(next('Cancel asked for')).toBe('Cancel the run');
+    expect(next('Cancel the run')).toBe('Answer the cancel');
+    const cancel = byName('Cancel the run');
+    expect(cancel.parameters).toMatchObject({ method: 'POST', options: { response: { response: { neverError: true, fullResponse: true } } } });
+    expect(String(param(cancel, 'url'))).toMatch(/\/v1\/runs\/\{\{ encodeURIComponent\(String\(\$json\.body\.runId \?\? ''\)\) \}\}\/cancel$/);
+    // the same answer as the door that says where a run is: the service's words under the service's own status
+    expect(byName('Answer the cancel').parameters).toEqual(byName('Answer with the run').parameters);
+  });
+
+  it('calls a stopped run stopped: no box says it got no answer, and its line says cancelled with no error', () => {
+    const stops = document.nodes.filter((node) => node.type === 'n8n-nodes-base.stopAndError' && node.name !== 'Refused');
+    expect(stops.length).toBeGreaterThan(10);
+    for (const node of stops) {
+      expect(String(param(node, 'errorMessage')), node.name).toMatch(/^=\{\{ \$json\.body\?\.outcome === 'cancelled' \? 'Stopped at a person\\'s word' : /);
+    }
+    const line = param(byName("Write the failed run's line"), 'columns') as { value: Record<string, string> };
+    expect(line.value.outcome).toBe("={{ $json.body?.status === 'cancelled' ? 'cancelled' : 'failed' }}");
+    expect(line.value.error).toMatch(/^=\{\{ \$json\.body\?\.status === 'cancelled' \? '' : /);
   });
 
   it('never fails on a question or a line in the ledger: only a run’s failure is kept', () => {
@@ -677,13 +702,13 @@ describe('the owner’s file lane, where a YouTube video comes from its owner (A
     ]);
     expect(next(FILE_CHECK.goOn, 1)).toBe(FILE_CHECK.stopped);
     expect(byName(FILE_CHECK.stopped).type).toBe('n8n-nodes-base.stopAndError');
-    expect(param(byName(FILE_CHECK.stopped), 'errorMessage')).toBe("={{ $json.body?.error ?? 'Check the file got no answer within 2 hours' }}");
+    expect(param(byName(FILE_CHECK.stopped), 'errorMessage')).toBe(stoppedWords('Check the file got no answer within 2 hours'));
     // the note tells the service's rule (`clips/verify.py`): the very size, or a length within a second
     expect(fromRepo('addons/media/uwu_media/clips/verify.py')).toContain('MOST_DURATION_GAP_MS = 1000');
     expect(param(byName(FILE_CHECK.note), 'content')).toBe(
       '### The file checked\nThe original byte size must match, or the duration must be within one second of YouTube’s. Otherwise the run stops.');
     // an ordinary stage keeps its own wait: the moments' stays at fifteen minutes
-    expect(param(byName('Stopped at the moments'), 'errorMessage')).toBe("={{ $json.body?.error ?? 'Choose the moments got no answer within 15 minutes' }}");
+    expect(param(byName('Stopped at the moments'), 'errorMessage')).toBe(stoppedWords('Choose the moments got no answer within 15 minutes'));
   });
 
   it('hears every chunk the service lent through the model’s gateway, leaves what each was heard as with the run, and goes on to the moments', () => {

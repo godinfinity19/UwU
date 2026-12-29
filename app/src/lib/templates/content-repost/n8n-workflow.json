@@ -577,7 +577,7 @@
         80
       ],
       "parameters": {
-        "errorMessage": "={{ $json.body?.error ?? 'The run did not answer in time' }}"
+        "errorMessage": "={{ $json.body?.outcome === 'cancelled' ? 'Stopped at a person\\'s word' : ($json.body?.error ?? 'The run did not answer in time') }}"
       }
     },
     {
@@ -771,7 +771,7 @@
         160
       ],
       "parameters": {
-        "errorMessage": "={{ $json.body?.error ?? 'Read the video got no answer within 6 hours' }}"
+        "errorMessage": "={{ $json.body?.outcome === 'cancelled' ? 'Stopped at a person\\'s word' : ($json.body?.error ?? 'Read the video got no answer within 6 hours') }}"
       }
     },
     {
@@ -894,7 +894,7 @@
         0
       ],
       "parameters": {
-        "errorMessage": "={{ $json.body?.error ?? 'Choose the moments got no answer within 15 minutes' }}"
+        "errorMessage": "={{ $json.body?.outcome === 'cancelled' ? 'Stopped at a person\\'s word' : ($json.body?.error ?? 'Choose the moments got no answer within 15 minutes') }}"
       }
     },
     {
@@ -1017,7 +1017,7 @@
         0
       ],
       "parameters": {
-        "errorMessage": "={{ $json.body?.error ?? 'Fetch the sections got no answer within 1 hours' }}"
+        "errorMessage": "={{ $json.body?.outcome === 'cancelled' ? 'Stopped at a person\\'s word' : ($json.body?.error ?? 'Fetch the sections got no answer within 1 hours') }}"
       }
     },
     {
@@ -1140,7 +1140,7 @@
         0
       ],
       "parameters": {
-        "errorMessage": "={{ $json.body?.error ?? 'Read the words got no answer within 1 hours' }}"
+        "errorMessage": "={{ $json.body?.outcome === 'cancelled' ? 'Stopped at a person\\'s word' : ($json.body?.error ?? 'Read the words got no answer within 1 hours') }}"
       }
     },
     {
@@ -1451,7 +1451,7 @@
         700
       ],
       "parameters": {
-        "errorMessage": "={{ $json.body?.error ?? 'Find the presenter got no answer within 1 hours' }}"
+        "errorMessage": "={{ $json.body?.outcome === 'cancelled' ? 'Stopped at a person\\'s word' : ($json.body?.error ?? 'Find the presenter got no answer within 1 hours') }}"
       }
     },
     {
@@ -1574,7 +1574,7 @@
         700
       ],
       "parameters": {
-        "errorMessage": "={{ $json.body?.error ?? 'Render the clips got no answer within 3 hours' }}"
+        "errorMessage": "={{ $json.body?.outcome === 'cancelled' ? 'Stopped at a person\\'s word' : ($json.body?.error ?? 'Render the clips got no answer within 3 hours') }}"
       }
     },
     {
@@ -1697,7 +1697,7 @@
         700
       ],
       "parameters": {
-        "errorMessage": "={{ $json.body?.error ?? 'Check the clips got no answer within 1 hours' }}"
+        "errorMessage": "={{ $json.body?.outcome === 'cancelled' ? 'Stopped at a person\\'s word' : ($json.body?.error ?? 'Check the clips got no answer within 1 hours') }}"
       }
     },
     {
@@ -1820,7 +1820,7 @@
         700
       ],
       "parameters": {
-        "errorMessage": "={{ $json.body?.error ?? 'The run did not answer in time' }}"
+        "errorMessage": "={{ $json.body?.outcome === 'cancelled' ? 'Stopped at a person\\'s word' : ($json.body?.error ?? 'The run did not answer in time') }}"
       }
     },
     {
@@ -2432,9 +2432,9 @@
           "mappingMode": "defineBelow",
           "value": {
             "run": "={{ Number($('When this workflow fails').first().json.execution?.id) || null }}",
-            "outcome": "failed",
+            "outcome": "={{ $json.body?.status === 'cancelled' ? 'cancelled' : 'failed' }}",
             "stopped_at": "={{ ($json.body?.progress?.stages ?? []).find((s) => s.state === 'failed' || s.state === 'running')?.id ?? '' }}",
-            "error": "={{ $json.body?.error ?? $('When this workflow fails').first().json.execution?.error?.message ?? '' }}",
+            "error": "={{ $json.body?.status === 'cancelled' ? '' : ($json.body?.error ?? $('When this workflow fails').first().json.execution?.error?.message ?? '') }}",
             "format": "={{ $json.body?.result?.format ?? '' }}",
             "quality": "",
             "asked": null,
@@ -3109,7 +3109,7 @@
         -1000
       ],
       "parameters": {
-        "errorMessage": "={{ $json.body?.error ?? 'Wait for the file got no answer within 2 hours' }}"
+        "errorMessage": "={{ $json.body?.outcome === 'cancelled' ? 'Stopped at a person\\'s word' : ($json.body?.error ?? 'Wait for the file got no answer within 2 hours') }}"
       }
     },
     {
@@ -3229,7 +3229,7 @@
         -1000
       ],
       "parameters": {
-        "errorMessage": "={{ $json.body?.error ?? 'Check the file got no answer within 2 hours' }}"
+        "errorMessage": "={{ $json.body?.outcome === 'cancelled' ? 'Stopped at a person\\'s word' : ($json.body?.error ?? 'Check the file got no answer within 2 hours') }}"
       }
     },
     {
@@ -3349,7 +3349,7 @@
         -1000
       ],
       "parameters": {
-        "errorMessage": "={{ $json.body?.error ?? 'Cut the sound got no answer within 1 hours' }}"
+        "errorMessage": "={{ $json.body?.outcome === 'cancelled' ? 'Stopped at a person\\'s word' : ($json.body?.error ?? 'Cut the sound got no answer within 1 hours') }}"
       }
     },
     {
@@ -3593,6 +3593,99 @@
         "options": {
           "responseCode": "={{ $json.statusCode ?? 503 }}"
         }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000c9",
+      "name": "Cancel asked for",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        2280
+      ],
+      "webhookId": "7d1f3b86-4e2a-4c95-a0d7-6b8e9f1c2d34",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "uwu/content-repost/cancel",
+        "authentication": "jwtAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "jwtAuth": {
+          "id": "uwuRunKey0000001",
+          "name": "UwU run key"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000ca",
+      "name": "Cancel the run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        2280
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "POST",
+        "url": "=http://uwu-media:8080/v1/runs/{{ encodeURIComponent(String($json.body.runId ?? '')) }}/cancel",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "uwuMediaKey00001",
+          "name": "UwU media key"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000cb",
+      "name": "Answer the cancel",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        2280
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.body ?? { error: 'unavailable' }) }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode ?? 503 }}"
+        }
+      }
+    },
+    {
+      "id": "4c7e2a10-5b3d-4f6e-9a1c-0000000000cc",
+      "name": "Note: stop a run",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        2140
+      ],
+      "parameters": {
+        "content": "### Stop a run\nYour dashboard asks, when you press Cancel there. The media service stops the run at once, deletes the files it made for it, and lets the next run in line begin. The run is written down as cancelled, not as failed.",
+        "height": 300,
+        "width": 760,
+        "color": 7
       }
     }
   ],
@@ -4600,6 +4693,28 @@
         [
           {
             "node": "Answer with what came in",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cancel asked for": {
+      "main": [
+        [
+          {
+            "node": "Cancel the run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cancel the run": {
+      "main": [
+        [
+          {
+            "node": "Answer the cancel",
             "type": "main",
             "index": 0
           }
