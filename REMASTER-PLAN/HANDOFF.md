@@ -1,16 +1,16 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
-> ## Update, 2026-12-28 (05:35 Cairo) — our own infrastructure is live, five branches are in `main` and not live, the Deploy's gates were rehearsed on the machine, and the Deploy waits for GitHub; read this first
+> ## Update, 2026-12-29 (21:20 Cairo) — the repository is public, GitHub runs jobs again for free, and everything finished goes out in one Deploy; read this first
 >
 > - **Read this file, `ISSUES.md` and the other records on `main`:** the four branches that waited were merged there on
 >   27 December (PRs 164 to 167), each with a merge commit.
-> - **What blocks:** GitHub starts no Actions job for the account since 14:54 UTC on 26 December (billing, `INF-45`): the plan's
->   $18 is spent, it renews about 1 January 2027, and the owner chose on 27 December to wait. Until then start no run (a refused one mails them), and deploy nothing by hand. The Switch
->   workflow stands still too, so `API_HOME=worker` below cannot be turned; on the server `infra/api/install.sh --back` still can
->   put `852263cc` back. On 28 December at 01:45 UTC GitHub ran a job of its own on `main` (Dependabot's update of the dependency graph
->   for pip, `update-pip-graph`, 43 seconds, success). Such a job is not billed and passes Actions' own switches (GitHub's pages
->   "Dependabot on GitHub Actions runners" and "How the dependency graph recognizes dependencies", read 2026-12-28), so it
->   does not show that the account starts jobs again. Nobody started it, and nothing was started to find out.
+> - **Nothing blocks the Deploy.** The owner opened the repository on 28 December and leaves it open, so GitHub's standard machines are
+>   free for it. `ci.yml` started on `claude/open-repository` on 29 December at 19:09 UTC (`52593256242`) and went through its first
+>   steps at once, after three days of refused jobs (`INF-45` → `CL-360`). The Switch workflow, the quick way back of the API, runs on
+>   the same machines and has not been tried since. Never deploy by hand; no machine of ours takes a job of this repository (ADR-245).
+> - **Everything here is read by strangers:** `CLAUDE.md` §8 says what never goes into a file, a commit, a pull request or a log.
+> - **Who writes:** since 29 December, 17:57 Cairo, the owner has the work in one place again, and that seat pushes, merges and
+>   deploys. The Deploy another chat had set for 1 January is no longer wanted; one Deploy is started, once, by the seat that writes.
 > - **`ci.yml` has never run on what was merged.** The owner's word of 27 December (06:55 Cairo): work is not held for it, and
 >   they start it by hand when they choose (ADR-243, amended). Its jobs were run in a sandbox on `eb61b5d4` first: gitleaks,
 >   Semgrep, the memory, batch, egress, stack and media suites, the app's 7,091 tests and lint. They found `BUG-127`, mended
@@ -36,6 +36,7 @@
 > | 3 | `claude/failed-run-sound`, `244641af` | media 0.21.0: a failed run keeps no sound, words or pictures in n8n, and no copy of an engine does (`ADR-241`, `W-184`, `SEC-61`) | reviewed twice; merged (PR 166); nothing installed yet: the order is with the server seat (below) |
 > | 4 | `claude/one-model-fewer-minutes` | `CLAUDE.md` §15 and §17 and the records (`ADR-243`); the mend of a test that the next Node 22 would have turned red (`BUG-127`) | merged (PR 167) |
 > | 5 | `claude/own-clock-after-takeover` | the Processing page no longer thrown away for a reader outside the server's zone (`BUG-128`, `ADR-244`); the UI gate's browser keeps another clock than the server | merged (PR 170) |
+> | 6 | `claude/open-repository` | Next.js 15.5.31, workflows that only read, no server of ours named in the tree, and a test that would have stopped the first Deploy (`ADR-245`, `CL-357` to `CL-360`, `ME-420`) | goes in before the Deploy |
 >
 > - **Goal (the owner's order, 24 December; carried out, live since 12:01 Cairo on 26 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
 >   anything is filmed or sent to Google. Never say the plan is applied for what is only built, and never ask them to
@@ -67,12 +68,10 @@
 > - **Migrations:** applied: `0032` to `0060`, each after a fresh copy, run as `postgres` on our own server, its check after
 >   it and its undo ready. The next is `0061`. `0046` is undone before any build older than `29ade220` is put back; the
 >   undo of `0054` gives back all but comments and spacing in two functions.
-> - **Next, in order, once GitHub runs again:**
->   1. The gates ran on the machine on 28 December and pass on `main` (above). Before the Deploy is asked for, run again only
->      what a later change touches (`CLAUDE.md` §17). `ci.yml` is the owner's to start, when they choose.
->   2. One Deploy for all of them, which the writer starts itself on 1 January at 11:00 Cairo by a wake-up it set (the owner's
->      yes of 27 December, 3:42, and their word that evening to carry it out without them), unless they say to wait.
->      An open tab from before it still needs one reload by hand. In its first minutes the runs older
+> - **Next, in order (the owner's word of 29 December, 21:05 Cairo: start, and finish while the repository is public):**
+>   1. `claude/open-repository` into `main`, once `ci.yml` is green on it.
+>   2. One Deploy for all of them. Fetch `main` and look for a run in progress first. An open tab from before it still needs one
+>      reload by hand. In its first minutes the runs older
 >      than 24 days lose their video's title.
 >   3. The same release on our server: the Deploy keeps its archive (`uwu-app-release-…`) for **three days**, so it is fetched the
 >      same day (`infra/api/README.md`), with Sentry's mail rule paused around the swap (`ME-403`).

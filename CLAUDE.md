@@ -136,7 +136,7 @@ This platform is an **engine-agnostic automation control plane** — "the automa
 ## 8) Security
 - **No secrets in code or git.** Everything via env (`.env`, documented in `.env.example`).
 - Least privilege. Validate & sanitize all inputs. Encrypt sensitive data at rest (tokens). Privileged operations are server-only.
-- **The repository is public, by the owner's choice (2026-12-29): every file, commit message, pull request and run log is read by strangers.** No server's address in it, nor the name its provider gives it, which leads to the address (say whose server it is, and where the address is read), and no sentence that explains a hole still open: such a row says what to do and who does it. A workflow starts only by hand, reads the repository and no more, and runs on GitHub's machines, never on one of ours (`workflow-access.test.mjs`).
+- **The repository is public, by the owner's choice (2026-12-29): every file, commit message, pull request and run log is read by strangers.** No server's address in it, nor the name its provider gives it, which leads to the address (say whose server it is, and where the address is read), and no sentence that explains a hole still open: such a row says what to do and who does it. A workflow starts only by hand, reads the repository and no more, and runs on GitHub's machines, never on one of ours (ADR-245; `public-tree.test.mjs` and `workflow-access.test.mjs` hold both).
 
 ## 9) Performance & scalability
 - Avoid premature optimization, but avoid obvious footguns (N+1 queries, unbounded loops, huge payloads).
@@ -235,7 +235,7 @@ These add to the sections above and repeat none of them. The number in brackets 
 - **Measure before and after (12).** No "faster" and no "saved" without numbers.
 - **A smart addition is a proposal (20),** at most 50 a week, built only on the owner's word. It says seven things: its benefit; its full cost; whether it is smart, wanted and unique; whether it is an innovation; its academic name; whether it is common or your own idea; how hard it is.
 
-**GitHub Actions minutes: fewer, with no gate removed or weakened.** The Deploy is the cost, not CI: 70 to 95 billed minutes each time a page changed, 86 % of December's (ADR-243). A run still needs the owner's word.
+**GitHub Actions: free on GitHub's own machines while the repository is public (ADR-245), and no gate removed or weakened.** A run still needs the owner's word. The rules on minutes (ADR-243), those that speak of the plan, come back if it is private again.
 - **Finished changes ship in one Deploy,** an urgent fix excepted.
 - **A Deploy is asked for once its gates are green here:** the tests, types, lint, `memory:strict`, and `ui:check:worker` when a page changed.
 - Stacked branches: one `ci.yml` run on the last branch, which holds them all. If it fails, check them one by one.

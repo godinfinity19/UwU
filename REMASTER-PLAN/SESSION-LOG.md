@@ -25897,3 +25897,55 @@ entries:
       ISSUES.md, INF-45, its last sentence as merged in 61fe69d8; mended in this commit, after a search of the records
       for the same claim in both languages found no other.
 ```
+
+## 2026-12-29 · claude/open-repository · The repository is public, and GitHub's machines run again
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The repository stays public by the owner's word, so the gates and the Deploy run on GitHub's free machines and no
+      machine of ours ever takes a job of it (ADR-245).
+    why: >-
+      Minutes were the only thing in the way of the Deploy, and on a public repository they are not counted. A runner of
+      ours would run whatever a stranger's pull request brings.
+    evidence: >-
+      GitHub's billing page and its page on secure use of Actions, read 2026-12-29; run 52593256242 started at 19:09 UTC
+      and went through its first steps, after every job since 26 December had ended within ten seconds.
+  - kind: rejected
+    what: >-
+      The owner's laptop as the machine that runs the checks, with a way back to GitHub's.
+    why: >-
+      It was drawn up while the repository was thought to be private. It is public, where such a machine is open to
+      anybody who opens a pull request, and where GitHub's own machines cost nothing.
+    evidence: >-
+      The private field of the repository on GitHub's API, read 2026-12-29; the work is kept outside this repository.
+  - kind: decision
+    what: >-
+      No file names a server of ours, a workflow is started by hand and reads only, and two tests hold both.
+    why: >-
+      The repository became public without a line of it changing, so what was fine to write among ourselves is read by
+      strangers now. A rule kept in words alone had already let a server's name into eleven files.
+    evidence: >-
+      scripts/public-tree.test.mjs and app/scripts/workflow-access.test.mjs; three servers' names written on purpose and
+      four broken workflows, each caught once.
+  - kind: mistake
+    what: >-
+      A test of the engines' copies was recorded as passing and would have stopped the first Deploy (ME-420).
+    why: >-
+      It was written after GitHub stopped, and passed only with this machine's SQLite. Ubuntu builds SQLite to wipe the
+      bytes the test looks for, so on GitHub's machines there is nothing to find.
+    evidence: >-
+      The Deploy's gates run inside an Ubuntu 24.04 image, one red test of 72; green with secure_delete turned off by
+      name (3042dbf3).
+  - kind: measurement
+    what: >-
+      Two rows of the security register were open although their work was done, and a third waited for a date that had
+      passed.
+    why: >-
+      A register that strangers read should not hold a door open on paper that is closed in fact, and nobody had gone
+      through its first section since the launch.
+    evidence: >-
+      SEC-59 (0046 is live since 26 December), SEC-55 (no open Dependabot alert, read 2026-12-29), SEC-60 (two weeks old
+      on 29 December, done in 7ff6cdda).
+```

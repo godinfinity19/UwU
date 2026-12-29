@@ -111,6 +111,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   down with it instead of leaving them behind.
 
 ### Changed
+- **Next.js is 15.5.31, the patch release of 15 December (`SEC-60` → `CL-359`, 2026-12-29).** The lockfile changes in Next's own
+  packages alone, and its signatures were checked. Not live yet.
+- **The repository is public by the owner's choice, and the tree is written for that (ADR-245, 2026-12-29).** `ci.yml` and `ui.yml` ask
+  for `contents: read` and nothing else, as the Deploy and the Switch did; no file names a server of ours; two tests hold both. GitHub's
+  machines are free for it, and run jobs again (`INF-45` → `CL-360`).
 - **The four branches that waited are in `main` (2026-12-27, PRs 164 to 167), merged without `ci.yml` at the owner's word (ADR-243,
   amended).** Its jobs were run in a sandbox first, on `eb61b5d4`: gitleaks, Semgrep 1.172.0 (no finding on the 72 changed files), the
   memory, batch, egress and stack suites, the media suite (884, its one known red), the app's 7,091 tests (one red, `BUG-127`, mended)
@@ -131,6 +136,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ### Fixed
 
+- **A test of the engines' copies passed on one machine and would have stopped the first Deploy (`ME-420`, 2026-12-29).** Ubuntu builds
+  SQLite to wipe deleted bytes, GitHub's machines included, so the test now asks for the engine's way by name.
 - **The Processing page was drawn twice for a reader whose clock is not the server's, when a publication waited for its
   time (`BUG-128` → `CL-356`, ADR-244, 2026-12-28).** The waiting row's time is in the reader's own clock and was written
   while the page rendered, so the server wrote one hour and the browser another, and React threw the server's page away

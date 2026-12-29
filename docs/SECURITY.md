@@ -107,15 +107,16 @@ These are known and lived with. Raise one again only when its last column comes 
 | One server for the engines and the database; up to an hour of writes could be lost | Encrypted copies every hour and every night, each nightly one restored to prove it (ADR-229) | The first paying customer |
 | `main` is not a protected branch | One owner; every deploy is by hand with a typed word. The owner set the protection aside on 2026-11-12 | A second person gets write access |
 | No CAA record (`INF-3`) | A certificate in our name still needs an authority to be fooled first | The domain's records are next edited |
-| A development tool with a known flaw that never sees outside input (`SEC-55`) | It is not in what ships | It enters the bundle |
 
 ## Open, not accepted
 
 Known, and waiting for a hand or a word. They are listed so that nobody rediscovers them, and they close in `ISSUES.md`:
-the rotation of the old keys (`SEC-48`, put off by the owner until the work is done), sealed engine keys readable inside
-their own organization until `0046` is applied (`SEC-59`), the Next.js update (`SEC-60`), a sign-in link that also
-creates an account (`W-330`), the neutral SPF record now that we send mail (`INF-7`), and what is left on the old
-server (`SEC-56`, `INF-42`, `INF-43`).
+the rotation of the old keys (`SEC-48`, put off by the owner until the work is done), a sign-in link that also creates
+an account (`W-330`), the neutral SPF record now that we send mail (`INF-7`), and what is left on the old server
+(`SEC-56`, `INF-42`, `INF-43`).
+
+The repository itself is public since 28 December 2026 (ADR-245): nothing in it, in a commit or in a run's log may name a
+server of ours or explain a hole that is still open.
 
 ## How much care does this deserve?
 

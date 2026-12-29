@@ -6170,3 +6170,30 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   group fails from now on wherever a server's render and a browser's first one differ by the clock. A new time by the
   reader's clock takes the hook, and a new script of the gate takes the door. The zone our own server keeps was not read:
   a release sets none.
+
+## ADR-245: the repository is public, GitHub's free machines run the gates, and what is written and run here is held to that
+
+- Date: 2026-12-29. Status: accepted. The owner opened the repository on 28 December and said on the 29th that it stays open.
+- Context: the account's included minutes were spent and jobs stopped (`INF-45`). On a public repository GitHub's standard
+  machines are free (GitHub's billing page, read 2026-12-29), and the first run on it started and went through at once
+  (`52593256242`, `CL-360`). The other side of it: every file, commit, pull request, run log and artifact is read by
+  strangers, and anybody may open a pull request.
+- Decision:
+  1. **The gates and the Deploy run on GitHub's own machines.** A machine of ours never takes a job of this repository:
+     GitHub's own advice is that self-hosted runners should almost never be used with a public one.
+  2. **A workflow starts by hand, reads the repository and no more.** `ci.yml` and `ui.yml` now say `contents: read` as
+     the Deploy and the Switch did, and `app/scripts/workflow-access.test.mjs` holds all of them to it. A pull request
+     from outside starts nothing and reaches no secret.
+  3. **No file names a server of ours,** by its address or by the name its provider gives it
+     (`scripts/public-tree.test.mjs`; what the tree may name is listed there, each with what it is). A register's row on
+     something open says what to do and who does it.
+  4. **ADR-243's rules on minutes end while the repository is public.** What they protected besides money stays: finished
+     work ships together, code that passed and has not changed is not checked again, and no gate is removed or narrowed.
+- Rejected:
+  - **The owner's laptop as the runner:** planned while the repository was thought to be private, and dropped for point 1.
+  - **Gates that also start on a pull request:** work here is checked by hand when it is ready (ADR-128), and a start by
+    anybody is a door nobody asked for.
+  - **Taking the npm cache away from the job that publishes:** the lockfile's hashes already refuse a changed package, and
+    a pull request from outside cannot write the cache of `main`.
+- Consequences: if the repository is made private again, minutes are counted again and ADR-243's rules come back with them.
+  Two switches of GitHub's own, Secret scanning and Push protection, are the owner's to turn on (`OWNER_TASKS` د-٧٩).
