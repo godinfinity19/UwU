@@ -13,7 +13,7 @@
  * Once the React inside our Next has it, `finished-renders.test.ts` turns red to say so, and this goes.
  */
 
-/** How the words of that Error begin (React's Flight server, in the runtime of Next 15.5.29). */
+/** How the words of that Error begin (React's Flight server, in the runtime of Next 15.5.31). */
 const RENDER_IS_OVER = 'This render completed successfully.'
 
 /**

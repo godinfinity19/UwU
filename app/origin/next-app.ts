@@ -81,7 +81,7 @@ function restoreHost(req: IncomingMessage): void {
 
 /**
  * Settles when an answer that had begun loses its asker, since its handler may never settle: Next waits
- * for ever to write one more piece to whoever left while it waited (`pipe-readable.js` of 15.5.29). An
+ * for ever to write one more piece to whoever left while it waited (`pipe-readable.js` of 15.5.31). An
  * asker who left before the answer began is another matter: what they asked for is still being done.
  */
 function leftMidway(res: ServerResponse): Promise<void> {
