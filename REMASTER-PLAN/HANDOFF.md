@@ -1,21 +1,21 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
-> ## Update, 2026-12-29 (21:20 Cairo) — the repository is public, GitHub runs jobs again for free, and everything finished goes out in one Deploy; read this first
+> ## Update, 2026-12-29 (21:35 Cairo) — the repository is public, GitHub runs jobs again for free, and everything finished goes out in one Deploy; read this first
 >
 > - **Read this file, `ISSUES.md` and the other records on `main`:** the four branches that waited were merged there on
 >   27 December (PRs 164 to 167), each with a merge commit.
 > - **Nothing blocks the Deploy.** The owner opened the repository on 28 December and leaves it open, so GitHub's standard machines are
->   free for it. `ci.yml` started on `claude/open-repository` on 29 December at 19:09 UTC (`52593256242`) and went through its first
->   steps at once, after three days of refused jobs (`INF-45` → `CL-360`). The Switch workflow, the quick way back of the API, runs on
+>   free for it: `ci.yml` ran whole on `claude/open-repository` on 29 December, after three days of refused jobs (`INF-45` →
+>   `CL-360`). Its first run (`52593256242`) stopped on one test of ours, about the Next.js of that branch (`ME-421`), mended; the
+>   run on the mended branch is `52596070801`. The Switch workflow, the quick way back of the API, runs on
 >   the same machines and has not been tried since. Never deploy by hand; no machine of ours takes a job of this repository (ADR-245).
 > - **Everything here is read by strangers:** `CLAUDE.md` §8 says what never goes into a file, a commit, a pull request or a log.
 > - **Who writes:** since 29 December, 17:57 Cairo, the owner has the work in one place again, and that seat pushes, merges and
 >   deploys. The Deploy another chat had set for 1 January is no longer wanted; one Deploy is started, once, by the seat that writes.
-> - **`ci.yml` has never run on what was merged.** The owner's word of 27 December (06:55 Cairo): work is not held for it, and
->   they start it by hand when they choose (ADR-243, amended). Its jobs were run in a sandbox on `eb61b5d4` first: gitleaks,
->   Semgrep, the memory, batch, egress, stack and media suites, the app's 7,091 tests and lint. They found `BUG-127`, mended
->   (`CL-355`). The build, the dead-class check and the UI checks ran on the machine on 28 December (next point); the Deploy
->   runs every gate before it publishes.
+> - **What `ci.yml` has seen.** The four branches were merged without it, at the owner's word of 27 December (ADR-243, amended),
+>   after their jobs ran in a sandbox. It reads them all on `claude/open-repository`, which holds everything merged. The build,
+>   the dead-class check and the UI checks ran on the machine on 28 December (next point); the Deploy runs every gate before
+>   it publishes.
 > - **The Deploy's gates were rehearsed in a sandbox on 28 December (03:00 to 05:35 Cairo).** On `main` at `6dde5ebd`: the agent's
 >   program and the build passed, the dead-class check found none, and the pages group stopped in both languages on one page, the
 >   Processing page with a publication that waits, which React threw away for a reader whose clock is not the server's (`BUG-128`).
@@ -33,10 +33,10 @@
 > | 0 | `main`, `dee656b5` (PR 163) | a page left open over a release opens itself again; the page checks ask no database (`CL-350`, `CL-351`) | merged, not live: its Deploy stopped on `BUG-126` |
 > | 1 | `claude/our-servers`, `84735598` (PR 164) | the mend of that page (`CL-352`) | merged (PR 164) |
 > | 2 | `claude/link-and-button`, `653ea9ce` | a video's link in the one field, and a button on each listed video (`ADR-239`); what YouTube told us leaves the tables at 24 days, so that our copies are inside its 30 too (`ADR-242`) | the page and its privacy sentence approved by the owner, who is told before the Deploy that a run's title leaves five days sooner; merged (PR 165) |
-> | 3 | `claude/failed-run-sound`, `244641af` | media 0.21.0: a failed run keeps no sound, words or pictures in n8n, and no copy of an engine does (`ADR-241`, `W-184`, `SEC-61`) | reviewed twice; merged (PR 166); nothing installed yet: the order is with the server seat (below) |
+> | 3 | `claude/failed-run-sound`, `244641af` | media 0.21.0: a failed run keeps no sound, words or pictures in n8n, and no copy of an engine does (`ADR-241`, `W-184`, `SEC-61`) | reviewed twice; merged (PR 166); on both engines since 29 December, 21:15 Cairo; no real video through it yet |
 > | 4 | `claude/one-model-fewer-minutes` | `CLAUDE.md` §15 and §17 and the records (`ADR-243`); the mend of a test that the next Node 22 would have turned red (`BUG-127`) | merged (PR 167) |
 > | 5 | `claude/own-clock-after-takeover` | the Processing page no longer thrown away for a reader outside the server's zone (`BUG-128`, `ADR-244`); the UI gate's browser keeps another clock than the server | merged (PR 170) |
-> | 6 | `claude/open-repository` | Next.js 15.5.31, workflows that only read, no server of ours named in the tree, and a test that would have stopped the first Deploy (`ADR-245`, `CL-357` to `CL-360`, `ME-420`) | goes in before the Deploy |
+> | 6 | `claude/open-repository` | Next.js 15.5.31, workflows that only read, no server of ours named in the tree, and a test that would have stopped the first Deploy (`ADR-245`, `CL-357` to `CL-360`, `ME-420`); the privacy page's sentence on what a failed run leaves (`CL-361`) | PR 172; goes in before the Deploy |
 >
 > - **Goal (the owner's order, 24 December; carried out, live since 12:01 Cairo on 26 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
 >   anything is filmed or sent to Google. Never say the plan is applied for what is only built, and never ask them to
@@ -45,8 +45,9 @@
 > - **Live:** both hosts on `e44c0096` (PR 160) since 12:01 Cairo on 26 December; `/api/health` names the commit. The
 >   database, sign-in and files are on our own PostgreSQL at OVH since 03:58 Cairo on 25 December, its services at stack
 >   18, with every migration to `0060`; copies leave encrypted every hour and every night, the engines' own data in them.
->   Media 0.20.0 on both engines, through which a real video of 46 minutes went to three clips that day (no page, nothing
->   published); the next media install carries `CL-349`'s step of the workflow. Rust Ops watches and knows no server. The dashboard and the
+>   Media 0.21.0 with its workflow and n8n's two settings on both engines since 21:15 Cairo on 29 December, each away for 15
+>   seconds, `CL-349`'s step in it; the last real video, 46 minutes to three clips on 26 December (no page, nothing published),
+>   went through 0.20.0. Rust Ops watches and knows no server. The dashboard and the
 >   API answer from the same server since 08:25 UTC on 26 December, after a drill in which it was taken away and the
 >   site came back to the Worker by itself; the public site stays with the Worker. Vault Runtime works
 >   next to customer zero's engine since 08:41 UTC that day. Rust Agent was walked
@@ -75,21 +76,12 @@
 >      than 24 days lose their video's title.
 >   3. The same release on our server: the Deploy keeps its archive (`uwu-app-release-…`) for **three days**, so it is fetched the
 >      same day (`infra/api/README.md`), with Sentry's mail rule paused around the swap (`ME-403`).
->   4. **The install of media 0.21.0 does not wait for GitHub. It is the server seat's to carry out:** the thread on the owner's
->      PC that wrote the paper, or a new chat that takes their folder through Remote Control. The owner said on 27 December
->      (20:48 Cairo) that they run no blocks themselves, and the writer chat cannot reach the server: it is linked to the
->      owner's PC through the desktop app, whose shell is a VM without SSH, and Remote Control is refused to a linked chat
->      (`ME-417`). The paper is the project's `STEPS.md` (`copies.py`, then the service with its workflow, then n8n's two
->      settings, with no run or upload at work), and the writer's order for it is the project's `claude/media-0.21.0-order.md`.
->      **Everything the seat is asked for up to the letter of 8 January is one file of the project,
->      `claude/server-seat-handoff.md`** (the owner asked for it on 27 December, 21:21 Cairo): the install, a look from
->      29 December that what YouTube told us is asked again, the paper's part D, the release swap after the Deploy, a look on
->      2 January that the copies from before the deletions are gone, and on 7 or 8 January a look that the failed runs of
->      24 December left, with one restart of each engine to pack its database. The writer keeps its section 2 current and the
->      seat answers in `claude/server-seat-log.md`. What
->      is installed is the same on `main` as at `6c80bfc3`, the paper's commit. Nothing is installed yet. If it is done before
->      the Deploy, the privacy page's sentence (`PRD-77`, the owner's yes of 27 December) goes out in that same Deploy, and
->      never before the install.
+>   4. **On the server, by the thread on the owner's PC** (this seat cannot reach it, and the owner runs no blocks themselves,
+>      `ME-417`). Done on 29 December: media 0.21.0 on both engines, so the privacy page's sentence (`CL-361`) goes out in this
+>      Deploy. Left, in order: the release swap after the Deploy; then one real run on 0.21.0 with the ready sample on the review
+>      engine, nothing published; from 29 December a look that what YouTube told us is asked again; on 2 January a look that the
+>      copies from before the deletions are gone; on 7 or 8 January a look that the failed runs of 24 December left, with one
+>      restart of each engine to pack its database.
 >   5. The owner's own look at a signed-in page and a video through the page itself; then the filming and the letter, which must be
 >      true of production on its day. The plan was held against reality three times
 >      (`docs/research/2026-12-26-plan-against-reality.md` and `-2`).

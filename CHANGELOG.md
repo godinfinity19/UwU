@@ -14,13 +14,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > twelve jobs green): the public site since 09:59 from Cloudflare, the dashboard and the API since 10:01 from our own
 > server, swapped in 12 s with the dashboard never away (78 asks meanwhile, none wrong). `CL-348` proved itself there:
 > the row of the first real video, left as `running` on purpose, ended by itself about half a minute after the swap, with
-> its right end time. `CL-349`'s step of the workflow is not on the engines yet; it goes in with the next media install.
+> its right end time. `CL-349`'s step of the workflow went onto the engines with media 0.21.0 on 29 December.
 > After the swap: twenty looks at the dashboard in a browser, both languages, wide and phone, no finding, and no new
 > error at the tracker. Not checked: a person's fresh sign-in, a signed-in page on the live data after `0046` and `0056`,
 > the same video through the page with a file sent from a computer, and how long a whole restart of the server takes now.
 > **Nothing has been released since:** the Deploy of `dee656b5` (PR 163, `51943319862`) stopped before publishing, at
 > 12:04 UTC, on one page of its checks (`BUG-126`). So `CL-350`, `CL-351` and the mend of that page, `CL-352`, are not live.
 > On 27 December PRs 164 to 167 were merged into `main` at the owner's word, without `ci.yml` (`INF-45`); none of it is live either.
+> **On the server since (2026-12-29, 19:15 UTC):** media 0.21.0 with its workflow and n8n's two settings on both engines, each away
+> for 15 seconds, and the new copies, which take no file of a run (`W-184`, `SEC-61`). No real video has gone through it yet.
 > On 28 December the Deploy's gates were run on the machine: one fault was found and mended (`BUG-128`, PR 170), and all six
 > shares of the UI checks pass on the mended build. Not live.
 >
@@ -111,6 +113,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   down with it instead of leaving them behind.
 
 ### Changed
+- **The privacy page says what a run that fails leaves on the engine (`PRD-77` → `CL-361`, 2026-12-29).** One sentence in both
+  languages, approved by the owner on 27 December: its record for up to 14 days, with the error and the clips' short texts, and
+  not the video, its sound, its transcript or a picture from it. True since media 0.21.0 is on both engines; not live yet.
 - **Next.js is 15.5.31, the patch release of 15 December (`SEC-60` → `CL-359`, 2026-12-29).** The lockfile changes in Next's own
   packages alone, and its signatures were checked. Not live yet.
 - **The repository is public by the owner's choice, and the tree is written for that (ADR-245, 2026-12-29).** `ci.yml` and `ui.yml` ask
