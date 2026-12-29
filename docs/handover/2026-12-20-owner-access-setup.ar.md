@@ -200,7 +200,7 @@ gh auth status   # must say it is logged in through GH_TOKEN
 
 ---
 
-## ٤. الدخول على سيرفر Contabo (`13.140.173.48`)
+## ٤. الدخول على سيرفر Contabo (`<عنوان السيرفر من لوحة Contabo>`)
 
 السيرفر النهارده بيقبل SSH من عنوان بيتك بس (قاعدة `uwu-cz` في جدار Contabo)، والكلاود عناوينه مختلفة. علشان كده
 بنفتح الباب من نفق Cloudflare، ومش بنغيّر الجدار.
@@ -227,7 +227,7 @@ gh auth status   # must say it is logged in through GH_TOKEN
 ### ٤-ب. الجزء اللي على السيرفر
 ممكن أعمله أنا من جهازك لو قلتلي، أو تعمله إنت بالأوامر دي.
 1. **ادخل السيرفر من جهازك:**
-   `ssh -i C:\Users\MSi\.ssh\contabo_ed25519 root@13.140.173.48`
+   `ssh -i C:\Users\MSi\.ssh\contabo_ed25519 root@<عنوان السيرفر من لوحة Contabo>`
 2. **خد نسخة من إعدادات النفق الأول:**
    `cp /opt/uwu/cloudflared/config.yml /opt/uwu/backups/config.yml.before-ssh-zero`
 3. **ضيف القاعدة دي.** افتح `/opt/uwu/cloudflared/config.yml` (`nano /opt/uwu/cloudflared/config.yml`)، وحطها

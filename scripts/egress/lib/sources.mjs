@@ -66,7 +66,7 @@ export function parseWhois(data) {
 
 /**
  * How long the current origin has announced this block without a break, from RIPEstat's
- * routing-history. Less specific prefixes of other networks (13.0.0.0/8 in 2000) are ignored;
+ * routing-history. Less specific prefixes of other networks (a /8 announced in 2000) are ignored;
  * another origin on this block or a more specific one is an origin change.
  */
 export function parseRouteAge(data, { origin, prefix, now }) {

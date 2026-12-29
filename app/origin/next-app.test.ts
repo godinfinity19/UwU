@@ -121,6 +121,6 @@ describe('the Next this was read against', () => {
   it('is still the one installed: its start is repeated here, and read again when it changes', () => {
     const source = path.resolve(__dirname, '../node_modules/next/dist/server/lib/start-server.js')
     const digest = createHash('sha256').update(readFileSync(source)).digest('hex')
-    expect(digest).toBe('b47b6c5616739e07902d4a7821cac32d7f023617f69f64d4710e993dad409177')
+    expect(digest).toBe('4fc60134bccded87b2ec648e6cbaece79136f80e87031b3057240d9be6655380')
   })
 })

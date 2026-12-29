@@ -95,8 +95,10 @@ class EngineCopies(unittest.TestCase):
         self.assertEqual(sorted(one.name for one in empty.iterdir()), ['config', 'database.sqlite'])
 
     def test_a_copy_holds_nothing_the_engine_has_deleted(self):
-        # SQLite leaves a deleted row's bytes in the file, and n8n lets a run's record go by deleting its row
+        # SQLite leaves a deleted row's bytes in the file, and n8n lets a run's record go by deleting its row. Ubuntu
+        # builds it to wipe them, GitHub's machines included, so the engine's way is asked for by name.
         said = 'what a customer said'
+        self.one.execute('pragma secure_delete = off')
         self.one.execute('create table execution_data (id integer primary key, data text)')
         self.one.executemany('insert into execution_data (data) values (?)', [(f'{said} ' * 2000,)] * 20)
         self.one.commit()

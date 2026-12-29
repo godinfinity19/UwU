@@ -15,6 +15,10 @@ name: UI checks
 on:
   workflow_dispatch:
 
+# Least privilege: nothing here writes to the repository.
+permissions:
+  contents: read
+
 concurrency:
   group: ui-${{ github.ref }}
   cancel-in-progress: true

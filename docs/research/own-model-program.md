@@ -294,7 +294,7 @@ Not research: these are measurements on the engine server the first customer's w
 answer two lines of "Could not verify" above (llama.cpp does load Qwen3.5, and the CPU speeds), and they
 changed the proposal before the owner saw it.
 
-**The machine.** Contabo "Cloud VPS 6", `vmi3719217`: six virtual cores of an AMD EPYC 7xx1 (family 23,
+**The machine.** Contabo "Cloud VPS 6", `<contabo-server>`: six virtual cores of an AMD EPYC 7xx1 (family 23,
 model 1: the 2017 design, AVX2 without AVX-512, 512 KB of cache a core), 12 GB of memory, no graphics
 card, Ubuntu 24.04. No steal time was reported during any run. Every run below was on an otherwise idle
 machine, and the language models ran as an unprivileged user with no network.

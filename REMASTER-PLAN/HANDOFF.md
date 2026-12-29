@@ -1,21 +1,22 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
-> ## Update, 2026-12-28 (05:35 Cairo) — our own infrastructure is live, five branches are in `main` and not live, the Deploy's gates were rehearsed on the machine, and the Deploy waits for GitHub; read this first
+> ## Update, 2026-12-29 (21:35 Cairo) — the repository is public, GitHub runs jobs again for free, and everything finished goes out in one Deploy; read this first
 >
 > - **Read this file, `ISSUES.md` and the other records on `main`:** the four branches that waited were merged there on
 >   27 December (PRs 164 to 167), each with a merge commit.
-> - **What blocks:** GitHub starts no Actions job for the account since 14:54 UTC on 26 December (billing, `INF-45`): the plan's
->   $18 is spent, it renews about 1 January 2027, and the owner chose on 27 December to wait. Until then start no run (a refused one mails them), and deploy nothing by hand. The Switch
->   workflow stands still too, so `API_HOME=worker` below cannot be turned; on the server `infra/api/install.sh --back` still can
->   put `852263cc` back. On 28 December at 01:45 UTC GitHub ran a job of its own on `main` (Dependabot's update of the dependency graph
->   for pip, `update-pip-graph`, 43 seconds, success). Such a job is not billed and passes Actions' own switches (GitHub's pages
->   "Dependabot on GitHub Actions runners" and "How the dependency graph recognizes dependencies", read 2026-12-28), so it
->   does not show that the account starts jobs again. Nobody started it, and nothing was started to find out.
-> - **`ci.yml` has never run on what was merged.** The owner's word of 27 December (06:55 Cairo): work is not held for it, and
->   they start it by hand when they choose (ADR-243, amended). Its jobs were run in a sandbox on `eb61b5d4` first: gitleaks,
->   Semgrep, the memory, batch, egress, stack and media suites, the app's 7,091 tests and lint. They found `BUG-127`, mended
->   (`CL-355`). The build, the dead-class check and the UI checks ran on the machine on 28 December (next point); the Deploy
->   runs every gate before it publishes.
+> - **Nothing blocks the Deploy.** The owner opened the repository on 28 December and leaves it open, so GitHub's standard machines are
+>   free for it: `ci.yml` ran whole on `claude/open-repository` on 29 December, after three days of refused jobs (`INF-45` →
+>   `CL-360`). Its first run (`52593256242`) stopped on one test of ours, about the Next.js of that branch (`ME-421`), mended; in the
+>   second (`52596070801`) every test passed and the build stopped on an odd answer of Google Fonts, about three in a hundred
+>   (`W-372`: run the job that stopped again). The Switch workflow, the quick way back of the API, runs on
+>   the same machines and has not been tried since. Never deploy by hand; no machine of ours takes a job of this repository (ADR-245).
+> - **Everything here is read by strangers:** `CLAUDE.md` §8 says what never goes into a file, a commit, a pull request or a log.
+> - **Who writes:** since 29 December, 17:57 Cairo, the owner has the work in one place again, and that seat pushes, merges and
+>   deploys. The Deploy another chat had set for 1 January is no longer wanted; one Deploy is started, once, by the seat that writes.
+> - **What `ci.yml` has seen.** The four branches were merged without it, at the owner's word of 27 December (ADR-243, amended),
+>   after their jobs ran in a sandbox. It reads them all on `claude/open-repository`, which holds everything merged. The build,
+>   the dead-class check and the UI checks ran on the machine on 28 December (next point); the Deploy runs every gate before
+>   it publishes.
 > - **The Deploy's gates were rehearsed in a sandbox on 28 December (03:00 to 05:35 Cairo).** On `main` at `6dde5ebd`: the agent's
 >   program and the build passed, the dead-class check found none, and the pages group stopped in both languages on one page, the
 >   Processing page with a publication that waits, which React threw away for a reader whose clock is not the server's (`BUG-128`).
@@ -33,9 +34,10 @@
 > | 0 | `main`, `dee656b5` (PR 163) | a page left open over a release opens itself again; the page checks ask no database (`CL-350`, `CL-351`) | merged, not live: its Deploy stopped on `BUG-126` |
 > | 1 | `claude/our-servers`, `84735598` (PR 164) | the mend of that page (`CL-352`) | merged (PR 164) |
 > | 2 | `claude/link-and-button`, `653ea9ce` | a video's link in the one field, and a button on each listed video (`ADR-239`); what YouTube told us leaves the tables at 24 days, so that our copies are inside its 30 too (`ADR-242`) | the page and its privacy sentence approved by the owner, who is told before the Deploy that a run's title leaves five days sooner; merged (PR 165) |
-> | 3 | `claude/failed-run-sound`, `244641af` | media 0.21.0: a failed run keeps no sound, words or pictures in n8n, and no copy of an engine does (`ADR-241`, `W-184`, `SEC-61`) | reviewed twice; merged (PR 166); nothing installed yet: the order is with the server seat (below) |
+> | 3 | `claude/failed-run-sound`, `244641af` | media 0.21.0: a failed run keeps no sound, words or pictures in n8n, and no copy of an engine does (`ADR-241`, `W-184`, `SEC-61`) | reviewed twice; merged (PR 166); on both engines since 29 December, 21:15 Cairo; no real video through it yet |
 > | 4 | `claude/one-model-fewer-minutes` | `CLAUDE.md` §15 and §17 and the records (`ADR-243`); the mend of a test that the next Node 22 would have turned red (`BUG-127`) | merged (PR 167) |
 > | 5 | `claude/own-clock-after-takeover` | the Processing page no longer thrown away for a reader outside the server's zone (`BUG-128`, `ADR-244`); the UI gate's browser keeps another clock than the server | merged (PR 170) |
+> | 6 | `claude/open-repository` | Next.js 15.5.31, workflows that only read, no server of ours named in the tree, and a test that would have stopped the first Deploy (`ADR-245`, `CL-357` to `CL-360`, `ME-420`); the privacy page's sentence on what a failed run leaves (`CL-361`) | PR 172; goes in before the Deploy |
 >
 > - **Goal (the owner's order, 24 December; carried out, live since 12:01 Cairo on 26 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
 >   anything is filmed or sent to Google. Never say the plan is applied for what is only built, and never ask them to
@@ -44,8 +46,9 @@
 > - **Live:** both hosts on `e44c0096` (PR 160) since 12:01 Cairo on 26 December; `/api/health` names the commit. The
 >   database, sign-in and files are on our own PostgreSQL at OVH since 03:58 Cairo on 25 December, its services at stack
 >   18, with every migration to `0060`; copies leave encrypted every hour and every night, the engines' own data in them.
->   Media 0.20.0 on both engines, through which a real video of 46 minutes went to three clips that day (no page, nothing
->   published); the next media install carries `CL-349`'s step of the workflow. Rust Ops watches and knows no server. The dashboard and the
+>   Media 0.21.0 with its workflow and n8n's two settings on both engines since 21:15 Cairo on 29 December, each away for 15
+>   seconds, `CL-349`'s step in it; the last real video, 46 minutes to three clips on 26 December (no page, nothing published),
+>   went through 0.20.0. Rust Ops watches and knows no server. The dashboard and the
 >   API answer from the same server since 08:25 UTC on 26 December, after a drill in which it was taken away and the
 >   site came back to the Worker by itself; the public site stays with the Worker. Vault Runtime works
 >   next to customer zero's engine since 08:41 UTC that day. Rust Agent was walked
@@ -67,30 +70,19 @@
 > - **Migrations:** applied: `0032` to `0060`, each after a fresh copy, run as `postgres` on our own server, its check after
 >   it and its undo ready. The next is `0061`. `0046` is undone before any build older than `29ade220` is put back; the
 >   undo of `0054` gives back all but comments and spacing in two functions.
-> - **Next, in order, once GitHub runs again:**
->   1. The gates ran on the machine on 28 December and pass on `main` (above). Before the Deploy is asked for, run again only
->      what a later change touches (`CLAUDE.md` §17). `ci.yml` is the owner's to start, when they choose.
->   2. One Deploy for all of them, which the writer starts itself on 1 January at 11:00 Cairo by a wake-up it set (the owner's
->      yes of 27 December, 3:42, and their word that evening to carry it out without them), unless they say to wait.
->      An open tab from before it still needs one reload by hand. In its first minutes the runs older
+> - **Next, in order (the owner's word of 29 December, 21:05 Cairo: start, and finish while the repository is public):**
+>   1. `claude/open-repository` into `main`, once `ci.yml` is green on it.
+>   2. One Deploy for all of them. Fetch `main` and look for a run in progress first. An open tab from before it still needs one
+>      reload by hand. In its first minutes the runs older
 >      than 24 days lose their video's title.
 >   3. The same release on our server: the Deploy keeps its archive (`uwu-app-release-…`) for **three days**, so it is fetched the
 >      same day (`infra/api/README.md`), with Sentry's mail rule paused around the swap (`ME-403`).
->   4. **The install of media 0.21.0 does not wait for GitHub. It is the server seat's to carry out:** the thread on the owner's
->      PC that wrote the paper, or a new chat that takes their folder through Remote Control. The owner said on 27 December
->      (20:48 Cairo) that they run no blocks themselves, and the writer chat cannot reach the server: it is linked to the
->      owner's PC through the desktop app, whose shell is a VM without SSH, and Remote Control is refused to a linked chat
->      (`ME-417`). The paper is the project's `STEPS.md` (`copies.py`, then the service with its workflow, then n8n's two
->      settings, with no run or upload at work), and the writer's order for it is the project's `claude/media-0.21.0-order.md`.
->      **Everything the seat is asked for up to the letter of 8 January is one file of the project,
->      `claude/server-seat-handoff.md`** (the owner asked for it on 27 December, 21:21 Cairo): the install, a look from
->      29 December that what YouTube told us is asked again, the paper's part D, the release swap after the Deploy, a look on
->      2 January that the copies from before the deletions are gone, and on 7 or 8 January a look that the failed runs of
->      24 December left, with one restart of each engine to pack its database. The writer keeps its section 2 current and the
->      seat answers in `claude/server-seat-log.md`. What
->      is installed is the same on `main` as at `6c80bfc3`, the paper's commit. Nothing is installed yet. If it is done before
->      the Deploy, the privacy page's sentence (`PRD-77`, the owner's yes of 27 December) goes out in that same Deploy, and
->      never before the install.
+>   4. **On the server, by the thread on the owner's PC** (this seat cannot reach it, and the owner runs no blocks themselves,
+>      `ME-417`). Done on 29 December: media 0.21.0 on both engines, so the privacy page's sentence (`CL-361`) goes out in this
+>      Deploy. Left, in order: the release swap after the Deploy; then one real run on 0.21.0 with the ready sample on the review
+>      engine, nothing published; from 29 December a look that what YouTube told us is asked again; on 2 January a look that the
+>      copies from before the deletions are gone; on 7 or 8 January a look that the failed runs of 24 December left, with one
+>      restart of each engine to pack its database.
 >   5. The owner's own look at a signed-in page and a video through the page itself; then the filming and the letter, which must be
 >      true of production on its day. The plan was held against reality three times
 >      (`docs/research/2026-12-26-plan-against-reality.md` and `-2`).
@@ -514,7 +506,7 @@
 > - **Built (`T1`, `T2`):** `app/src/lib/progress/`, migration `0019`, the run event's `progress`, the bar on
 >   the Runs page, `/design-preview/progress`; `addons/media/` (Python's standard library and ffmpeg) with
 >   the server check; `app/src/lib/templates/content-repost/n8n-workflow.json`.
-> - **On customer zero (`vmi3719217`):** the service is the container `uwu-media-media-1` on `n8n_default`
+> - **On customer zero (`<contabo-server>`):** the service is the container `uwu-media-media-1` on `n8n_default`
 >   (compose project in `/opt/uwu/media/app`, keys under `/opt/uwu/media`, a source copy in
 >   `/opt/uwu/media-src`). The workflow `uwuContentRepost` is published in n8n with three credentials.
 >   Start a run: `python3 /opt/uwu/media-src/addons/media/install/start-run.py check`. After a change:
@@ -555,10 +547,10 @@
 >
 > Where this file and the block below differ, the block wins; `ISSUES.md` wins over both.
 >
-> - **Customer zero is Linux again.** The owner reinstalled `vmi3719217` from Contabo's panel as Ubuntu
+> - **Customer zero is Linux again.** The owner reinstalled `<contabo-server>` from Contabo's panel as Ubuntu
 >   24.04.5 with Contabo's n8n app: n8n (stable) behind Caddy, both in Docker, files in `/opt/n8n`, served
->   as `vmi3719217.contaboserver.net`. §4b's Windows rows are history. `SEC-49` closed as `CL-103`.
-> - **Access:** `ssh -i ~/.ssh/contabo_ed25519 root@13.140.173.48` (key only; `00-uwu-hardening.conf`).
+>   as `<contabo-server>`. §4b's Windows rows are history. `SEC-49` closed as `CL-103`.
+> - **Access:** `ssh -i ~/.ssh/contabo_ed25519 root@<the server's address, in Contabo's panel>` (key only; `00-uwu-hardening.conf`).
 >   Contabo's firewall "MY Home" admits TCP 22 and 3389 from the owner's address only, so ports 80 and 443
 >   do not answer from outside and n8n opens only from a browser on the server. The owner has a desktop
 >   (XFCE, xrdp, user `uwu`). VNC Control in Contabo's panel is the way in when his address changes.
@@ -690,7 +682,7 @@ n8n and Make adapters, live statuses (ADR-091) and the operators' `/platform` pa
    bundle that serves is still that hand build (`/api/health` answers `"commit":null`), and it carries
    the values of `app/.env.local` (`SEC-48`). One Deploy replaces it, and that waits on a token scoped to
    the new account (`OWNER_TASKS` د-٢٩).
-2. **Customer zero** moves from the AWS server to the Contabo VPS `vmi3719217`, which the owner turned
+2. **Customer zero** moves from the AWS server to the Contabo VPS `<contabo-server>`, which the owner turned
    into a Windows server himself. n8n is not installed on it yet, the agent's key is not on it (د-٣٠), and
    `n8n-zero.uwumat9.com` does not resolve (`INF-13`).
 3. **YouTube egress** for the first template (`content-repost`) is one bought, dedicated static ISP
@@ -724,7 +716,7 @@ and `INF-16` are current):
 | Production | "Support@uwumat9.com's Account" (`453f163f870a488f15968e131648c1c2`, the `account_id` in `app/wrangler.production.jsonc`), Worker `uwumat9-app`, hosts `uwumat9.com` and `dashboard.uwumat9.com`. It serves the hand-built bundle of 2026-11-03 (`/api/health` → `"commit":null`, re-measured 2026-11-06 09:48 UTC) with the five secrets the owner set by hand (version `921ed393`, 2026-11-05 12:59 UTC). The live socket answers 426, so the vault key is set; a `wrangler tail` at about 20:01 UTC on 2026-11-05 saw the minute's cron and the queue `uwumat9-engine-health` end `ok` |
 | Last Deploy | run `40514322219`, 2026-10-27 13:41 UTC, shipped `0cc0213` to the **old** account. None since |
 | Old account | the personal account `3a2f73a9…`. Its cron is empty (`schedules: []`); its last invocations were in the 14:00 UTC hour of 2026-11-05. It still holds the UwU leftovers: the old Worker with 10 secrets, its Queue, its Durable Object namespace, the Tunnel `customer-zero`, and the R2 bucket `reels-clips` (empty, kept on the owner's word). Each leftover is deleted only after an explanation and his yes; `reels-clips` never |
-| Customer zero | Contabo `vmi3719217`, Windows (§4b). The AWS server of 2026-10-25 is history (§4b) |
+| Customer zero | Contabo `<contabo-server>`, Windows (§4b). The AWS server of 2026-10-25 is history (§4b) |
 | Owner's checkout | `D:\n8n ERP ZAC CODES` on `main` at `10496cf`, one commit behind `origin/main` (`git worktree list`, 2026-11-06). Untracked there and his, never to be committed (as listed on 2026-10-27; the 2026-11-05 sweep saw the same kind of files): his personal and company PDFs, `.kiro/`, `n8n/`, `New Vision UwUMat9/`, a root `package-lock.json` (it makes Next pick the repo root as the workspace root and warn), and the production pack `UwUMat9_Blender_Production_Pack/` (with `07_DELIVERY/`, the factory's deliverables). Stage files by name. Claude Code sessions also work in worktrees under `.claude/worktrees/` (2026-11-05/06: `claude/akhbar-360b68`, pushed with `git push origin HEAD:main`) |
 | Owner's git identity | `godinfinity19`; `core.hooksPath = scripts/hooks`, the hooks of the main checkout |
 | Hosts | `uwumat9.com` (site) · `dashboard.uwumat9.com` (dashboard), one Worker `uwumat9-app` |
@@ -892,14 +884,14 @@ presses Start MCP Server in Blender's N panel (state as of 2026-10-25).
 
 ### 4b · Customer zero
 
-**Now: the Contabo VPS `vmi3719217`** (bought 2026-11-05).
+**Now: the Contabo VPS `<contabo-server>`** (bought 2026-11-05).
 
 | What | State |
 |---|---|
-| Server | "Cloud VPS 6 (2026)", region EU, `13.140.173.48`. Ordered with a Linux image (the panel showed user `root`); the owner then installed Windows on it himself, replacing Linux (his words, 2026-11-06). Edition and licence unknown: a VPS ordered with Linux carries no Windows licence from Contabo, and that is his call. It sits in the owner's Contabo account; our Contabo adapter did not order it, since its four API values are not set yet (د-١٨, `W-31`) |
+| Server | "Cloud VPS 6 (2026)", region EU, `<the server's address, in Contabo's panel>`. Ordered with a Linux image (the panel showed user `root`); the owner then installed Windows on it himself, replacing Linux (his words, 2026-11-06). Edition and licence unknown: a VPS ordered with Linux carries no Windows licence from Contabo, and that is his call. It sits in the owner's Contabo account; our Contabo adapter did not order it, since its four API values are not set yet (د-١٨, `W-31`) |
 | Ports | Measured 2026-11-06 09:18 UTC from the owner's line: 22 answers `OpenSSH_for_Windows_10.4 Win32-OpenSSH-GitHub` (methods publickey, password, keyboard-interactive); 3389 (RDP) accepts TCP; 5678 times out. Whether 22 and 3389 are open to the whole internet or only to his address is unknown, because the probe ran from his line |
 | Access | There is no `root` on Windows, which is why every root password and key attempt was refused (`ME-74`, `ME-75`). The agent's key (§3) is not on the server. His Windows account was locked when he tried RDP at 00:11:03 UTC on 2026-11-06 (`0xd07`, too many logon attempts; who made them is unknown; `SEC-49`) |
-| The way in (د-٣٠; guidance given, not confirmed done) | 1) Contabo's network firewall allows TCP 3389 and 22 from his address only, attached to `vmi3719217` (his panel shows NETWORK → Firewall; Contabo's help calls it Network Services → Firewall). A public RDP port draws password-guessing bots that lock the account. 2) The lockout: wait it out (a Windows default is often about 10 minutes; not verified on this server) or use Contabo's VNC console (VNC Control on the VPS: enable, reboot, set a VNC password, connect with TightVNC or RealVNC; whether a console logon escapes the lockout is not verified). 3) In an elevated PowerShell, append the agent's public key to `C:\ProgramData\ssh\administrators_authorized_keys` (an administrator's key goes there, not in `~/.ssh/authorized_keys`), then `icacls` it with `/inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"`, because Windows ignores the file when others can write it. 4) He sends the Windows username only (probably `Administrator`; not verified). Contabo's "Reset Credentials" is meant for Contabo's own images and likely does not apply to his install (inference) |
+| The way in (د-٣٠; guidance given, not confirmed done) | 1) Contabo's network firewall allows TCP 3389 and 22 from his address only, attached to `<contabo-server>` (his panel shows NETWORK → Firewall; Contabo's help calls it Network Services → Firewall). A public RDP port draws password-guessing bots that lock the account. 2) The lockout: wait it out (a Windows default is often about 10 minutes; not verified on this server) or use Contabo's VNC console (VNC Control on the VPS: enable, reboot, set a VNC password, connect with TightVNC or RealVNC; whether a console logon escapes the lockout is not verified). 3) In an elevated PowerShell, append the agent's public key to `C:\ProgramData\ssh\administrators_authorized_keys` (an administrator's key goes there, not in `~/.ssh/authorized_keys`), then `icacls` it with `/inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"`, because Windows ignores the file when others can write it. 4) He sends the Windows username only (probably `Administrator`; not verified). Contabo's "Reset Credentials" is meant for Contabo's own images and likely does not apply to his install (inference) |
 | After the key works (the agent) | Turn off password SSH. Install Tailscale (he bought Tailscale Business for one year on 2026-11-05) and have him approve the device once from the link; then close 22 and 3389 to the internet. Install n8n natively on Windows as on AWS (`W-35`: n8n warns that native installs are deprecated, and customer servers are meant to be Linux + Docker; he kept Windows), cloudflared, and a new Tunnel `customer-zero` on Support@ with ingress `n8n-zero.uwumat9.com → http://localhost:5678`. Send him the Tunnel id for the CNAME (د-٢٨). Check `https://n8n-zero.uwumat9.com/healthz` and the `Manual N8N` card. Likely, though no register records it: a new n8n owner account and API key on this n8n (his, as on AWS), then "Replace key" on the card (ADR-071). The n8n settings that worked on AWS: `N8N_HOST`, `WEBHOOK_URL`, `N8N_PROTOCOL=https`, a secure cookie, `N8N_PROXY_HOPS=1` |
 | `n8n-zero.uwumat9.com` | NXDOMAIN (2026-11-05 20:19 UTC and 2026-11-06 09:48 UTC). Its old CNAME pointed at the Tunnel on the old account, and a `cfargotunnel.com` target serves DNS records on its own account only. `Manual N8N` read error at its check of 2026-11-04 23:16 UTC (`INF-13`, high) |
 
@@ -936,7 +928,7 @@ The owner's EC2 instance played customer zero: Windows Server 2025 Datacenter, `
   about $2.70 (a single IP may cost about $4). **Backup:** Oxylabs Dedicated ISP Germany ($3.30 per IP;
   self-service purchases are non-refundable). **Before paying** (د-٣١): written support answers on the
   exact price, prior assignment, the ISP and ASN, YouTube under the AUP (IPRoyal §3.2–3.3) and extending
-  24 h to 30 days with the same IP. Access by IP allow-list of `13.140.173.48`, never a proxy password.
+  24 h to 30 days with the same IP. Access by IP allow-list of `<the server's address, in Contabo's panel>`, never a proxy password.
 - **Acceptance, from the engine server, within the refund window and under 400 MB:** the ASN, the
   reputation, YouTube. The command-level steps live only in the research run's output, outside the repo,
   in Linux commands (`iptables` counters, `dig`, `whois`, `jq`, `/usr/bin/time`, `sed`);
@@ -976,7 +968,7 @@ The owner's EC2 instance played customer zero: Windows Server 2025 Datacenter, `
    Tunnel before the key, so د-٢٨ can run beside د-٣٠, was suggested by the 2026-11-05 sweep and not
    taken: د-٣٠ keeps the Tunnel after the key.
 4. **The ISP address:** write the Windows acceptance steps → د-٣١ (support's written answers, then his
-   purchase by card with `13.140.173.48` allow-listed) → the acceptance test from the Contabo server
+   purchase by card with `<the server's address, in Contabo's panel>` allow-listed) → the acceptance test from the Contabo server
    within 24 h and under 400 MB → extend to 30 days with auto-renew, or ask for the replacement or the
    refund inside 24 h.
 5. **`content-repost` v1:** draft the spec and its open questions, then a grilling session with the owner

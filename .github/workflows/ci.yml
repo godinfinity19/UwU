@@ -14,6 +14,10 @@ name: CI
 on:
   workflow_dispatch:
 
+# Least privilege: nothing here writes to the repository.
+permissions:
+  contents: read
+
 # A second push to the same branch cancels the first — a queue of runs against
 # superseded commits tells you nothing and costs minutes.
 concurrency:

@@ -14,13 +14,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > twelve jobs green): the public site since 09:59 from Cloudflare, the dashboard and the API since 10:01 from our own
 > server, swapped in 12 s with the dashboard never away (78 asks meanwhile, none wrong). `CL-348` proved itself there:
 > the row of the first real video, left as `running` on purpose, ended by itself about half a minute after the swap, with
-> its right end time. `CL-349`'s step of the workflow is not on the engines yet; it goes in with the next media install.
+> its right end time. `CL-349`'s step of the workflow went onto the engines with media 0.21.0 on 29 December.
 > After the swap: twenty looks at the dashboard in a browser, both languages, wide and phone, no finding, and no new
 > error at the tracker. Not checked: a person's fresh sign-in, a signed-in page on the live data after `0046` and `0056`,
 > the same video through the page with a file sent from a computer, and how long a whole restart of the server takes now.
 > **Nothing has been released since:** the Deploy of `dee656b5` (PR 163, `51943319862`) stopped before publishing, at
 > 12:04 UTC, on one page of its checks (`BUG-126`). So `CL-350`, `CL-351` and the mend of that page, `CL-352`, are not live.
 > On 27 December PRs 164 to 167 were merged into `main` at the owner's word, without `ci.yml` (`INF-45`); none of it is live either.
+> **On the server since (2026-12-29, 19:15 UTC):** media 0.21.0 with its workflow and n8n's two settings on both engines, each away
+> for 15 seconds, and the new copies, which take no file of a run (`W-184`, `SEC-61`). No real video has gone through it yet.
 > On 28 December the Deploy's gates were run on the machine: one fault was found and mended (`BUG-128`, PR 170), and all six
 > shares of the UI checks pass on the mended build. Not live.
 >
@@ -111,6 +113,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   down with it instead of leaving them behind.
 
 ### Changed
+- **The privacy page says what a run that fails leaves on the engine (`PRD-77` → `CL-361`, 2026-12-29).** One sentence in both
+  languages, approved by the owner on 27 December: its record for up to 14 days, with the error and the clips' short texts, and
+  not the video, its sound, its transcript or a picture from it. True since media 0.21.0 is on both engines; not live yet.
+- **Next.js is 15.5.31, the patch release of 15 December (`SEC-60` → `CL-359`, 2026-12-29).** The lockfile changes in Next's own
+  packages alone, and its signatures were checked. Not live yet.
+- **The repository is public by the owner's choice, and the tree is written for that (ADR-245, 2026-12-29).** `ci.yml` and `ui.yml` ask
+  for `contents: read` and nothing else, as the Deploy and the Switch did; no file names a server of ours; two tests hold both. GitHub's
+  machines are free for it, and run jobs again (`INF-45` → `CL-360`).
 - **The four branches that waited are in `main` (2026-12-27, PRs 164 to 167), merged without `ci.yml` at the owner's word (ADR-243,
   amended).** Its jobs were run in a sandbox first, on `eb61b5d4`: gitleaks, Semgrep 1.172.0 (no finding on the 72 changed files), the
   memory, batch, egress and stack suites, the media suite (884, its one known red), the app's 7,091 tests (one red, `BUG-127`, mended)
@@ -131,6 +141,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ### Fixed
 
+- **A test of the engines' copies passed on one machine and would have stopped the first Deploy (`ME-420`, 2026-12-29).** Ubuntu builds
+  SQLite to wipe deleted bytes, GitHub's machines included, so the test now asks for the engine's way by name.
 - **The Processing page was drawn twice for a reader whose clock is not the server's, when a publication waited for its
   time (`BUG-128` → `CL-356`, ADR-244, 2026-12-28).** The waiting row's time is in the reader's own clock and was written
   while the page rendered, so the server wrote one hour and the browser another, and React threw the server's page away
@@ -1898,12 +1910,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   - `W-45`: three soft spots in the tool's end-of-window evidence, left unfixed while the run is open. `ME-82`: an error ratio written as "four times more accurate".
   - `OWNER_TASKS` د-٣١ now asks for that answer, the vendor's counter and the decision before the address's day ends; د-٣٣ points to a full-quality copy of the clips on the owner's machine.
 - **Customer zero is on Linux again, and the first bought address is under test (2026-11-10):**
-  - The owner reinstalled `vmi3719217` from Contabo's panel as Ubuntu 24.04.5 with Contabo's n8n app (n8n and Caddy in Docker). The Windows account had stayed locked for days behind an RDP port open to the internet; `SEC-49` closed as `CL-103`.
+  - The owner reinstalled `<contabo-server>` from Contabo's panel as Ubuntu 24.04.5 with Contabo's n8n app (n8n and Caddy in Docker). The Windows account had stayed locked for days behind an RDP port open to the internet; `SEC-49` closed as `CL-103`.
   - Contabo's firewall admits TCP 22 and 3389 from his address only. SSH takes keys only (`00-uwu-hardening.conf`, checked with `sshd -T`). The kernel was updated with a restart.
   - He asked for a Windows-like way in: XFCE and xrdp, with a user of his own.
   - He bought a dedicated ISP address from IPRoyal (Germany, one day). From the server itself YouTube refused 3 of 3 probes; through the bought address round 1 passed: 10 of 10 probes, five downloads up to 1080p, the exit never changed, 218 MB of the 400 MiB budget. The decision is `HOLD` until the vendor's written AUP answer, round 2 and the end lookups (`PRD-18`).
   - `OWNER_TASKS`: د-٣٠ done, د-٣١ rewritten for the running test, د-٣٢ new (n8n's first sign-in and API key). `ME-77` (a five-agent review started without the owner's grant) and `ME-78` (a command sent without saying which machine it runs on).
-- **Customer zero's server measured (2026-11-06):** `vmi3719217` runs Windows; the owner installed it himself over the Linux image. Measured from his line at 09:18 UTC:
+- **Customer zero's server measured (2026-11-06):** `<contabo-server>` runs Windows; the owner installed it himself over the Linux image. Measured from his line at 09:18 UTC:
   - port 22 answers `OpenSSH_for_Windows_10.4` (publickey, password, keyboard-interactive), so there is no `root`;
   - port 3389 (RDP) accepts connections, and 5678 times out.
 

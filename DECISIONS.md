@@ -854,7 +854,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - **A check, not an order, on the screen:** Settings shows platform administrators a "Contabo connection" card whose button signs in and counts the account's servers (`checkHostingProviderAction`). Nothing in the product orders a server yet.
 - Alternatives considered: **A partner programme first** (DigitalOcean, Akamai) — slower, and twice the price for the size the owner asked for. **12-month terms for the lower price** — rejected by the owner: a customer who leaves after one month would leave us paying eleven. **Contabo's SDK or CLI** — rejected: a dependency for four calls, and the shared round-trip already carries the timeout, the size limit and the no-redirect rule. **Keep the token between requests** — rejected: a Worker isolate is not storage, and orders are rare.
 - Consequences: The owner opens the account and sets four Worker secrets (`OWNER_TASKS` د-١٨); the card then proves the credentials without ordering anything. The provisioning flow (payment → `createServer` → cloud-init that installs n8n closed → seal the key → register) is the next piece and is built on this port. A resold server is still on our account, so what runs on it is ours to answer for at Contabo: the Acceptable Use Policy (prohibited uses, §2 user responsibility) passes that on to customers in general terms, and it names managed servers explicitly before the first one is sold.
-- **Note, 2026-11-06:** the company became a verified Contabo reseller on 2026-11-05 (`W-31`), and customer zero's server (`vmi3719217`, Cloud VPS 6, EU) was bought that day through Contabo's own panel, not this port; the owner then installed Windows on it himself. The adapter is still untried against the live account, and the four `CONTABO_*` secrets are not set yet (`OWNER_TASKS` د-١٨).
+- **Note, 2026-11-06:** the company became a verified Contabo reseller on 2026-11-05 (`W-31`), and customer zero's server (`<contabo-server>`, Cloud VPS 6, EU) was bought that day through Contabo's own panel, not this port; the owner then installed Windows on it himself. The adapter is still untried against the live account, and the four `CONTABO_*` secrets are not set yet (`OWNER_TASKS` د-١٨).
 - **Note, 2026-11-10:** the owner reinstalled that server from Contabo's panel as Ubuntu 24.04 with Contabo's one-click n8n app (n8n and Caddy in Docker), after the Windows account stayed locked for days behind a public RDP port (`CL-103`). The server is Linux with Docker again, as customer servers are meant to be; root is reached by key only, and Contabo's firewall admits SSH and RDP from his address alone (ISSUES `INF-13`).
 
 ---
@@ -1098,7 +1098,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
      - the ISP and ASN it comes from;
      - whether youtube.com and *.googlevideo.com are allowed under the vendor's AUP for downloading our own channel's public videos;
      - whether the 24-hour order extends to 30 days keeping the same IP.
-  4. **Access by IP allow-list** of the engine server (`13.140.173.48`), so no proxy password lives in a script or a log (yt-dlp `-v` prints the full `--proxy` value).
+  4. **Access by IP allow-list** of the engine server (`<the server's address, in Contabo's panel>`), so no proxy password lives in a script or a log (yt-dlp `-v` prints the full `--proxy` value).
   5. **Acceptance before keeping it,** run from the engine server within the refund window, under 400 MB of traffic. Three checks:
      - the exit ASN is a consumer ISP's, matching the vendor's named ISP, in RIPEstat, bgp.tools and IPinfo, and the route is not new;
      - the reputation is clean in Spamhaus, AbuseIPDB, IPQS, Scamalytics and GreyNoise;
@@ -6170,3 +6170,30 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   group fails from now on wherever a server's render and a browser's first one differ by the clock. A new time by the
   reader's clock takes the hook, and a new script of the gate takes the door. The zone our own server keeps was not read:
   a release sets none.
+
+## ADR-245: the repository is public, GitHub's free machines run the gates, and what is written and run here is held to that
+
+- Date: 2026-12-29. Status: accepted. The owner opened the repository on 28 December and said on the 29th that it stays open.
+- Context: the account's included minutes were spent and jobs stopped (`INF-45`). On a public repository GitHub's standard
+  machines are free (GitHub's billing page, read 2026-12-29), and the first run on it started and went through at once
+  (`52593256242`, `CL-360`). The other side of it: every file, commit, pull request, run log and artifact is read by
+  strangers, and anybody may open a pull request.
+- Decision:
+  1. **The gates and the Deploy run on GitHub's own machines.** A machine of ours never takes a job of this repository:
+     GitHub's own advice is that self-hosted runners should almost never be used with a public one.
+  2. **A workflow starts by hand, reads the repository and no more.** `ci.yml` and `ui.yml` now say `contents: read` as
+     the Deploy and the Switch did, and `app/scripts/workflow-access.test.mjs` holds all of them to it. A pull request
+     from outside starts nothing and reaches no secret.
+  3. **No file names a server of ours,** by its address or by the name its provider gives it
+     (`scripts/public-tree.test.mjs`; what the tree may name is listed there, each with what it is). A register's row on
+     something open says what to do and who does it.
+  4. **ADR-243's rules on minutes end while the repository is public.** What they protected besides money stays: finished
+     work ships together, code that passed and has not changed is not checked again, and no gate is removed or narrowed.
+- Rejected:
+  - **The owner's laptop as the runner:** planned while the repository was thought to be private, and dropped for point 1.
+  - **Gates that also start on a pull request:** work here is checked by hand when it is ready (ADR-128), and a start by
+    anybody is a door nobody asked for.
+  - **Taking the npm cache away from the job that publishes:** the lockfile's hashes already refuse a changed package, and
+    a pull request from outside cannot write the cache of `main`.
+- Consequences: if the repository is made private again, minutes are counted again and ADR-243's rules come back with them.
+  Two switches of GitHub's own, Secret scanning and Push protection, are the owner's to turn on (`OWNER_TASKS` د-٧٩).
