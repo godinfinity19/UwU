@@ -1,58 +1,35 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
-> ## Update, 2026-12-29 (21:35 Cairo) — the repository is public, GitHub runs jobs again for free, and everything finished goes out in one Deploy; read this first
+> ## Update, 2026-12-29 (22:15 Cairo) — everything finished is live on both hosts, and the repository is public; read this first
 >
-> - **Read this file, `ISSUES.md` and the other records on `main`:** the four branches that waited were merged there on
->   27 December (PRs 164 to 167), each with a merge commit.
-> - **Nothing blocks the Deploy.** The owner opened the repository on 28 December and leaves it open, so GitHub's standard machines are
->   free for it: `ci.yml` ran whole on `claude/open-repository` on 29 December, after three days of refused jobs (`INF-45` →
->   `CL-360`). Its first run (`52593256242`) stopped on one test of ours, about the Next.js of that branch (`ME-421`), mended; in the
->   second (`52596070801`) every test passed and the build stopped on an odd answer of Google Fonts, about three in a hundred
->   (`W-372`: run the job that stopped again). The Switch workflow, the quick way back of the API, runs on
->   the same machines and has not been tried since. Never deploy by hand; no machine of ours takes a job of this repository (ADR-245).
-> - **Everything here is read by strangers:** `CLAUDE.md` §8 says what never goes into a file, a commit, a pull request or a log.
+> - **Live:** both hosts on `58f30d5a` (PR 172): the public site since 21:58 Cairo on 29 December from Cloudflare (Deploy
+>   `52599524788`, 13 min 29 s, all twelve jobs green, free), the dashboard and the API since 22:03 from our own server, swapped in
+>   12 seconds (83 asks meanwhile, none wrong; the way back is `e44c0096`). `/api/health` names the commit. It carries PRs 163 to
+>   172: the tab that opens itself again after a release, a video's link and the button on each listed video (`ADR-239`), YouTube's
+>   words gone at 24 days (`ADR-242`), two pages no longer drawn twice (`CL-352`, `CL-356`), Next.js 15.5.31, and the privacy page's
+>   sentence on what a failed run leaves (`CL-361`).
+> - **Looked at after it:** twelve pages that open without a sign-in, both languages, wide and phone, on both hosts (48 looks, no
+>   finding); 150 loads of the three sign-in pages with their error file late, none drawn twice (`W-309`); a tab left open from the
+>   release before, which opened itself again once (`CL-351`); no production error at the tracker. **Not looked at on the live site:** a
+>   page inside an account, a real link in the field, a file sent through the page.
+> - **The rest of what runs:** the database, sign-in and files are on our own PostgreSQL at OVH since 03:58 Cairo on 25 December, its
+>   services at stack 18, with every migration to `0060`; copies leave encrypted every hour and every night, the engines' own data
+>   in them. Media 0.21.0 with its workflow and n8n's two settings on both engines since 21:15 Cairo on 29 December; the last real
+>   video, 46 minutes to three clips on 26 December (no page, nothing published), went through 0.20.0. Rust Ops watches and knows no
+>   server. The public site stays with the Worker. Vault Runtime works next to customer zero's engine since 26 December. Rust Agent was
+>   walked whole on a machine at OVH twice, the second time twelve proofs of twelve, and runs on no customer's server.
+> - **The repository is public, by the owner's choice, and stays so.** GitHub's standard machines are free for it (`INF-45` →
+>   `CL-360`), so a release no longer waits for a month's renewal. **Everything here is read by strangers:** `CLAUDE.md` §8 says what
+>   never goes into a file, a commit, a pull request or a log. No machine of ours takes a job of this repository (ADR-245). The
+>   Switch workflow, the quick way back of the API, runs on the same machines and has not been tried since 26 December.
 > - **Who writes:** since 29 December, 17:57 Cairo, the owner has the work in one place again, and that seat pushes, merges and
->   deploys. The Deploy another chat had set for 1 January is no longer wanted; one Deploy is started, once, by the seat that writes.
-> - **What `ci.yml` has seen.** The four branches were merged without it, at the owner's word of 27 December (ADR-243, amended),
->   after their jobs ran in a sandbox. It reads them all on `claude/open-repository`, which holds everything merged. The build,
->   the dead-class check and the UI checks ran on the machine on 28 December (next point); the Deploy runs every gate before
->   it publishes.
-> - **The Deploy's gates were rehearsed in a sandbox on 28 December (03:00 to 05:35 Cairo).** On `main` at `6dde5ebd`: the agent's
->   program and the build passed, the dead-class check found none, and the pages group stopped in both languages on one page, the
->   Processing page with a publication that waits, which React threw away for a reader whose clock is not the server's (`BUG-128`).
->   Mended in PR 170 (`CL-356`, ADR-244): such a time is drawn once the page is taken over, and the gate's browser is now a reader
->   in another zone, so GitHub's runners, which are on UTC as a Worker is, see this kind too. On the mended build: all six shares
->   of the UI checks (1,492 looks, no finding), the app's 7,094 tests, lint, types, the scripts' 303 tests, Semgrep on what the
->   branch brings, the release for our own server packed and started once, and every checked page opened in a browser a day behind
->   the server (218, none thrown away). **Not run:** TruffleHog, which is not in the sandbox; the media, batch, egress and stack
->   suites again (27 December; nothing of theirs has changed since); anything on GitHub. In that sandbox one media test is red on
->   its ffmpeg 6.1.1 (`test_clips_media.NormaliseTest`); its file has not changed since the Deploy of 26 December passed it.
-> - **Code that is finished, merged and not live:**
->
-> | | Branch and head | What it is | State |
-> |---|---|---|---|
-> | 0 | `main`, `dee656b5` (PR 163) | a page left open over a release opens itself again; the page checks ask no database (`CL-350`, `CL-351`) | merged, not live: its Deploy stopped on `BUG-126` |
-> | 1 | `claude/our-servers`, `84735598` (PR 164) | the mend of that page (`CL-352`) | merged (PR 164) |
-> | 2 | `claude/link-and-button`, `653ea9ce` | a video's link in the one field, and a button on each listed video (`ADR-239`); what YouTube told us leaves the tables at 24 days, so that our copies are inside its 30 too (`ADR-242`) | the page and its privacy sentence approved by the owner, who is told before the Deploy that a run's title leaves five days sooner; merged (PR 165) |
-> | 3 | `claude/failed-run-sound`, `244641af` | media 0.21.0: a failed run keeps no sound, words or pictures in n8n, and no copy of an engine does (`ADR-241`, `W-184`, `SEC-61`) | reviewed twice; merged (PR 166); on both engines since 29 December, 21:15 Cairo; no real video through it yet |
-> | 4 | `claude/one-model-fewer-minutes` | `CLAUDE.md` §15 and §17 and the records (`ADR-243`); the mend of a test that the next Node 22 would have turned red (`BUG-127`) | merged (PR 167) |
-> | 5 | `claude/own-clock-after-takeover` | the Processing page no longer thrown away for a reader outside the server's zone (`BUG-128`, `ADR-244`); the UI gate's browser keeps another clock than the server | merged (PR 170) |
-> | 6 | `claude/open-repository` | Next.js 15.5.31, workflows that only read, no server of ours named in the tree, and a test that would have stopped the first Deploy (`ADR-245`, `CL-357` to `CL-360`, `ME-420`); the privacy page's sentence on what a failed run leaves (`CL-361`) | PR 172; goes in before the Deploy |
->
+>   deploys. The Deploy another chat had set for 1 January is no longer wanted.
+> - **Finished and not live, nothing urgent:** the site's font is kept in the repository, so a build asks Google for nothing
+>   (`W-372` → `CL-362`, ADR-246). It goes out with the next release that has something for a person in it.
 > - **Goal (the owner's order, 24 December; carried out, live since 12:01 Cairo on 26 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
 >   anything is filmed or sent to Google. Never say the plan is applied for what is only built, and never ask them to
 >   explain it again. **How to choose, and how to take a request:** `CLAUDE.md` §14 and §16, the three principle files
 >   (ADR-232) and the document of the area you touch (`docs/PRODUCT.md`, "The areas", ADR-240).
-> - **Live:** both hosts on `e44c0096` (PR 160) since 12:01 Cairo on 26 December; `/api/health` names the commit. The
->   database, sign-in and files are on our own PostgreSQL at OVH since 03:58 Cairo on 25 December, its services at stack
->   18, with every migration to `0060`; copies leave encrypted every hour and every night, the engines' own data in them.
->   Media 0.21.0 with its workflow and n8n's two settings on both engines since 21:15 Cairo on 29 December, each away for 15
->   seconds, `CL-349`'s step in it; the last real video, 46 minutes to three clips on 26 December (no page, nothing published),
->   went through 0.20.0. Rust Ops watches and knows no server. The dashboard and the
->   API answer from the same server since 08:25 UTC on 26 December, after a drill in which it was taken away and the
->   site came back to the Worker by itself; the public site stays with the Worker. Vault Runtime works
->   next to customer zero's engine since 08:41 UTC that day. Rust Agent was walked
->   whole on a machine at OVH twice, the second time twelve proofs of twelve, and runs on no customer's server.
 >
 > **What each switch says today.** The documents say what a switch opens; only this table says how it stands.
 >
@@ -70,22 +47,18 @@
 > - **Migrations:** applied: `0032` to `0060`, each after a fresh copy, run as `postgres` on our own server, its check after
 >   it and its undo ready. The next is `0061`. `0046` is undone before any build older than `29ade220` is put back; the
 >   undo of `0054` gives back all but comments and spacing in two functions.
-> - **Next, in order (the owner's word of 29 December, 21:05 Cairo: start, and finish while the repository is public):**
->   1. `claude/open-repository` into `main`, once `ci.yml` is green on it.
->   2. One Deploy for all of them. Fetch `main` and look for a run in progress first. An open tab from before it still needs one
->      reload by hand. In its first minutes the runs older
->      than 24 days lose their video's title.
->   3. The same release on our server: the Deploy keeps its archive (`uwu-app-release-…`) for **three days**, so it is fetched the
->      same day (`infra/api/README.md`), with Sentry's mail rule paused around the swap (`ME-403`).
->   4. **On the server, by the thread on the owner's PC** (this seat cannot reach it, and the owner runs no blocks themselves,
->      `ME-417`). Done on 29 December: media 0.21.0 on both engines, so the privacy page's sentence (`CL-361`) goes out in this
->      Deploy. Left, in order: the release swap after the Deploy; then one real run on 0.21.0 with the ready sample on the review
->      engine, nothing published; from 29 December a look that what YouTube told us is asked again; on 2 January a look that the
->      copies from before the deletions are gone; on 7 or 8 January a look that the failed runs of 24 December left, with one
->      restart of each engine to pack its database.
->   5. The owner's own look at a signed-in page and a video through the page itself; then the filming and the letter, which must be
+> - **Next, in order:**
+>   1. **On the server, by the thread on the owner's PC** (this seat cannot reach it, and the owner runs no blocks themselves,
+>      `ME-417`): one real run on media 0.21.0 with the ready sample on the review engine, nothing published; on 2 January a look
+>      that the copies from before the deletions are gone; on 7 or 8 January a look that the failed runs of 24 December left, with
+>      one restart of each engine to pack its database.
+>   2. The owner's own look at a signed-in page and a video through the page itself; then the filming and the letter, which must be
 >      true of production on its day. The plan was held against reality three times
 >      (`docs/research/2026-12-26-plan-against-reality.md` and `-2`).
+>   3. The next release: fetch `main` and look for a run in progress first. The Deploy keeps the archive for our own server
+>      (`uwu-app-release-…`) for **three days**, so it is fetched the same day (`infra/api/README.md`). A swap of the app alone
+>      raised no error on 26 or 29 December, the last with Sentry's mail rule left on; the rule is paused only when the database closes
+>      (`ME-403`), and that is the owner's word each time.
 > - **If our server is lost:** a new one takes the stack and the last copy (`infra/database/README.md`), which opens only
 >   with the owner's backup key. The key that opens the sealed values, `TOKEN_ENCRYPTION_KEY`, is a secret of the Worker,
 >   which does not give it back, and of that server. The owner said on 27 December that they keep a copy of
