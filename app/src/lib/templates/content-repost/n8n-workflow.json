@@ -1052,7 +1052,7 @@
         "url": "=http://uwu-media:8080/v1/runs/{{ $execution.id }}/steps/words",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl, given: { lend: ($('Recipe').first().json.recipe.hooks === true || $('Recipe').first().json.recipe.thumbnails === true) && $('Run requested').first().json.body.input?.format !== 'stories' && typeof $('Run requested').first().json.body.model?.pass === 'string' } }) }}",
+        "jsonBody": "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl, given: { lend: ($('Recipe').first().json.recipe.hooks === true || $('Recipe').first().json.recipe.thumbnails === true) && $('Run requested').first().json.body.input?.format !== 'stories' && typeof $('Run requested').first().json.body.model?.pass === 'string', spell: typeof $('Run requested').first().json.body.model?.pass === 'string' ? { url: $('Run requested').first().json.body.model.url, pass: $('Run requested').first().json.body.model.pass } : null } }) }}",
         "options": {
           "timeout": 10000
         }

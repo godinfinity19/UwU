@@ -151,9 +151,11 @@ describe('a run of the portable build', () => {
     expect(asked.map(({ name }) => name)).toEqual(['body.kind', 'body.input']);
     expect(JSON.stringify(asked)).not.toMatch(/model|source/);
     const calls = document.nodes.filter(({ parameters }) => JSON.stringify(parameters).includes('.body.model.url')).map(({ name }) => name);
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(5);
     const shut = { 'Hooks asked for?': 0, 'Thumbnails asked for?': 0, 'Where does the video come from?': 1 };
-    expect(calls.filter((name) => reached(['Ask for a run'], shut).has(name))).toEqual([]);
+    // the words stage is every run's, and is told where to ask only when the run was handed a pass (ADR-247)
+    expect(calls.filter((name) => reached(['Ask for a run'], shut).has(name))).toEqual(['Read the words']);
+    expect(JSON.stringify(named('Read the words').parameters)).toMatch(/spell: typeof [^?]*body\.model\?\.pass === 'string' \? \{[^}]*\} : null/);
     for (const name of ['Hooks asked for?', 'Thumbnails asked for?']) expect(JSON.stringify(named(name).parameters)).toContain('body.model?.pass');
   });
 

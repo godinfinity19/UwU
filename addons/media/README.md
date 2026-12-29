@@ -193,6 +193,16 @@ run is answered `409 conflict`. A fetch is given up after 6600 s (`FETCH_SECONDS
 waiting. One that fails wakes `File sent` with `failed` and its word, and the run ends as `receive: <word>`. A restart starts
 no fetch again: its run is over, as every run a restart cut short is.
 
+**Captions spelled right (since 0.22.0, ADR-247).** The recogniser hears a word and writes it wrong. A workflow that hands
+the words stage `"spell": { "url", "pass" }` has the service ask that https address, the control plane's gateway, about each
+clip while its picture is still being worked on (a form of `pass`, `shape=spelling`, the clip's `sound` and its `lines`;
+`spelling.py`). The answer says which lines changed; which words may change, and into what, is held by the gateway's own
+code, and here a changed line takes the place of the heard one at the very times it was heard, or is left out when it is
+not one line of text. Three clips are asked about at a time, and a clip's render waits for its own answer until 120 s after
+its ask (`ASK_SECONDS`). A refusal, silence or an answer that cannot be read leaves the clip its captions as they were heard:
+nothing here fails a run or drops a clip. `clips.json` says how many words were put right in each clip and how many
+were left as heard, and the log says the same: never the words. A run handed no `spell` asks nobody.
+
 **A ready sample (since 0.16.0).** A start whose input names one (`"ready": "<video id>"`, beside `"source": "owner-file"`)
 needs no upload: the run is given the sample as its whole file before it is taken, by a hard link, so nothing is copied and
 its `File sent` wait wakes at once. The sample is matched to `input.owner` like any other file. The run's end removes the

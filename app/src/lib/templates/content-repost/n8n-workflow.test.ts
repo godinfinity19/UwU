@@ -77,13 +77,16 @@ const HEAR_LANE = ['Chunks to hear', 'Hear the chunk', 'Gather the words'];
  * its lines are burned after it.
  */
 const LENDS = "($('Recipe').first().json.recipe.hooks === true || $('Recipe').first().json.recipe.thumbnails === true) && $('Run requested').first().json.body.input?.format !== 'stories' && typeof $('Run requested').first().json.body.model?.pass === 'string'";
+
+/** The gateway the words stage asks for its captions' spelling (ADR-247): handed whenever the run was given the model, a story's run too. */
+const SPELLS = "typeof $('Run requested').first().json.body.model?.pass === 'string' ? { url: $('Run requested').first().json.body.model.url, pass: $('Run requested').first().json.body.model.pass } : null";
 /** The gates' third condition: a stories run passes by the hook and thumbnail lanes. */
 const NOT_STORIES = { leftValue: "={{ $('Run requested').first().json.body.input?.format ?? '' }}", rightValue: 'stories', operator: { type: 'string', operation: 'notEquals' } };
 /** How a node asks the service to ask the model, and what it sends it. */
 const toService = { method: 'POST', url: '=http://uwu-media:8080/v1/runs/{{ $execution.id }}/ask', specifyBody: 'json', options: { timeout: 300000 } };
 const askedBy = (name: string): string => String(param(byName(name), 'jsonBody'));
 /** The model's gateway as the app holds it: what it reads of a request is read in these four. */
-const gatewaySource = (): string => ['gateway', 'answer', 'hook', 'thumbnail'].map((name) => fromRepo(`app/src/lib/engine-model/${name}.ts`)).join('\n');
+const gatewaySource = (): string => ['gateway', 'answer', 'lines', 'hook', 'thumbnail'].map((name) => fromRepo(`app/src/lib/engine-model/${name}.ts`)).join('\n');
 
 /** The clips run's stages as the media service plans them (`kinds/clips.py`), in order. */
 function serviceStages(): string[] {
@@ -449,7 +452,7 @@ describe('the hook lane, where the model writes each clip\'s hook (ADR-166)', ()
   });
 
   it('asks the words stage to lend what the model hears, and the render to draw what came back, only when the model is used', () => {
-    expect(String(param(byName('Read the words'), 'jsonBody'))).toBe(`={{ JSON.stringify({ resumeUrl: $execution.resumeUrl, given: { lend: ${LENDS} } }) }}`);
+    expect(String(param(byName('Read the words'), 'jsonBody'))).toBe(`={{ JSON.stringify({ resumeUrl: $execution.resumeUrl, given: { lend: ${LENDS}, spell: ${SPELLS} } }) }}`);
     expect(String(param(byName('Render the clips'), 'jsonBody'))).toBe(
       "={{ JSON.stringify({ resumeUrl: $execution.resumeUrl, given: { lines: $('Gather the hooks').isExecuted ? ($('Gather the hooks').first().json.lines ?? []) : [] } }) }}",
     );
@@ -474,10 +477,26 @@ describe('the hook lane, where the model writes each clip\'s hook (ADR-166)', ()
         if (operator.type === 'boolean') return value === true;
         return (operator as { operation?: string }).operation === 'notEquals' ? value !== rightValue : value !== '';
       });
-    const lend = /lend: (.*) \} \}\) \}\}$/.exec(String(param(byName('Read the words'), 'jsonBody')))?.[1] ?? 'no lend';
+    const lend = /lend: (.*), spell: /.exec(String(param(byName('Read the words'), 'jsonBody')))?.[1] ?? 'no lend';
     const saidBy = (format?: string): unknown[] => [holds(HOOK_GATE, format), holds(THUMB_GATE, format), evaluate(lend, format)];
     expect(saidBy('stories')).toEqual([false, false, false]);
     expect(saidBy()).toEqual([true, true, true]);
+  });
+
+  it('hands the words stage the gateway its captions\' spelling is asked from, for a story too, and nothing without the model (ADR-247)', () => {
+    /** What the words stage is handed by a run that was started with `body`, read as the service reads it. */
+    const handed = (body: Record<string, unknown>): { spell: unknown } => {
+      const expression = String(param(byName('Read the words'), 'jsonBody')).replace(/^=\{\{ /, '').replace(/ \}\}$/, '');
+      const from = (name: string) => ({ first: () => ({ json: name === 'Recipe' ? { recipe: { hooks: false, thumbnails: false } } : { body } }) });
+      const sent = String(new Function('$', '$execution', `return ${expression}`)(from, { resumeUrl: 'http://n8n:5678/wait' }));
+      return (JSON.parse(sent) as { given: { spell: unknown } }).given;
+    };
+    const model = { url: 'https://app.example/api/engine-model', pass: 'sealed' };
+    expect(handed({ input: {}, model }).spell).toEqual(model);
+    expect(handed({ input: { format: 'stories' }, model }).spell).toEqual(model);
+    expect(handed({ input: {} }).spell).toBeNull();
+    expect(handed({ input: {}, model: { url: model.url } }).spell).toBeNull();
+    expect(fromRepo('addons/media/uwu_media/kinds/clips.py')).toContain("gateway_of(work.handed('words'))");
   });
 
   it('carries the craft word for word as the room keeps it, and hands the gateway each standing clip\'s sound and lines', () => {

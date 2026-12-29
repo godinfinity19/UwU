@@ -13,10 +13,15 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from tests.test_asking import parts
+from uwu_media import asking
+from uwu_media.asking import Send
 from uwu_media.clips.edl import Interval
+from uwu_media.clips.timeline import Timeline
 from uwu_media.kinds import clips as kind
 from uwu_media.progress import Plan
 from uwu_media.runs import Failed, Run, Work
+from uwu_media.sending import Answer
 from uwu_media.steps import Steps as Gates
 
 LINK = 'https://www.youtube.com/watch?v=abcdefghijk'
@@ -127,6 +132,8 @@ class Steps:
         self.mastered: dict[int, tuple[Path, bool]] = {}
         self.sounds: dict[int, Path] = {}
         self.previews: list[Path] = []
+        self.captions: dict[int, str] = {}
+        """The caption file each render was handed, as it stood when the encode began."""
         self.hooks: dict[int, str | None] = {}
         self.stills: dict[int, tuple[str, float, float, object]] = {}
         """The hook line each render was handed, as the subtitle file that draws it; None for a render handed none."""
@@ -191,6 +198,7 @@ class Steps:
         def render(source, target, layout, framing, intervals, captions, work, tight, *, sound, preview=None, progress, hook=None, **_):
             target = Path(target)
             self.layouts[clip_number(target)] = layout
+            self.captions[clip_number(target)] = Path(captions).read_text(encoding='utf-8')
             self.hooks[clip_number(target)] = Path(hook).read_text(encoding='utf-8') if hook is not None else None
             target.write_bytes(b'half a clip')  # what ffmpeg leaves behind when it stops partway
             self.rendered.append(target)
@@ -238,7 +246,7 @@ class Steps:
             mock.patch.object(kind.youtube, 'words_in_section', words_in_section),
             mock.patch.object(kind.timeline, 'words_for', words_for),
             mock.patch.object(kind.timeline, 'auto_edit', lambda words, a, b: {}),
-            mock.patch.object(kind.timeline, 'plan_timeline', lambda facts, words, silences, edit: SimpleNamespace(
+            mock.patch.object(kind.timeline, 'plan_timeline', lambda facts, words, silences, edit: Timeline(
                 start=6.0, end=76.0, intervals=[Interval(6.0, 74.4)], ass='[Script Info]', output_length=68.4, tightened_seconds=1.6, events=[
                     {'start': 0.2, 'end': 2.6, 'ar': 'كلمة كلمة كلمة', 'en': ''},
                     {'start': 2.6, 'end': 5.0, 'ar': '', 'en': 'three plain words'}])),
@@ -252,13 +260,41 @@ class Steps:
         ]
 
 
+def unsent(*_, **__) -> Answer:
+    raise AssertionError('nothing leaves this server for a run that was handed no gateway')
+
+
+class Speller:
+    """The gateway's end of the spelling asks: `says` maps a clip's number to its answer, and every other clip's
+    answer changes nothing."""
+
+    def __init__(self, says: dict[int, Answer] | None = None) -> None:
+        self.says = says or {}
+        self.asked: dict[int, dict] = {}
+
+    def __call__(self, url: str, body: bytes, content_type: str, seconds: float | None = None) -> Answer:
+        form = {name: value for name, (_, _, value) in parts(body, content_type).items()}
+        said = json.loads(form['lines'])
+        self.asked[said['n']] = {'url': url, 'pass': form['pass'].decode(), 'shape': form['shape'].decode(),
+                                 'sound': form['sound'], 'said': said}
+        return self.says.get(said['n']) or spelt(said['n'], [], 0)
+
+
+def spelt(n: int, lines: list[dict], corrected: int, refused: int = 0) -> Answer:
+    return Answer(200, json.dumps({'n': n, 'lines': lines, 'corrected': corrected, 'refused': refused}).encode())
+
+
+SPELL = {'words': {'spell': {'url': 'https://app.example/api/engine-model', 'pass': 'a-sealed-pass'}}}
+"""What a workflow hands the words stage so that its captions' spelling is asked for."""
+
+
 class ClipsKindTest(unittest.TestCase):
     def setUp(self) -> None:
         self.home = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__('shutil').rmtree(self.home, ignore_errors=True))
 
-    def start(self, steps: Steps, given: dict | None = None):
-        clips = kind.Clips('http://203.0.113.7:12323', jobs=steps.cleaner)
+    def start(self, steps: Steps, given: dict | None = None, send: Send = unsent):
+        clips = kind.Clips('http://203.0.113.7:12323', jobs=steps.cleaner, send=send)
         given = {'link': LINK} if given is None else given
         run = Run(id='r1', kind='clips', workflow_id='w', workflow_name=None, resume_url=None, given=given,
                   plan=Plan(clips.plan(given, {})), accepted_at=0.0)
@@ -576,7 +612,7 @@ class ClipsKindTest(unittest.TestCase):
         self.assertEqual(first, {
             'n': 1, 'quality': 'max', 'moment': [30.0, 100.0], 'asked': [24.0, 102.0], 'fetch_tries': 1, 'begins': 16.7, 'picture_from': 6.0,
             'source': [3840, 2160, 30.0], 'seconds': 68.4, 'tightened': 1.6, 'frame': 'stationary', 'framed_on': 'small-copy',
-            'voice': 'cleaned', 'hook': None, 'checks': [], 'poster': {'at': 1.0, 'why': 'no-frames'}, 'thumb': False, 'dropped': None,
+            'voice': 'cleaned', 'hook': None, 'spelling': None, 'checks': [], 'poster': {'at': 1.0, 'why': 'no-frames'}, 'thumb': False, 'dropped': None,
         })
         self.assertEqual((second['n'], second['begins'], second['dropped']), (2, 116.7, {'stage': 'frame', 'why': 'proxy-unreadable'}))
         self.assertNotIn('كلمة', written, 'numbers and plain words only, never the video\'s own text')
@@ -653,6 +689,64 @@ class ClipsKindTest(unittest.TestCase):
             'n': 3, 'seconds': 68.4, 'lines': [{'i': 1, 'from': 0.2, 'to': 2.6, 'text': 'كلمة كلمة كلمة'},
                                             {'i': 2, 'from': 2.6, 'to': 5.0, 'text': 'three plain words'}]})
         self.assertEqual([clip['n'] for clip in result['clips']], [1, 2, 3], 'the clip whose sound could not be lent is made all the same')
+
+    def spell(self, steps: Steps, speller: Speller, given: dict | None = None, handed: dict | None = None):
+        """A run handed the gateway for its captions' spelling, with every clip's sound cut as its name says."""
+        clips, run, folder, work = self.start(steps, given, speller)
+        run.handed = SPELL if handed is None else handed
+        with mock.patch.object(kind.render, 'heard', lambda sound, out, intervals, **_: Path(out).write_bytes(Path(out).name.encode())):
+            result = clips.do(work)
+        return result, folder, json.loads((folder / 'clips.json').read_text(encoding='utf-8'))
+
+    def test_captions_are_burned_with_the_spelling_that_was_put_right_at_the_times_they_were_heard(self):
+        # `W-373`: the recogniser hears the word and misspells it. What comes back changes a line's letters and
+        # nothing else: its time and its place on the picture stay the ones it was heard with
+        steps, speller = Steps(count=2), Speller({1: spelt(1, [{'i': 1, 'text': 'كلمه تانيه كمان'}], 3, refused=1)})
+        result, _, facts = self.spell(steps, speller)
+        burned = steps.captions[1]
+        self.assertIn('كلمه تانيه كمان', burned)
+        self.assertNotIn('كلمة كلمة كلمة', burned)
+        self.assertIn('three plain words', burned, 'the lines nothing was said about are the ones that were heard')
+        self.assertIn(f'{kind.hook.ass_time(0.2)},{kind.hook.ass_time(2.6)},', burned)
+        self.assertEqual(steps.captions[2], '[Script Info]', 'a clip nothing was changed in keeps the captions it was planned with')
+        asked = speller.asked[1]
+        self.assertEqual((asked['url'], asked['pass'], asked['shape'], asked['sound']),
+                         ('https://app.example/api/engine-model', 'a-sealed-pass', 'spelling', b'clip-1-sound.ogg'))
+        self.assertEqual(asked['said'], {'n': 1, 'seconds': 68.4, 'lines': [
+            {'i': 1, 'from': 0.2, 'to': 2.6, 'text': 'كلمة كلمة كلمة'}, {'i': 2, 'from': 2.6, 'to': 5.0, 'text': 'three plain words'}]})
+        self.assertEqual([fact['spelling'] for fact in facts], [{'corrected': 3, 'refused': 1}, {'corrected': 0, 'refused': 0}])
+        self.assertNotIn('كلم', json.dumps([result, facts], ensure_ascii=False), 'the words live in the picture alone')
+
+    def test_a_spelling_that_does_not_come_costs_its_clip_nothing(self):
+        # an address that will not answer, a gateway older than the ask, and an answer about another clip
+        steps = Steps(count=3)
+        speller = Speller({1: Answer(0, b'', cause='refused', reached=False), 2: Answer(400, b'{"error":"shape"}'),
+                           3: spelt(1, [{'i': 1, 'text': 'كلمه تانيه كمان'}], 1)})
+        with mock.patch.object(asking, 'AGAIN_AFTER', (0,)):
+            result, _, facts = self.spell(steps, speller)
+        self.assertEqual([clip['n'] for clip in result['clips']], [1, 2, 3])
+        self.assertEqual(set(steps.captions.values()), {'[Script Info]'})
+        self.assertEqual([fact['spelling'] for fact in facts], [None, None, None])
+
+    def test_a_story_has_its_captions_put_right_too(self):
+        steps, speller = Steps(count=1), Speller({1: spelt(1, [{'i': 1, 'text': 'كلمه تانيه كمان'}], 3)})
+        with mock.patch.object(kind.pick, 'pick_highlights', lambda *a, count, **k: stories(count)):
+            self.spell(steps, speller, given={'link': LINK, 'format': 'stories', 'style': 'highlights', 'count': 1})
+        self.assertIn('كلمه تانيه كمان', steps.captions[1])
+
+    def test_a_sound_that_was_lent_is_the_sound_the_spelling_is_asked_from(self):
+        # cut once for both: the hook line's writer and the spelling hear the same clip
+        steps, speller = Steps(count=1), Speller()
+        _, folder, _ = self.spell(steps, speller, given={'link': LINK, 'count': 1}, handed={'words': {'lend': True, **SPELL['words']}})
+        self.assertEqual(speller.asked[1]['sound'], (folder / 'lent' / 'clip-1-sound.ogg').read_bytes())
+
+    def test_a_clip_whose_sound_cannot_be_cut_is_burned_as_it_was_heard(self):
+        steps, speller = Steps(count=1), Speller()
+        clips, run, folder, work = self.start(steps, {'link': LINK, 'count': 1}, speller)
+        run.handed = SPELL
+        with mock.patch.object(kind.render, 'heard', side_effect=Failed('tool-failed')):
+            result = clips.do(work)
+        self.assertEqual(([clip['n'] for clip in result['clips']], speller.asked, steps.captions[1]), ([1], {}, '[Script Info]'))
 
     def test_a_run_whose_words_stage_was_asked_plainly_lends_nothing(self):
         clips, run, folder, work = self.start(Steps(count=1), given={'link': LINK, 'count': 1})
