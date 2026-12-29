@@ -9,6 +9,7 @@ import { refused, SOUND_MAX_BYTES, type GatewayAnswer } from './answer';
 import { answerFile } from './file';
 import { answerHook } from './hook';
 import { openPass, type ModelPass } from './pass';
+import { answerSpelling } from './spelling';
 import { answerIdea, answerScene, FRAME_MAX_BYTES } from './thumbnail';
 import { answerWords } from './words';
 
@@ -18,10 +19,10 @@ import { answerWords } from './words';
  * The Long to Shorts workflow asks here while its run is worked (a sound through the media service beside it,
  * `uwu_media/asking.py`, so that none passes through the engine), in one of four shapes: a clip's hook (`hook.ts`), its
  * thumbnail's idea and its thumbnail's scene (`thumbnail.ts`), a clip at a time, and a chunk's words (`words.ts`), ten
- * minutes of a video on its owner's file at a time. The media service beside it asks in a fifth, where the file Google
- * hands over lies (`file.ts`). Each request carries the run's
- * pass and what the run holds of the clip. Anyone can knock, so every address is
- * counted before a body is read (`withinKnocks`). The gateway is the seat and the room: it opens the pass, keeps every
+ * minutes of a video on its owner's file at a time. The media service beside it asks in two by itself: where the file
+ * Google hands over lies (`file.ts`), and a clip's captions put right in their spelling (`spelling.ts`). Each request
+ * carries the run's pass and what the run holds of the clip. Anyone can knock, so every address is counted before a
+ * body is read (`withinKnocks`). The gateway is the seat and the room: it opens the pass, keeps every
  * run to an allowance for each shape and every organisation to one for all of them, both counted in the organisation's
  * own room so that no isolate counts apart (`org-allowance.ts`), checks that the pass's engine
  * connection still stands, and asks the editor's model on the platform's own key (ADR-150), answering in JSON or
@@ -52,12 +53,15 @@ const CLIPS_POOL = { name: 'org', perOrg: { limit: 60, windowMs: HOUR_MS } } as 
 const WORDS_POOL = { name: 'org-words', perOrg: { limit: 240, windowMs: HOUR_MS } } as const;
 /** A run's file is asked for once as the run is taken, and five times at most while the answer is lost. */
 const FILES_POOL = { name: 'org-files', perOrg: { limit: 60, windowMs: HOUR_MS } } as const;
+/** A clip's spelling is asked for once, beside its hook, and never takes the hook's place in the hour. */
+const SPELLING_POOL = { name: 'org-spelling', perOrg: { limit: 60, windowMs: HOUR_MS } } as const;
 const SHAPES: Readonly<Record<string, Shape>> = {
   hook: { perPass: { limit: 20, windowMs: PASS_WINDOW_MS }, pool: CLIPS_POOL, answer: answerHook },
   idea: { perPass: { limit: 12, windowMs: PASS_WINDOW_MS }, pool: CLIPS_POOL, answer: answerIdea },
   scene: { perPass: { limit: 12, windowMs: PASS_WINDOW_MS }, pool: CLIPS_POOL, answer: answerScene },
   // eighty chunks are a video of over thirteen hours, with room to ask a few again
   words: { perPass: { limit: 80, windowMs: PASS_WINDOW_MS }, pool: WORDS_POOL, answer: (form, pass) => answerWords(form, pass) },
+  spelling: { perPass: { limit: 20, windowMs: PASS_WINDOW_MS }, pool: SPELLING_POOL, answer: answerSpelling },
   file: { perPass: { limit: 10, windowMs: PASS_WINDOW_MS }, pool: FILES_POOL, answer: answerFile },
 };
 /**
