@@ -1,10 +1,14 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
-> ## Update, 2026-12-29 (22:15 Cairo) — everything finished is live on both hosts, and the repository is public; read this first
+> ## Update, 2026-12-29 (23:40 Cairo) — everything finished is live on both hosts, and the repository is public; read this first
 >
-> - **Live:** both hosts on `58f30d5a` (PR 172): the public site since 21:58 Cairo on 29 December from Cloudflare (Deploy
+> - **Live:** both hosts on `73e7e6c6` (PR 174): the public site since 23:27 Cairo on 29 December from Cloudflare (Deploy
+>   `52614963870`, about 14 minutes, all twelve jobs green, free), the dashboard and the API since 23:31 from our own server, swapped in 12
+>   seconds (the way back is `58f30d5a`). `/api/health` names the commit. It adds the font kept in the repository (`CL-362`, ADR-246) to
+>   the release of the same evening, and nothing else; looked at after it like that one, with no finding.
+> - **The release under it, `58f30d5a`** (PR 172): the public site since 21:58 Cairo on 29 December from Cloudflare (Deploy
 >   `52599524788`, 13 min 29 s, all twelve jobs green, free), the dashboard and the API since 22:03 from our own server, swapped in
->   12 seconds (83 asks meanwhile, none wrong; the way back is `e44c0096`). `/api/health` names the commit. It carries PRs 163 to
+>   12 seconds (83 asks meanwhile, none wrong). It carries PRs 163 to
 >   172: the tab that opens itself again after a release, a video's link and the button on each listed video (`ADR-239`), YouTube's
 >   words gone at 24 days (`ADR-242`), two pages no longer drawn twice (`CL-352`, `CL-356`), Next.js 15.5.31, and the privacy page's
 >   sentence on what a failed run leaves (`CL-361`).
@@ -24,8 +28,7 @@
 >   Switch workflow, the quick way back of the API, runs on the same machines and has not been tried since 26 December.
 > - **Who writes:** since 29 December, 17:57 Cairo, the owner has the work in one place again, and that seat pushes, merges and
 >   deploys. The Deploy another chat had set for 1 January is no longer wanted.
-> - **Finished and not live, nothing urgent:** the site's font is kept in the repository, so a build asks Google for nothing
->   (`W-372` → `CL-362`, ADR-246). It goes out with the next release that has something for a person in it.
+> - **Finished and not live:** nothing.
 > - **Goal (the owner's order, 24 December; carried out, live since 12:01 Cairo on 26 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
 >   anything is filmed or sent to Google. Never say the plan is applied for what is only built, and never ask them to
 >   explain it again. **How to choose, and how to take a request:** `CLAUDE.md` §14 and §16, the three principle files
