@@ -30,7 +30,9 @@ containers and volumes); a second stack on one machine also needs `UWU_NETWORKS`
 - `uwu-data-gateway:8001` on `uwu_door`: for whatever carries a public name. `403 closed` without the header
   `x-uwu-door: <DOOR_KEY>`, and then each service's own key on top.
 - The database's socket in `SOCKET_FOLDER`: for Rust Ops on the same machine, as `uwu_ops`, and for the provider gateway
-  (`runtime/provider/deploy`), as `uwu_provider`, each with its password.
+  (`runtime/provider/deploy`), as `uwu_provider`, each with its password. The folder opens to root and to the group
+  `uwu-data-socket`, which has no members: the units of those two ask for it (`SupplementaryGroups=`), and nothing else does.
+  On a machine whose stack is older than that group: `install.sh`, then their new units and a restart of each.
 - Sign-in alone has a way out (`uwu_data_out`), for the mail service.
 
 ## Sign-in with Google

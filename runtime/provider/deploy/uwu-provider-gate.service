@@ -16,6 +16,8 @@ OnFailure=uwu-tell-failed@%n.service
 Type=exec
 ExecStart=/usr/local/bin/uwu-provider run
 User=uwu-provider
+# the one way to the journal's socket: a group the data services' install.sh makes, given to no other of these units
+SupplementaryGroups=uwu-data-socket
 StateDirectory=uwu-provider
 StateDirectoryMode=0700
 EnvironmentFile=/etc/uwu-provider/uwu-provider.env

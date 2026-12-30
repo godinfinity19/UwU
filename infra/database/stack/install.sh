@@ -53,15 +53,21 @@ printf 'user default off\nuser health on nopass resetkeys resetchannels -@all +p
 # the services read these as their own users
 chmod 0755 "$H/start" "$H/mail"; find "$H/start" "$H/mail" -type f -exec chmod 0644 {} +
 
-# the socket's folder belongs to the image's own postgres user, whatever number that has
-install -d -m 0755 "$SOCKET_FOLDER"
-chown "$(docker run --rm --network none --entrypoint id "$(sed -n 's/^ *image: \(supabase\/postgres.*\)/\1/p' "$H/compose.yaml")" -u postgres)" "$SOCKET_FOLDER"
+# who comes as far as the database's socket is settled here: root and one group, whatever number a program runs under. The
+# folder is root's, and the socket stands one further in, the one place the database's own user may write.
+SOCKET_GROUP=uwu-data-socket
+getent group "$SOCKET_GROUP" > /dev/null || groupadd --system "$SOCKET_GROUP"
+install -d -o root -g "$SOCKET_GROUP" -m 0750 "$SOCKET_FOLDER"
+install -d -m 0755 "$SOCKET_FOLDER/inner"
+chown "$(docker run --rm --network none --entrypoint id "$(sed -n 's/^ *image: \(supabase\/postgres.*\)/\1/p' "$H/compose.yaml")" -u postgres)" "$SOCKET_FOLDER/inner"
 quietly() { local said; said=$("$@" 2>&1) || { printf '%s\n' "$said" | tail -5 >&2; return 1; }; }
 quietly compose config --quiet
 quietly compose pull
 up() { quietly compose up -d --wait --wait-timeout 120 --remove-orphans "$@"; }
 # a database that was down until now is still called unhealthy for a few seconds after it starts, and the rest gives up at once
 up db || { echo "once more, in 15 s" >&2; sleep 15; up db; }
+# whoever speaks to it names the folder alone; a socket that stood there before gives way
+ln -sfn inner/.s.PGSQL.5432 "$SOCKET_FOLDER/.s.PGSQL.5432"
 # the first start of an empty volume leaves statement logging off, for the passwords it writes (start/99-roles.sql)
 quietly docker exec "$STACK-db-1" psql -U supabase_admin -h /var/run/postgresql -d postgres -q -c 'alter database postgres reset log_statement'
 up || { echo "once more, in 15 s" >&2; sleep 15; up; }

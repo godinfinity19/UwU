@@ -152,7 +152,9 @@ class Units(unittest.TestCase):
             said = self.analyze('security', '--offline=true', '--json=short', '--no-pager', f'uwu-provider-{name}.service')
             found = {row['json_field']: row for row in json.loads(said.stdout)}
             open_to = {field for field, row in found.items() if row['set'] is False}
-            self.assertEqual(open_to - needed, {'DeviceAllow', 'PrivateUsers', 'RootDirectoryOrRootImage'}, name)
+            # the gateway alone speaks to the journal, whose socket opens to one group
+            journal = {'SupplementaryGroups'} if name == 'gate' else set()
+            self.assertEqual(open_to - needed, {'DeviceAllow', 'PrivateUsers', 'RootDirectoryOrRootImage'} | journal, name)
             only_here = 'allow list with only localhost entries' in found['IPAddressDeny']['description']
             self.assertEqual(only_here, name != 'exit', name)
 

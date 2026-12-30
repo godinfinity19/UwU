@@ -55,6 +55,8 @@ grants are written as if it did not.
 **Secrets**
 - **A secret names the key that sealed it, and is never sent to a new destination** (ADR-044).
 - **A request to our database carries its door's key and follows no redirect** (ADR-229).
+- **The database's socket opens to root and one group,** `uwu-data-socket`, made by the stack's `install.sh`. A program on the
+  server that needs the database asks for that group in its unit, and has a role and a password of its own.
 - **A write whose answer never came is not sent again** unless its caller marks it as safe to repeat (ADR-193).
 
 ## Where its code lives

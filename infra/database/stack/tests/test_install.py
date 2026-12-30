@@ -1,7 +1,10 @@
-"""What install.sh refuses before it has changed anything, run for real with a docker that only writes down what it is asked."""
+"""What install.sh refuses before it has changed anything, and who reaches the database's socket after it: run for real,
+with a docker that only answers what it is asked."""
+import grp
 import os
 import pathlib
 import shutil
+import socket
 import subprocess
 import tempfile
 import unittest
@@ -46,6 +49,75 @@ class SignInWithGoogle(unittest.TestCase):
         for settings in (f'GOOGLE_SIGN_IN=true\nGOOGLE_CLIENT_ID={CLIENT}\n', 'GOOGLE_SIGN_IN=false\n', '# nothing said\n', 'GOOGLE_SIGN_IN=\n'):
             folder, said = self.install(settings)
             self.assertTrue((folder / 'secrets.env').exists(), f'{settings!r}: {said.stderr}')
+
+
+@unittest.skipUnless(os.geteuid() == 0, 'it makes users of the machine and speaks as them: root alone does')
+class WhoReachesTheDatabasesSocket(unittest.TestCase):
+    """Root and the group made for it, whatever number a program of the machine runs under."""
+
+    ITS_OWN_NUMBER = 4100
+    ANOTHER = 4200
+    GROUP = 'uwu-data-socket'
+
+    def setUp(self):
+        self.folder = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder)
+        self.folder.chmod(0o755)
+        self.address = self.folder / 'socket'
+        for name in ('install.sh', 'lib.sh', 'compose.yaml'):
+            shutil.copy(STACK / name, self.folder / name)
+        for name in ('start', 'mail'):
+            shutil.copytree(STACK / name, self.folder / name)
+        (self.folder / 'settings.env').write_text(f'SOCKET_FOLDER={self.address}\n', encoding='utf-8')
+        docker = self.folder / 'docker'
+        docker.write_text(f'#!/bin/sh\ncase "$*" in *"--entrypoint id"*) echo {self.ITS_OWN_NUMBER} ;; esac\n', encoding='utf-8')
+        docker.chmod(0o755)
+        if self.GROUP not in (one.gr_name for one in grp.getgrall()):
+            self.addCleanup(subprocess.run, ['groupdel', self.GROUP], check=True)
+
+    def install(self):
+        env = {'PATH': f'{self.folder}:{os.environ["PATH"]}', 'SUPPORT_MAIL_PASSWORD': 'p'}
+        said = subprocess.run(['bash', str(self.folder / 'install.sh')], env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(said.returncode, 0, said.stderr)
+
+    def listen(self):
+        """As the database does: under its own number, standing in the folder compose hands its container."""
+        compose = (self.folder / 'compose.yaml').read_text(encoding='utf-8')
+        laid = next(line for line in compose.splitlines() if ':/outside' in line).strip(' -').split(':/outside')[0]
+        says = ("import os, socket, sys; os.umask(0); s = socket.socket(socket.AF_UNIX); s.bind('.s.PGSQL.5432'); s.listen(); "
+                "print(1, flush=True); sys.stdin.read()")
+        database = subprocess.Popen(['python3', '-I', '-c', says], cwd=laid.replace('${SOCKET_FOLDER}', str(self.address)),
+                                    user=self.ITS_OWN_NUMBER, group=self.ITS_OWN_NUMBER, extra_groups=[],
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.addCleanup(database.communicate)
+        self.assertEqual(database.stdout.readline(), b'1\n')
+
+    def reaches(self, number, groups=()):
+        """Whether a program of this number comes to the database by the address its settings name."""
+        asks = f"import socket; socket.socket(socket.AF_UNIX).connect({str(self.address / '.s.PGSQL.5432')!r})"
+        said = subprocess.run(['python3', '-I', '-c', asks], user=number, group=number, extra_groups=list(groups),
+                              capture_output=True, text=True, timeout=60)
+        self.assertTrue(said.returncode == 0 or 'PermissionError' in said.stderr, said.stderr)
+        return said.returncode == 0
+
+    def test_only_the_group_made_for_it_reaches_it_whatever_number_a_program_has(self):
+        self.install()
+        self.listen()
+        group = grp.getgrnam(self.GROUP).gr_gid
+        self.assertTrue(self.reaches(self.ANOTHER, [group]))
+        self.assertFalse(self.reaches(self.ANOTHER))
+        self.assertFalse(self.reaches(self.ITS_OWN_NUMBER))
+
+    def test_a_socket_from_before_leaves_its_place_and_the_address_stays(self):
+        self.address.mkdir(mode=0o755)
+        os.chown(self.address, self.ITS_OWN_NUMBER, self.ITS_OWN_NUMBER)
+        with socket.socket(socket.AF_UNIX) as before:
+            before.bind(str(self.address / '.s.PGSQL.5432'))
+        for _ in range(2):  # and an install after it changes nothing of this
+            self.install()
+        self.listen()
+        self.assertTrue(self.reaches(self.ANOTHER, [grp.getgrnam(self.GROUP).gr_gid]))
+        self.assertFalse(self.reaches(self.ITS_OWN_NUMBER))
 
 
 class FilesTheServicesReadAtTheirStart(unittest.TestCase):

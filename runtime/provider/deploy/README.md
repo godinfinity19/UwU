@@ -29,7 +29,8 @@ limits that somebody else could change.
 
   The columns ending in `_each` are one organization's own day. A command a full limit turns down is not lost: Rust Ops
   asks for it again, after longer and longer waits, an hour at most, until there is room or nobody wants it.
-- The database's stack lets `uwu_provider` in through its socket (`infra/database/stack/start/pg_hba.conf`).
+- The database's stack lets `uwu_provider` in through its socket (`infra/database/stack/start/pg_hba.conf`), and has made
+  the group `uwu-data-socket`, which opens the socket's folder to the gateway and to Rust Ops alone.
 - At the provider: three users of its API, never the account's owner. The reader reads instances, their history and images;
   the orderer creates and cancels instances and reads images; the wiper reinstalls, and is not made while wipes are shut.
 - The agents' door on our site is open (`OPS_AGENT_DOOR=1`): a server's agent knocks there at its first boot, and a wish
