@@ -1091,9 +1091,12 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tokio",
+ "tokio-postgres",
  "ureq",
  "uwu-database",
  "uwu-listener",
+ "uwu-ops",
  "uwu-protocol",
  "uwu-settings",
 ]

@@ -1,9 +1,12 @@
 //! What the gateway asks the database and tells it (ADR-249): whether a command may leave, which it answers once, on
 //! which terms or for which server, and what became of it. The database is asked first and never believed alone.
 
+mod postgres;
+
 use std::fmt;
 use std::net::IpAddr;
 
+pub use postgres::PostgresJournal;
 pub use uwu_database::Fault;
 
 use crate::limits::Terms;

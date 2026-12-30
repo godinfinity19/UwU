@@ -497,6 +497,12 @@ SSL_CERT_FILE="$T/root.pem" \
   --test postgres_journal --test postgres_faults \
   || failed=1
 
+# G2: the gateway's own adapter (ADR-249), signed in through the socket as `uwu_provider`, which may call its doors and
+# nothing else.
+printf 'alter role uwu_provider login;\n' | "${P[@]}" >/dev/null
+cargo test --locked --manifest-path "$ROOT/runtime/Cargo.toml" -p uwu-provider --test journal -- --ignored \
+  || failed=1
+
 # H: the program itself (ADR-192), the built `uwu-ops` signed in over TLS with its password handed as a file, against
 # a door on 127.0.0.1. It takes nothing from this environment but what each test hands it.
 cargo test --locked --manifest-path "$ROOT/runtime/Cargo.toml" -p uwu-ops --features postgres,command --test program_e2e \
