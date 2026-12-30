@@ -32,8 +32,9 @@ Restart=on-failure
 RestartMode=direct
 RestartSec=60s
 # 64 a command line it does not know, 65 a record that is missing or was changed, 78 a setting, a secret or a journal
-# that refused it, 243 a credential the service manager could not hand over: starting again changes none of them
-RestartPreventExitStatus=64 65 78 243
+# that refused it, 216 a group this machine has not, 243 a credential the service manager could not hand over: starting
+# again changes none of them
+RestartPreventExitStatus=64 65 78 216 243
 # it speaks to this machine alone: Rust Ops, the journal's socket and the way out
 RestrictAddressFamilies=AF_INET AF_UNIX
 IPAddressDeny=any

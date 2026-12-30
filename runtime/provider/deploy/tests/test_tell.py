@@ -134,6 +134,13 @@ class Units(unittest.TestCase):
             if '\nOnFailure=' in words and '\nRestart=' in words:
                 self.assertIn('\nRestartMode=direct\n', words, unit.name)
 
+    def test_a_group_the_machine_has_not_is_told_at_once(self):
+        """Starting again makes no group, and in `direct` mode whoever started the unit waits as long as the tries last."""
+        gate = (self.units / 'uwu-provider-gate.service').read_text(encoding='ascii')
+        self.assertIn('\nSupplementaryGroups=', gate)
+        kept_down = next(line for line in gate.splitlines() if line.startswith('RestartPreventExitStatus='))
+        self.assertIn('216', kept_down.partition('=')[2].split())
+
     def test_no_secret_lies_where_rust_ops_keeps_its_own(self):
         """Both are installed on one machine and share its credstore: `systemd-creds encrypt` writes over what is there."""
         def kept_at(units):
