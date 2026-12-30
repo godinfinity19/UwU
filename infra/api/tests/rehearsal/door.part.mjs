@@ -81,7 +81,7 @@ test('what a visitor of the site claims of themselves does not reach the app', a
   const claims = { 'x-forwarded-host': 'elsewhere.example', 'x-forwarded-proto': 'http', forwarded: 'host=elsewhere.example', 'x-uwu-passage': 'v1.a.b.c', 'x-uwu-origin': 'app' }
   for (const home of Object.values(HOMES)) {
     const answer = await ask(home, { host: 'uwumat9.com', path: '/auth/callback', headers: claims })
-    assert.deepEqual([answer.status, answer.headers.location], [307, `https://${DASHBOARD}/login?error=auth_callback`])
+    assert.deepEqual([answer.status, answer.headers.location], [302, `https://${DASHBOARD}/auth/callback`])
     assert.equal(answer.headers['x-uwu-origin'], undefined)
   }
 })

@@ -28,6 +28,7 @@ import {
 } from '@/lib/publishing/options/defaults'
 import { PLATFORM_REGISTRY } from '@/lib/publishing/platforms'
 import { revokesOnDisconnect, SIGN_IN_COOKIE, SIGN_IN_PLATFORMS } from '@/lib/publishing/sign-in'
+import { SESSION_COOKIE_NAME } from '@/lib/supabase/session-cookie'
 import { KEPT_ANSWER_MS } from '@/lib/vault-functions/ledger'
 import type { PublishingPlatform } from '@/types/db'
 
@@ -534,8 +535,8 @@ describe('the terms', () => {
 })
 
 describe('the cookie policy', () => {
-  /** Every cookie our code sets, by the name it sets it under; the sign-in session is the auth library's, with its own row. */
-  const SET_BY_US = [LOCALE_COOKIE, ORG_COOKIE, META_STATE_COOKIE, META_PICK_COOKIE, GOOGLE_SIGN_IN_COOKIE, ...Object.values(SIGN_IN_COOKIE)]
+  /** Every cookie our code sets, by the name it sets it under. */
+  const SET_BY_US = [LOCALE_COOKIE, SESSION_COOKIE_NAME, ORG_COOKIE, META_STATE_COOKIE, META_PICK_COOKIE, GOOGLE_SIGN_IN_COOKIE, ...Object.values(SIGN_IN_COOKIE)]
 
   /** A row's name as patterns: " · " parts two cookies in one row, and "…" stands for the part that varies. */
   const patternsOf = (name: string): RegExp[] =>

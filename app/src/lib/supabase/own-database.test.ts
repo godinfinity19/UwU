@@ -1,4 +1,3 @@
-import { createServerClient } from '@supabase/ssr'
 import { NextRequest } from 'next/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -7,14 +6,21 @@ import { SESSION_COOKIE_NAME } from './session-cookie'
 /**
  * The three Supabase clients against our own database, at the network: every request they make, the libraries' own
  * included, goes to our address with the door key and follows no redirect; Supabase's address is never given the key;
- * and the session a person signed in with before the move is the one the clients read after it.
+ * and the session is kept in one cookie of the dashboard's host alone, which every client reads and writes alike.
  */
 
+type Attributes = { domain?: string; maxAge?: number }
 const jar = vi.hoisted(() => new Map<string, string>())
+/** What each cookie was last set with, a cleared one too. */
+const attributes = vi.hoisted(() => new Map<string, Attributes>())
 vi.mock('next/headers', () => ({
   cookies: async () => ({
     getAll: () => [...jar].map(([name, value]) => ({ name, value })),
-    set: (name: string, value: string) => (value ? jar.set(name, value) : jar.delete(name)),
+    set: (name: string, value: string, options: Attributes) => {
+      attributes.set(name, options)
+      if (value) jar.set(name, value)
+      else jar.delete(name)
+    },
   }),
 }))
 
@@ -47,6 +53,7 @@ function answer(url: URL): Response {
 beforeEach(() => {
   sent = []
   jar.clear()
+  attributes.clear()
   vi.resetModules()
   vi.stubEnv('DATABASE_PHASE', 'own')
   vi.stubEnv('OWN_DATABASE', JSON.stringify(OWN))
@@ -67,15 +74,9 @@ afterEach(() => {
 const serverClient = async () => (await import('./server')).createSupabaseServerClient()
 const adminClient = async () => (await import('./admin')).createSupabaseAdminClient()
 
-/** A session cookie exactly as the code before the move wrote it: `@supabase/ssr` with no name of its own. */
-async function signInAsBefore(expiresAt: number): Promise<void> {
-  const before = createServerClient(PRODUCTION, 'old-anon', {
-    cookies: {
-      getAll: () => [],
-      setAll: (all) => all.forEach(({ name, value }) => jar.set(name, value)),
-    },
-  })
-  const { error } = await before.auth.setSession(session(expiresAt))
+/** Signs a person in the way the sign-in page does. */
+async function signIn(): Promise<void> {
+  const { error } = await (await serverClient()).auth.signInWithPassword({ email: USER.email, password: 'p' })
   if (error) throw error
 }
 
@@ -125,7 +126,7 @@ describe('every request to our own database', () => {
   })
 
   it('from the middleware too', async () => {
-    await signInAsBefore(soon() + 3600)
+    await signIn()
     runOut()
     sent = []
     const { updateSession } = await import('./middleware')
@@ -144,21 +145,45 @@ describe('every request to our own database', () => {
   })
 })
 
-describe('a session across the move', () => {
-  it('is named today as this build names it', async () => {
-    await signInAsBefore(soon() + 3600)
-    expect([...jar.keys()]).toEqual([SESSION_COOKIE_NAME])
+/** The attributes a browser asks of a cookie before it keeps it under a `__Host-` name, and keeps it from scripts. */
+const DASHBOARD_ONLY = { path: '/', secure: true, httpOnly: true, sameSite: 'lax' }
+
+describe('the session’s cookie', () => {
+  it('belongs to the host that set it and to no script, from both of its writers', async () => {
+    vi.stubEnv('COOKIE_DOMAIN', '.example.com')
+    await signIn()
+    const written = [...attributes].map(([name, options]) => ({ name, ...options }))
+    runOut()
+    const { updateSession } = await import('./middleware')
+    const cookie = [...jar].map(([name, value]) => `${name}=${value}`).join('; ')
+    const renewed = (await updateSession(new NextRequest('https://dashboard.example.com/overview', { headers: { cookie } }))).cookies.getAll()
+    expect(written.length).toBeGreaterThan(0)
+    expect(renewed.length).toBeGreaterThan(0)
+    for (const one of [...written, ...renewed]) {
+      expect(one.name).toMatch(/^__Host-/)
+      expect(one, one.name).toMatchObject(DASHBOARD_ONLY)
+      expect(one.domain, one.name).toBeUndefined()
+    }
   })
 
-  it('written before the move is read by both clients after it, so nobody is signed out', async () => {
-    await signInAsBefore(soon() + 3600)
-    const server = await serverClient()
-    const { data } = await server.auth.getSession()
-    expect(data.session?.refresh_token).toBe('refresh-1')
+  it('is cleared in a way the browser takes: a clear without Secure leaves a `__Host-` cookie where it is', async () => {
+    await signIn()
+    await (await serverClient()).auth.signOut()
+    expect(attributes.get(SESSION_COOKIE_NAME)).toMatchObject({ ...DASHBOARD_ONLY, maxAge: 0 })
+  })
+
+  it('is the only one a session is read from: one under the name before it opens nothing', async () => {
+    const value = `base64-${Buffer.from(JSON.stringify(session(soon() + 3600))).toString('base64url')}`
+    jar.set('sb-tzdrfyzlnicpwawgdtxv-auth-token', value)
+    const { data: before } = await (await serverClient()).auth.getSession()
+    expect(before.session).toBeNull()
+    jar.set(SESSION_COOKIE_NAME, value)
+    const { data: now } = await (await serverClient()).auth.getSession()
+    expect(now.session?.refresh_token).toBe('refresh-1')
   })
 
   it('is renewed into the same cookie, chunks and all, and nothing else changes its name', async () => {
-    await signInAsBefore(soon() + 3600)
+    await signIn()
     runOut()
     sent = []
     const server = await serverClient()
@@ -168,24 +193,17 @@ describe('a session across the move', () => {
     expect([...jar.keys()].every((name) => name === SESSION_COOKIE_NAME || name.startsWith(`${SESSION_COOKIE_NAME}.`))).toBe(true)
   })
 
-  it('keeps the PKCE verifier beside it, where the callback after the move finds it', async () => {
-    vi.stubEnv('DATABASE_PHASE', 'supabase')
+  it('keeps the PKCE verifier beside it, where the callback finds it', async () => {
     const before = await serverClient()
     await before.auth.signInWithOtp({ email: USER.email, options: { emailRedirectTo: 'https://dashboard.example.com/auth/callback' } })
     const verifiers = [...jar.keys()].filter((name) => name.includes('code-verifier'))
     expect(verifiers.length).toBeGreaterThan(0)
     for (const name of verifiers) expect(name.startsWith(`${SESSION_COOKIE_NAME}-`)).toBe(true)
-    vi.stubEnv('DATABASE_PHASE', 'own')
     sent = []
     const after = await serverClient()
     const { error } = await after.auth.exchangeCodeForSession('the-code')
     expect(error).toBeNull()
     expect(sent[0]?.url.origin).toBe(OWN.url)
-  })
-
-  it('keeps the name off the organisation cookie’s attributes', async () => {
-    const { zoneCookieOptions } = await import('@/lib/env')
-    expect(zoneCookieOptions()).not.toHaveProperty('name')
   })
 })
 

@@ -6221,3 +6221,38 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 - Consequences: a new release of Rubik is taken by hand, when somebody wants it. A machine without a way to Google builds
   the site as GitHub does, so the mocked font of the sandbox is gone. The look is the same: all 1,077 lines of words
   of four pages, in both languages, have the width and height they have on the live site, to a tenth of a pixel.
+
+## ADR-250: the dashboard's session belongs to the dashboard's host alone
+
+- Date: 2026-12-30. Status: accepted. It takes the place of what ADR-039 and ADR-101 (item 5) say of the reach of the
+  session's cookie; the rest of both stands. ADR-247 to ADR-249 are taken by branches that are still open.
+- Context: two hosts, one app. All that a signed-in person does is on the dashboard's host, and that is where every
+  sign-in begins and ends. The public site is the same page for everybody and never says who reads it. So one host needs
+  the session, and a cookie can be kept to one host by the browser itself.
+- Decision:
+  1. **The session and the open organisation are two cookies of the dashboard's host,** `__Host-uwu_session` (its parts and
+     the sign-in's verifier carry the same name before their ending) and `__Host-uwu_org`: Secure, HttpOnly, `SameSite=Lax`,
+     the whole path, no `Domain`. One module says so, `lib/auth/dashboard-cookies.ts`. The prefix makes the browser hold us
+     to it: a cookie under such a name is refused when any of it is missing, and no other host can set one. Whoever has to
+     know a session by its cookie asks `lib/supabase/session-cookie.ts`: sign-out, and our server's front, which counts by
+     session who has how many large bodies on their way (`origin/crowd.ts`).
+  2. **The public site neither reads nor renews a session.** `/auth/callback`, `/api/auth/signout` and an invitation opened
+     there go on to the dashboard with a 302. A deployment of one host serves both itself, as before.
+  3. **The cookies' older names are retired.** The middleware takes them back from any browser that still sends them, on
+     every answer of either host, and nothing reads them. The sessions opened before the release are ended in the database
+     when it goes live, so everybody signs in once more.
+  4. **`COOKIE_DOMAIN` is read only to take the older cookies back.** Both go in February 2028, when the last of those would
+     have run out by itself (400 days).
+  5. **A cookie is taken back with a date in the past beside `Max-Age=0`.** Next writes a route's cookies out a second time
+     once the route has touched the request's own, and a zero is lost on that way.
+- Rejected:
+  - **The older names with a narrower reach:** a browser keeps two cookies of one name when their reach differs and sends
+    both, so which of them is read would hang on their order.
+  - **A second, smaller cookie that tells the public site somebody is signed in:** no page there says so, and what is not
+    set cannot be misread.
+  - **Waiting for the older sessions to run out:** they renew themselves for as long as they are used.
+- Consequences: one more sign-in for everybody at the release, and one more if the release before it is ever put back. A host
+  that is added under the domain later is sent no session. A local run signs in on `http://localhost` and not on the machine's
+  address, because a Secure cookie needs one or HTTPS. The rehearsal of a release has a part for it (`session`): a real
+  browser signs in, opens an invitation, follows a mail's link and signs out through both homes of the dashboard, and the
+  cookies each request carries are read from the request itself.

@@ -146,6 +146,7 @@ describe('who counts together', () => {
       'lang=ar',
       `${SESSION_COOKIE_NAME}-code-verifier=abc`,
       `x${SESSION_COOKIE_NAME}=abc`,
+      `${SESSION_COOKIE_NAME}=`,
     ]) {
       expect(sharesFrom({ cookie }), cookie).toHaveLength(2)
     }
