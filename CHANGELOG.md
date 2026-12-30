@@ -109,6 +109,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > `6637b48a` went on answering 200 to every read and write of its minute after them.
 
 ### Added
+- **A run can be cancelled (`PRD-71`, ADR-248, 2026-12-30; not live yet).** A button on the last screen of a start, in a video's
+  details and on the Processing page, for a run that waits or works. A window says what goes before anything is asked. The media
+  service (0.22.0) stops at the nearest place its work can stop, removes what it made and the video that was sent for it, and
+  the run ends as cancelled, never as failed. One new door in the one workflow: `Cancel asked for`, `Cancel the run`,
+  `Answer the cancel`.
+- **A clip's captions are put right in their letters (`W-373`, ADR-247, 2026-12-30; not live yet).** The model that hears a
+  clip says which words the recogniser misspelt; code takes a change of letters close to what was heard and refuses the rest.
+  The number of words may change only where a phrase was cut in the wrong places, and the lines keep their times. Late,
+  wrong or missing, the clip is burned as it was heard. Measured before it was built: about seven words in a hundred.
 - **A video can be named before its file: by its YouTube link in the one field, or by a button on the channel's list
   (ADR-239, `PRD-58`, 2026-12-26).** Approved by the owner as previewed. A pasted link only names a video. YouTube is asked whose it is, with the sign-in of a channel the workspace
   connected, and one on no connected channel is refused with the reason. Each listed video that can be made has a button
@@ -124,6 +133,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   down with it instead of leaving them behind.
 
 ### Changed
+- **A release's build names no database (`W-329`, 2026-12-30).** The Deploy asked for two names of the retired Supabase project that
+  nothing in the build reads any more. It needs Cloudflare's two secrets and no other.
 - **The privacy page says what a run that fails leaves on the engine (`PRD-77` → `CL-361`, 2026-12-29).** One sentence in both
   languages, approved by the owner on 27 December: its record for up to 14 days, with the error and the clips' short texts, and
   not the video, its sound, its transcript or a picture from it. True since media 0.21.0 is on both engines.
@@ -152,6 +163,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ### Fixed
 
+- **The tool that breaks each guard once judged nothing (`CL-363`, 2026-12-30).** Its copies of the project lacked `infra`,
+  which a test of the app reads.
 - **A build no longer asks Google for the font (`W-372` → `CL-362`, ADR-246, 2026-12-29; live since 21:27 UTC that day).** About three answers in a
   hundred stopped it. Rubik's two files are in the tree with their licence, and the pages look as they did.
 - **A test of the engines' copies passed on one machine and would have stopped the first Deploy (`ME-420`, 2026-12-29).** Ubuntu builds

@@ -26070,3 +26070,56 @@ entries:
       npm audit of the packages that ship, 21:16 UTC, found 0 vulnerabilities; pull requests 173, 155, 154, 107 and 3 read by their titles
       and version steps only.
 ```
+
+## 2026-12-30 · claude/words-and-cancel · captions put right in their letters, and a run that can be cancelled
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The live recogniser writes about seven spoken Egyptian words in a hundred in the wrong letters, and hears nearly all of them right.
+    why: >-
+      A step that corrects words can make them worse, so the size and the kind of the fault had to be known before one was built.
+    evidence: >-
+      150 sentences of FLEURS ar_eg, 2,821 words, with the recogniser's own model: 89.3% right, 7.1% the right word misspelt, 1.7% dropped.
+      The clips of one real run, 481 words, about 37 wrong by a careful reading that nobody checked by ear.
+  - kind: decision
+    what: >-
+      The model that hears a clip names its misspelt words, and code alone decides which corrections are made (ADR-247).
+    why: >-
+      A model asked to correct also rewrites. What is allowed can be said in code: a few letters of a word that was heard, with the
+      line's own times, and in doubt the word stays.
+    evidence: >-
+      Of the 212 misspelt words of the measurement, 208 are within the bound, and 1 of every 116 pairs of unrelated words is.
+  - kind: rejected
+    what: >-
+      A second model reading the corrections, as ADR-137 asks of every word that is published.
+    why: >-
+      That rule is about words a model composed. Here a second reading costs a minute of every run and judges what the code
+      already bounds.
+    evidence: >-
+      ADR-247, point 4; the rule and its one exception stand together in docs/areas/AI.md.
+  - kind: decision
+    what: >-
+      A cancel stops the work in the media service, not the execution in n8n, and keeps nothing of the run (ADR-248).
+    why: >-
+      Stopping the execution would leave the service at work and the customer's video on the server.
+    evidence: >-
+      tests/test_cancel.py of the media service; also cancelled on a throwaway n8n 2.47.3 (tests/contract); not yet tried on a real run.
+  - kind: mistake
+    what: >-
+      The first version of the cancel would have shown a cancelled run as failed after the next sync of its engine.
+    why: >-
+      The new end was followed through the service, the door and the page, and not through the one other writer of a run's status:
+      the engine lists the stopped execution as an error. Whoever adds an end reads every writer of that column first.
+    evidence: >-
+      A new test in engines/actions.test.ts was red before 747fa11a; nothing of it was ever pushed.
+  - kind: mistake
+    what: >-
+      Eleven of 75 new guards could have been taken away with every test still green (ME-422).
+    why: >-
+      The tests were written first and were red, and still some refused cases failed for another reason than the guard they were
+      meant to hold.
+    evidence: >-
+      Each guard broken once in a copy: 43 of the app with npm run guards:break, 32 of the media service by hand; all red after the new cases.
+```

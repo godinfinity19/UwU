@@ -6221,3 +6221,58 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 - Consequences: a new release of Rubik is taken by hand, when somebody wants it. A machine without a way to Google builds
   the site as GitHub does, so the mocked font of the sandbox is gone. The look is the same: all 1,077 lines of words
   of four pages, in both languages, have the width and height they have on the live site, to a tenth of a pixel.
+
+---
+
+## ADR-247: a clip's captions are put right in their letters alone, by the model that hears the clip, and code holds it to that
+
+- Date: 2026-12-30. Status: accepted; not live until the release that carries it.
+- Context: what is burned into a clip is what the recogniser heard (`W-373`). Measured first. On 150 open Egyptian
+  sentences read aloud (FLEURS `ar_eg`, 2,821 words) the live recogniser's own model wrote 89.3% of the words right and 7.1%
+  as the right word in the wrong letters; 1.7% were dropped and the rest is small. In the three clips of a real run, 481 words,
+  a careful reading counts about 37 wrong, an estimate nobody checked by ear. So the hearing is good and the spelling is not.
+- Decision:
+  1. **The media service asks by itself, beside the run's own work.** The words stage is handed the gateway's address and the
+     run's pass; each clip's sound and its numbered lines go to the gateway's shape `spelling`, three clips at a time, and
+     the answer is read when the clip is drawn. Late after 120 seconds, wrong or missing, the clip is burned as it was heard.
+  2. **The model says which words, and code decides** (`app/src/lib/editor/spelling-fit.ts`). A correction names at most three
+     words the line holds and stays close to how they sound; it changes no digit, no script, no negation and no vowel mark
+     alone. An answer that would change more than a third of a clip's words is refused whole. A line keeps its times.
+  3. **Nothing that is said passes through n8n** (ADR-241): the workflow hands over an address and a pass, never a word.
+  4. **This is the one exception to "words nobody read a second time stay in the room" (ADR-137).** That rule is about words a
+     model composed. Here the words are the speaker's, and what a second reader would judge is bounded by code.
+  5. **It has its own count,** 60 an hour for an organization and 20 for a run, so it never takes a hook's place.
+- Rejected:
+  - **A dictionary or a spelling checker:** spoken Egyptian has no settled spelling to look up, and a checker that knows only
+    the standard language would "correct" the dialect away.
+  - **Asking the model for the whole line again:** it rewrites, and the times belong to the words that were heard.
+  - **Another recogniser:** this one's times are what the cuts and the captions stand on, so a new one would have to prove
+    those again first. None was measured beside it.
+  - **A person correcting the lines before they are burned:** a step in every run, for what is right nine times in ten.
+- Consequences: how well the model corrects quick spoken Egyptian is known only from a real run, which counts for each clip how
+  many corrections were made and refused. The privacy policy says the captions' sound goes to Google for this, in the
+  same release.
+
+---
+
+## ADR-248: a person can cancel a run, it stops at the nearest place its work can stop, and nothing it made is kept
+
+- Date: 2026-12-30. Status: accepted; not live until the release that carries it.
+- Context: a video started by mistake ran to its end on the customer's server, and nothing on the page could stop it
+  (`PRD-71`).
+- Decision:
+  1. **The media service is the one that stops.** `POST /v1/runs/<id>/cancel`, by the run's id or its start key: a run in line
+     ends at once; one at work ends at its next gate or at its next word on how far it is, an encode included. It ends as
+     `cancelled`, never as a failure, with no error and no result, and its files and its owner's video leave the server.
+  2. **The control plane reaches it through the one workflow,** by a door beside the others that the same run key opens.
+  3. **A cancel asked for is not a cancel that happened.** Until the service says it ended, the page says "Stopping…".
+     A run that finished first stays finished, and the page says so.
+  4. **What was cancelled here is not called failed by the engine.** The stopped workflow ends as an error in n8n, so the sync
+     of an engine's runs leaves a run that is kept as `cancelled` alone.
+  5. **A window says what goes before anything is asked,** in the place of five seconds to undo: the work cannot be brought back.
+- Rejected:
+  - **Stopping the execution in n8n:** it leaves the media service at work and the owner's file on the server.
+  - **Killing the encoder from outside:** its folder would be removed under it; a stop at its next report takes a second.
+  - **Keeping the clips already finished:** the person said they did not want the run, and half of one is not a result.
+- Consequences: a cancelled execution stays red in n8n's own list. A cancelled run counts in no figure of failures. A run that
+  finished cannot be cancelled; its clips are simply not published.

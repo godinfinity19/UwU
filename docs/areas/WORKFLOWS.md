@@ -43,6 +43,8 @@ the second, built and not offered yet.
 - **A start stands inside the server's lease,** `startFenced`. A new call that starts work joins `STARTS` in
   `app/src/test/fenced-starts.test.ts` (ADR-199).
 - **We keep what a run was asked and where it stands.** What passes through it stays on the engine (ADR-061).
+- **A run is stopped by the media service, never by stopping n8n.** The page asks through the workflow's cancel door, says
+  "Stopping…" until the service says it ended, and the sync never turns a cancelled run into a failed one (ADR-248).
 - **A run ends in our rows with no page open:** the minute asks about the ones nobody watches (ADR-238).
 - **The producer reports facts and we draw them once,** in `app/src/lib/progress` (ADR-098). A write that changes a
   status tells the open pages, `publishLive` (ADR-091).
