@@ -4,6 +4,7 @@ use sha2::{Digest, Sha256};
 
 use super::Turn;
 use crate::journal::Journal;
+use crate::request_id::uuid;
 use crate::servers::{Provider, Wipe};
 use crate::wire::{Answer, Order, Refusal};
 
@@ -54,13 +55,9 @@ pub fn request_name(order: &Order) -> String {
         "uwu-reinstall/v1:{}:{}:{}",
         order.allocation, order.generation, order.attempt
     );
-    let mut name = [0_u8; 16];
+    let mut name = [0; 16];
     name.iter_mut()
         .zip(Sha256::digest(command.as_bytes()))
         .for_each(|(byte, of)| *byte = of);
-    name[6] = (name[6] & 0x0f) | 0x40;
-    name[8] = (name[8] & 0x3f) | 0x80;
-    let hex: String = name.iter().map(|byte| format!("{byte:02x}")).collect();
-    let part = |from: usize, to: usize| &hex[from..to];
-    [part(0, 8), part(8, 12), part(12, 16), part(16, 20), part(20, 32)].join("-")
+    uuid(name)
 }

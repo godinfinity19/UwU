@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use ureq::Agent;
+pub use ureq::Proxy;
 
 use crate::{Endpoint, RequestKey, SignedWire};
 
@@ -92,12 +93,14 @@ impl DoorClient {
     }
 }
 
-/// Whether a request that failed certainly wrote nothing of itself. Anything else may have reached the door.
-fn never_left(error: &ureq::Error) -> bool {
+/// Whether a request that failed certainly wrote nothing of itself. Anything else may have been heard.
+pub fn never_left(error: &ureq::Error) -> bool {
     match error {
         ureq::Error::HostNotFound | ureq::Error::ConnectionFailed | ureq::Error::BadUri(_) | ureq::Error::Http(_) => {
             true
         }
+        // the proxy on the way opened no tunnel, and the request goes only through one
+        ureq::Error::ConnectProxyFailed(_) => true,
         ureq::Error::Timeout(timeout) => matches!(timeout, ureq::Timeout::Resolve | ureq::Timeout::Connect),
         // TCP answers a refusal only to a connect; a connection that drops later is reset
         ureq::Error::Io(error) => error.kind() == ErrorKind::ConnectionRefused,
@@ -111,13 +114,18 @@ fn never_left(error: &ureq::Error) -> bool {
 /// An outgoing HTTPS agent with the doors' safe settings: the host's TLS roots, no proxy, no redirect, one connection a
 /// request, and `whole_request` for all of it.
 pub fn agent(user_agent: &str, whole_request: Duration) -> Agent {
+    agent_through(None, user_agent, whole_request)
+}
+
+/// The same agent for a program that may leave its machine only through `proxy`, which it was told of by name.
+pub fn agent_through(proxy: Option<Proxy>, user_agent: &str, whole_request: Duration) -> Agent {
     let tls = TlsConfig::builder()
         .provider(TlsProvider::NativeTls)
         .root_certs(RootCerts::PlatformVerifier)
         .build();
     Agent::config_builder()
         .tls_config(tls)
-        .proxy(None)
+        .proxy(proxy)
         .max_redirects(0)
         .max_idle_connections(0)
         .http_status_as_error(false)
@@ -142,6 +150,7 @@ mod tests {
             Error::HostNotFound,
             Error::ConnectionFailed,
             Error::BadUri("no host".to_owned()),
+            Error::ConnectProxyFailed("403".to_owned()),
             Error::Timeout(Timeout::Resolve),
             Error::Timeout(Timeout::Connect),
             Error::Io(io::Error::from(io::ErrorKind::ConnectionRefused)),

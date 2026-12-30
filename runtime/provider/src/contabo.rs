@@ -1,4 +1,224 @@
-//! Contabo's API, version 1.
+//! Contabo behind the gateway's port (ADR-081, ADR-249), over its API, version 1.
+//!
+//! An OAuth password grant signs one of the company's three users in for each operation: orders are rare, and a token
+//! kept is a token that can leak. A server is ordered for one month at a time, the shortest contract there is, and is
+//! cancelled at the earliest day the contract allows, which the API's own answer names.
+//!
+//! Built from Contabo's reference, not yet against a live account (ISSUES `W-31`).
+
+mod account;
+mod answers;
+mod line;
+
+use std::collections::HashSet;
+
+use serde_json::{json, Value};
+use uwu_protocol::Proxy;
+
+pub use account::{Account, Accounts};
+pub use line::Places;
+
+use crate::servers::{Named, NewServer, Ordered, Provider, Server, Trouble, Wipe};
+use crate::Day;
+use answers::{Change, Created, Ended, Image, Installed, Instance, List, Only};
+use line::{Failure, Line, SignedIn, Write};
 
 /// The system a new server is ordered with, which the agent is built for.
 pub const SYSTEM_IMAGE: &str = "ubuntu-24.04";
+
+const INSTANCES: &str = "/v1/compute/instances";
+const HISTORY: &str = "/v1/compute/instances/audits";
+const IMAGES: &str = "/v1/compute/images";
+
+const CONTRACT_MONTHS: u8 = 1;
+/// The image's ordinary user: nobody is handed a server as root.
+const DEFAULT_USER: &str = "admin";
+/// The page of a search that looks for one thing.
+const SEARCH_PAGE: usize = 10;
+/// The page of a list that is read whole.
+const LIST_PAGE: usize = 100;
+/// More servers than the company will have for years; past it the list is not read as whole.
+const MOST_PAGES: usize = 10;
+/// Contabo's ids are 64-bit integers; anything else never reaches an address.
+const ID_MOST_DIGITS: usize = 19;
+
+pub struct Contabo {
+    accounts: Accounts,
+    line: Line,
+}
+
+impl Contabo {
+    /// Contabo as it answers the world, reached through `proxy` where the program may leave its machine only so.
+    pub fn new(accounts: Accounts, proxy: Option<Proxy>) -> Self {
+        Contabo::at(Places::default(), accounts, proxy)
+    }
+
+    pub fn at(places: Places, accounts: Accounts, proxy: Option<Proxy>) -> Self {
+        Contabo {
+            accounts,
+            line: Line::new(places, proxy),
+        }
+    }
+
+    fn reader(&self) -> Result<SignedIn, Trouble> {
+        self.line.sign_in(&self.accounts.reader)
+    }
+
+    /// Signs in the user a change is made as, before anything else of the change is asked.
+    fn writer(&self, account: Option<&Account>) -> Result<SignedIn, Trouble> {
+        let account = account.ok_or_else(|| Trouble::Refused("no user is held here for this change".to_owned()))?;
+        self.line.sign_in(account)
+    }
+
+    /// The first page of a search whose filters are Contabo's word: what it holds is compared by the caller. None when
+    /// there is more than the page.
+    fn search<T: serde::de::DeserializeOwned>(
+        &self,
+        path: &str,
+        filters: &[(&str, &str)],
+        size: usize,
+    ) -> Result<Option<Vec<T>>, Trouble> {
+        let size = size.to_string();
+        let mut query = filters.to_vec();
+        query.extend([("page", "1"), ("size", size.as_str())]);
+        let list: List<T> = self.line.read(&self.reader()?, path, &query)?;
+        Ok((list.pagination.total_elements <= list.data.len()).then_some(list.data))
+    }
+
+    /// The id of the system every server gets: Contabo names its images' ids nowhere but in its list.
+    fn system_image(&self) -> Result<String, Trouble> {
+        let filters = [("standardImage", "true"), ("name", SYSTEM_IMAGE)];
+        let mut images: Vec<Image> = self.search(IMAGES, &filters, LIST_PAGE)?.unwrap_or_default();
+        images.retain(|image| image.standard_image && image.name == SYSTEM_IMAGE);
+        match images.pop() {
+            Some(image) if images.is_empty() => Ok(image.image_id),
+            _ => Err(Trouble::Refused(format!(
+                "not exactly one standard image is named {SYSTEM_IMAGE}"
+            ))),
+        }
+    }
+
+    /// What a server is installed with. Nothing of the order was sent yet, whatever goes wrong here.
+    fn system(&self, first_boot: &str) -> Result<(String, Value), Trouble> {
+        let image = self
+            .system_image()
+            .map_err(|trouble| Trouble::Refused(format!("reading the images: {}", trouble.words())))?;
+        let system = json!({ "imageId": image, "defaultUser": DEFAULT_USER, "userData": first_boot });
+        Ok((image, system))
+    }
+}
+
+impl Provider for Contabo {
+    fn named(&self, name: &str) -> Result<Named, Trouble> {
+        let Some(mut found) = self.search::<Instance>(INSTANCES, &[("displayName", name)], SEARCH_PAGE)? else {
+            return Ok(Named::Several);
+        };
+        // the filter is a match and not the name itself
+        found.retain(|instance| instance.display_name() == Some(name));
+        Ok(match (found.pop(), found.is_empty()) {
+            (None, _) => Named::Nothing,
+            (Some(only), true) => Named::One(only.into()),
+            (Some(_), false) => Named::Several,
+        })
+    }
+
+    fn server(&self, id: &str) -> Result<Option<Server>, Trouble> {
+        let path = at(id, "")?;
+        let answer: Result<Only<Instance>, Failure> = self.line.read(&self.reader()?, &path, &[]);
+        match answer {
+            Ok(answer) => own(answer, id, |instance| instance.instance_id).map(|instance| Some(instance.into())),
+            Err(Failure::Status(404, _)) => Ok(None),
+            Err(failure) => Err(failure.into()),
+        }
+    }
+
+    fn servers(&self) -> Result<Vec<Server>, Trouble> {
+        let who = self.reader()?;
+        let mut servers: Vec<Server> = Vec::new();
+        for page in 1..=MOST_PAGES {
+            let query = [("page", &*page.to_string()), ("size", &*LIST_PAGE.to_string())];
+            let list: List<Instance> = self.line.read(&who, INSTANCES, &query)?;
+            let is_last = list.data.is_empty();
+            servers.extend(list.data.into_iter().map(Server::from));
+            if servers.len() == list.pagination.total_elements && are_different(&servers) {
+                return Ok(servers);
+            }
+            if is_last || servers.len() >= list.pagination.total_elements {
+                break;
+            }
+        }
+        Err(Trouble::Lost(
+            "the list of servers does not add up to its own count".to_owned(),
+        ))
+    }
+
+    fn order(&self, server: &NewServer<'_>) -> Result<Ordered, Trouble> {
+        let who = self.writer(self.accounts.orderer.as_ref())?;
+        let (image, mut body) = self.system(server.first_boot)?;
+        body["productId"] = json!(server.terms.product);
+        body["region"] = json!(server.terms.region);
+        body["period"] = json!(CONTRACT_MONTHS);
+        body["displayName"] = json!(server.name);
+        let write = Write::Post { path: INSTANCES, body };
+        let answer: Only<Created> = self.line.write(&who, write)?;
+        let created = answer
+            .into_one()
+            .ok_or_else(|| Trouble::Lost("an order was answered without its server".to_owned()))?;
+        Ok(created.into_ordered(&server.terms.product, &server.terms.region, &image))
+    }
+
+    fn cancel(&self, id: &str) -> Result<Day, Trouble> {
+        let path = at(id, "/cancel")?;
+        let who = self.writer(self.accounts.orderer.as_ref())?;
+        // no date is asked for: the contract ends at the earliest day it allows
+        let write = Write::Post {
+            path: &path,
+            body: json!({}),
+        };
+        let answer: Only<Ended> = self.line.write(&who, write)?;
+        own(answer, id, |ended| ended.instance_id).map(|ended| ended.cancel_date)
+    }
+
+    fn wipe(&self, wipe: &Wipe<'_>) -> Result<(), Trouble> {
+        let path = at(wipe.server, "")?;
+        let who = self.writer(self.accounts.wiper.as_ref())?;
+        let (_, body) = self.system(wipe.first_boot)?;
+        let write = Write::Put {
+            path: &path,
+            body,
+            request: wipe.request,
+        };
+        let answer: Only<Installed> = self.line.write(&who, write)?;
+        own(answer, wipe.server, |installed| installed.instance_id).map(drop)
+    }
+
+    fn was_wiped(&self, id: &str, request: &str) -> Result<bool, Trouble> {
+        let filters = [("instanceId", id), ("requestId", request)];
+        let changes: Vec<Change> = self
+            .search(HISTORY, &filters, SEARCH_PAGE)?
+            .ok_or_else(|| Trouble::Lost("the history of one request is longer than a page".to_owned()))?;
+        let is_this = |change: &Change| change.instance_id.to_string() == id && change.request_id == request;
+        Ok(changes.iter().any(is_this))
+    }
+}
+
+/// The address of one server, or of what is done to it.
+fn at(id: &str, what: &str) -> Result<String, Trouble> {
+    let is_id = !id.is_empty() && id.len() <= ID_MOST_DIGITS && id.bytes().all(|byte| byte.is_ascii_digit());
+    is_id
+        .then(|| format!("{INSTANCES}/{id}{what}"))
+        .ok_or_else(|| Trouble::Refused("not an id of a server here".to_owned()))
+}
+
+/// The one thing an answer holds, when it is about the server that was asked about.
+fn own<T>(answer: Only<T>, id: &str, of: impl Fn(&T) -> u64) -> Result<T, Trouble> {
+    answer
+        .into_one()
+        .filter(|one| of(one).to_string() == id)
+        .ok_or_else(|| Trouble::Lost("the answer names another server, or none".to_owned()))
+}
+
+fn are_different(servers: &[Server]) -> bool {
+    let ids: HashSet<&str> = servers.iter().map(|server| server.id.as_str()).collect();
+    ids.len() == servers.len()
+}

@@ -15,7 +15,7 @@ use ed25519_dalek::{Signer, SigningKey};
 
 pub use base64url::{base64url, from_base64url};
 #[cfg(feature = "client")]
-pub use client::{agent, DoorClient, Reply};
+pub use client::{agent, agent_through, never_left, DoorClient, Proxy, Reply};
 pub use endpoint::{BadEndpoint, Endpoint};
 pub use verify::{NotSigned, PublicKey, MOMENT_WINDOW_MS};
 

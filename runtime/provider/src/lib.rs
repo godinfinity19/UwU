@@ -10,6 +10,7 @@ pub mod journal;
 pub mod ledger;
 pub mod limits;
 pub mod log;
+mod request_id;
 pub mod servers;
 pub mod wire;
 
