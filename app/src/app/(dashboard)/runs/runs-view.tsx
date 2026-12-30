@@ -41,9 +41,9 @@ import { cn } from '@/lib/cn';
 
 import { syncEngineRuns } from '@/app/(dashboard)/engines/actions';
 import { useWorkflowViewer } from '@/app/(dashboard)/engines/use-workflow-viewer';
-import { CancelRun } from '@/app/(dashboard)/workflows/clips-cancel';
+import { CancelRun, useCancelling } from '@/app/(dashboard)/workflows/clips-cancel';
 import { clipsInstallIds, newerProgress, plainWords, shownStatus, type ClipsRead } from '@/app/(dashboard)/workflows/clips-model';
-import { statusKey, waitsForFile } from '@/lib/runs/status';
+import { statusKey, waitsForFile, type SeenRun } from '@/lib/runs/status';
 import { useUploads } from '@/components/uploads/upload-provider';
 import { useFollowedRuns } from '@/app/(dashboard)/workflows/use-followed-runs';
 
@@ -210,8 +210,13 @@ export function RunsView({ publishing = null }: { /** the organisation's publish
 }
 
 /** A run as the page shows it: what its server last said, where that is newer than the workspace's row. */
-function asShown(run: WorkflowRun, heard: ClipsRead | undefined): WorkflowRun {
-  return { ...run, status: shownStatus(heard?.view?.status, run.status) ?? run.status, progress: newerProgress(heard?.progress ?? null, run.progress) };
+function asShown(run: WorkflowRun, heard: ClipsRead | undefined): SeenRun {
+  return {
+    ...run,
+    status: shownStatus(heard?.view?.status, run.status) ?? run.status,
+    progress: newerProgress(heard?.progress ?? null, run.progress),
+    isStopping: heard?.view?.stopping,
+  };
 }
 
 /** One of the five counts: a glyph, what it counts, and the figure. */
@@ -328,8 +333,10 @@ function RunRow({
   onSteps: (connection: EngineConnection) => void;
 }) {
   const t = useT();
-  const shown = asShown(run, heard);
-  const { status, progress } = shown;
+  const said = asShown(run, heard);
+  const { status, progress } = said;
+  const cancelling = useCancelling(run.id, status, said.isStopping);
+  const shown: SeenRun = { ...said, isStopping: cancelling.isStopping };
   const moment = useRunMoment(status, progress);
   const name = run.workflowName ?? t('runs.unnamed');
   const elapsed = elapsedSeconds(shown, moment.now);
@@ -386,7 +393,7 @@ function RunRow({
         <RunTrack status={status} picture={moment.picture} name={name} elapsed={elapsed} waitingFile={waitsForFile(shown, upload)} />
         {status === 'failed' && error ? <RunError error={error} kind={kind} /> : null}
         {kind === 'clips' ? (
-          <CancelRun runId={run.id} name={video ?? name} status={status} stopping={heard?.view?.stopping} request={run.request} isListed className="-ms-2 mt-1" />
+          <CancelRun runId={run.id} name={video ?? name} status={status} cancelling={cancelling} request={run.request} isListed className="-ms-2 mt-1" />
         ) : null}
       </div>
 

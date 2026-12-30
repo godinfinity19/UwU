@@ -22,7 +22,12 @@ export function cancelFace(run: {
 }): CancelFace {
   if (!run.mayManage) return 'none';
   if (run.status !== 'queued' && run.status !== 'running') return run.asked ? 'over' : 'none';
-  return run.stopping || run.asked ? 'stopping' : 'offer';
+  return isBeingStopped(run) ? 'stopping' : 'offer';
+}
+
+/** Whether a run is being stopped: its server says so, or took the press made here, which is known before its next read. */
+export function isBeingStopped(run: { readonly status: RunStatus; readonly stopping: boolean; readonly asked: boolean }): boolean {
+  return (run.status === 'queued' || run.status === 'running') && (run.stopping || run.asked);
 }
 
 /** What the page holds after the server answered. A run that had ended before the press was not cancelled by it. */

@@ -18,15 +18,16 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
 
-import { CancelRun } from '../clips-cancel';
+import { CancelRun, useCancelling } from '../clips-cancel';
 import { videoName } from '../clips-details';
 import { clipsInstallIds, clipsLibrary, newerProgress, shownStatus } from '../clips-model';
 import { statusKey, waitsForFile } from '@/lib/runs/status';
 import { sentShare, type Upload } from '@/lib/uploads/upload-model';
 import { useUploads } from '@/components/uploads/upload-provider';
-import { useFileNeeded, type FileNeeded } from '@/components/uploads/use-file-needed';
+import { useFileNeeded } from '@/components/uploads/use-file-needed';
 import { useFollowedRuns } from '../use-followed-runs';
 import { queueAhead } from './setup-model';
+import { phaseOf, type Phase } from './started-phase';
 
 /**
  * ── A run just started (ADR-114 #11) ─────────────────────────────────────────
@@ -40,7 +41,7 @@ import { queueAhead } from './setup-model';
  *
  * A run made from its owner's file (ADR-173) is one thing at a time (`phaseOf`):
  * the file on its way, its upload stopped, the file still needed, the run going,
- * or the run cancelled. Nothing says processing before the file is in, and a run whose file is
+ * or the run being stopped, then cancelled (PRD-71). Nothing says processing before the file is in, and a run whose file is
  * in, or that needs none, is never asked for one.
  */
 
@@ -48,21 +49,6 @@ import { queueAhead } from './setup-model';
 const QUEUE_SHOWN = 4;
 
 const isWorking = (status: RunStatus): boolean => status === 'queued' || status === 'running';
-
-/** What the screen is about. */
-type Phase = 'sending' | 'stopped' | 'needsFile' | 'asking' | 'unreachable' | 'going' | 'cancelled';
-
-function phaseOf(status: RunStatus, upload: Upload | undefined, needed: FileNeeded['state'], isLoaded: boolean): Phase {
-  // the upload it stopped is still known to the page, and is no longer wanted
-  if (status === 'cancelled') return 'cancelled';
-  if (upload?.state === 'sending') return 'sending';
-  if (upload?.state === 'stopped') return 'stopped';
-  if (needed === 'yes') return 'needsFile';
-  if (needed === 'unreachable') return 'unreachable';
-  // a run not read yet: what it needs is not known yet
-  if (needed === 'asking' || (!isLoaded && !upload)) return 'asking';
-  return 'going';
-}
 
 export function Started({ runId, count }: { runId: string; count: number }) {
   const t = useT();
@@ -83,9 +69,11 @@ export function Started({ runId, count }: { runId: string; count: number }) {
   const { uploadOf } = useUploads();
   const upload = uploadOf(runId);
   // the run as this window sees it: its server's status and progress, which are fresher than the workspace's
-  const seen = run ? { ...run, status, progress } : null;
+  const cancelling = useCancelling(runId, status, heard?.view?.stopping);
+  const { isStopping } = cancelling;
+  const seen = run ? { ...run, status, progress, isStopping } : null;
   const needed = useFileNeeded(seen);
-  const phase = phaseOf(status, upload, needed.state, run !== null);
+  const phase = phaseOf({ status, isStopping, upload, needed: needed.state, isLoaded: run !== null });
   const word: MessageKey = seen ? statusKey(seen, upload?.state) : `runs.status.${status}`;
 
   // the window's words changed under the person: the new heading takes the focus, and is read out
@@ -144,7 +132,7 @@ export function Started({ runId, count }: { runId: string; count: number }) {
               </>
             ) : null}
             <div className="mt-2 flex justify-end empty:hidden">
-              <CancelRun runId={runId} name={name} status={status} stopping={heard?.view?.stopping} request={run?.request} />
+              <CancelRun runId={runId} name={name} status={status} cancelling={cancelling} request={run?.request} />
             </div>
           </div>
           {phase === 'going' && isWorking(status) ? <Queue library={library} locale={locale} mine={{ id: runId, name, status, word }} /> : null}
@@ -159,6 +147,7 @@ const TITLE = {
   stopped: 'upload.title.stopped',
   needsFile: 'upload.title.needsFile',
   going: 'runsetup.started.title',
+  stopping: 'runsetup.stopping.title',
   cancelled: 'runsetup.cancelled.title',
 } as const satisfies Record<Exclude<Phase, 'asking' | 'unreachable'>, MessageKey>;
 
@@ -167,6 +156,7 @@ const BODY = {
   asking: 'clips.run.reading',
   unreachable: 'upload.ask.failed',
   going: 'runsetup.started.body',
+  stopping: 'clips.cancel.body',
   cancelled: 'clips.run.cancelled',
 } as const satisfies Record<Exclude<Phase, 'stopped' | 'needsFile'>, MessageKey>;
 

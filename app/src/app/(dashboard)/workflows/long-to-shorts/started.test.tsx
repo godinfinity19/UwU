@@ -17,7 +17,7 @@ import { Topbar } from '@/components/shell/Topbar';
 import { OverviewView } from '@/app/(dashboard)/overview/overview-view';
 import { RunsView } from '@/app/(dashboard)/runs/runs-view';
 
-import { UNREAD } from '../clips-model';
+import { UNREAD, type ClipsRead } from '../clips-model';
 import { RunOutcome } from '../clips-run';
 import type { Upload } from '@/lib/uploads/upload-model';
 import { UploadProvider, useUploads, type Uploads, type UploadsInitial } from '@/components/uploads/upload-provider';
@@ -31,6 +31,12 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined
 // a window is a portal, which static markup leaves out: the page's test asks only which run it is drawn for
 vi.mock('./last-screen', () => ({ LastScreen: ({ runId, count }: { runId: string; count: number }) => `last screen ${runId} ${count}` }));
 // what the page handed the hook and the window, so that the window's buttons can be held to the hook's own answers
+const followed = vi.hoisted(() => ({ heard: new Map<string, ClipsRead>() }));
+vi.mock('../use-followed-runs', async (original) => ({
+  ...(await original<typeof import('../use-followed-runs')>()),
+  useFollowedRuns: () => followed.heard,
+}));
+
 const wired = vi.hoisted(() => ({ hook: null as Ways | null, window: null as { onStart: unknown; onClose: unknown } | null }));
 type Ways = { startAnyway: unknown; dismissAlreadyRunning: unknown };
 vi.mock('./already-running', () => ({
@@ -503,6 +509,31 @@ describe('a run a person can cancel (PRD-71)', () => {
 
   it('names the video beside the press where several runs are listed, for a screen reader', () => {
     expect(render(<RunsView />)).toContain(`<span class="sr-only"> — A talk</span>`);
+  });
+
+  it('says a run being stopped is being stopped, asks for no file and offers none, in both languages', () => {
+    const view: ClipsRead['view'] = { status: 'running', stopping: true, progress: null, error: null, clips: [], dropped: [], format: 'clips', madeAsAsked: true, hooks: null };
+    followed.heard = new Map([[RUN, { view, progress: null, failure: null }]]);
+    // the server still says the file is missing, and an upload may stand stopped in this tab
+    const screens = [asked('missing'), asked('unreachable'), initialOf({ uploads: [upload({ state: 'stopped', stop: 'stopped' })] })];
+    try {
+      for (const locale of LOCALES) {
+        const words = MESSAGES[locale];
+        for (const initial of screens) {
+          const last = started({ initial, locale });
+          expect(last).toContain(words['runsetup.stopping.title']);
+          expect(last).toContain(words['clips.cancel.body']);
+          for (const html of [last, render(<RunsView />, { initial, locale })]) {
+            expect(html).toContain(words['clips.cancel.stopping']);
+            expect(html).toContain(words['runs.status.stopping']);
+            for (const word of ['runs.status.waitingFile', 'upload.title.stopped', 'source.add', 'source.again'] as const) expect(html).not.toContain(words[word]);
+            expect(hasFileInput(html)).toBe(false);
+          }
+        }
+      }
+    } finally {
+      followed.heard = new Map();
+    }
   });
 
   it('says a cancelled run was cancelled, never that it is being made, and asks for no file', () => {

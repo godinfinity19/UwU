@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { fail, ok } from '@/lib/action-result';
 import type { RunStatus } from '@/lib/workspace/types';
 
-import { afterAsking, cancelFace, sentItsFile } from './clips-cancel-model';
+import { afterAsking, cancelFace, isBeingStopped, sentItsFile } from './clips-cancel-model';
 
 const WORKING = ['queued', 'running'] as const satisfies readonly RunStatus[];
 const OVER = ['succeeded', 'failed', 'cancelled'] as const satisfies readonly RunStatus[];
@@ -61,5 +61,16 @@ describe('whether a copy of the person’s own file goes with the run', () => {
     expect(sentItsFile({ ...request, file: { name: 'sample.mp4', sizeBytes: 100 }, ready: true })).toBe(false);
     expect(sentItsFile(request)).toBe(false);
     expect(sentItsFile(null)).toBe(false);
+  });
+});
+
+describe('whether a run is being stopped', () => {
+  it('is so from the press the server took, or from its server’s own word, until the run is over', () => {
+    for (const status of WORKING) {
+      expect(isBeingStopped({ status, stopping: false, asked: false })).toBe(false);
+      expect(isBeingStopped({ status, stopping: true, asked: false })).toBe(true);
+      expect(isBeingStopped({ status, stopping: false, asked: true })).toBe(true);
+    }
+    for (const status of OVER) expect(isBeingStopped({ status, stopping: true, asked: true })).toBe(false);
   });
 });

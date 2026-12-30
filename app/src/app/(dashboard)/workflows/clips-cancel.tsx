@@ -12,8 +12,23 @@ import { useUploads } from '@/components/uploads/upload-provider';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 
-import { afterAsking, cancelFace, sentItsFile } from './clips-cancel-model';
+import { afterAsking, cancelFace, isBeingStopped, sentItsFile } from './clips-cancel-model';
 import { useClipsSource } from './clips-source';
+
+/** A run's cancel as the page that follows the run holds it: what stands beside the control must say the same as it. */
+export type Cancelling = {
+  /** it was asked for on this page, and the server took it */
+  readonly asked: boolean;
+  readonly isStopping: boolean;
+  readonly onAsked: (asked: boolean) => void;
+};
+
+/** `stopping` is the run's server's own word. The press is held under its run, since one window opens one run after another. */
+export function useCancelling(runId: string, status: RunStatus, stopping = false): Cancelling {
+  const [askedRun, setAskedRun] = useState<string | null>(null);
+  const asked = askedRun === runId;
+  return { asked, isStopping: isBeingStopped({ status, stopping, asked }), onAsked: (wasTaken) => setAskedRun(wasTaken ? runId : null) };
+}
 
 /**
  * ── Cancelling a run (PRD-71, ADR-248) ───────────────────────────────────────
@@ -26,7 +41,7 @@ export function CancelRun({
   runId,
   name,
   status,
-  stopping = false,
+  cancelling,
   request,
   isListed = false,
   className,
@@ -35,7 +50,7 @@ export function CancelRun({
   /** the video's, as the person sees it */
   name: string;
   status: RunStatus;
-  stopping?: boolean;
+  cancelling: Cancelling;
   request: RunRequest | null | undefined;
   /** several runs stand on the page: a screen reader hears which one this is */
   isListed?: boolean;
@@ -44,8 +59,7 @@ export function CancelRun({
   const t = useT();
   const mayManage = can(useRole(), 'workflows.manage');
   const [isOpen, setOpen] = useState(false);
-  const [asked, setAsked] = useState(false);
-  const face = cancelFace({ status, stopping, asked, mayManage });
+  const face = cancelFace({ status, stopping: cancelling.isStopping, asked: cancelling.asked, mayManage });
 
   if (face === 'over') return <Over />;
   return (
@@ -66,7 +80,7 @@ export function CancelRun({
         </Button>
       )}
       {/* a run that ends while the window asks leaves nothing to cancel: the window goes with it */}
-      <CancelWindow runId={runId} name={name} isOpen={isOpen && face === 'offer'} hasFile={sentItsFile(request)} onClose={() => setOpen(false)} onAsked={setAsked} />
+      <CancelWindow runId={runId} name={name} isOpen={isOpen && face === 'offer'} hasFile={sentItsFile(request)} onClose={() => setOpen(false)} onAsked={cancelling.onAsked} />
     </>
   );
 }
@@ -89,7 +103,7 @@ function CancelWindow({
 }) {
   const t = useT();
   const { cancel } = useClipsSource();
-  const { stop: stopUpload } = useUploads();
+  const { letGo } = useUploads();
   const [isAsking, setAsking] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
 
@@ -110,7 +124,7 @@ function CancelWindow({
     setFailure(after.failure);
     if (after.failure) return;
     // its file is no longer wanted; one still on its way stops here, and not before the server took the cancel
-    stopUpload(runId);
+    letGo(runId);
     onAsked(after.asked);
     onClose();
   };

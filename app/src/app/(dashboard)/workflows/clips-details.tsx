@@ -18,7 +18,7 @@ import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 
 import { newerProgress, plainWords, runSteps, shownStatus } from './clips-model';
 import { statusKey, waitsForFile } from '@/lib/runs/status';
-import { CancelRun } from './clips-cancel';
+import { CancelRun, useCancelling } from './clips-cancel';
 import { ClipsDropped, ClipsSteps, RunOutcome } from './clips-run';
 import { ClipsTarget } from './clips-set-up';
 import { RunOrigin, RunState } from './run-origin';
@@ -84,7 +84,8 @@ export function ClipsDetails({
   const error = known.view?.error ?? run?.error ?? null;
   const label = connection ? connection.label || ENGINE_REGISTRY[connection.engine].name : '';
   const { uploadOf, show } = useUploads();
-  const current = run ? { ...run, status, progress } : null;
+  const cancelling = useCancelling(runId, status, known.view?.stopping);
+  const current = run ? { ...run, status, progress, isStopping: cancelling.isStopping } : null;
   const needed = useFileNeeded(current);
   const word = current ? statusKey(current, uploadOf(runId)?.state) : undefined;
   const isWaitingFile = current ? waitsForFile(current, uploadOf(runId)?.state) : false;
@@ -150,7 +151,7 @@ export function ClipsDetails({
                 {t('source.add')}
               </Button>
             ) : null}
-            <CancelRun runId={runId} name={title} status={status} stopping={known.view?.stopping} request={run?.request} />
+            <CancelRun runId={runId} name={title} status={status} cancelling={cancelling} request={run?.request} />
           </div>
           {needed.state === 'unreachable' ? (
             <div className="flex flex-wrap items-center gap-3">

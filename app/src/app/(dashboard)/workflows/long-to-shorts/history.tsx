@@ -141,7 +141,7 @@ function VideoCard({ run, heard, published, onOpen }: { run: WorkflowRun; heard:
   const { uploadOf, show } = useUploads();
   const role = useRole();
   const upload = uploadOf(run.id)?.state;
-  const current = { ...run, status, progress };
+  const current = { ...run, status, progress, isStopping: heard?.view?.stopping };
   const word = statusKey(current, upload);
   const state = cardStateOf(status, published, word);
   // told from the run's own data: no row asks its server
