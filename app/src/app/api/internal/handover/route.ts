@@ -8,12 +8,13 @@ import { reportServerTrouble } from '@/lib/observability/server';
 import { drainServers } from '@/lib/ops/drain';
 import { freezeIntakes } from '@/lib/ops/freeze';
 import { tellMissingAgents } from '@/lib/ops/missing-agents';
+import { tellUndoneWishes } from '@/lib/ops/undone-wishes';
 
 /**
- * What the product owes the servers Rust Ops manages, each minute (ADR-199, ADR-200, ADR-206), called by the Worker's
- * own cron in process (`lib/live/handover-dispatch.ts`): `plan` reports the intake of each server being handed over as
- * frozen, drains the ones frozen before, and tells a person of the agents nobody hears from: one that never came in, one
- * that stopped asking, and one that never ended its release. The Worker's entry answers this path with a 404 from
+ * What the product owes the servers Rust Ops manages, each minute (ADR-199, ADR-200, ADR-206, ADR-249), called by the
+ * Worker's own cron in process (`lib/live/handover-dispatch.ts`): `plan` reports the intake of each server being handed
+ * over as frozen, drains the ones frozen before, and tells a person of the agents nobody hears from (one that never came
+ * in, one that stopped asking, one that never ended its release) and of the servers wanted and not ordered or ended. The Worker's entry answers this path with a 404 from
  * outside; the token is the second lock. Nothing here reads a person's session: no person is present.
  */
 export const dynamic = 'force-dynamic';
@@ -30,16 +31,17 @@ export async function POST(request: Request): Promise<Response> {
   if (!bodySchema.safeParse(await internalBody(request)).success) return NextResponse.json({ error: 'invalid' }, { status: 400 });
 
   // each speaks for other servers than the rest, so none waits for another or stops it
-  const [freeze, drain, agents] = await Promise.all([
+  const [freeze, drain, agents, wishes] = await Promise.all([
     part('freeze', freezeIntakes()),
     part('drain', drainServers(Date.now())),
     part('agents', tellMissingAgents()),
+    part('wishes', tellUndoneWishes()),
   ]);
-  return freeze && drain && agents ? NextResponse.json({ freeze, drain, agents }) : unavailable();
+  return freeze && drain && agents && wishes ? NextResponse.json({ freeze, drain, agents, wishes }) : unavailable();
 }
 
 /** One part's answer, or null when it could not read the journal or broke on the way. */
-async function part<T extends object>(op: 'freeze' | 'drain' | 'agents', doing: Promise<T | Failure>): Promise<T | null> {
+async function part<T extends object>(op: 'freeze' | 'drain' | 'agents' | 'wishes', doing: Promise<T | Failure>): Promise<T | null> {
   try {
     const done = await doing;
     return isFailure(done) ? null : done;

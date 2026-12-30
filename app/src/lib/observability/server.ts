@@ -30,6 +30,7 @@ export type ServerTroubleSite =
   | 'entitlements.foreign'
   | 'entitlements.installs'
   | 'ops.agent'
+  | 'ops.order'
   | 'vault.door'
   | 'ops.start'
   | 'ops.handover'

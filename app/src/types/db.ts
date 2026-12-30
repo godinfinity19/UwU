@@ -713,6 +713,11 @@ export type Database = {
         Args: { p_hours: number }
         Returns: { server_id: string; org_id: string; sequence: number; kept_at: string }[]
       }
+      /** the wishes Rust Ops waits for a person with, and those so many hours old and not done, each named once — see 0061 */
+      ops_desires_undone: {
+        Args: { p_hours: number }
+        Returns: { server_id: string; org_id: string; desired: string; waits_for: string | null; since: string }[]
+      }
       /** a host's generation and the newest release waiting for it, whole or null; no row for a key not in — see 0053 */
       ops_release_newest: {
         Args: { p_key: string }

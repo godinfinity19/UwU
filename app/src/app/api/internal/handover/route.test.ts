@@ -8,12 +8,13 @@ import { INTERNAL_HANDOVER_PATH, internalToken } from '@/lib/live/internal';
  */
 
 const KEY = new Uint8Array(32).fill(7);
-const state = vi.hoisted(() => ({ freeze: vi.fn(), drain: vi.fn(), agents: vi.fn(), told: [] as unknown[][] }));
+const state = vi.hoisted(() => ({ freeze: vi.fn(), drain: vi.fn(), agents: vi.fn(), wishes: vi.fn(), told: [] as unknown[][] }));
 
 vi.mock('@/lib/ops/freeze', () => ({ freezeIntakes: () => state.freeze() }));
 vi.mock('@/lib/observability/server', () => ({ reportServerTrouble: (...args: unknown[]) => state.told.push(args) }));
 vi.mock('@/lib/ops/drain', () => ({ drainServers: (nowMs: number) => state.drain(nowMs) }));
 vi.mock('@/lib/ops/missing-agents', () => ({ tellMissingAgents: () => state.agents() }));
+vi.mock('@/lib/ops/undone-wishes', () => ({ tellUndoneWishes: () => state.wishes() }));
 
 const { POST } = await import('./route');
 
@@ -34,6 +35,7 @@ describe('POST /api/internal/handover', () => {
     state.freeze.mockReset().mockResolvedValue({ frozen: 1, starting: 2 });
     state.drain.mockReset().mockResolvedValue({ drained: 3, working: 4, failed: 0 });
     state.agents.mockReset().mockResolvedValue({ missing: 5, silent: 6, unended: 7 });
+    state.wishes.mockReset().mockResolvedValue({ undone: 8 });
   });
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -46,9 +48,10 @@ describe('POST /api/internal/handover', () => {
     expect(state.freeze).not.toHaveBeenCalled();
     expect(state.drain).not.toHaveBeenCalled();
     expect(state.agents).not.toHaveBeenCalled();
+    expect(state.wishes).not.toHaveBeenCalled();
   });
 
-  it('freezes the minute’s intakes, drains the servers frozen before, looks for agents nobody hears from, and answers how each stands', async () => {
+  it('freezes the minute’s intakes, drains the servers frozen before, looks for agents nobody hears from and wishes nobody fulfilled, and answers how each stands', async () => {
     const before = Date.now();
     const response = await call({ op: 'plan' }, await internalToken(KEY));
     expect(response.status).toBe(200);
@@ -56,14 +59,16 @@ describe('POST /api/internal/handover', () => {
       freeze: { frozen: 1, starting: 2 },
       drain: { drained: 3, working: 4, failed: 0 },
       agents: { missing: 5, silent: 6, unended: 7 },
+      wishes: { undone: 8 },
     });
     expect(state.drain.mock.calls[0]?.[0]).toBeGreaterThanOrEqual(before);
   });
 
   it.each([
-    ['freeze', ['drain', 'agents']],
-    ['drain', ['freeze', 'agents']],
-    ['agents', ['freeze', 'drain']],
+    ['freeze', ['drain', 'agents', 'wishes']],
+    ['drain', ['freeze', 'agents', 'wishes']],
+    ['agents', ['freeze', 'drain', 'wishes']],
+    ['wishes', ['freeze', 'drain', 'agents']],
   ] as const)('answers 503 when the %s part could not read the journal or threw, does the others all the same, and tells what broke', async (broken, others) => {
     const token = await internalToken(KEY);
     state[broken].mockResolvedValue({ ok: false, key: 'err.unexpected' });
