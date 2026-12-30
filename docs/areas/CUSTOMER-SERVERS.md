@@ -67,11 +67,11 @@ Rust Agent sits on the server and installs what was signed for it.
 | Path | What |
 | --- | --- |
 | `app/src/lib/ops` | The product's side: the two doors, the freeze, the drain, the lease, reviews and stops |
-| `app/src/lib/hosting`, `app/src/lib/contabo` | The hosting port and its first adapter |
 | `app/src/lib/platform` | Who is a platform administrator, and the words of `/platform` |
 | `app/src/app/(dashboard)/servers`, `app/src/app/(dashboard)/platform` | The customer's page, and the operator's |
 | `app/src/app/api/ops`, `app/src/app/api/internal/handover`, `app/src/lib/live/handover-dispatch.ts` | The doors, and the minute that freezes, drains, and tells of an agent nobody hears from |
 | `runtime/ops` | Rust Ops: orders, desired states, handovers, returns, signed releases |
+| `runtime/provider` | The gateway that alone holds the hosting provider's keys and checks every order, end and wipe for itself (ADR-249) |
 | `runtime/agent` | Rust Agent, its units, and the stacks it may install |
 | `runtime/protocol`, `runtime/database`, `runtime/listener`, `runtime/settings`, `runtime/.cargo` | What the programs share: the signature and its client, the connection to our PostgreSQL, the HTTP listener Vault Runtime answers on, what the service manager hands a program, and the workspace's build settings |
 

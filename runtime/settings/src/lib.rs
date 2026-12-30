@@ -8,7 +8,7 @@ mod journal;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-pub use files::{read_regular, read_secret};
+pub use files::{read_regular, read_rules, read_secret};
 pub use journal::{JournalAccess, JournalNames};
 
 /// A setting or secret a program will not run with: its name, and what it should hold. Never its value.

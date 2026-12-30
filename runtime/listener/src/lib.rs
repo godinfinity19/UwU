@@ -6,5 +6,6 @@ mod date;
 mod read;
 mod server;
 
+pub use date::day;
 pub use read::{read_request, Refused, Request, MOST_HEAD};
 pub use server::{serve, Manners, Response};

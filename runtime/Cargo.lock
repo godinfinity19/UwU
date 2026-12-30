@@ -1085,6 +1085,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "uwu-provider"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "ureq",
+ "uwu-database",
+ "uwu-listener",
+ "uwu-protocol",
+ "uwu-settings",
+]
+
+[[package]]
 name = "uwu-settings"
 version = "0.1.0"
 dependencies = [

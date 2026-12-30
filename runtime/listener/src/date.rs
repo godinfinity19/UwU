@@ -28,6 +28,12 @@ pub fn fixdate(at: SystemTime) -> Option<String> {
     ))
 }
 
+/// The day `at` falls on in UTC, as ISO 8601 writes it: `1994-11-06`. None when the clock stands before 1970.
+pub fn day(at: SystemTime) -> Option<String> {
+    let (year, month, day) = civil(at.duration_since(UNIX_EPOCH).ok()?.as_secs() / DAY);
+    Some(format!("{year:04}-{:02}-{day:02}", month + 1))
+}
+
 /// The year, the month counted from 0 and the day of a day counted from 1970-01-01: Howard Hinnant's
 /// `civil_from_days`, its years counted from March so that a leap day ends the year.
 fn civil(days: u64) -> (u64, usize, u64) {
