@@ -62,6 +62,8 @@ const MADE = fixtureRunId(13);
 const STOPPED = fixtureRunId(14);
 const KEY_CHANGED = fixtureRunId(15);
 const STORIES = fixtureRunId(16);
+/** The run the last screen draws (`?last=`). */
+const LAST = fixtureRunId(17);
 
 /** A passage's eight parts (StoryX): each ends at its last pause past its twentieth second, never past its thirtieth. */
 const PASSAGE_SECONDS = [27.4, 29.1, 24.8, 30, 26.2, 28.7, 22.9, 29.6];
@@ -120,6 +122,9 @@ function answerFor(runId: string, read: number): ClipsAnswer {
       );
     case STOPPED:
       return ok(view('failed', { seq: CLIPS_FAILED.seq, stages: CLIPS_FAILED.stages }, { error: 'fetch-info: video-unavailable' }));
+    case LAST:
+      // its stages stand on its row: a server that says only that it works keeps the run followed
+      return ok(view('running', null));
     case KEY_CHANGED:
       return fail('clips.err.notSetUp');
     default:
