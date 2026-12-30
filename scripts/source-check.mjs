@@ -46,9 +46,10 @@ const APP = 'app'
 const RUNTIME = 'runtime'
 /**
  * What the crates of `runtime/` are built from outside it: the media stack an agent lays down is held to the add-on's
- * own Compose file. One changed asks the Rust checks again, and no pass is remembered over it.
+ * own Compose file, and the program a new host is told to run to the script that names the site's own. One changed asks
+ * the Rust checks again, and no pass is remembered over it.
  */
-const RUST_OUTSIDE = ['addons/media/compose.yaml']
+const RUST_OUTSIDE = ['addons/media/compose.yaml', 'app/scripts/agent-programs.mjs']
 /** What `tsc` reads under `app/`: sources, declarations, and the JSON it imports or is configured by. */
 const TYPES_INPUT = /^app\/.+\.(?:[cm]?ts|tsx|jsonc?)$/
 /**
