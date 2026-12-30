@@ -37,6 +37,9 @@ gateway alone speaks to the hosting provider, and Rust Agent sits on the server 
 - **A limit is written twice and counted twice:** in `ops_limits`, from the receipts, and in the gateway's own file,
   from its own record. An order, an end or a wipe passes both or is not sent, and a limit nobody wrote allows nothing
   (ADR-249).
+- **A try is spent only by a command that left for the provider, or may have.** Whatever is turned down before it left,
+  for a full limit or a door that did not answer, gives its attempt back and is asked for again, an hour apart at most,
+  until there is room or nobody wants it (ADR-249).
 - **A wish names what it costs:** the product asks for a server on whole terms, and one that waits or was not met in its
   hour is told to a person by the site's minute (`app/src/lib/ops/undone-wishes.ts`).
 - **What may have reached the provider is never sent again on a guess.** It is looked up, or a person settles it

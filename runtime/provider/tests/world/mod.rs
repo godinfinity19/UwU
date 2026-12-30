@@ -152,6 +152,19 @@ impl Journal for Database {
         Ok(same)
     }
 
+    fn hand_back(&mut self, receipt: i64) -> Result<bool, Fault> {
+        let mut books = self.call("hand_back")?;
+        let mut given = books.rows.iter_mut();
+        let Some(row) = given.find(|row| row.receipt.is_some_and(|(id, _)| id == receipt)) else {
+            return Ok(true);
+        };
+        if row.settled.is_some() {
+            return Ok(false);
+        }
+        row.receipt = None;
+        Ok(true)
+    }
+
     fn sendings(&mut self, allocation: &Allocation) -> Result<Vec<Sending>, Fault> {
         let books = self.call("sendings")?;
         let of_allocation = books.rows.iter().filter(|row| &row.order.allocation == allocation);
@@ -458,9 +471,11 @@ impl World {
         self.books().now += by;
     }
 
-    /// The database holds `order` as reserved.
+    /// The database holds `order` as reserved, anew when it was handed back.
     pub fn reserve(&self, order: &Order) {
-        self.books().rows.push(Row {
+        let mut books = self.books();
+        books.rows.retain(|row| &row.order != order || row.receipt.is_some());
+        books.rows.push(Row {
             order: order.clone(),
             is_reserved: true,
             receipt: None,
@@ -499,6 +514,15 @@ impl World {
         let books = self.books();
         let row = books.rows.iter().find(|row| &row.order == order);
         row.and_then(|row| row.settled.clone())
+    }
+
+    /// Whether the database holds a receipt of `order`, open or closed.
+    pub fn has_receipt(&self, order: &Order) -> bool {
+        let books = self.books();
+        books
+            .rows
+            .iter()
+            .any(|row| &row.order == order && row.receipt.is_some())
     }
 
     /// What the record says, after its opening.

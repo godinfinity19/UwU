@@ -772,9 +772,11 @@ The upkeep that may run on a schedule, its limits and whether it is on: `docs/ag
   `runtime/provider/deploy/README.md`.
 - **Rust Ops reaches the provider only through that gateway, on the wire of ADR-190:** `CommandProvider` (`runtime/ops`,
   feature `command`) signs each command with Ed25519 and posts it to `POST /api/ops/hosting` on 127.0.0.1
-  (`runtime/provider/src/door.rs`), which answers 4xx only before its receipt and a 200 after it. A request that never
-  left, a redirect or a 4xx is `Refused` and is sent again as the next attempt; whatever may have reached the door
-  unanswered is `Lost`, settled by a lookup, the provider's history or a person, and never sent again. A change to the wire
+  (`runtime/provider/src/door.rs`), which answers 4xx only before its receipt and a 200 after it. **An attempt is spent only
+  by a command that left for the provider, or may have:** a request that never left, a redirect, a 4xx or the gate's own
+  `turned-down` gives its attempt back (`Settle::TurnedDown`), and the command is asked for again after longer and longer
+  waits while the wish stands; `Refused` is only the provider's no. Whatever may have reached the door unanswered is
+  `Lost`, settled by a lookup, the provider's history or a person, and never sent again. A change to the wire
   changes both programs and their one set of fixtures (`runtime/ops/tests/contract/hosting/`), which both suites read; the
   commands the door takes in a minute are one of them (`limits.json`), and Rust Ops' pace is tested under it.
 - **Who holds a server is kept on its allocation (ADR-197 to ADR-201, `0039` to `0045`):** `stage` and `revision` on

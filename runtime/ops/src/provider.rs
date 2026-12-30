@@ -31,8 +31,11 @@ pub enum Lookup {
 pub enum Answer {
     /// It took the command; the reference names the server it ordered or ends.
     Accepted(ProviderRef),
-    /// It refused outright: nothing happened.
+    /// It refused outright: nothing happened. The attempt was made.
     Refused,
+    /// The command never left for the provider, for the reason named: the door would not take it now, in the door's own
+    /// words (a limit that is full is one), or could not be reached. The attempt was not made and is given back.
+    TurnedDown(String),
     /// The request left and no answer came back: it may or may not have happened.
     Lost,
 }
@@ -46,7 +49,7 @@ pub trait Provider {
     /// Send one command. Called only for an intent the journal reserved for this controller.
     fn send(&mut self, intent: &Intent) -> Answer;
     /// What became of a command whose answer was lost: it asks and sends nothing. `Accepted` is that the provider took
-    /// it, `Refused` that it turned it down, or that it never left and never will, `Lost` that nobody can say yet.
+    /// it, `Refused` that it refused it, `TurnedDown` that it never left and never will, `Lost` that nobody can say yet.
     /// Whoever sends the commands keeps a receipt of each and looks at the provider for one with no answer, so what
     /// became of it is theirs to say and never read here from what a lookup shows (ADR-249).
     fn outcome(&mut self, command: &Intent) -> Result<Answer, Unreachable>;

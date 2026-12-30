@@ -1134,6 +1134,7 @@ const CHAOS: Faults = Faults {
     lost_before: 40,
     silent: 100,
     lost_after: 40,
+    turned_down: 80,
     refused: 80,
     unreachable: 50,
     slow: 20,
@@ -1194,8 +1195,8 @@ impl Turnstile {
     }
 }
 
-/// The door behind its count: a knock it turns away is a lookup unanswered or an order refused, as `CommandProvider`
-/// reads its 429 (`tests/command.rs`).
+/// The door behind its count: a knock it turns away is a lookup unanswered or an order turned down, as
+/// `CommandProvider` reads its 429 (`tests/command.rs`).
 struct CountedDoor {
     provider: Rc<RefCell<FakeProvider>>,
     count: Rc<RefCell<Turnstile>>,
@@ -1214,7 +1215,7 @@ impl Provider for CountedDoor {
             let mut count = self.count.borrow_mut();
             if !count.admits() {
                 count.orders_turned_away += 1;
-                return Answer::Refused;
+                return Answer::TurnedDown("http-429".into());
             }
         }
         self.provider.borrow_mut().send(intent)

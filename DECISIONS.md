@@ -6306,7 +6306,9 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   6. **A person hears of every order, end and wipe by mail,** sent from the server itself, by a path the site has no part in.
      The site tells one of a wish that waits for somebody or was not met in its hour (`ops_desires_undone`).
   7. **An outcome is what the receipt says.** The gateway writes the provider's answer on the receipt, and the journal settles
-     an intent only as it stands there. An order whose answer was lost is asked about, never sent again.
+     an intent only as it stands there. An order whose answer was lost is asked about, never sent again. A command turned down
+     before it left has no receipt and gives its attempt back: a full limit makes a wish wait, it does not use up its tries,
+     and what is refused to one organization takes nothing from another's day.
   8. **A server is ended or wiped by its number, and only while it carries our name for that allocation**
      (`uwu-prod-<allocation>`). Servers that were ours before are listed as never to be touched.
   9. **What a new host is told at its first boot is the gateway's own setting:** the agent's door, the digest of the program it

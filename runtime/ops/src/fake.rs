@@ -46,6 +46,8 @@ pub struct Faults {
     pub silent: u32,
     /// The provider did it, and the answer was lost on the way back.
     pub lost_after: u32,
+    /// The request never left for the provider: what stands before it turned it down.
+    pub turned_down: u32,
     pub refused: u32,
     pub unreachable: u32,
     /// The call took `slow_ms`, long enough to outlive a lease.
@@ -79,6 +81,8 @@ pub struct FakeProvider {
     servers: Vec<FakeServer>,
     /// The commands it took, in order.
     taken: Vec<(Intent, ProviderRef)>,
+    /// The commands it refused.
+    refused: Vec<Intent>,
     /// The commands that left and that nobody can ever say more of.
     silent: Vec<Intent>,
 }
@@ -95,6 +99,7 @@ impl FakeProvider {
             account_held: false,
             servers: Vec::new(),
             taken: Vec::new(),
+            refused: Vec::new(),
             silent: Vec::new(),
         }
     }
@@ -227,17 +232,19 @@ impl Provider for FakeProvider {
     }
 
     fn send(&mut self, intent: &Intent) -> Answer {
+        if self.rng.chance(self.faults.turned_down) {
+            return Answer::TurnedDown("ceiling".into());
+        }
         if self.rng.chance(self.faults.lost_before) {
             if self.rng.chance(self.faults.silent) {
                 self.silent.push(intent.clone());
             }
             return Answer::Lost;
         }
-        if self.rng.chance(self.faults.refused) {
-            return Answer::Refused;
-        }
-        let Some(reference) = self.apply(intent) else {
-            // nothing to cancel or reinstall: a real provider answers not found
+        let refuses = self.rng.chance(self.faults.refused);
+        // nothing to cancel or reinstall: a real provider answers not found
+        let Some(reference) = (!refuses).then(|| self.apply(intent)).flatten() else {
+            self.refused.push(intent.clone());
             return Answer::Refused;
         };
         if self.rng.chance(self.faults.slow) {
@@ -249,7 +256,8 @@ impl Provider for FakeProvider {
         Answer::Accepted(reference)
     }
 
-    /// It keeps every command it took, so one it does not name never reached it, but for the ones it is silent on.
+    /// It keeps every command it took or refused, so one it does not name never reached it, but for the ones it is
+    /// silent on.
     fn outcome(&mut self, command: &Intent) -> Result<Answer, Unreachable> {
         if self.rng.chance(self.faults.unreachable) {
             return Err(Unreachable);
@@ -258,6 +266,10 @@ impl Provider for FakeProvider {
             return Ok(Answer::Lost);
         }
         let taken = self.taken.iter().find(|(intent, _)| intent == command);
-        Ok(taken.map_or(Answer::Refused, |(_, reference)| Answer::Accepted(reference.clone())))
+        Ok(match taken {
+            Some((_, reference)) => Answer::Accepted(reference.clone()),
+            None if self.refused.contains(command) => Answer::Refused,
+            None => Answer::TurnedDown("never-sent".into()),
+        })
     }
 }

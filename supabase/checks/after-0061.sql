@@ -15,6 +15,7 @@ with called (name, fn, holder) as (
     ('seen', to_regprocedure('public.ops_host_seen(uuid)'), 'uwu_ops uwu_provider'),
     ('once', to_regprocedure('public.ops_dispatch_once(uuid,bigint,text,integer)'), 'uwu_provider'),
     ('answer', to_regprocedure('public.ops_dispatch_answer(bigint,text,text,date)'), 'uwu_provider'),
+    ('back', to_regprocedure('public.ops_dispatch_back(bigint)'), 'uwu_provider'),
     ('of', to_regprocedure('public.ops_dispatches_of(uuid)'), 'uwu_provider'),
     ('address', to_regprocedure('public.ops_server_address(uuid,inet)'), 'uwu_provider'),
     ('open', to_regprocedure('public.ops_agent_open(uuid,bigint,integer)'), 'uwu_provider')
@@ -53,21 +54,29 @@ select
       and src ~ 'pg_advisory_xact_lock' and src ~ 'ops_within_limits\(p_kind' and src ~ 'else ''ceiling''')
     and exists (select 1 from counted where src ~ 'today, kept\), false\)' and src ~ 'kept\.servers < l\.servers'
       and src ~ 'kept\.cents \+ p_monthly_cents <= l\.monthly_cents' and src ~ 'today\.every < l\.orders_a_day'
-      and src ~ 'today\.theirs < l\.orders_a_day_each' and src ~ 'today\.every < l\.ends_a_day' and src ~ 'today\.every < l\.wipes_a_day')
+      and src ~ 'today\.theirs < l\.orders_a_day_each' and src ~ 'today\.every < l\.ends_a_day and today\.theirs < l\.ends_a_day_each'
+      and src ~ 'where d\.answer is distinct from ''refused''\) as every' and src ~ 'today\.every < l\.wipes_a_day')
     as "orders are counted one at a time, and none without limits",
   exists (select 1 from doors where name = 'once' and src ~ 'v_wish\.desired is distinct from ''running'' or v_wish\.product is null'
       and src ~ 'v_wish\.desired is distinct from ''ended''' and src ~ 'not v_wish\.though_handed' and src ~ 'interval ''24 hours'''
       and src ~ 'v_order\.provider_ref is null' and src ~ 'v_address is not null')
     as "nothing is sent that is not wanted, held or never ordered",
-  exists (select 1 from doors where name = 'settle' and src ~ 'v_sent\.answer is distinct from ''accepted'''
-      and src ~ 'p_provider_ref is distinct from v_sent\.provider_ref' and src ~ 'v_sent\.answer is distinct from ''refused''')
+  exists (select 1 from doors where name = 'settle' and src ~ 'v_sent\.answer is distinct from p_outcome'
+      and src ~ 'p_provider_ref is distinct from v_sent\.provider_ref')
     as "Rust Ops writes of a command only what its receipt says",
+  exists (select 1 from doors where name = 'back' and src ~ 'd\.answer is null')
+    and exists (select 1 from doors where name = 'settle' and src ~ 'p_outcome = ''turned_down'' then\s+if v_left then\s+raise exception')
+    and exists (select 1 from pg_trigger t where t.tgrelid = to_regclass('public.ops_intents')
+      and t.tgname = 'trg_ops_server_undrawn' and t.tgtype = 9 and t.tgenabled in ('O', 'A')
+      and t.tgfoid = to_regprocedure('public.ops_server_drawn()'))
+    and exists (select 1 from pg_proc p where p.oid = to_regprocedure('public.ops_server_drawn()') and p.prosrc ~ 'old\.server_id')
+    as "a command that never left gives its attempt back",
   exists (select 1 from doors where name = 'waits' and src ~ 'd\.generation = p_seen and d\.waits_for is distinct from p_for'
       and src ~ 'told_at = null')
     and exists (select 1 from doors where name = 'undone' and src ~ 'd\.told_at is null' and src ~ 'd\.waits_for is not null'
       and src ~ 'then not o\.ordered else o\.may_be_ordered and not o\.ended' and src ~ 'set told_at = clock_timestamp')
     as "a wish that waits or is not done is told to a person once",
-  coalesce((select count(*) = 60 and bool_and(d.as_owner
+  coalesce((select count(*) = 65 and bool_and(d.as_owner
           and has_function_privilege(r.oid, d.fn, 'execute') = (r.rolname = any (string_to_array(d.holder, ' '))))
       from roles r cross join doors d), false)
     and coalesce((select count(*) = 5 and bool_and(not has_function_privilege(r.oid, c.fn, 'execute')) from roles r cross join counted c), false)

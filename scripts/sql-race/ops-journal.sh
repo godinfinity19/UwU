@@ -106,8 +106,9 @@ report() {
 }
 # The most the company orders, as the limits' owner writes it (0061): $1 servers, $2 euro cents a month for them all.
 limits() {
-  "${P[@]}" -c "insert into public.ops_limits (servers, monthly_cents, orders_a_day, orders_a_day_each, ends_a_day, wipes_a_day)
-    values ($1, $2, 1000, 1000, 1000, 1000)
+  "${P[@]}" -c "insert into public.ops_limits (servers, monthly_cents, orders_a_day, orders_a_day_each, ends_a_day, ends_a_day_each,
+      wipes_a_day)
+    values ($1, $2, 1000, 1000, 1000, 1000, 1000)
     on conflict (only_row) do update set servers = excluded.servers, monthly_cents = excluded.monthly_cents" >/dev/null
 }
 # The product wants a server, on terms that cost 600 cents a month (0036, 0061), as the wish's owner writes it.

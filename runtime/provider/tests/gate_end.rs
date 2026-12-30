@@ -13,8 +13,8 @@ use world::{accepted, allocation, day, limits, name, order, server, taken, Takes
 
 const END: &str = "2027-01-30";
 
-fn refused(why: Refusal) -> Answer {
-    Answer::Refused(why)
+fn turned_down(why: Refusal) -> Answer {
+    Answer::TurnedDown(why)
 }
 
 fn ends(server: &str, on: &str) -> Option<Settled> {
@@ -76,10 +76,10 @@ fn ends_no_server_that_the_provider_names_for_another() {
         change(&world, |server| server.name.clone_from(&other));
         assert_eq!(
             world.ask(&order(Kind::Cancel, 1)),
-            refused(Refusal::Mismatch),
+            turned_down(Refusal::Mismatch),
             "{other:?}"
         );
-        assert_eq!(world.settled(&order(Kind::Cancel, 1)), Some(Settled::Refused));
+        assert!(!world.has_receipt(&order(Kind::Cancel, 1)));
         assert!(world.sent().is_empty());
     }
 }
@@ -90,17 +90,17 @@ fn ends_no_server_of_our_own_even_under_the_allocations_name() {
     world.account().servers = vec![server("777", &name(1))];
     let end = order(Kind::Cancel, 1);
     names(&world, &end, "777");
-    assert_eq!(world.send(&end), refused(Refusal::Protected));
+    assert_eq!(world.send(&end), turned_down(Refusal::Protected));
     assert!(world.sent().is_empty());
 }
 
 #[test]
 fn ends_nothing_for_a_command_that_names_no_server() {
     let world = World::new();
-    assert_eq!(world.ask(&order(Kind::Cancel, 1)), refused(Refusal::NoServer));
+    assert_eq!(world.ask(&order(Kind::Cancel, 1)), turned_down(Refusal::NoServer));
     let end = order(Kind::Cancel, 2);
     names(&world, &end, "41");
-    assert_eq!(world.send(&end), refused(Refusal::NoServer));
+    assert_eq!(world.send(&end), turned_down(Refusal::NoServer));
     assert!(world.sent().is_empty());
 }
 
@@ -124,13 +124,9 @@ fn ends_no_more_in_a_day_than_the_limits_allow() {
     assert_eq!(world.ask(&order(Kind::Create, 1)), accepted("42"));
     assert_eq!(world.ask(&order(Kind::Create, 2)), accepted("43"));
     assert_eq!(world.ask(&order(Kind::Cancel, 1)), accepted("42"));
-    assert_eq!(world.ask(&order(Kind::Cancel, 2)), refused(Refusal::Ceiling));
+    assert_eq!(world.ask(&order(Kind::Cancel, 2)), turned_down(Refusal::Ceiling));
     world.later(DAY + 1);
-    let again = Order {
-        attempt: 2,
-        ..order(Kind::Cancel, 2)
-    };
-    assert_eq!(world.ask(&again), accepted("43"));
+    assert_eq!(world.ask(&order(Kind::Cancel, 2)), accepted("43"));
 }
 
 #[test]
@@ -139,13 +135,13 @@ fn ends_nothing_while_the_provider_cannot_be_read_or_the_record_cannot_be_kept()
     world.account().down = vec!["server"];
     assert_eq!(
         world.ask(&order(Kind::Cancel, 1)),
-        refused(Refusal::ProviderUnreachable)
+        turned_down(Refusal::ProviderUnreachable)
     );
-    let mut again = order(Kind::Cancel, 1);
-    again.attempt = 2;
     world.account().down.clear();
     world.disk().room = Some(0);
-    assert_eq!(world.ask(&again), refused(Refusal::Unrecorded));
+    let end = order(Kind::Cancel, 1);
+    assert_eq!(world.ask(&end), Answer::Refused);
+    assert_eq!(world.settled(&end), Some(Settled::Refused));
     assert!(world.sent().is_empty());
 }
 
@@ -180,7 +176,7 @@ fn takes_a_server_the_provider_has_no_more_for_ended() {
 #[test]
 fn wipes_nothing_while_the_limits_allow_no_wipe() {
     let world = with_a_server(World::new());
-    assert_eq!(world.ask(&order(Kind::Reinstall, 1)), refused(Refusal::WipesOff));
+    assert_eq!(world.ask(&order(Kind::Reinstall, 1)), turned_down(Refusal::WipesOff));
     assert!(world.sent().is_empty() && world.account().wipes.is_empty());
 }
 
@@ -217,13 +213,13 @@ fn names_a_wipe_by_its_allocation_generation_and_attempt() {
 fn wipes_no_server_that_is_another_or_our_own() {
     let world = with_a_server(wiping());
     change(&world, |server| server.name = name(2));
-    assert_eq!(world.ask(&order(Kind::Reinstall, 1)), refused(Refusal::Mismatch));
+    assert_eq!(world.ask(&order(Kind::Reinstall, 1)), turned_down(Refusal::Mismatch));
 
     let world = wiping();
     world.account().servers = vec![server("777", &name(1))];
     let wipe = order(Kind::Reinstall, 1);
     names(&world, &wipe, "777");
-    assert_eq!(world.send(&wipe), refused(Refusal::Protected));
+    assert_eq!(world.send(&wipe), turned_down(Refusal::Protected));
     assert!(world.sent().is_empty());
 }
 
@@ -251,7 +247,7 @@ fn wipes_nothing_while_the_provider_cannot_say_whether_it_did() {
     world.account().down = vec!["was_wiped"];
     assert_eq!(
         world.ask(&order(Kind::Reinstall, 1)),
-        refused(Refusal::ProviderUnreachable)
+        turned_down(Refusal::ProviderUnreachable)
     );
     assert!(world.sent().is_empty());
 }
@@ -264,7 +260,7 @@ fn wipes_no_more_in_a_day_than_the_limits_allow() {
         generation: 2,
         ..order(Kind::Reinstall, 1)
     };
-    assert_eq!(world.ask(&next), refused(Refusal::Ceiling));
+    assert_eq!(world.ask(&next), turned_down(Refusal::Ceiling));
     assert_eq!(world.sent(), ["wipe 42"]);
 }
 
@@ -272,11 +268,11 @@ fn wipes_no_more_in_a_day_than_the_limits_allow() {
 fn wipes_nothing_for_a_host_the_database_does_not_open_or_a_record_it_cannot_keep() {
     let world = with_a_server(wiping());
     world.books().host = HostOpened::No(Refusal::Held);
-    assert_eq!(world.ask(&order(Kind::Reinstall, 1)), refused(Refusal::Held));
+    assert_eq!(world.ask(&order(Kind::Reinstall, 1)), turned_down(Refusal::Held));
 
     let world = with_a_server(wiping());
     world.disk().room = Some(0);
-    assert_eq!(world.ask(&order(Kind::Reinstall, 1)), refused(Refusal::Unrecorded));
+    assert_eq!(world.ask(&order(Kind::Reinstall, 1)), Answer::Refused);
     assert!(world.sent().is_empty());
 }
 
@@ -320,15 +316,30 @@ fn says_a_command_never_left_only_when_that_is_certain() {
     assert_eq!(world.outcome(&create), Answer::Unknown);
     // it is not reserved any more, and was never given a receipt
     world.books().rows[0].is_reserved = false;
-    assert_eq!(world.outcome(&create), refused(Refusal::NeverSent));
+    assert_eq!(world.outcome(&create), turned_down(Refusal::NeverSent));
     // it has a receipt from before the record was opened
     world.books().rows[0].receipt = Some((5, NOON + 60_000));
     assert_eq!(world.outcome(&create), Answer::Unknown);
     // and one from after it, which the record would know
     world.books().rows[0].receipt = Some((5, NOON + 60_001));
-    assert_eq!(world.outcome(&create), refused(Refusal::NeverSent));
-    assert_eq!(world.settled(&create), Some(Settled::Refused));
-    assert_eq!(world.outcome(&create), refused(Refusal::NeverSent));
+    assert_eq!(world.outcome(&create), turned_down(Refusal::NeverSent));
+    assert!(!world.has_receipt(&create));
+    assert_eq!(world.outcome(&create), turned_down(Refusal::NeverSent));
+    // a person found that nothing came of it
+    world.books().rows[0].receipt = Some((5, NOON + 60_001));
+    world.books().rows[0].settled = Some(Settled::Refused);
+    assert_eq!(world.outcome(&create), Answer::Refused);
+}
+
+#[test]
+fn never_says_a_command_did_not_leave_when_its_record_says_it_did() {
+    let world = World::new();
+    let create = order(Kind::Create, 1);
+    assert_eq!(world.ask(&create), accepted("42"));
+    // the database was brought back from before the receipt
+    world.books().rows[0].receipt = None;
+    world.books().rows[0].settled = None;
+    assert_eq!(world.outcome(&create), Answer::Unknown);
 }
 
 #[test]

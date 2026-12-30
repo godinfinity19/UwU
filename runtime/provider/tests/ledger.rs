@@ -114,7 +114,7 @@ fn counts_the_same_after_a_restart() {
 
     let mut ledger = Ledger::open(&folder.file()).unwrap();
     assert_eq!(standing(&ledger), (2, 1250));
-    assert_eq!(ledger.book().sent_in_a_day(Kind::Create, NOON), 2);
+    assert_eq!(ledger.book().left_in_a_day(Kind::Create, NOON), 2);
     ledger.write(NOON, created(3, 1)).unwrap();
     assert_eq!(standing(&Ledger::open(&folder.file()).unwrap()), (3, 1251));
 }
@@ -134,7 +134,7 @@ fn starts_from_the_servers_that_stand_already() {
 }
 
 #[test]
-fn counts_a_days_commands_whatever_they_were_answered() {
+fn counts_a_days_commands_but_for_those_the_provider_refused() {
     let folder = Folder::new();
     let mut ledger = Ledger::create(&folder.file(), NOON, Vec::new()).unwrap();
     ledger.write(NOON, created(1, 550)).unwrap();
@@ -148,12 +148,14 @@ fn counts_a_days_commands_whatever_they_were_answered() {
             },
         )
         .unwrap();
-    ledger.write(NOON + HOUR, created(2, 550)).unwrap();
+    assert_eq!(ledger.book().left_in_a_day(Kind::Create, NOON + HOUR), 0);
+    ledger.write(NOON, created(2, 550)).unwrap();
+    ledger.write(NOON + HOUR, created(3, 550)).unwrap();
     let book = ledger.book();
-    assert_eq!(book.sent_in_a_day(Kind::Create, NOON + 2 * HOUR), 2);
-    assert_eq!(book.sent_in_a_day(Kind::Cancel, NOON + 2 * HOUR), 0);
+    assert_eq!(book.left_in_a_day(Kind::Create, NOON + 2 * HOUR), 2);
+    assert_eq!(book.left_in_a_day(Kind::Cancel, NOON + 2 * HOUR), 0);
     assert_eq!(
-        book.sent_in_a_day(Kind::Create, NOON + 24 * HOUR),
+        book.left_in_a_day(Kind::Create, NOON + 24 * HOUR),
         1,
         "a day is twenty-four hours"
     );
@@ -421,5 +423,5 @@ fn never_goes_back_in_time() {
     // a clock set back a week would otherwise make yesterday's orders tomorrow's, and empty the day's count
     ledger.write(NOON - 168 * HOUR, created(2, 550)).unwrap();
     assert_eq!(ledger.book().now(NOON - 168 * HOUR), NOON);
-    assert_eq!(ledger.book().sent_in_a_day(Kind::Create, NOON), 2);
+    assert_eq!(ledger.book().left_in_a_day(Kind::Create, NOON), 2);
 }

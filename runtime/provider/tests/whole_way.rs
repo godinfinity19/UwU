@@ -206,12 +206,13 @@ impl Stage {
     fn database_allows(&self, orders_a_day: i64) {
         self.admin.run(
             "insert into public.ops_limits
-               (servers, monthly_cents, orders_a_day, orders_a_day_each, ends_a_day, wipes_a_day)
-             values (1000, 1000000, $1::bigint::integer, 1000, 1000, 1000)
+               (servers, monthly_cents, orders_a_day, orders_a_day_each, ends_a_day, ends_a_day_each, wipes_a_day)
+             values (1000, 1000000, $1::bigint::integer, 1000, 1000, 1000, 1000)
              on conflict (only_row) do update
                set servers = excluded.servers, monthly_cents = excluded.monthly_cents,
                    orders_a_day = excluded.orders_a_day, orders_a_day_each = excluded.orders_a_day_each,
-                   ends_a_day = excluded.ends_a_day, wipes_a_day = excluded.wipes_a_day",
+                   ends_a_day = excluded.ends_a_day, ends_a_day_each = excluded.ends_a_day_each,
+                   wipes_a_day = excluded.wipes_a_day",
             &[&orders_a_day],
         );
     }
@@ -219,7 +220,7 @@ impl Stage {
     fn orders_of_today(&self) -> i64 {
         let rows = self.admin.run(
             "select count(*) from public.ops_dispatches
-              where kind = 'create' and dispatched_at > now() - interval '24 hours'",
+              where kind = 'create' and answer is distinct from 'refused' and dispatched_at > now() - interval '24 hours'",
             &[],
         );
         rows[0].get(0)
@@ -274,6 +275,10 @@ impl Stage {
         );
         rows.iter().map(|row| (row.get(0), row.get(1), row.get(2))).collect()
     }
+}
+
+fn turned_down(why: &str) -> Answer {
+    Answer::TurnedDown(why.to_owned())
 }
 
 fn said(step: &Step) -> (CommandKind, &Answer) {
@@ -360,7 +365,7 @@ fn an_order_whose_wish_was_taken_back_on_the_way_buys_nothing() {
     // Rust Ops read the wish a moment before it changed.
     let ordered = stage.step(&server, DesiredState::Running);
 
-    assert_eq!(said(&ordered), (CommandKind::Create, &Answer::Refused));
+    assert_eq!(said(&ordered), (CommandKind::Create, &turned_down("unwanted")));
     assert!(stage.shop.sent().is_empty());
 }
 
@@ -372,7 +377,7 @@ fn a_server_nobody_wished_for_is_not_ordered() {
 
     let ordered = stage.step(&server, DesiredState::Running);
 
-    assert_eq!(said(&ordered), (CommandKind::Create, &Answer::Refused));
+    assert_eq!(said(&ordered), (CommandKind::Create, &turned_down("unwanted")));
     assert!(stage.shop.sent().is_empty());
 }
 
@@ -385,7 +390,7 @@ fn a_server_that_is_wanted_is_not_ended() {
 
     let ended = stage.step(&server, DesiredState::Ended);
 
-    assert_eq!(said(&ended), (CommandKind::Cancel, &Answer::Refused));
+    assert_eq!(said(&ended), (CommandKind::Cancel, &turned_down("unwanted")));
     assert_eq!(stage.shop.sent(), [format!("order {}", name(&server))]);
 }
 
@@ -398,7 +403,7 @@ fn the_file_holds_its_ceiling_in_a_database_that_would_allow_a_thousand() {
 
     let ordered = stage.step(&second, DesiredState::Running);
 
-    assert_eq!(said(&ordered), (CommandKind::Create, &Answer::Refused));
+    assert_eq!(said(&ordered), (CommandKind::Create, &turned_down("ceiling")));
     assert_eq!(stage.shop.sent(), [format!("order {}", name(&first))]);
 }
 
@@ -412,8 +417,27 @@ fn the_database_holds_its_day_under_a_file_that_would_allow_more() {
 
     let ordered = stage.step(&second, DesiredState::Running);
 
-    assert_eq!(said(&ordered), (CommandKind::Create, &Answer::Refused));
+    assert_eq!(said(&ordered), (CommandKind::Create, &turned_down("ceiling")));
     assert_eq!(stage.shop.sent(), [format!("order {}", name(&first))]);
+}
+
+/// A full day turns the order down more often than Rust Ops tries a command, and the wish still comes true.
+#[test]
+#[ignore = "needs the Postgres of scripts/sql-race/ops-journal.sh"]
+fn a_server_wished_for_on_a_full_day_is_ordered_once_there_is_room() {
+    let mut stage = Stage::new(1);
+    stage.database_allows(stage.orders_of_today());
+    let server = stage.wanted();
+    for _ in 0..8 {
+        let ordered = stage.step(&server, DesiredState::Running);
+        assert_eq!(said(&ordered), (CommandKind::Create, &turned_down("ceiling")));
+    }
+
+    stage.database_allows(stage.orders_of_today() + 1);
+    let ordered = stage.step(&server, DesiredState::Running);
+
+    assert!(matches!(said(&ordered), (CommandKind::Create, Answer::Accepted(_))));
+    assert_eq!(stage.shop.sent(), [format!("order {}", name(&server))]);
 }
 
 #[test]
@@ -430,7 +454,7 @@ fn a_command_another_key_signed_does_nothing() {
         attempt: 1,
     };
     assert!(somebody_else.lookup(&server).is_err());
-    assert_eq!(somebody_else.send(&create), Answer::Refused);
+    assert_eq!(somebody_else.send(&create), turned_down("http-401"));
     assert!(stage.shop.sent().is_empty());
 
     // the same command, signed by Rust Ops

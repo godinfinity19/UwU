@@ -11,22 +11,31 @@ export type Limits = {
   ordersADay: number
   ordersADayEach: number
   endsADay: number
+  endsADayEach: number
   wipesADay: number
 }
 
 /** Limits nothing in a test of another subject reaches. */
-const WIDE: Limits = { servers: 1000, monthlyCents: 10_000_000, ordersADay: 1000, ordersADayEach: 1000, endsADay: 1000, wipesADay: 1000 }
+const WIDE: Limits = {
+  servers: 1000,
+  monthlyCents: 10_000_000,
+  ordersADay: 1000,
+  ordersADayEach: 1000,
+  endsADay: 1000,
+  endsADayEach: 1000,
+  wipesADay: 1000,
+}
 
 /** Writes the one row of limits, as its owner does by hand. */
 export async function setLimits(db: PGlite, limits: Partial<Limits> = {}): Promise<void> {
   const l = { ...WIDE, ...limits }
   await db.query(
-    `insert into public.ops_limits (servers, monthly_cents, orders_a_day, orders_a_day_each, ends_a_day, wipes_a_day)
-     values ($1, $2, $3, $4, $5, $6)
+    `insert into public.ops_limits (servers, monthly_cents, orders_a_day, orders_a_day_each, ends_a_day, ends_a_day_each, wipes_a_day)
+     values ($1, $2, $3, $4, $5, $6, $7)
      on conflict (only_row) do update set servers = excluded.servers, monthly_cents = excluded.monthly_cents,
        orders_a_day = excluded.orders_a_day, orders_a_day_each = excluded.orders_a_day_each,
-       ends_a_day = excluded.ends_a_day, wipes_a_day = excluded.wipes_a_day`,
-    [l.servers, l.monthlyCents, l.ordersADay, l.ordersADayEach, l.endsADay, l.wipesADay],
+       ends_a_day = excluded.ends_a_day, ends_a_day_each = excluded.ends_a_day_each, wipes_a_day = excluded.wipes_a_day`,
+    [l.servers, l.monthlyCents, l.ordersADay, l.ordersADayEach, l.endsADay, l.endsADayEach, l.wipesADay],
   )
 }
 
@@ -61,7 +70,7 @@ export async function asProvider<T>(db: PGlite, fn: () => Promise<T>): Promise<T
 
 /** A command Rust Ops reserved, as `ops_reserve` answers it. */
 type Reserved = { intent_id: number | null; claim_version: number | null }
-export type Outcome = 'accepted' | 'refused' | 'unknown'
+export type Outcome = 'accepted' | 'refused' | 'unknown' | 'turned_down'
 
 /**
  * What the provider said to a command, and Rust Ops' word of it in the journal, as `uwu_ops`: whether the word was
@@ -69,7 +78,8 @@ export type Outcome = 'accepted' | 'refused' | 'unknown'
  */
 export async function settleAs(db: PGlite, { intent_id, claim_version }: Reserved, outcome: Outcome, reference = `order-${intent_id}`): Promise<boolean> {
   if (intent_id === null) throw new Error('the command was not reserved')
-  if (outcome === 'accepted' && (await keepsAnswers(db))) await answerFor(db, intent_id, reference)
+  const answered = outcome === 'accepted' || outcome === 'refused'
+  if (answered && (await keepsAnswers(db))) await answerFor(db, intent_id, outcome === 'accepted' ? reference : null)
   await db.exec('set role uwu_ops')
   try {
     const { rows } = await db.query<{ written: boolean }>(`select public.ops_settle($1, $2, $3, $4) as written`, [
@@ -94,14 +104,15 @@ async function keepsAnswers(db: PGlite): Promise<boolean> {
 
 /**
  * The receipt of an intent with the provider's answer on it, written straight as the tables' owner: for a test of what
- * comes after an answer, which has no wish, no limits and no order of its own to send. A refused intent needs none.
+ * comes after an answer, which has no wish, no limits and no order of its own to send. No reference is a refusal.
  */
-export async function answerFor(db: PGlite, intent: number, reference: string): Promise<void> {
+export async function answerFor(db: PGlite, intent: number, reference: string | null): Promise<void> {
   await db.query(
     `insert into public.ops_dispatches as d
        (intent_id, org_id, kind, provider, product, region, monthly_cents, payment, answer, provider_ref, ends_on, answered_at)
-     select i.id, i.org_id, i.kind, o.provider, o.product, o.region, o.cents, o.payment, 'accepted', $2,
-            case when i.kind = 'cancel' then current_date + 30 end, now()
+     select i.id, i.org_id, i.kind, o.provider, o.product, o.region, o.cents, o.payment,
+            case when $2::text is null then 'refused' else 'accepted' end, $2::text,
+            case when i.kind = 'cancel' and $2::text is not null then current_date + 30 end, now()
        from public.ops_intents i
        left join (values ('create', 'contabo', 'V153', 'EU', 600, 'payment-1')) o (kind, provider, product, region, cents, payment)
          on o.kind = i.kind

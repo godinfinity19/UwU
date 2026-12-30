@@ -94,6 +94,12 @@ async function answer(intent: number, said: string, reference: string | null, en
   return rows[0]?.written
 }
 
+/** Takes back a receipt whose command did not leave after all, as its sender: whether none is left. */
+async function back(intent: number): Promise<boolean | undefined> {
+  const { rows } = await provider(() => db.query<{ gone: boolean }>(`select public.ops_dispatch_back($1) as gone`, [intent]))
+  return rows[0]?.gone
+}
+
 const settle = (held: Held, outcome: string, reference: string | null) =>
   ops(() => attempt(db, `select public.ops_settle($1, $2, $3, $4)`, [held.intent, held.claim, outcome, reference]))
 
@@ -293,7 +299,8 @@ describe('an end or a wipe', () => {
 
 describe('the ceiling', () => {
   const COUNTED = { servers: 1000, monthlyCents: 10_000_000, ordersADay: 1000, ordersADayEach: 1000 }
-  const bought = async () => (await db.query<{ n: number }>(`select count(*)::int as n from public.ops_dispatches where kind = 'create'`)).rows[0]?.n ?? 0
+  const bought = async () =>
+    (await db.query<{ n: number }>(`select count(*)::int as n from public.ops_dispatches where kind = 'create' and answer is distinct from 'refused'`)).rows[0]?.n ?? 0
   const cost = async () =>
     (await db.query<{ n: number }>(`select coalesce(sum(monthly_cents), 0)::int as n from public.ops_dispatches where answer is distinct from 'refused'`)).rows[0]?.n ?? 0
   const kept = async () =>
@@ -328,6 +335,34 @@ describe('the ceiling', () => {
     await setLimits(db, { ...COUNTED, ordersADayEach: theirs })
     expect(await verdictOf((await asked()).server, 'create')).toBe('ceiling')
     expect(await verdictOf((await asked(otherOrgId)).server, 'create')).toBe('dispatch')
+  })
+
+  it('counts what a provider refused in its own organization’s day, and in nobody else’s', async () => {
+    const before = await bought()
+    const theirs = async (org: string) =>
+      (await db.query<{ n: number }>(`select count(*)::int as n from public.ops_dispatches where kind = 'create' and org_id = $1`, [org])).rows[0]?.n ?? 0
+    await setLimits(db, { ...COUNTED, ordersADayEach: (await theirs(orgId)) + 1 })
+    const refused = await asked()
+    await dispatch(refused.server)
+    expect(await bought()).toBe(before + 1)
+    await answer(refused.intent, 'refused', null)
+    expect(await bought()).toBe(before)
+    expect(await verdictOf((await asked()).server, 'create')).toBe('ceiling')
+    await setLimits(db, { ...COUNTED, ordersADay: before + 1 })
+    expect(await verdictOf((await asked(otherOrgId)).server, 'create')).toBe('dispatch')
+  })
+
+  it('holds one organization’s ends of a day and leaves another’s', async () => {
+    const ending = await ordered()
+    const other = await ordered(otherOrgId)
+    for (const { server } of [ending, other]) {
+      await wantEnd(db, server)
+      await reserve(server, 'cancel')
+    }
+    const theirs = (await db.query<{ n: number }>(`select count(*)::int as n from public.ops_dispatches where kind = 'cancel' and org_id = $1`, [orgId])).rows[0]?.n ?? 0
+    await setLimits(db, { endsADayEach: theirs })
+    expect(await verdictOf(ending.server, 'cancel')).toBe('ceiling')
+    expect(await verdictOf(other.server, 'cancel')).toBe('dispatch')
   })
 
   it('frees a server only when its order was turned down or its last day is over', async () => {
@@ -412,8 +447,61 @@ describe('what the provider answered', () => {
     expect(await settle(held, 'accepted', '7010')).toMatchObject({ ok: true })
   })
 
-  it('may be refused with no receipt: the command never left', async () => {
-    expect(await settle(await asked(), 'refused', null)).toMatchObject({ ok: true })
+  it('is refused only as its provider refused it: a command with no receipt never reached one', async () => {
+    const held = await asked()
+    expect(await settle(held, 'refused', null)).toMatchObject({ ok: false, code: CHECK_VIOLATION })
+    await dispatch(held.server)
+    await answer(held.intent, 'refused', null)
+    expect(await settle(held, 'refused', null)).toMatchObject({ ok: true })
+  })
+})
+
+describe('a command turned down before it left', () => {
+  const written = async (held: Held, outcome: string) =>
+    (
+      await ops(() =>
+        db.query<{ written: boolean }>(`select public.ops_settle($1, $2, $3, null) as written`, [held.intent, held.claim, outcome]),
+      )
+    ).rows[0]?.written
+
+  it('gives its attempt back, to be asked again as if it never was', async () => {
+    const held = await asked()
+    expect(await written({ ...held, claim: held.claim + 1 }, 'turned_down')).toBe(false)
+    expect(await written(held, 'turned_down')).toBe(true)
+    expect(await written(held, 'turned_down')).toBe(false)
+    const again = await reserve(held.server, 'create')
+    expect(again.intent).toBeGreaterThan(held.intent)
+    expect(await verdictOf(held.server, 'create')).toBe('dispatch')
+  })
+
+  it('gives it back when what came of it was not known, and not once its lease is over', async () => {
+    const unheard = await asked()
+    expect(await written(unheard, 'unknown')).toBe(true)
+    expect(await written(unheard, 'turned_down')).toBe(true)
+    const late = await asked()
+    await db.query(`update public.ops_intents set leased_until = now() - interval '1 second' where id = $1`, [late.intent])
+    expect(await written(late, 'turned_down')).toBe(false)
+  })
+
+  it('is never one the journal already knows the end of', async () => {
+    const settled = await asked()
+    await db.query(`update public.ops_intents set outcome = 'refused', settled_at = now() where id = $1`, [settled.intent])
+    expect(await written(settled, 'turned_down')).toBe(false)
+    expect((await db.query(`select outcome from public.ops_intents where id = $1`, [settled.intent])).rows).toEqual([{ outcome: 'refused' }])
+  })
+
+  it('has no receipt: its sender hands it back first, and never one that was answered', async () => {
+    const held = await asked()
+    expect(await back(held.intent)).toBe(true)
+    await dispatch(held.server)
+    expect(await settle(held, 'turned_down', null)).toMatchObject({ ok: false, code: CHECK_VIOLATION })
+    expect(await back(held.intent)).toBe(true)
+    expect(await receiptsOf(held.intent)).toEqual([])
+    expect(await verdictOf(held.server, 'create')).toBe('dispatch')
+    await answer(held.intent, 'refused', null)
+    expect(await back(held.intent)).toBe(false)
+    expect(await receiptsOf(held.intent)).toHaveLength(1)
+    expect(await settle(held, 'turned_down', null)).toMatchObject({ ok: false, code: CHECK_VIOLATION })
   })
 })
 
@@ -521,7 +609,7 @@ describe('who reaches the receipts and the limits', () => {
       `delete from public.ops_dispatches where intent_id = ${intent}`,
       `update public.ops_dispatches set answer = null`,
       `update public.ops_limits set servers = 100`,
-      `insert into public.ops_limits values (true, 9, 9, 9, 9, 9, 9)`,
+      `insert into public.ops_limits values (true, 9, 9, 9, 9, 9, 9, 9)`,
     ]) {
       expect(await serve(() => attempt(db, sql)), sql).toMatchObject({ ok: false, code: PERMISSION_DENIED })
     }
@@ -536,6 +624,7 @@ describe('who reaches the receipts and the limits', () => {
     expect(rows.map((row) => row.name)).toEqual([
       'ops_agent_open',
       'ops_dispatch_answer',
+      'ops_dispatch_back',
       'ops_dispatch_once',
       'ops_dispatches_of',
       'ops_host_seen',

@@ -346,6 +346,18 @@ describe('the ways a server does not get there', () => {
     expect(await j.shown(refused)).toEqual(at('retired', null, false))
   })
 
+  it('waits with a server whose order was turned down before it left, and retires it once it is no longer wanted', async () => {
+    const server = await j.order()
+    await j.desire(server, 'running')
+    await j.settle(await j.reserve(server, 'create'), 'turned_down')
+    expect(await j.shown(server)).toEqual(at('requested'))
+    const again = await j.reserve(server, 'create')
+    await j.desire(server, 'ended')
+    expect(await j.shown(server)).toEqual(at('requested'))
+    await j.settle(again, 'turned_down')
+    expect(await j.shown(server)).toEqual(at('retired', null, false))
+  })
+
   it('does not retire a server its provider took after first refusing', async () => {
     const server = await j.order()
     await j.desire(server, 'running')

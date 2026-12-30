@@ -167,20 +167,18 @@ fn an_order_whose_answer_was_lost_is_settled_by_what_the_door_says_became_of_it_
 }
 
 #[test]
-fn an_order_turned_away_before_the_door_acted_is_sent_again_after_its_wait_as_the_next_attempt() {
+fn an_order_turned_away_before_the_door_acted_is_the_same_attempt_when_it_is_sent_again() {
     let mut replies = answers(&[NOTHING]);
     replies.push(Reply::Answer(429, String::new()));
     replies.extend(answers(&[NOTHING, ACCEPTED]));
     let door = door(replies);
     let mut rig = Rig::new(&door.origin());
 
-    let refused = rig.step();
-    // an order is not sent again before a server an earlier one made would have been seen
-    rig.clock.advance(POLICY.shows_within_ms);
-    let steps = [refused, rig.step()];
+    let steps = [rig.step(), rig.step()];
 
-    assert_eq!(commands(&door.finish()), ["lookup", "create 1", "lookup", "create 2"]);
-    assert_eq!(steps, [sent(1, Answer::Refused), sent(2, accepted())]);
+    assert_eq!(commands(&door.finish()), ["lookup", "create 1", "lookup", "create 1"]);
+    let turned_down = Answer::TurnedDown("http-429".to_owned());
+    assert_eq!(steps, [sent(1, turned_down), sent(1, accepted())]);
 }
 
 #[test]

@@ -159,7 +159,7 @@ fn takes(command: &Value) -> Reply {
         .first()
         .map(|row| row.get(0))
         .unwrap_or_else(|| panic!("no reservation for {command}"));
-    admin.taken(intent.unsigned_abs(), &reference);
+    admin.answered(intent.unsigned_abs(), Some(&reference));
     Reply::Answer(
         200,
         format!(r#"{{"v":1,"answer":"accepted","reference":"{}"}}"#, reference.0),

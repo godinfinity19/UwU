@@ -34,8 +34,8 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
             server: None,
             terms: Some(terms.clone()),
         };
-        if let Err(why) = self.write(sent) {
-            return self.turned_down(why);
+        if self.write(sent).is_err() {
+            return self.unkept();
         }
         let name = self.gate.limits.server_name(&self.order.allocation);
         let ordered = self.gate.provider.order(&NewServer {

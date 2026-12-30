@@ -120,6 +120,10 @@ pub trait Journal: Send {
     /// Closes a receipt. False when it was closed with another answer.
     fn settle(&mut self, receipt: i64, settled: &Settled) -> Result<bool, Fault>;
 
+    /// Gives back the receipt of a command that did not leave, so that its attempt can be asked for again. False when it
+    /// was closed with an answer.
+    fn hand_back(&mut self, receipt: i64) -> Result<bool, Fault>;
+
     /// Every command of the allocation, the oldest first.
     fn sendings(&mut self, allocation: &Allocation) -> Result<Vec<Sending>, Fault>;
 

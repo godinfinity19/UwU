@@ -128,6 +128,10 @@ fn step_fields(step: &Step) -> Vec<(&'static str, Value)> {
             fields.extend(intent_fields(intent));
             fields.push(("outcome", outcome_word(*outcome).into()));
         }
+        Step::GivenBack { intent } => {
+            fields.push(("step", "given_back".into()));
+            fields.extend(intent_fields(intent));
+        }
         Step::Planned(decision) => {
             fields.push(("step", "planned".into()));
             fields.extend(decision_fields(decision));
@@ -152,6 +156,10 @@ fn step_fields(step: &Step) -> Vec<(&'static str, Value)> {
                     ]);
                 }
                 Answer::Refused => fields.push(("answer", "refused".into())),
+                Answer::TurnedDown(why) => fields.extend([
+                    ("answer", "turned_down".into()),
+                    ("turned_down_for", why.as_str().into()),
+                ]),
                 Answer::Lost => fields.push(("answer", "lost".into())),
             }
             let (word, fault) = match written {
@@ -320,7 +328,7 @@ mod tests {
     fn names_every_step_in_the_journals_and_the_doors_words() {
         let create = intent(CommandKind::Create, 1);
         let cancel = intent(CommandKind::Cancel, 2);
-        let cases: [(Step, Value); 24] = [
+        let cases: [(Step, Value); 26] = [
             (Step::Unadopted, json!({"step": "unadopted", "fault": null})),
             (
                 Step::JournalDown(JournalFault::Unavailable(Unanswered::LockLimit)),
@@ -417,6 +425,18 @@ mod tests {
                     written: Written::Fenced,
                 },
                 json!({"step": "sent", "answer": "accepted", "reference": "ovh-order-1", "written": "fenced"}),
+            ),
+            (
+                Step::GivenBack { intent: cancel.clone() },
+                json!({"step": "given_back", "intent": "a-1:3:cancel#2", "kind": "cancel", "attempt": 2}),
+            ),
+            (
+                Step::Sent {
+                    intent: create.clone(),
+                    answer: Answer::TurnedDown("ceiling".into()),
+                    written: Written::Yes,
+                },
+                json!({"step": "sent", "answer": "turned_down", "turned_down_for": "ceiling", "written": "yes"}),
             ),
             (
                 Step::Sent {

@@ -62,6 +62,8 @@ pub struct MemoryJournal {
     /// Every number given to each allocation's releases, in their order.
     releases: HashMap<AllocationId, Vec<releases::Given>>,
     attempts: Vec<Attempt>,
+    /// The id the last attempt was given: one given back leaves its id unused, as an identity column does.
+    last_attempt: u64,
 }
 
 impl MemoryJournal {
@@ -75,6 +77,7 @@ impl MemoryJournal {
             moved_at: HashMap::new(),
             releases: HashMap::new(),
             attempts: Vec::new(),
+            last_attempt: 0,
         }
     }
 
@@ -176,7 +179,8 @@ impl Journal for MemoryJournal {
             return Ok(Reservation::Busy);
         }
         let now = self.now();
-        let id = self.attempts.len() as u64 + 1;
+        self.last_attempt += 1;
+        let id = self.last_attempt;
         self.attempts.push(Attempt {
             id,
             intent: intent.clone(),
@@ -200,10 +204,14 @@ impl Journal for MemoryJournal {
         };
         let next = outcome.state();
         let from_reserved = attempt.state == AttemptState::Reserved;
-        let unknown_resolved = attempt.state == AttemptState::Unknown && next != AttemptState::Unknown;
+        let unknown_resolved = attempt.state == AttemptState::Unknown && next != Some(AttemptState::Unknown);
         if attempt.claim != ticket.claim || attempt.leased_until <= now || !(from_reserved || unknown_resolved) {
             return Ok(false);
         }
+        let Some(next) = next else {
+            self.attempts.retain(|a| a.id != ticket.intent_id);
+            return Ok(true);
+        };
         attempt.state = next;
         if !next.is_open() {
             attempt.dated = now;

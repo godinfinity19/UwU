@@ -15,8 +15,8 @@ const TEN_SERVERS: fn(&mut serde_json::Value) = |file| {
     file["ordersADay"] = 10.into();
 };
 
-fn refused(why: Refusal) -> Answer {
-    Answer::Refused(why)
+fn turned_down(why: Refusal) -> Answer {
+    Answer::TurnedDown(why)
 }
 
 fn second(order: &Order) -> Order {
@@ -61,13 +61,13 @@ fn orders_only_what_the_limits_name_at_the_price_they_name() {
     for other in others {
         let world = World::new();
         world.books().terms = other;
-        assert_eq!(world.ask(&order(Kind::Create, 1)), refused(Refusal::Terms));
-        assert_eq!(world.settled(&order(Kind::Create, 1)), Some(Settled::Refused));
+        assert_eq!(world.ask(&order(Kind::Create, 1)), turned_down(Refusal::Terms));
+        assert!(!world.has_receipt(&order(Kind::Create, 1)));
         assert!(world.sent().is_empty());
     }
     let world = World::new();
     world.books().provider = "another".to_owned();
-    assert_eq!(world.ask(&order(Kind::Create, 1)), refused(Refusal::Terms));
+    assert_eq!(world.ask(&order(Kind::Create, 1)), turned_down(Refusal::Terms));
     assert!(world.sent().is_empty());
 }
 
@@ -75,7 +75,7 @@ fn orders_only_what_the_limits_name_at_the_price_they_name() {
 fn orders_no_more_servers_than_the_limits_allow_whatever_the_database_says() {
     let world = World::new();
     assert_eq!(world.ask(&order(Kind::Create, 1)), accepted("42"));
-    assert_eq!(world.ask(&order(Kind::Create, 2)), refused(Refusal::Ceiling));
+    assert_eq!(world.ask(&order(Kind::Create, 2)), turned_down(Refusal::Ceiling));
     assert_eq!(world.sent().len(), 1);
 }
 
@@ -87,22 +87,53 @@ fn orders_for_no_more_money_than_the_limits_allow() {
     }));
     assert_eq!(world.ask(&order(Kind::Create, 1)), accepted("42"));
     assert_eq!(world.ask(&order(Kind::Create, 2)), accepted("43"));
-    assert_eq!(world.ask(&order(Kind::Create, 3)), refused(Refusal::Ceiling));
+    assert_eq!(world.ask(&order(Kind::Create, 3)), turned_down(Refusal::Ceiling));
 }
 
 #[test]
-fn orders_no_more_in_a_day_than_the_limits_allow_whatever_became_of_them() {
+fn orders_no_more_in_a_day_than_the_limits_allow() {
     let world = World::with(&limits(|file| {
         TEN_SERVERS(file);
         file["ordersADay"] = 2.into();
     }));
+    // an order the provider said no to is none of the day's, and one whose answer was lost is
     world.account().takes = Takes::Not;
-    assert_eq!(world.ask(&order(Kind::Create, 1)), refused(Refusal::ProviderRefused));
+    assert_eq!(world.ask(&order(Kind::Create, 1)), Answer::Refused);
+    world.account().takes = Takes::ItUnheard;
+    assert_eq!(world.ask(&order(Kind::Create, 2)), Answer::Unknown);
     world.account().takes = Takes::It;
-    assert_eq!(world.ask(&order(Kind::Create, 2)), accepted("42"));
-    assert_eq!(world.ask(&order(Kind::Create, 3)), refused(Refusal::Ceiling));
+    assert_eq!(world.ask(&order(Kind::Create, 3)), accepted("43"));
+    assert_eq!(world.ask(&order(Kind::Create, 4)), turned_down(Refusal::Ceiling));
     world.later(DAY + 1);
-    assert_eq!(world.ask(&order(Kind::Create, 4)), accepted("43"));
+    // the same attempt again: it never left
+    assert_eq!(world.ask(&order(Kind::Create, 4)), accepted("44"));
+}
+
+#[test]
+fn takes_the_attempt_it_turned_down_once_there_is_room() {
+    let world = World::new();
+    assert_eq!(world.ask(&order(Kind::Create, 1)), accepted("42"));
+    let second = order(Kind::Create, 2);
+    assert_eq!(world.ask(&second), turned_down(Refusal::Ceiling));
+    assert!(!world.has_receipt(&second));
+    // its answer was lost on the way, and what became of it is asked
+    assert_eq!(world.outcome(&second), turned_down(Refusal::NeverSent));
+    world.account().servers.clear();
+    world.later(DAY + 1);
+    assert_eq!(world.ask(&second), accepted("43"));
+    assert_eq!(world.sent().len(), 2);
+}
+
+#[test]
+fn leaves_a_command_it_turned_down_unknown_until_the_receipt_is_handed_back() {
+    let world = World::new();
+    let create = order(Kind::Create, 1);
+    world.account().down = vec!["servers"];
+    world.books().down = vec!["hand_back"];
+    assert_eq!(world.ask(&create), Answer::Unknown);
+    world.books().down.clear();
+    assert_eq!(world.outcome(&create), turned_down(Refusal::NeverSent));
+    assert!(!world.has_receipt(&create));
 }
 
 #[test]
@@ -134,10 +165,13 @@ fn answers_a_later_order_with_the_server_the_allocation_has() {
 #[test]
 fn says_nothing_of_a_refusal_whose_receipt_it_could_not_close() {
     let world = World::new();
-    world.books().provider = "another".to_owned();
+    let create = order(Kind::Create, 1);
+    world.account().takes = Takes::Not;
     world.books().down = vec!["settle"];
-    assert_eq!(world.ask(&order(Kind::Create, 1)), Answer::Unknown);
-    assert!(world.sent().is_empty());
+    assert_eq!(world.ask(&create), Answer::Unknown);
+    world.books().down.clear();
+    assert_eq!(world.outcome(&create), Answer::Refused);
+    assert_eq!(world.settled(&create), Some(Settled::Refused));
 }
 
 #[test]
@@ -150,10 +184,10 @@ fn puts_no_new_server_beside_one_that_is_on_its_way_out_or_on_other_terms() {
         monthly_cents: 1_400,
         ..terms()
     };
-    assert_eq!(world.ask(&second(&create)), refused(Refusal::Held));
+    assert_eq!(world.ask(&second(&create)), turned_down(Refusal::Held));
     world.books().terms = terms();
     world.account().servers[0].ends_on = Some(day("2027-01-30"));
-    assert_eq!(world.ask(&second(&second(&create))), refused(Refusal::Held));
+    assert_eq!(world.ask(&second(&second(&create))), turned_down(Refusal::Held));
     assert_eq!(world.sent().len(), 1);
 }
 
@@ -170,7 +204,7 @@ fn does_not_order_again_while_an_order_may_have_been_taken() {
     // a person settles it in the database: the gateway still waits out the provider's list
     world.account().takes = Takes::It;
     world.later(DAY);
-    assert_eq!(world.ask(&second(&create)), refused(Refusal::Held));
+    assert_eq!(world.ask(&second(&create)), turned_down(Refusal::Held));
     world.later(1);
     assert_eq!(world.ask(&second(&second(&create))), accepted("42"));
 }
@@ -192,7 +226,7 @@ fn counts_a_lost_order_among_the_servers_that_stand() {
     world.account().takes = Takes::Nothing;
     assert_eq!(world.ask(&order(Kind::Create, 1)), Answer::Unknown);
     world.account().takes = Takes::It;
-    assert_eq!(world.ask(&order(Kind::Create, 2)), refused(Refusal::Ceiling));
+    assert_eq!(world.ask(&order(Kind::Create, 2)), turned_down(Refusal::Ceiling));
     world.later(DAY + 1);
     assert_eq!(world.ask(&order(Kind::Create, 3)), accepted("42"));
 }
@@ -216,7 +250,7 @@ fn holds_every_later_order_once_the_provider_gave_another_server_than_was_asked_
     world.account().takes = Takes::Otherwise;
     assert_eq!(world.ask(&order(Kind::Create, 1)), accepted("42"));
     world.account().takes = Takes::It;
-    assert_eq!(world.ask(&order(Kind::Create, 2)), refused(Refusal::Held));
+    assert_eq!(world.ask(&order(Kind::Create, 2)), turned_down(Refusal::Held));
     assert_eq!(world.sent().len(), 1);
     assert!(world.log().contains("not the one that was asked for"));
 }
@@ -230,7 +264,7 @@ fn holds_every_later_order_once_a_lost_order_turns_out_to_be_another_server() {
     world.account().servers[0].region = Some("SIN".to_owned());
     world.account().takes = Takes::It;
     assert_eq!(world.outcome(&create), accepted("42"));
-    assert_eq!(world.ask(&order(Kind::Create, 2)), refused(Refusal::Held));
+    assert_eq!(world.ask(&order(Kind::Create, 2)), turned_down(Refusal::Held));
 }
 
 #[test]
@@ -240,7 +274,7 @@ fn holds_the_next_order_when_the_count_finds_another_server_than_was_asked_for()
     assert_eq!(world.ask(&order(Kind::Create, 1)), Answer::Unknown);
     world.account().servers[0].product = Some("V154".to_owned());
     world.account().takes = Takes::It;
-    assert_eq!(world.ask(&order(Kind::Create, 2)), refused(Refusal::Held));
+    assert_eq!(world.ask(&order(Kind::Create, 2)), turned_down(Refusal::Held));
     assert_eq!(world.sent().len(), 1);
 }
 
@@ -249,9 +283,9 @@ fn holds_every_order_while_a_server_under_our_names_was_not_ordered_here() {
     let world = World::with(&limits(TEN_SERVERS));
     let stranger = server("9", &name(7));
     world.account().servers = vec![server("8", "somebody-elses"), stranger];
-    assert_eq!(world.ask(&order(Kind::Create, 1)), refused(Refusal::Held));
+    assert_eq!(world.ask(&order(Kind::Create, 1)), turned_down(Refusal::Held));
     // it is held against the allocation it names too: nobody asked for it here
-    assert_eq!(world.ask(&order(Kind::Create, 7)), refused(Refusal::Held));
+    assert_eq!(world.ask(&order(Kind::Create, 7)), turned_down(Refusal::Held));
     assert_eq!(world.record(), ["found"]);
     assert!(world.sent().is_empty());
     world.account().servers.pop();
@@ -274,7 +308,7 @@ fn counts_a_server_until_the_day_it_ends_has_passed() {
     assert_eq!(world.ask(&order(Kind::Create, 1)), accepted("42"));
     world.account().servers[0].ends_on = Some(day("2026-12-31"));
     world.later(DAY);
-    assert_eq!(world.ask(&order(Kind::Create, 2)), refused(Refusal::Ceiling));
+    assert_eq!(world.ask(&order(Kind::Create, 2)), turned_down(Refusal::Ceiling));
     world.later(DAY);
     assert_eq!(world.ask(&order(Kind::Create, 3)), accepted("43"));
 }
@@ -284,7 +318,7 @@ fn counts_a_server_the_list_leaves_out_until_the_provider_has_it_no_more() {
     let world = World::new();
     assert_eq!(world.ask(&order(Kind::Create, 1)), accepted("42"));
     world.account().unlisted = vec!["42".to_owned()];
-    assert_eq!(world.ask(&order(Kind::Create, 2)), refused(Refusal::Ceiling));
+    assert_eq!(world.ask(&order(Kind::Create, 2)), turned_down(Refusal::Ceiling));
     world.account().servers.clear();
     assert_eq!(world.ask(&order(Kind::Create, 3)), accepted("43"));
 }
@@ -295,9 +329,9 @@ fn sends_nothing_while_the_provider_cannot_be_read() {
     world.account().down = vec!["servers"];
     assert_eq!(
         world.ask(&order(Kind::Create, 1)),
-        refused(Refusal::ProviderUnreachable)
+        turned_down(Refusal::ProviderUnreachable)
     );
-    assert_eq!(world.settled(&order(Kind::Create, 1)), Some(Settled::Refused));
+    assert!(!world.has_receipt(&order(Kind::Create, 1)));
 
     world.account().down.clear();
     assert_eq!(world.ask(&order(Kind::Create, 2)), accepted("42"));
@@ -305,7 +339,7 @@ fn sends_nothing_while_the_provider_cannot_be_read() {
     world.account().down = vec!["server"];
     assert_eq!(
         world.ask(&order(Kind::Create, 3)),
-        refused(Refusal::ProviderUnreachable)
+        turned_down(Refusal::ProviderUnreachable)
     );
     assert_eq!(world.sent().len(), 1);
 }
@@ -314,11 +348,13 @@ fn sends_nothing_while_the_provider_cannot_be_read() {
 fn sends_nothing_its_record_does_not_hold_and_asks_for_no_receipt_after_that() {
     let world = World::new();
     world.disk().room = Some(0);
-    assert_eq!(world.ask(&order(Kind::Create, 1)), refused(Refusal::Unrecorded));
+    // the line may have reached the disk, so this attempt's number is never used again
+    assert_eq!(world.ask(&order(Kind::Create, 1)), Answer::Refused);
+    assert_eq!(world.settled(&order(Kind::Create, 1)), Some(Settled::Refused));
     assert!(world.sent().is_empty() && world.gate.is_stopped());
     world.disk().room = None;
     world.books().calls.clear();
-    assert_eq!(world.ask(&order(Kind::Create, 2)), refused(Refusal::Unrecorded));
+    assert_eq!(world.ask(&order(Kind::Create, 2)), turned_down(Refusal::Unrecorded));
     assert!(world.books().calls.is_empty());
 }
 
@@ -330,7 +366,7 @@ fn says_an_order_was_taken_though_that_line_could_not_be_kept() {
     world.disk().room = None;
     world.start_again();
     // the order's own line is there, and the count finds its server
-    assert_eq!(world.ask(&order(Kind::Create, 2)), refused(Refusal::Ceiling));
+    assert_eq!(world.ask(&order(Kind::Create, 2)), turned_down(Refusal::Ceiling));
     assert_eq!(world.record(), ["sent", "accepted"]);
 }
 
@@ -338,7 +374,7 @@ fn says_an_order_was_taken_though_that_line_could_not_be_kept() {
 fn sends_nothing_for_a_host_the_database_does_not_open() {
     let world = World::new();
     world.books().host = HostOpened::No(Refusal::Stale);
-    assert_eq!(world.ask(&order(Kind::Create, 1)), refused(Refusal::Stale));
+    assert_eq!(world.ask(&order(Kind::Create, 1)), turned_down(Refusal::Stale));
     world.books().down = vec!["open_host"];
     assert_eq!(world.ask(&order(Kind::Create, 2)), Answer::Unknown);
     assert!(world.sent().is_empty() && world.record().is_empty());
@@ -347,7 +383,7 @@ fn sends_nothing_for_a_host_the_database_does_not_open() {
 #[test]
 fn says_what_the_database_says_of_a_command_that_may_not_leave() {
     let world = World::new();
-    assert_eq!(world.send(&order(Kind::Create, 1)), refused(Refusal::Unreserved));
+    assert_eq!(world.send(&order(Kind::Create, 1)), turned_down(Refusal::Unreserved));
     world.reserve(&order(Kind::Create, 1));
     let whys = [
         Refusal::Stale,
@@ -358,7 +394,7 @@ fn says_what_the_database_says_of_a_command_that_may_not_leave() {
     ];
     for why in whys {
         world.books().dispatch = Some(Dispatch::No(why));
-        assert_eq!(world.send(&order(Kind::Create, 1)), refused(why));
+        assert_eq!(world.send(&order(Kind::Create, 1)), turned_down(why));
     }
     world.books().dispatch = Some(Dispatch::Repeat);
     assert_eq!(world.send(&order(Kind::Create, 1)), Answer::Unknown);
@@ -378,7 +414,7 @@ fn never_orders_for_a_command_that_ends_or_wipes() {
         provider: "contabo".to_owned(),
         on: On::Terms(terms()),
     });
-    assert_eq!(world.send(&end), refused(Refusal::Unwanted));
+    assert_eq!(world.send(&end), turned_down(Refusal::Unwanted));
     assert!(world.sent().is_empty());
 }
 
@@ -399,8 +435,8 @@ fn says_the_provider_refused_and_keeps_its_words_without_the_token() {
     let world = World::new();
     let create = order(Kind::Create, 1);
     world.account().takes = Takes::Not;
-    assert_eq!(world.ask(&create), refused(Refusal::ProviderRefused));
-    assert_eq!(world.outcome(&create), refused(Refusal::ProviderRefused));
+    assert_eq!(world.ask(&create), Answer::Refused);
+    assert_eq!(world.outcome(&create), Answer::Refused);
     let kept = String::from_utf8(world.disk().bytes.clone()).unwrap();
     for told in [world.log(), kept] {
         assert!(told.contains("refused [hidden]") && !told.contains(TOKEN), "{told}");

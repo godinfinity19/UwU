@@ -24,9 +24,10 @@ describe('the owner’s check after 0061, who may order a server and how much (A
   const COUNTED = 'orders are counted one at a time, and none without limits'
   const WANTED = 'nothing is sent that is not wanted, held or never ordered'
   const SETTLED = 'Rust Ops writes of a command only what its receipt says'
+  const BACK = 'a command that never left gives its attempt back'
   const TOLD = 'a wish that waits or is not done is told to a person once'
   const DOORS = 'each door runs as its owner, for its own callers alone'
-  const COLUMNS = [LIMITS, TERMS, FOLLOWS, RECEIPT, ONE_OWNER, COUNTED, WANTED, SETTLED, TOLD, DOORS]
+  const COLUMNS = [LIMITS, TERMS, FOLLOWS, RECEIPT, ONE_OWNER, COUNTED, WANTED, SETTLED, BACK, TOLD, DOORS]
   const missing = (...wrong: string[]): Verdict => Object.fromEntries(COLUMNS.map((column) => [column, !wrong.includes(column)]))
   // From the start of a line: the undo in its header holds the bodies it replaced.
   const without = (name: string, text: string, by = ''): string => {
@@ -60,13 +61,18 @@ describe('the owner’s check after 0061, who may order a server and how much (A
     [without('ops_within_limits', 'today, kept), false)', 'today, kept), true)'), [COUNTED]],
     [without('ops_within_limits', ' and kept.cents + p_monthly_cents <= l.monthly_cents'), [COUNTED]],
     [without('ops_within_limits', 'today.every < l.wipes_a_day', 'true'), [COUNTED]],
+    [without('ops_within_limits', ' and today.theirs < l.ends_a_day_each'), [COUNTED]],
+    [without('ops_within_limits', "count(*) filter (where d.answer is distinct from 'refused')", 'count(*)'), [COUNTED]],
     [without('ops_dispatch_once', ' or v_wish.product is null'), [WANTED]],
     [without('ops_dispatch_once', "v_wish.desired is distinct from 'ended'", 'false'), [WANTED]],
     [without('ops_dispatch_once', ' and not v_wish.though_handed'), [WANTED]],
     [without('ops_dispatch_once', "interval '24 hours'", "interval '90 days'"), [WANTED]],
     [without('ops_dispatch_once', 'v_order.provider_ref is null', 'false'), [WANTED]],
     [without('ops_settle', 'p_provider_ref is distinct from v_sent.provider_ref', 'false'), [SETTLED]],
-    [without('ops_settle', "v_sent.answer is distinct from 'refused'", 'false'), [SETTLED]],
+    [without('ops_settle', 'v_sent.answer is distinct from p_outcome', 'false'), [SETTLED]],
+    [without('ops_settle', 'if v_left then', 'if false then'), [BACK]],
+    [without('ops_dispatch_back', ' and d.answer is null'), [BACK]],
+    ['alter table public.ops_intents disable trigger trg_ops_server_undrawn', [BACK]],
     [without('ops_desire_waits', ' and d.waits_for is distinct from p_for'), [TOLD]],
     [without('ops_desires_undone', 'd.told_at is null', 'true'), [TOLD]],
     [without('ops_desires_undone', 'then not o.ordered', 'then false'), [TOLD]],

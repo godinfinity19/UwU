@@ -97,21 +97,22 @@ impl Admin {
         )
     }
 
-    /// The provider took the command under `reference`: its receipt says so, as the program that sends commands writes
-    /// it (migration 0061), with the day a cancelled server ends on.
-    pub fn taken(&self, intent: u64, reference: &ProviderRef) {
+    /// The provider answered the command, taking it under a reference or refusing it: its receipt says so, as the
+    /// program that sends commands writes it (migration 0061), with the day a cancelled server ends on.
+    pub fn answered(&self, intent: u64, taken_as: Option<&ProviderRef>) {
         let intent = i64::try_from(intent).unwrap_or_else(|_| panic!("intent {intent}"));
         self.run(
             "insert into public.ops_dispatches
                (intent_id, org_id, kind, provider, product, region, monthly_cents, payment,
                 answer, provider_ref, ends_on, answered_at)
              select i.id, i.org_id, i.kind, o.provider, o.product, o.region, o.cents, o.payment,
-                    'accepted', $2::text, case i.kind when 'cancel' then current_date + 30 end, now()
+                    case when $2::text is null then 'refused' else 'accepted' end, $2::text,
+                    case when $2::text is not null and i.kind = 'cancel' then current_date + 30 end, now()
                from public.ops_intents i
                left join (values ('create', 'contabo', 'V153', 'EU', 600, 'payment-journal'))
                  o (kind, provider, product, region, cents, payment) on o.kind = i.kind
               where i.id = $1",
-            &[&intent, &reference.0],
+            &[&intent, &taken_as.map(|reference| &reference.0)],
         );
     }
 

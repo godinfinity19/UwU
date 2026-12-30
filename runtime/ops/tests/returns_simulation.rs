@@ -54,7 +54,7 @@ const ARRIVES_LATE: u32 = 120;
 const ANSWER_LOST: u32 = 80;
 const SLOW: u32 = 40;
 /// In a thousand commands the door passes on: refused by the provider, and lost between the two before anything moved.
-const REFUSED: u32 = 550;
+const REFUSED: u32 = 750;
 const LOST_BEYOND: u32 = 60;
 const UNREACHABLE: u32 = 100;
 /// In a thousand reinstalls taken, one whose record shows up later.
@@ -162,7 +162,7 @@ impl Door {
         let stands = at.generation == command.generation && at.stage == Stage::RestoreApproved;
         if !stands || self.open(command) != Some((false, true)) {
             self.seen.receipts_refused += 1;
-            return Answer::Refused;
+            return Answer::TurnedDown("stale".into());
         }
         self.receipts.push(command.clone());
         if self.chance(REFUSED) {
@@ -284,7 +284,7 @@ impl Provider for Wire {
         }
         if !door.receipts.contains(reinstall) {
             door.seen.never_sent += 1;
-            return Ok(Answer::Refused);
+            return Ok(Answer::TurnedDown("never-sent".into()));
         }
         let now = door.clock.now_ms();
         if door

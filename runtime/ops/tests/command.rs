@@ -145,6 +145,10 @@ fn accepted(reference: &str) -> Answer {
     Answer::Accepted(ProviderRef(reference.to_owned()))
 }
 
+fn turned_down(why: &str) -> Answer {
+    Answer::TurnedDown(why.to_owned())
+}
+
 /// The request the provider sent is the fixture's, byte for byte: its path, body, moment and Ed25519 signature.
 fn assert_sent(seen: &[Seen], case: &Value) {
     let [request] = seen else {
@@ -198,7 +202,9 @@ fn every_order_answer_the_door_gives_is_read() {
     for (name, body) in answers("order", "valid") {
         let expected = match name.as_str() {
             "accepted" => accepted("9002"),
-            "refused" | "refused-never-sent" | "refused-provider-refused" => Answer::Refused,
+            "refused" => Answer::Refused,
+            "turned-down" => turned_down("ceiling"),
+            "turned-down-never-sent" => turned_down("never-sent"),
             // the door may have ordered: what happened is a correlated lookup's or a person's to say
             "unknown" => Answer::Lost,
             other => panic!("an order answer this test does not know: {other}"),
@@ -232,13 +238,14 @@ fn what_became_of_each_command_is_asked_with_the_fixture_signed() {
 }
 
 #[test]
-fn a_command_is_settled_as_refused_only_when_it_never_left_or_the_provider_refused_it() {
+fn what_became_of_a_command_is_read_from_the_answers_that_say_it() {
     for (name, body) in answers("order", "valid") {
         let expected = match name.as_str() {
             "accepted" => Ok(accepted("9002")),
-            "refused-never-sent" | "refused-provider-refused" => Ok(Answer::Refused),
-            // a reason that is about neither says nothing of what became of the command
-            "refused" => Err(Unreachable),
+            "refused" => Ok(Answer::Refused),
+            "turned-down-never-sent" => Ok(turned_down("never-sent")),
+            // any other reason is of the question, and says nothing of what became of the command
+            "turned-down" => Err(Unreachable),
             "unknown" => Ok(Answer::Lost),
             other => panic!("an order answer this test does not know: {other}"),
         };
@@ -251,7 +258,7 @@ fn a_command_is_settled_as_refused_only_when_it_never_left_or_the_provider_refus
 
 #[test]
 fn an_ask_that_was_not_answered_settles_nothing() {
-    let never_sent = r#"{"v":1,"answer":"refused","why":"never-sent"}"#;
+    let never_sent = r#"{"v":1,"answer":"turned-down","why":"never-sent"}"#;
     for status in [201, 301, 307, 400, 401, 404, 429, 500, 502, 503] {
         assert_eq!(outcome_answered(status, never_sent), Err(Unreachable), "{status}");
     }
@@ -311,10 +318,11 @@ fn a_lookup_answer_the_door_never_gives_is_unreachable() {
 }
 
 #[test]
-fn an_order_turned_away_before_the_door_acts_is_refused() {
+fn an_order_turned_away_before_the_door_acts_is_turned_down() {
     // a redirect, or a 4xx: the door answers those before the receipt (`0035`), and an edge before the Worker
     for status in [301, 307, 400, 401, 404, 411, 413, 429] {
-        assert_eq!(order_answered(status, ""), Answer::Refused, "{status}");
+        let why = format!("http-{status}");
+        assert_eq!(order_answered(status, ""), turned_down(&why), "{status}");
     }
 }
 
@@ -343,7 +351,7 @@ fn a_redirect_is_not_followed() {
     let answer = order_at(&door.origin());
 
     assert_eq!(door.finish().len(), 1, "the redirect was followed");
-    assert_eq!(answer, Answer::Refused);
+    assert_eq!(answer, turned_down("http-307"));
 }
 
 /// A connection kept from an earlier command may be one the door has since closed; an order written on it would fail
@@ -385,8 +393,8 @@ fn a_lookup_the_door_read_and_never_answered_is_unreachable() {
 }
 
 #[test]
-fn an_order_no_door_could_take_is_refused() {
-    assert_eq!(order_at(&closed_origin()), Answer::Refused);
+fn an_order_no_door_could_take_is_turned_down() {
+    assert_eq!(order_at(&closed_origin()), turned_down("not-reached"));
 }
 
 #[test]
@@ -395,14 +403,14 @@ fn a_lookup_no_door_could_take_is_unreachable() {
 }
 
 #[test]
-fn an_order_whose_connection_never_opens_is_refused_at_the_connect_limit() {
+fn an_order_whose_connection_never_opens_is_turned_down_at_the_connect_limit() {
     let port = unopened();
     let started = Instant::now();
 
     let answer = order_at(&port.origin());
 
     let waited = started.elapsed();
-    assert_eq!(answer, Answer::Refused);
+    assert_eq!(answer, turned_down("not-reached"));
     assert!(
         waited >= CONNECT_LIMIT - EARLY && waited < CONNECT_LIMIT + LATE,
         "gave up after {waited:?}"
@@ -439,7 +447,7 @@ fn an_answer_past_16_kib_is_lost_unread() {
 }
 
 #[test]
-fn an_order_whose_tls_handshake_fails_is_refused() {
+fn an_order_whose_tls_handshake_fails_is_turned_down() {
     // also proves the TLS settings: ureq panics on an https request without native-tls named or its roots chosen
     let door = door(vec![Reply::NotTls]);
     let origin = format!("https://localhost:{}", door.port);
@@ -447,7 +455,7 @@ fn an_order_whose_tls_handshake_fails_is_refused() {
     let answer = order_at(&origin);
 
     door.finish();
-    assert_eq!(answer, Answer::Refused);
+    assert_eq!(answer, turned_down("not-reached"));
 }
 
 #[test]

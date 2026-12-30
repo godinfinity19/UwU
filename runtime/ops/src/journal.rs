@@ -64,16 +64,19 @@ pub enum Settle {
     /// The provider took it, under the id its receipt carries: the server it ordered, ends or reinstalls.
     Accepted(ProviderRef),
     Refused,
+    /// The command never left, so nothing is kept of the attempt: its number is free to be reserved again.
+    TurnedDown,
     Unknown,
 }
 
 impl Settle {
-    /// Where the attempt stands once this is written.
-    pub(crate) fn state(&self) -> AttemptState {
+    /// Where the attempt stands once this is written; None for one that is given back.
+    pub(crate) fn state(&self) -> Option<AttemptState> {
         match self {
-            Settle::Accepted(_) => AttemptState::Accepted,
-            Settle::Refused => AttemptState::Refused,
-            Settle::Unknown => AttemptState::Unknown,
+            Settle::Accepted(_) => Some(AttemptState::Accepted),
+            Settle::Refused => Some(AttemptState::Refused),
+            Settle::TurnedDown => None,
+            Settle::Unknown => Some(AttemptState::Unknown),
         }
     }
 }

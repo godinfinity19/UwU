@@ -33,8 +33,8 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
             Ok(document) => document,
             Err(answer) => return answer,
         };
-        if let Err(why) = self.write(self.leaves(server)) {
-            return self.turned_down(why);
+        if self.write(self.leaves(server)).is_err() {
+            return self.unkept();
         }
         let wiped = self.gate.provider.wipe(&Wipe {
             server,

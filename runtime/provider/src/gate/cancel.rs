@@ -25,8 +25,8 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         if !self.has_room_today(self.gate.limits.ends_a_day) {
             return self.turned_down(Refusal::Ceiling);
         }
-        if let Err(why) = self.write(self.leaves(server)) {
-            return self.turned_down(why);
+        if self.write(self.leaves(server)).is_err() {
+            return self.unkept();
         }
         match self.gate.provider.cancel(server) {
             Ok(on) => self.done(server.to_owned(), true, Some(on)),

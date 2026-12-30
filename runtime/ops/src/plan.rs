@@ -12,7 +12,8 @@ use crate::state::{
     AllocationId, CommandKind, Desired, DesiredState, Generation, Intent, Observed, Outcome, Pending, ServerStatus,
 };
 
-/// How often a refused command is tried, and how long the planner waits between tries and for a command to show.
+/// How often a command its provider refuses is tried, and how long the planner waits between tries and for a command to
+/// show. One turned down before it left spends no try: it is asked for again while the wish stands (`runner`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Policy {
     pub max_attempts: u32,

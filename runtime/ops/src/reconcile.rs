@@ -41,6 +41,8 @@ pub enum Step {
     Occupied { until: At<OnController> },
     /// What became of a command an earlier step left open was asked and written.
     Settled { intent: Intent, outcome: Outcome },
+    /// A command an earlier step left open never left, and its attempt was given back.
+    GivenBack { intent: Intent },
     /// Nothing to send: converged, a wait, a review or a stale desired state.
     Planned(Decision),
     /// The journal gave the attempt to no one here.
@@ -53,6 +55,20 @@ pub enum Step {
 }
 
 impl Step {
+    /// Whether the step gave its attempt back: the command never left, and is asked for again later under the same
+    /// number, however often it is turned down.
+    pub(crate) fn gave_back(&self) -> bool {
+        matches!(
+            self,
+            Step::GivenBack { .. }
+                | Step::Sent {
+                    answer: Answer::TurnedDown(_),
+                    written: Written::Yes,
+                    ..
+                }
+        )
+    }
+
     /// Whether the journal or the door did not answer, which says nothing of the server.
     pub(crate) fn is_fault(&self) -> bool {
         matches!(
@@ -132,9 +148,17 @@ pub(crate) fn settle_open<J: Journal, P: Provider>(
         Ok(None) => return occupied,
         Err(fault) => return Step::JournalDown(fault),
     };
-    let (settle, outcome) = match provider.outcome(&open.intent) {
-        Ok(Answer::Accepted(reference)) => (Settle::Accepted(reference), Outcome::Accepted),
-        Ok(Answer::Refused) => (Settle::Refused, Outcome::Refused),
+    let settled = |outcome| Step::Settled {
+        intent: open.intent.clone(),
+        outcome,
+    };
+    let (settle, step) = match provider.outcome(&open.intent) {
+        Ok(Answer::Accepted(reference)) => (Settle::Accepted(reference), settled(Outcome::Accepted)),
+        Ok(Answer::Refused) => (Settle::Refused, settled(Outcome::Refused)),
+        Ok(Answer::TurnedDown(_)) => {
+            let intent = open.intent.clone();
+            (Settle::TurnedDown, Step::GivenBack { intent })
+        }
         Ok(Answer::Lost) => return Step::Planned(still_unknown(open.intent.kind, last, lease_ms, &me.policy, now)),
         Err(_) => {
             return Step::ProviderDown {
@@ -143,10 +167,7 @@ pub(crate) fn settle_open<J: Journal, P: Provider>(
         }
     };
     match journal.settle(ticket, settle) {
-        Ok(true) => Step::Settled {
-            intent: open.intent.clone(),
-            outcome,
-        },
+        Ok(true) => step,
         Ok(false) => occupied,
         Err(fault) => Step::JournalDown(fault),
     }
@@ -197,6 +218,7 @@ pub(crate) fn send<J: Journal, P: Provider>(
     let outcome = match &answer {
         Answer::Accepted(reference) => Settle::Accepted(reference.clone()),
         Answer::Refused => Settle::Refused,
+        Answer::TurnedDown(_) => Settle::TurnedDown,
         Answer::Lost => Settle::Unknown,
     };
     let written = match journal.settle(ticket, outcome) {

@@ -265,6 +265,7 @@ describe('who holds the journal', () => {
       'ops_desires_end_follows',
       'ops_desires_undone',
       'ops_dispatch_answer',
+      'ops_dispatch_back',
       'ops_dispatch_found',
       'ops_dispatch_once',
       'ops_dispatches_of',

@@ -112,14 +112,14 @@ fn writes_the_answers_rust_ops_reads() {
         text(case, "body").to_owned()
     };
     assert_eq!(Answer::Accepted("9002".to_owned()).body(), written("accepted", "order"));
-    assert_eq!(Answer::Refused(Refusal::Stale).body(), written("refused", "order"));
+    assert_eq!(Answer::Refused.body(), written("refused", "order"));
     assert_eq!(
-        Answer::Refused(Refusal::NeverSent).body(),
-        written("refused-never-sent", "order")
+        Answer::TurnedDown(Refusal::Ceiling).body(),
+        written("turned-down", "order")
     );
     assert_eq!(
-        Answer::Refused(Refusal::ProviderRefused).body(),
-        written("refused-provider-refused", "order")
+        Answer::TurnedDown(Refusal::NeverSent).body(),
+        written("turned-down-never-sent", "order")
     );
     assert_eq!(Answer::Unknown.body(), written("unknown", "order"));
 

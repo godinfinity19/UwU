@@ -15,8 +15,10 @@
 --     writes on it what the provider answered (`ops_dispatch_answer`).
 --
 -- `ops_settle` then writes in the journal what the receipt says and nothing else: accepted is an order the provider
--- took, under its own reference, and refused is one that never left or that it turned down. One server at a provider
--- is one allocation's. An answer that was lost is settled by what the provider shows, or by a person who looked
+-- took, under its own reference, and refused is one that it turned down. A command turned down before it left, for a full
+-- limit or a stage it did not suit, used no attempt: its sender hands the receipt back (`ops_dispatch_back`), Rust Ops
+-- gives the attempt back (`turned_down`), and it is asked again while it is wanted. One server at a provider is one
+-- allocation's. An answer that was lost is settled by what the provider shows, or by a person who looked
 -- (`ops_dispatch_found`), whose word and reason are kept.
 --
 -- A wish to end a server is about its contract, not about who manages it: it moves on with the server's generation.
@@ -31,10 +33,27 @@
 --   begin;
 --   set local lock_timeout = '5s';
 --   drop trigger ops_desires_end_follows on public.ops_allocations;
+--   drop trigger trg_ops_server_undrawn on public.ops_intents;
+--   create or replace function public.ops_server_drawn() returns trigger
+--   language plpgsql
+--   security definer
+--   set search_path = ''
+--   set lock_timeout = '2s'
+--   as $$
+--   begin
+--     begin
+--       perform public.ops_server_draw(new.server_id);
+--     exception when others then
+--       raise warning 'server %: its row was not drawn from the journal: % (%)', new.server_id, sqlerrm, sqlstate;
+--     end;
+--     return null;
+--   end
+--   $$;
 --   drop function public.ops_desires_undone(integer), public.ops_desire_waits(uuid, bigint, text),
 --     public.ops_desires_end_follows(), public.ops_dispatch_found(bigint, text, text, date, uuid, text),
 --     public.ops_server_address(uuid, inet), public.ops_dispatches_of(uuid),
---     public.ops_dispatch_answer(bigint, text, text, date), public.ops_dispatch_once(uuid, bigint, text, integer),
+--     public.ops_dispatch_back(bigint), public.ops_dispatch_answer(bigint, text, text, date),
+--     public.ops_dispatch_once(uuid, bigint, text, integer),
 --     public.ops_within_limits(text, uuid, integer),
 --     public.ops_desire(uuid, uuid, bigint, text, text, text, text, integer, text, boolean);
 --   drop table public.ops_limits;
@@ -296,6 +315,7 @@ create table if not exists public.ops_limits (
   orders_a_day       integer not null check (orders_a_day >= 0),
   orders_a_day_each  integer not null check (orders_a_day_each >= 0),
   ends_a_day         integer not null check (ends_a_day >= 0),
+  ends_a_day_each    integer not null check (ends_a_day_each >= 0),
   wipes_a_day        integer not null check (wipes_a_day >= 0),
   written_at         timestamptz not null default now()
 );
@@ -303,7 +323,9 @@ create table if not exists public.ops_limits (
 comment on table public.ops_limits is
   'The most the company buys, ends and wipes at its hosting providers. One row, its owner''s; without it nothing is sent.';
 comment on column public.ops_limits.monthly_cents is 'What every server together may cost a month, in euro cents.';
-comment on column public.ops_limits.orders_a_day_each is 'Orders for one organization within 24 hours.';
+comment on column public.ops_limits.orders_a_day_each is
+  'Orders for one organization within 24 hours, with those its provider refused, which leave everyone else''s day.';
+comment on column public.ops_limits.ends_a_day_each is 'Ends for one organization within 24 hours, counted the same way.';
 
 alter table public.ops_limits enable row level security;
 revoke all on public.ops_limits from public, anon, authenticated, service_role, uwu_ops, uwu_provider;
@@ -467,15 +489,17 @@ end
 $$;
 
 -- Whether one more command of `p_kind` stays within what the owner of the limits wrote. A command counts from its
--- receipt, whatever its answer. What is kept and paid for is every server ordered, but one the provider turned down and
--- one whose last day, as the provider named it, is over.
+-- receipt until its provider refuses it, and in its own organization's day after that too: what is refused to one of
+-- them, again and again, takes nothing from another. What is kept and paid for is every server ordered, but one the
+-- provider turned down and one whose last day, as the provider named it, is over.
 create or replace function public.ops_within_limits(p_kind text, p_org uuid, p_monthly_cents integer) returns boolean
 language sql
 stable
 set search_path = ''
 as $$
   with today as (
-    select count(*) as every, count(*) filter (where d.org_id = p_org) as theirs
+    select count(*) filter (where d.answer is distinct from 'refused') as every,
+           count(*) filter (where d.org_id = p_org) as theirs
       from public.ops_dispatches d
      where d.kind = p_kind and d.dispatched_at > now() - interval '24 hours'
   ), kept as (
@@ -491,7 +515,7 @@ as $$
     select case p_kind
              when 'create' then today.every < l.orders_a_day and today.theirs < l.orders_a_day_each
                                 and kept.servers < l.servers and kept.cents + p_monthly_cents <= l.monthly_cents
-             when 'cancel' then today.every < l.ends_a_day
+             when 'cancel' then today.every < l.ends_a_day and today.theirs < l.ends_a_day_each
              when 'reinstall' then today.every < l.wipes_a_day
            end
       from public.ops_limits l, today, kept), false);
@@ -515,6 +539,19 @@ begin
   return exists (
     select 1 from public.ops_dispatches d
      where d.intent_id = p_intent and d.answer = p_answer and d.provider_ref is not distinct from p_reference);
+end
+$$;
+
+-- Takes back the receipt of a command that did not leave after all: true once there is none. One that was answered
+-- stands, for its provider heard it.
+create or replace function public.ops_dispatch_back(p_intent bigint) returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from public.ops_dispatches d where d.intent_id = p_intent and d.answer is null;
+  return not exists (select 1 from public.ops_dispatches d where d.intent_id = p_intent);
 end
 $$;
 
@@ -594,6 +631,8 @@ end
 $$;
 
 -- 0033's door, held to the receipt: Rust Ops writes that a command was accepted or refused only as its sender heard it.
+-- `turned_down` is a command that never left: with no receipt its attempt was not used, so its row goes, and the same
+-- attempt may be reserved again.
 create or replace function public.ops_settle(p_intent bigint, p_claim bigint, p_outcome text, p_provider_ref text)
 returns boolean
 language plpgsql
@@ -604,15 +643,28 @@ declare
   v_server uuid;
   v_kind text;
   v_sent record;
+  v_left boolean;
 begin
-  if p_outcome is null or p_outcome not in ('accepted', 'refused', 'unknown') then
-    raise exception 'an outcome is accepted, refused or unknown, not %', p_outcome using errcode = 'invalid_parameter_value';
+  if p_outcome is null or p_outcome not in ('accepted', 'refused', 'unknown', 'turned_down') then
+    raise exception 'an outcome is accepted, refused, unknown or turned_down, not %', p_outcome
+      using errcode = 'invalid_parameter_value';
   end if;
   select i.server_id, i.kind into v_server, v_kind from public.ops_intents i where i.id = p_intent;
   if not found then
     return false;
   end if;
   perform 1 from public.ops_allocations a where a.server_id = v_server for no key update;
+  select d.answer, d.provider_ref into v_sent from public.ops_dispatches d where d.intent_id = p_intent;
+  v_left := found;
+  if p_outcome = 'turned_down' then
+    if v_left then
+      raise exception 'command % (%) has a receipt: it was not turned down before it left', p_intent, v_kind
+        using errcode = 'check_violation';
+    end if;
+    delete from public.ops_intents i
+     where i.id = p_intent and i.claim_version = p_claim and i.leased_until > now() and i.outcome in ('reserved', 'unknown');
+    return found;
+  end if;
   update public.ops_intents i
      set outcome = p_outcome,
          provider_ref = coalesce(p_provider_ref, i.provider_ref),
@@ -624,16 +676,38 @@ begin
   if not found then
     return false;
   end if;
-  select d.answer, d.provider_ref into v_sent from public.ops_dispatches d where d.intent_id = p_intent;
-  if (p_outcome = 'accepted' and (v_sent.answer is distinct from 'accepted'
-                                  or p_provider_ref is distinct from v_sent.provider_ref))
-     or (p_outcome = 'refused' and found and v_sent.answer is distinct from 'refused') then
+  if p_outcome in ('accepted', 'refused') and (v_sent.answer is distinct from p_outcome
+                                               or (p_outcome = 'accepted' and p_provider_ref is distinct from v_sent.provider_ref)) then
     raise exception 'the receipt of command % (%) does not say it was % under this reference', p_intent, v_kind, p_outcome
       using errcode = 'check_violation';
   end if;
   return true;
 end
 $$;
+
+-- An attempt given back is a word of the journal like any other, so the server's row is drawn after it (0057).
+create or replace function public.ops_server_drawn() returns trigger
+language plpgsql
+security definer
+set search_path = ''
+set lock_timeout = '2s'
+as $$
+declare
+  v_server uuid := case tg_op when 'DELETE' then old.server_id else new.server_id end;
+begin
+  begin
+    perform public.ops_server_draw(v_server);
+  exception when others then
+    raise warning 'server %: its row was not drawn from the journal: % (%)', v_server, sqlerrm, sqlstate;
+  end;
+  return null;
+end
+$$;
+
+drop trigger if exists trg_ops_server_undrawn on public.ops_intents;
+create trigger trg_ops_server_undrawn
+  after delete on public.ops_intents
+  for each row execute function public.ops_server_drawn();
 
 -- ── what a person is needed for ────────────────────────────────────────
 
@@ -711,6 +785,7 @@ revoke execute on function
   public.ops_within_limits(text, uuid, integer),
   public.ops_dispatch_once(uuid, bigint, text, integer),
   public.ops_dispatch_answer(bigint, text, text, date),
+  public.ops_dispatch_back(bigint),
   public.ops_dispatches_of(uuid),
   public.ops_server_address(uuid, inet),
   public.ops_dispatch_found(bigint, text, text, date, uuid, text),
@@ -725,6 +800,7 @@ grant execute on function public.ops_desires_undone(integer) to service_role;
 grant execute on function
   public.ops_dispatch_once(uuid, bigint, text, integer),
   public.ops_dispatch_answer(bigint, text, text, date),
+  public.ops_dispatch_back(bigint),
   public.ops_dispatches_of(uuid),
   public.ops_server_address(uuid, inet),
   public.ops_agent_open(uuid, bigint, integer),

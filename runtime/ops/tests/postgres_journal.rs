@@ -160,8 +160,8 @@ where
         At::from_ms(u64::try_from(now).unwrap_or(0))
     }
 
-    fn taken(&mut self, ticket: Ticket, reference: &ProviderRef) {
-        self.admin.taken(ticket.intent_id, reference);
+    fn answered(&mut self, ticket: Ticket, taken_as: Option<&ProviderRef>) {
+        self.admin.answered(ticket.intent_id, taken_as);
     }
 }
 
@@ -216,16 +216,18 @@ fn settles_only_as_the_commands_receipt_says() {
     let refused = |answer: Result<bool, JournalFault>| matches!(answer, Err(JournalFault::Refused(_)));
 
     let before_it_was_sent = pg.journal().settle(ticket, Settle::Accepted(reference.clone()));
-    pg.taken(ticket, &reference);
+    pg.answered(ticket, Some(&reference));
     let under_another = pg
         .journal()
         .settle(ticket, Settle::Accepted(ProviderRef("another".into())));
     let as_refused = pg.journal().settle(ticket, Settle::Refused);
+    let as_never_sent = pg.journal().settle(ticket, Settle::TurnedDown);
     let as_it_says = pg.journal().settle(ticket, Settle::Accepted(reference));
 
     assert!(refused(before_it_was_sent), "accepted before it was sent");
     assert!(refused(under_another), "accepted under another reference");
     assert!(refused(as_refused), "refused though it was taken");
+    assert!(refused(as_never_sent), "given back though it left");
     assert_eq!(as_it_says, Ok(true));
 }
 
@@ -326,8 +328,8 @@ impl AuthoritiesBench for PgServers {
         }
     }
 
-    fn taken(&mut self, ticket: Ticket, reference: &ProviderRef) {
-        self.admin.taken(ticket.intent_id, reference);
+    fn answered(&mut self, ticket: Ticket, taken_as: Option<&ProviderRef>) {
+        self.admin.answered(ticket.intent_id, taken_as);
     }
 }
 

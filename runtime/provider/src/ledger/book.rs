@@ -102,6 +102,8 @@ pub struct Standing {
 /// A command that left, and what is known of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sent {
+    /// When it left, in milliseconds since 1970.
+    pub at: u64,
     /// The server it was to end or wipe.
     pub server: Option<String>,
     /// The terms it ordered on.
@@ -132,18 +134,12 @@ impl Standing {
     }
 }
 
-struct Sending {
-    at: u64,
-    kind: Kind,
-}
-
 #[derive(Default)]
 pub struct Book {
     lines: u64,
     last: Option<String>,
     opened_at: u64,
     last_at: u64,
-    sendings: Vec<Sending>,
     sent: HashMap<Order, Sent>,
     servers: Vec<Standing>,
 }
@@ -167,12 +163,13 @@ impl Book {
         self.sent.get(order)
     }
 
-    /// The commands of `kind` that left in the twenty-four hours before `now_ms`, whatever they were answered.
-    pub fn sent_in_a_day(&self, kind: Kind, now_ms: u64) -> usize {
+    /// The commands of `kind` that left in the twenty-four hours before `now_ms`, but for those the provider refused: a
+    /// day's limit is of what happened or may have.
+    pub fn left_in_a_day(&self, kind: Kind, now_ms: u64) -> usize {
         let since = self.now(now_ms).saturating_sub(DAY_MS);
-        self.sendings
+        self.sent
             .iter()
-            .filter(|sending| sending.kind == kind && sending.at > since)
+            .filter(|(order, sent)| order.kind == kind && sent.at > since && sent.fate != Fate::Refused)
             .count()
     }
 
@@ -226,12 +223,16 @@ impl Book {
                 as_asked,
             } => self.found(at, allocation, server, terms, as_asked),
             Entry::Sent { order, server, terms } => {
-                self.sendings.push(Sending { at, kind: order.kind });
                 if let (Kind::Create, Some(terms)) = (order.kind, &terms) {
                     self.servers.push(Standing::ordered(at, &order, terms));
                 }
-                let fate = Fate::Open;
-                self.sent.insert(order, Sent { server, terms, fate });
+                let sent = Sent {
+                    at,
+                    server,
+                    terms,
+                    fate: Fate::Open,
+                };
+                self.sent.insert(order, sent);
             }
             Entry::Accepted {
                 order,

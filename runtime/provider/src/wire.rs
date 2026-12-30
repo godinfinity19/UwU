@@ -186,7 +186,7 @@ pub fn parse(body: &[u8]) -> Option<Command> {
     }
 }
 
-/// Why a command was not carried out. Whatever is refused did not happen.
+/// Why a command was turned down before it left for the provider. None of it happened, and its attempt is still free.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
     /// The journal holds no such reservation, or no longer.
@@ -213,8 +213,6 @@ pub enum Refusal {
     WipesOff,
     /// Lost on its way before anything was sent.
     NeverSent,
-    /// The provider said no.
-    ProviderRefused,
     /// Nothing was sent, since the provider could not be asked first.
     ProviderUnreachable,
     /// The gateway's own record cannot be written, so nothing is sent.
@@ -222,7 +220,7 @@ pub enum Refusal {
 }
 
 impl Refusal {
-    pub const ALL: [Refusal; 15] = [
+    pub const ALL: [Refusal; 14] = [
         Refusal::Unreserved,
         Refusal::Stale,
         Refusal::Unwanted,
@@ -235,7 +233,6 @@ impl Refusal {
         Refusal::Protected,
         Refusal::WipesOff,
         Refusal::NeverSent,
-        Refusal::ProviderRefused,
         Refusal::ProviderUnreachable,
         Refusal::Unrecorded,
     ];
@@ -254,7 +251,6 @@ impl Refusal {
             Refusal::Protected => "protected",
             Refusal::WipesOff => "wipes-off",
             Refusal::NeverSent => "never-sent",
-            Refusal::ProviderRefused => "provider-refused",
             Refusal::ProviderUnreachable => "provider-unreachable",
             Refusal::Unrecorded => "unrecorded",
         }
@@ -266,7 +262,10 @@ impl Refusal {
 pub enum Answer {
     /// It happened, to the provider's server of this id.
     Accepted(String),
-    Refused(Refusal),
+    /// It did nothing, and this attempt of it is spent: the provider said no to it, or a person found so.
+    Refused,
+    /// It never left, and the same attempt may be asked for again.
+    TurnedDown(Refusal),
     /// It may have happened: nothing is sent again until it is known.
     Unknown,
 }
@@ -327,7 +326,8 @@ impl Answer {
     pub fn body(&self) -> String {
         let (answer, reference, why) = match self {
             Answer::Accepted(reference) => ("accepted", Some(reference.as_str()), None),
-            Answer::Refused(refusal) => ("refused", None, Some(refusal.word())),
+            Answer::Refused => ("refused", None, None),
+            Answer::TurnedDown(refusal) => ("turned-down", None, Some(refusal.word())),
             Answer::Unknown => ("unknown", None, None),
         };
         json(&AnswerBody {

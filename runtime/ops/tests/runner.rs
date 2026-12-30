@@ -8,10 +8,10 @@ use std::ops::ControlFlow;
 use std::rc::Rc;
 
 use uwu_ops::{
-    AllocationId, Answer, At, Controller, Decision, Desired, DesiredState, Desires, FakeProvider, Faults, Generation,
-    Holder, Intent, Journal, JournalFault, Lookup, ManualClock, MemoryJournal, OnController, OnJournal, Pace, Policy,
-    Provider, Reservation, ReviewReason, Runner, Settle, Snapshot, SplitMix64, Step, Stepped, Stop, Tick, Ticket,
-    Unanswered, Unreachable, Written,
+    AllocationId, Answer, At, CommandKind, Controller, Decision, Desired, DesiredState, Desires, FakeProvider, Faults,
+    Generation, Holder, Intent, Journal, JournalFault, Lookup, ManualClock, MemoryJournal, OnController, OnJournal,
+    Pace, Policy, Provider, Reservation, ReviewReason, Runner, Settle, Snapshot, SplitMix64, Step, Stepped, Stop, Tick,
+    Ticket, Unanswered, Unreachable, Written,
 };
 
 const START_MS: u64 = 1_797_750_000_000;
@@ -666,6 +666,85 @@ fn reads_on_from_where_it_stopped_after_a_read_that_failed() {
     );
 }
 
+/// A limit that is full empties again, and a door that is down comes back: the wish stands meanwhile, asked for ever
+/// more rarely and under one number, so no count of tries runs out on it.
+#[test]
+fn asks_for_a_command_turned_down_before_it_left_until_it_is_taken() {
+    let turned_down = Faults {
+        turned_down: 1_000,
+        ..Faults::default()
+    };
+    let mut world = World::with(PACE, turned_down);
+    let server = world.want("server-1", DesiredState::Running);
+    let first = Intent {
+        allocation: server.clone(),
+        generation: Generation(1),
+        kind: CommandKind::Create,
+        attempt: 1,
+    };
+    let sent = |step: &Step| matches!(step, Step::Sent { .. });
+    let (_, mut asked) = world.until(1, sent);
+    for minutes in [1, 2, 4, 8, 16, 32, 60, 60, 60] {
+        let (tick, again) = world.until(100, sent);
+        let waited = again.since(asked);
+        let wait = minutes * 60_000;
+        let jitter = (wait / 10).min(30_000);
+        assert!((wait..=wait + jitter).contains(&waited), "{minutes} min: {waited} ms");
+        assert_eq!(
+            tick.steps[0].step,
+            Step::Sent {
+                intent: first.clone(),
+                answer: Answer::TurnedDown("ceiling".into()),
+                written: Written::Yes,
+            }
+        );
+        asked = again;
+    }
+
+    world.provider.set_faults(Faults::default());
+    let (tick, _) = world.until(100, sent);
+    assert!(
+        matches!(&tick.steps[0].step, Step::Sent { intent, answer: Answer::Accepted(_), .. } if *intent == first),
+        "{tick:?}"
+    );
+    assert_eq!(world.provider.orders(&server), 1);
+}
+
+/// Under one wish: a new wish begins its waits anew by itself.
+#[test]
+fn starts_that_wait_over_once_the_provider_has_answered() {
+    let turned_down = Faults {
+        turned_down: 1_000,
+        ..Faults::default()
+    };
+    let refused = Faults {
+        refused: 1_000,
+        ..Faults::default()
+    };
+    let mut world = World::with(PACE, turned_down);
+    let sent = |step: &Step| matches!(step, Step::Sent { .. });
+    world.want("server-1", DesiredState::Running);
+    for _ in 0..4 {
+        world.until(100, sent);
+    }
+    world.provider.set_faults(refused);
+    world.until(100, sent);
+
+    world.provider.set_faults(turned_down);
+    let (tick, asked) = world.until(100, sent);
+    assert!(
+        matches!(&tick.steps[0].step, Step::Sent { intent, answer: Answer::TurnedDown(_), .. } if intent.attempt == 2),
+        "{tick:?}"
+    );
+    let (_, again) = world.until(100, sent);
+    let wait = POLICY.first_wait_ms;
+    assert!(
+        (wait..=wait + wait / 10).contains(&again.since(asked)),
+        "{} ms",
+        again.since(asked)
+    );
+}
+
 #[test]
 fn keeps_the_planners_wait_after_a_refusal() {
     let refusing = Faults {
@@ -928,6 +1007,7 @@ const CHAOS: Faults = Faults {
     lost_before: 40,
     silent: 100,
     lost_after: 40,
+    turned_down: 80,
     refused: 80,
     unreachable: 50,
     slow: 20,
@@ -940,6 +1020,7 @@ const CHAOS: Faults = Faults {
 struct Seen {
     lost: u32,
     refused: u32,
+    given_back: u32,
     provider_down: u32,
     fenced: u32,
     retired: u32,
@@ -1008,6 +1089,11 @@ impl Two {
                     answer: Answer::Refused,
                     ..
                 } => seen.refused += 1,
+                Step::GivenBack { .. }
+                | Step::Sent {
+                    answer: Answer::TurnedDown(_),
+                    ..
+                } => seen.given_back += 1,
                 Step::ProviderDown { .. } => seen.provider_down += 1,
                 Step::Sent {
                     written: Written::Fenced,
@@ -1087,6 +1173,7 @@ fn two_runners_order_each_server_once_and_bring_every_allocation_where_it_should
     for (what, count) in [
         ("lost answers", seen.lost),
         ("refusals", seen.refused),
+        ("attempts given back", seen.given_back),
         ("unreachable lookups", seen.provider_down),
         ("writes fenced by a lease that ended", seen.fenced),
         ("retired allocations", seen.retired),

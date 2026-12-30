@@ -46,6 +46,8 @@ const ADOPT: &str = "select public.ops_adopt($1::text::uuid)";
 const RESERVE: &str =
     "select verdict, intent_id, claim_version from public.ops_reserve($1::text::uuid, $2, $3, $4, $5, $6)";
 const SETTLE: &str = "select public.ops_settle($1, $2, $3, $4)";
+/// `ops_settle`'s word for an attempt it gives back, which no row of `ops_intents` holds.
+const TURNED_DOWN: &str = "turned_down";
 const RECLAIM: &str = "select public.ops_reclaim($1, $2, $3)";
 
 /// Where a server stands, its generation and the revision of both, as one row (0039).
@@ -199,12 +201,13 @@ where
             Settle::Accepted(reference) => Some(reference.0.as_str()),
             _ => None,
         };
+        let word = outcome.state().map_or(TURNED_DOWN, word_of);
         let rows = self.call(
             SETTLE,
             &[
                 (&intent_id, Type::INT8),
                 (&claim, Type::INT8),
-                (&word_of(outcome.state()), Type::TEXT),
+                (&word, Type::TEXT),
                 (&reference, Type::TEXT),
             ],
         )?;

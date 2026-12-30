@@ -30,8 +30,9 @@ pub trait AuthoritiesBench {
     /// A host brings the product's server the token its reinstall carried, opened under the server's generation: what
     /// it is told, heard or let in.
     fn host_asks(&mut self, allocation: &AllocationId) -> HostSeen;
-    /// The provider took the command under `reference`: whoever sent it writes so on its receipt.
-    fn taken(&mut self, ticket: Ticket, reference: &ProviderRef);
+    /// The provider answered the command: it took it under a reference, or refused it. Whoever sent it writes so on its
+    /// receipt.
+    fn answered(&mut self, ticket: Ticket, taken_as: Option<&ProviderRef>);
 }
 
 /// Runs every rule below on the bench the expression builds, one test each.
@@ -259,8 +260,10 @@ fn came_back<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId, appr
 
 /// How the command ended, written with its ticket.
 fn settled<B: AuthoritiesBench>(bench: &mut B, ticket: Ticket, outcome: Settle) {
-    if let Settle::Accepted(reference) = &outcome {
-        bench.taken(ticket, reference);
+    match &outcome {
+        Settle::Accepted(reference) => bench.answered(ticket, Some(reference)),
+        Settle::Refused => bench.answered(ticket, None),
+        Settle::TurnedDown | Settle::Unknown => {}
     }
     let written = bench
         .store()

@@ -54,7 +54,7 @@ impl Bench for Memory {
     }
 
     /// The memory journal keeps no receipts.
-    fn taken(&mut self, _: Ticket, _: &ProviderRef) {}
+    fn answered(&mut self, _: Ticket, _: Option<&ProviderRef>) {}
 }
 
 journal_contract!(memory());
@@ -123,7 +123,7 @@ impl AuthoritiesBench for MemoryServers {
     }
 
     /// The memory journal keeps no receipts.
-    fn taken(&mut self, _: Ticket, _: &ProviderRef) {}
+    fn answered(&mut self, _: Ticket, _: Option<&ProviderRef>) {}
 }
 
 authorities_contract!(memory_servers());

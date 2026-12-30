@@ -44,7 +44,8 @@ impl Said {
     fn word(&self) -> &'static str {
         match self {
             Said::Answer(Answer::Accepted(_)) => "accepted",
-            Said::Answer(Answer::Refused(why)) => why.word(),
+            Said::Answer(Answer::Refused) => "refused",
+            Said::Answer(Answer::TurnedDown(why)) => why.word(),
             Said::Answer(Answer::Unknown) => "unknown",
             Said::Seen(Seen::Nothing) => "none",
             Said::Seen(Seen::Gone) => "gone",
@@ -113,10 +114,10 @@ impl<J: Journal, P: Provider> Gate<J, P> {
 
     fn send(&self, order: &Order) -> Answer {
         let Ok(ledger) = self.ledger.lock() else {
-            return Answer::Refused(Refusal::Unrecorded);
+            return Answer::TurnedDown(Refusal::Unrecorded);
         };
         if ledger.is_stopped() {
-            return Answer::Refused(Refusal::Unrecorded);
+            return Answer::TurnedDown(Refusal::Unrecorded);
         }
         // whatever the database says: one that was restored gives a receipt twice
         if ledger.book().sent(order).is_some() {
@@ -125,7 +126,7 @@ impl<J: Journal, P: Provider> Gate<J, P> {
         let (receipt, provider, on) = match self.asked(|journal| journal.dispatch(order)) {
             Ok(Dispatch::Leave { receipt, provider, on }) => (receipt, provider, on),
             Ok(Dispatch::Repeat) => return Answer::Unknown,
-            Ok(Dispatch::No(why)) => return Answer::Refused(why),
+            Ok(Dispatch::No(why)) => return Answer::TurnedDown(why),
             Err(fault) => return self.unread(&order.allocation, &fault),
         };
         let mut turn = Turn {
@@ -197,14 +198,32 @@ struct Turn<'a, J, P> {
 }
 
 impl<J: Journal, P: Provider> Turn<'_, J, P> {
-    /// Nothing was sent and nothing will be, which is said only once the receipt says so too.
+    /// Nothing was sent and nothing will be, which is said only once the receipt is handed back.
     fn turned_down(&self, why: Refusal) -> Answer {
-        self.settled(&Settled::Refused, Answer::Refused(why))
+        let handed_back = self.gate.asked(|journal| journal.hand_back(self.receipt));
+        self.kept(handed_back, Answer::TurnedDown(why))
     }
 
-    /// Closes the receipt, then answers `answer`: one the database could not keep is unknown.
+    /// It did nothing, and its attempt is spent.
+    fn refused(&self) -> Answer {
+        self.settled(&Settled::Refused, Answer::Refused)
+    }
+
+    /// The line that says a command leaves could not be kept, so it did not leave. The line may be on the disk all the
+    /// same, where the next start reads it as a command that left: this attempt is spent, and its number is used no more.
+    fn unkept(&self) -> Answer {
+        self.refused()
+    }
+
+    /// Closes the receipt, then answers `answer`.
     fn settled(&self, settled: &Settled, answer: Answer) -> Answer {
-        match self.gate.asked(|journal| journal.settle(self.receipt, settled)) {
+        let closed = self.gate.asked(|journal| journal.settle(self.receipt, settled));
+        self.kept(closed, answer)
+    }
+
+    /// `answer` once the database kept it: until then nobody knows.
+    fn kept(&self, by_the_database: Result<bool, Fault>, answer: Answer) -> Answer {
+        match by_the_database {
             Ok(true) => answer,
             Ok(false) => {
                 let words = "the receipt was closed with another answer";
@@ -230,7 +249,7 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         let why: String = hidden(trouble.words()).chars().take(WORDS_MAX).collect();
         match trouble {
             Trouble::Refused(_) => match self.write(Entry::Refused { order, why }) {
-                Ok(()) => self.turned_down(Refusal::ProviderRefused),
+                Ok(()) => self.refused(),
                 Err(_) => Answer::Unknown,
             },
             Trouble::Lost(_) => {
@@ -257,7 +276,7 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
 
     /// Whether another command of this kind may leave today.
     fn has_room_today(&self, most: u32) -> bool {
-        let sent = self.ledger.book().sent_in_a_day(self.order.kind, (self.gate.clock)());
+        let sent = self.ledger.book().left_in_a_day(self.order.kind, (self.gate.clock)());
         u32::try_from(sent).is_ok_and(|sent| sent < most)
     }
 }

@@ -46,6 +46,7 @@ const CHAOS: Faults = Faults {
     lost_before: 40,
     silent: 100,
     lost_after: 40,
+    turned_down: 80,
     refused: 80,
     unreachable: 50,
     slow: 20,
@@ -155,6 +156,7 @@ impl Journal for Link {
 #[derive(Debug, Default)]
 struct Seen {
     lost: u32,
+    turned_down: u32,
     fenced: u32,
     settled: u32,
     deaths: u32,
@@ -290,6 +292,7 @@ impl World {
         match &step {
             Step::Sent { answer, written, .. } => {
                 seen.lost += u32::from(*answer == Answer::Lost);
+                seen.turned_down += u32::from(matches!(answer, Answer::TurnedDown(_)));
                 seen.fenced += u32::from(*written == Written::Fenced);
                 if matches!(written, Written::JournalDown(_)) {
                     // the process died before its write: a new one starts under a new name
@@ -402,6 +405,7 @@ fn never_orders_a_second_server_and_ends_where_it_should_or_with_a_person() {
     // the faults happened, so the run proved something: each kind was met many times
     for (what, count) in [
         ("lost answers", seen.lost),
+        ("commands turned down before they left", seen.turned_down),
         ("fenced writes", seen.fenced),
         ("lookups that settled", seen.settled),
         ("deaths", seen.deaths),

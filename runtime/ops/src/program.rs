@@ -9,9 +9,9 @@
 //! malformed, or a secret file others may read or anyone but its owner may write, is refused by its name, and no value
 //! of either reaches a log line.
 //!
-//! The door turns away a command signed more than a minute from its own clock (`MOMENT_WINDOW_MS`), which reads as
-//! refused and spends an attempt. So before the first command, and every hour after, the program compares the two
-//! clocks; while they are more than thirty seconds apart, or cannot be compared, it sends nothing and compares them
+//! The door turns away a command signed more than a minute from its own clock (`MOMENT_WINDOW_MS`), which would be
+//! asked for again and turned away again. So before the first command, and every hour after, the program compares the
+//! two clocks; while they are more than thirty seconds apart, or cannot be compared, it sends nothing and compares them
 //! again each minute. The handovers are conducted every minute whatever the clocks say, since a move is the journal's
 //! alone and sends the door nothing; the servers on their way back are stepped after them only while the clocks agree,
 //! since a reinstall is a command.

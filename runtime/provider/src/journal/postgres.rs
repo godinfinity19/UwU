@@ -17,6 +17,7 @@ use crate::wire::{Allocation, Kind, Order, Refusal};
 const DISPATCH: &str = "select verdict, intent_id, provider, product, region, monthly_cents, reference
    from public.ops_dispatch_once($1::text::uuid, $2, $3, $4)";
 const ANSWER: &str = "select public.ops_dispatch_answer($1, $2, $3, $4::text::date)";
+const HAND_BACK: &str = "select public.ops_dispatch_back($1)";
 /// The day a receipt was given is read in milliseconds of the database's clock, rounded down.
 const SENDINGS: &str = "select generation, kind, attempt, outcome = 'reserved', sent, intent_id,
         floor(extract(epoch from dispatched_at) * 1000)::bigint, answer, reference
@@ -121,6 +122,10 @@ where
             ],
         )?;
         column(&row, 0)
+    }
+
+    fn hand_back(&mut self, receipt: i64) -> Result<bool, Fault> {
+        column(&self.row(HAND_BACK, &[(&receipt, Type::INT8)])?, 0)
     }
 
     fn sendings(&mut self, allocation: &Allocation) -> Result<Vec<Sending>, Fault> {

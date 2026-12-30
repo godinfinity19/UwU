@@ -99,14 +99,6 @@ fn settled(intent: Intent) -> Step {
     }
 }
 
-/// A command whose sender says that it never left, written as refused.
-fn never_left(intent: Intent) -> Step {
-    Step::Settled {
-        intent,
-        outcome: Outcome::Refused,
-    }
-}
-
 const ALWAYS: u32 = 1_000;
 const MINUTE: u64 = 60_000;
 
@@ -158,9 +150,10 @@ fn finds_an_order_whose_answer_was_lost_instead_of_ordering_again() {
     assert_eq!(rig.provider.orders(&server()), 1);
 }
 
-/// Whoever sends the commands says that it never left: it counts as a refusal, and the next order is the last.
+/// Whoever sends the commands says that it never left, so there is no server of its to wait for: its attempt is given
+/// back and the next order is the same one.
 #[test]
-fn orders_again_after_a_lost_order_that_never_left_once_the_provider_had_its_time() {
+fn a_lost_order_that_never_left_is_given_back_and_ordered_again() {
     let mut rig = Rig::new(Faults {
         lost_before: ALWAYS,
         ..Faults::default()
@@ -169,14 +162,11 @@ fn orders_again_after_a_lost_order_that_never_left_once_the_provider_had_its_tim
     rig.step(&a, DesiredState::Running);
     rig.provider.set_faults(Faults::default());
     rig.clock.advance(a.lease_ms);
-    assert_eq!(rig.step(&a, DesiredState::Running), never_left(create(1)));
-    rig.clock.advance(POLICY.shows_within_ms - 1);
-    assert!(matches!(
+    assert_eq!(
         rig.step(&a, DesiredState::Running),
-        Step::Planned(Decision::WaitUntil { .. })
-    ));
-    rig.clock.advance(1);
-    assert!(matches!(rig.step(&a, DesiredState::Running), Step::Sent { intent, .. } if intent == create(2)));
+        Step::GivenBack { intent: create(1) }
+    );
+    assert!(matches!(rig.step(&a, DesiredState::Running), Step::Sent { intent, .. } if intent == create(1)));
     assert_eq!(rig.provider.orders(&server()), 1);
 }
 
@@ -404,7 +394,7 @@ fn settles_a_cancel_whose_answer_was_lost_once_the_provider_names_the_day_it_end
 }
 
 #[test]
-fn sends_a_lost_cancel_that_never_left_again_after_the_wait() {
+fn a_lost_cancel_that_never_left_is_given_back_and_sent_again() {
     let (mut rig, a, sent) = running_then_ending(Faults {
         lost_before: ALWAYS,
         ..Faults::default()
@@ -417,9 +407,8 @@ fn sends_a_lost_cancel_that_never_left_again_after_the_wait() {
         }
     ));
     rig.clock.advance(a.lease_ms);
-    assert_eq!(rig.step(&a, DesiredState::Ended), never_left(cancel(1)));
-    rig.clock.advance(POLICY.first_wait_ms);
-    assert!(matches!(rig.step(&a, DesiredState::Ended), Step::Sent { intent, .. } if intent == cancel(2)));
+    assert_eq!(rig.step(&a, DesiredState::Ended), Step::GivenBack { intent: cancel(1) });
+    assert!(matches!(rig.step(&a, DesiredState::Ended), Step::Sent { intent, .. } if intent == cancel(1)));
 }
 
 #[test]

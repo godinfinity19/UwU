@@ -137,6 +137,12 @@ fn settled(attempt: u32, outcome: Outcome) -> RestoreStep {
     })
 }
 
+fn given_back(attempt: u32) -> RestoreStep {
+    RestoreStep::Reinstall(Step::GivenBack {
+        intent: reinstall(3, attempt),
+    })
+}
+
 fn began(answer: AuthorityMoved) -> RestoreStep {
     RestoreStep::Asked(Event::ReinstallSubmitted, answer)
 }
@@ -204,14 +210,8 @@ fn sends_a_reinstall_again_only_once_the_provider_says_the_first_never_reached_i
     rig.provider.set_faults(Faults::default());
     rig.clock.advance(LEASE);
 
-    assert_eq!(rig.step(), settled(1, Outcome::Refused));
-    let at = At::from_ms(rig.clock.now_ms() + MINUTE);
-    assert_eq!(
-        rig.step(),
-        RestoreStep::Reinstall(Step::Planned(Decision::WaitUntil { at }))
-    );
-    rig.clock.advance(MINUTE);
-    assert_eq!(rig.step(), sent(2, Answer::Accepted(its_server())));
+    assert_eq!(rig.step(), given_back(1));
+    assert_eq!(rig.step(), sent(1, Answer::Accepted(its_server())));
     assert_eq!(rig.wiped(), [Generation(3)]);
 }
 
@@ -324,9 +324,8 @@ fn takes_over_from_a_controller_that_vanished_and_learns_whether_it_had_sent() {
     let until = At::from_ms(rig.clock.now_ms() + LEASE);
     assert_eq!(rig.step(), RestoreStep::Reinstall(Step::Occupied { until }));
     rig.clock.advance(LEASE);
-    assert_eq!(rig.step(), settled(1, Outcome::Refused));
-    rig.clock.advance(MINUTE);
-    assert_eq!(rig.step(), sent(2, Answer::Accepted(its_server())));
+    assert_eq!(rig.step(), given_back(1));
+    assert_eq!(rig.step(), sent(1, Answer::Accepted(its_server())));
     assert_eq!(rig.wiped(), [Generation(3)]);
 }
 

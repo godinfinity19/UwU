@@ -11,8 +11,8 @@ use std::ops::ControlFlow;
 use crate::clock::{At, OnController};
 use crate::fake::SplitMix64;
 use crate::journal::{Desires, Journal, JournalFault, Reservation};
-use crate::plan::Decision;
-use crate::provider::Provider;
+use crate::plan::{backoff, Decision};
+use crate::provider::{Answer, Provider};
 use crate::reconcile::{reconcile, Controller, Step, Written};
 use crate::state::{AllocationId, Desired, DesiredState};
 
@@ -32,7 +32,7 @@ pub struct Pace {
     /// Steps begun in any sixty seconds. A step asks the door at most twice, a lookup and a command, so a minute holds
     /// at most twice this and the two of a step already under way as it begins: 50 gives 102, under the 120 the door
     /// takes from one address (`contract/hosting/limits.json`, held by `tests/program.rs`, `W-232`). A command the door
-    /// turns away for its limit is read as refused and spends an attempt; a lookup it turns away is a fault.
+    /// turns away for its limit gives its attempt back and is asked for again later; a lookup it turns away is a fault.
     pub steps_per_minute: u32,
     /// How soon an allocation that is where it should be, or waits on a person, is looked at again.
     pub recheck_ms: u64,
@@ -95,6 +95,9 @@ struct Entry {
     due: Due,
     /// Faults in a row for this allocation: its wait doubles with each.
     faults: u32,
+    /// Attempts given back since a command of its was last answered by the provider: its wait doubles with each, and
+    /// no count of them ends the asking.
+    given_back: u32,
     /// Its next step answers a desired state just read or what its last step wrote, not a look again or a wait: it goes
     /// before every look that is due, so new work is never held behind the list's rechecks.
     urgent: bool,
@@ -256,6 +259,7 @@ impl Runner {
                     desired: desired.clone(),
                     due: Due::At(now),
                     faults: 0,
+                    given_back: 0,
                     urgent: true,
                     read: self.reads,
                 },
@@ -355,6 +359,11 @@ impl Runner {
         };
         let ended = entry.desired.state == DesiredState::Ended;
         let faults = entry.faults;
+        let given_back = match step {
+            step if step.gave_back() => entry.given_back.saturating_add(1),
+            Step::Settled { .. } | Step::Sent { .. } => 0,
+            _ => entry.given_back,
+        };
         let (due, urgent) = match step {
             Step::JournalDown(_)
             | Step::Sent {
@@ -386,6 +395,15 @@ impl Runner {
                 let wait = policy.first_wait_ms;
                 (Due::At(self.jittered(now.after(wait), wait)), false)
             }
+            Step::GivenBack { .. }
+            | Step::Sent {
+                answer: Answer::TurnedDown(_),
+                written: Written::Yes,
+                ..
+            } => {
+                let wait = backoff(given_back, &policy);
+                (Due::At(self.jittered(now.after(wait), wait)), false)
+            }
             // what was written changes the plan: plan again at the next tick
             Step::Settled { .. }
             | Step::Sent {
@@ -398,6 +416,7 @@ impl Runner {
         if let Some(entry) = self.entries.get_mut(allocation) {
             entry.due = due;
             entry.faults = if fault { faults.saturating_add(1) } else { 0 };
+            entry.given_back = given_back;
             entry.urgent = urgent;
         }
         fault

@@ -18,7 +18,17 @@ limits that somebody else could change.
 
 ## Before
 
-- Migration 0061 is applied, and its row in `ops_limits` holds the same numbers as `limits.json`. An order has to pass both.
+- Migration 0061 is applied, and its row in `ops_limits` holds the same numbers as `limits.json`. An order has to pass
+  both. As the tables' owner, for the trial of one server:
+
+  ```sql
+  insert into public.ops_limits
+    (servers, monthly_cents, orders_a_day, orders_a_day_each, ends_a_day, ends_a_day_each, wipes_a_day)
+  values (1, 2000, 2, 2, 2, 2, 0);
+  ```
+
+  The columns ending in `_each` are one organization's own day. A command a full limit turns down is not lost: Rust Ops
+  asks for it again, after longer and longer waits, an hour at most, until there is room or nobody wants it.
 - The database's stack lets `uwu_provider` in through its socket (`infra/database/stack/start/pg_hba.conf`).
 - At the provider: three users of its API, never the account's owner. The reader reads instances, their history and images;
   the orderer creates and cancels instances and reads images; the wiper reinstalls, and is not made while wipes are shut.

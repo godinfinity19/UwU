@@ -27,14 +27,18 @@ impl<J: Journal, P: Provider> Gate<J, P> {
             // whoever holds it may be about to send it
             return Answer::Unknown;
         }
-        let Some(receipt) = &sending.receipt else {
-            // without a receipt it never passed the database, and an intent that is no longer reserved gets none
-            return Answer::Refused(Refusal::NeverSent);
-        };
         let sent = ledger.book().sent(order).cloned();
+        let Some(receipt) = &sending.receipt else {
+            return match sent {
+                // without a receipt it never passed the database, and an intent that is no longer reserved gets none
+                None => Answer::TurnedDown(Refusal::NeverSent),
+                // it left, and the database was brought back from before that: a person's to sort out
+                Some(_) => Answer::Unknown,
+            };
+        };
         match &receipt.answer {
             Some(Closed::Accepted(server)) => return Answer::Accepted(server.clone()),
-            Some(Closed::Refused) => return Answer::Refused(refused(sent.as_ref())),
+            Some(Closed::Refused) => return Answer::Refused,
             None => {}
         }
         let mut turn = Turn {
@@ -44,14 +48,6 @@ impl<J: Journal, P: Provider> Gate<J, P> {
             receipt: receipt.id,
         };
         turn.found_out(sent.as_ref(), receipt, &sendings)
-    }
-}
-
-/// The word for a command that certainly did nothing: the provider's no, or one that never left.
-fn refused(sent: Option<&Sent>) -> Refusal {
-    match sent {
-        Some(_) => Refusal::ProviderRefused,
-        None => Refusal::NeverSent,
     }
 }
 
@@ -67,7 +63,7 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
             };
         };
         if sent.fate == Fate::Refused {
-            return self.turned_down(Refusal::ProviderRefused);
+            return self.refused();
         }
         match self.order.kind {
             Kind::Create => self.ordered(sent),

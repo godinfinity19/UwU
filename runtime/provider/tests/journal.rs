@@ -50,8 +50,8 @@ impl Stage {
     fn orders_a_day(&self, most: i32) {
         self.admin.run(
             "insert into public.ops_limits
-               (servers, monthly_cents, orders_a_day, orders_a_day_each, ends_a_day, wipes_a_day)
-             values (1000, 1000000, $1, 1000, 1000, 1000)
+               (servers, monthly_cents, orders_a_day, orders_a_day_each, ends_a_day, ends_a_day_each, wipes_a_day)
+             values (1000, 1000000, $1, 1000, 1000, 1000, 1000)
              on conflict (only_row) do update
                set servers = excluded.servers, monthly_cents = excluded.monthly_cents,
                    orders_a_day = excluded.orders_a_day",
@@ -192,6 +192,29 @@ fn follows_a_server_from_its_order_to_its_end() {
     assert!(stage.journal.settle(intent, &taken(&id, Some("2027-01-30"))).unwrap());
     let ends_on = "select ends_on::text from public.ops_dispatches where intent_id = $1";
     assert_eq!(stage.admin.text(ends_on, &[&intent]), "2027-01-30");
+}
+
+#[test]
+#[ignore = "needs the Postgres of scripts/sql-race/ops-journal.sh"]
+fn hands_back_the_receipt_of_a_command_that_did_not_leave() {
+    let mut stage = Stage::new();
+    let create = stage.order(Kind::Create);
+    let (intent, _) = stage.leaves(&create);
+    for _ in 0..2 {
+        assert!(stage.journal.hand_back(intent).unwrap());
+    }
+    assert_eq!(stage.journal.sendings(&stage.allocation).unwrap()[0].receipt, None);
+}
+
+#[test]
+#[ignore = "needs the Postgres of scripts/sql-race/ops-journal.sh"]
+fn keeps_the_receipt_of_a_command_the_provider_answered() {
+    let mut stage = Stage::new();
+    let create = stage.order(Kind::Create);
+    let (intent, _) = stage.leaves(&create);
+    assert!(stage.journal.settle(intent, &Settled::Refused).unwrap());
+
+    assert!(!stage.journal.hand_back(intent).unwrap());
 }
 
 #[test]
