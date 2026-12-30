@@ -67,8 +67,8 @@ openssl x509 -req -in "$T/server.csr" -CA "$T/root.pem" -CAkey "$T/root.key" -CA
   -extfile "$T/server.ext" -out "$T/server.pem" 2>/dev/null
 chmod 600 "$T/server.key"
 if [ "$(id -u)" = 0 ]; then chown -R postgres "$T"; fi
-# Over TCP only `uwu_ops`, on this database, with TLS and its password, as Supabase asks it; the socket stays as it was
-sed -i -e '1i hostssl race uwu_ops 127.0.0.1/32 scram-sha-256' -e '1i host all all all reject' "$WORK/data/pg_hba.conf"
+# Over TCP only `uwu_ops`, on these databases, with TLS and its password, as Supabase asks it; the socket stays as it was
+sed -i -e '1i hostssl race,program uwu_ops 127.0.0.1/32 scram-sha-256' -e '1i host all all all reject' "$WORK/data/pg_hba.conf"
 
 PORT=$(node -e "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")
 "${AS[@]}" "$BIN/pg_ctl" -D "$WORK/data" -w -l "$WORK/pg.log" start \
@@ -125,6 +125,9 @@ taken() {
      where i.id = $1" >/dev/null
 }
 limits 1000 10000000
+# A journal of its own for the program (H): one pass of it steps so many of the servers its journal wants and leaves the
+# rest to the next, a minute later, and the parts before it leave more wanted than one pass takes.
+"${P[@]}" -d postgres -c "create database program template race"
 failed=0
 expect() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: expected '$3', got '$2'"; failed=1; fi; }
 
@@ -507,7 +510,9 @@ cargo test --locked --no-fail-fast --manifest-path "$ROOT/runtime/Cargo.toml" -p
 
 # H: the program itself (ADR-192), the built `uwu-ops` signed in over TLS with its password handed as a file, against
 # a door on 127.0.0.1. It takes nothing from this environment but what each test hands it.
-cargo test --locked --manifest-path "$ROOT/runtime/Cargo.toml" -p uwu-ops --features race,command --test program_e2e \
+UWU_OPS_TEST_DATABASE="host=$WORK port=$PORT dbname=program" \
+  UWU_OPS_TEST_TLS_DATABASE="hostaddr=127.0.0.1 port=$PORT dbname=program" \
+  cargo test --locked --manifest-path "$ROOT/runtime/Cargo.toml" -p uwu-ops --features race,command --test program_e2e \
   || failed=1
 
 # I: a door that reads a command and never answers is given up on at the command's minute, without Postgres.

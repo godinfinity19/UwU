@@ -4,7 +4,8 @@
 //! hands a server on once the product has reported its part of the handover (ADR-198). And its one-shot, which issues a
 //! release (W-221).
 //!
-//! `scripts/sql-race/ops-journal.sh` runs it, with the cluster `postgres_journal.rs` reads: its TCP address in
+//! `scripts/sql-race/ops-journal.sh` runs it on a journal of its own, in the cluster `postgres_journal.rs` reads: one
+//! pass of the program steps so many servers and leaves the rest to the next. The journal's TCP address is in
 //! `UWU_OPS_TEST_TLS_DATABASE`, the root that signed its certificate in `UWU_OPS_TEST_ROOT`, and `uwu_ops`' password
 //! in the file `UWU_OPS_TEST_PASSWORD` names.
 
@@ -183,7 +184,7 @@ fn orders_a_wanted_server_once_and_says_so_in_its_journal_and_its_log() {
     let admin = Admin::connect();
     let server = wanted(&admin);
     // the door as a whole, in its own bytes (`contract/hosting/answers.json`): it knows of no server, and takes every
-    // order. The program steps every allocation the race's journal wants something of, this test's among them.
+    // order. The program steps every allocation this journal wants something of, this test's among them.
     let door = door_answering(|seen| {
         let command: Value = serde_json::from_slice(&seen.body).unwrap_or_default();
         match (seen.method.as_str(), command["command"].as_str()) {
