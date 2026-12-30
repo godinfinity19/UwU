@@ -89,9 +89,9 @@ export const SURFACE_ORDER = [
 ] as const satisfies readonly SurfaceId[]
 
 export const SURFACE_REGISTRY = {
-  // A server per customer, on our provider account, with n8n kept closed (ADR-080). The hosting
-  // port and its Contabo adapter exist (`lib/hosting`, `lib/contabo`, ADR-081); the flow that
-  // orders a server when a customer pays — this entry's home — does not.
+  // A server per customer, on our provider account, with n8n kept closed (ADR-080). What orders one
+  // is outside the site (`runtime/provider`, ADR-249); the flow that asks for a server when a
+  // customer pays — this entry's home — does not exist.
   managedServers: { id: 'managedServers', state: 'soon', home: 'provisioning' },
   // Files a workflow produces or consumes (exports, reports, media), behind an object-store port.
   // The clip-era R2 client left with ADR-061; the control plane's version is not written.

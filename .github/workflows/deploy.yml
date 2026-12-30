@@ -252,7 +252,7 @@ jobs:
 
   build:
     needs: plan
-    # The system a managed server runs (`SYSTEM_IMAGE`, app/src/lib/contabo/products.ts), never `ubuntu-latest`: the
+    # The system a managed server runs (`HOST_SYSTEM`, app/scripts/agent-programs.mjs), never `ubuntu-latest`: the
     # agent's program asks for the C library it was compiled against, and that label moves to a newer one by itself.
     runs-on: ubuntu-24.04
     timeout-minutes: 15

@@ -1,9 +1,5 @@
-import { fileURLToPath } from 'node:url'
-
 import { withSentryConfig } from '@sentry/nextjs/config'
 import htmlBots from 'next/dist/shared/lib/router/utils/html-bots.js'
-
-import { currentProgram } from './scripts/agent-programs.mjs'
 
 // Readers that take a page's HTML as it arrives and run no script. Next 15
 // streams a dynamic page's <title> and <meta> into the BODY for everyone else
@@ -53,9 +49,6 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   htmlLimitedBots,
-  // Written into the server's code, so a build and the program it serves are one thing, and no setting of the Worker
-  // can name another (ADR-208).
-  env: { AGENT_PROGRAM: currentProgram(fileURLToPath(new URL('public/agent', import.meta.url))) ?? '' },
   experimental: {
     serverActions: {
       bodySizeLimit: '2mb',

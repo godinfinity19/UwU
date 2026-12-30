@@ -433,9 +433,6 @@ export type OpsIntentRow = {
   found_by: string | null
 }
 
-/** What the hosting door's receipt says of a command (`ops_dispatch_once`, migration 0035, ADR-190). */
-export type OpsDispatchVerdict = 'dispatch' | 'repeat' | 'stale' | 'unreserved'
-
 /** Whether a start of work on a managed server may go, and what its lease's end found (migration 0043, ADR-199). */
 export type OpsStartVerdict = 'open' | 'held' | 'unadopted'
 export type OpsStartEnd = 'closed' | 'missing'
@@ -648,11 +645,6 @@ export type Database = {
       provision_org: {
         Args: { p_name: string; p_slug: string; p_owner: string; p_request_key?: string }
         Returns: string
-      }
-      /** the hosting door's receipt for one of Rust Ops' commands, added before the provider is called — see 0035 */
-      ops_dispatch_once: {
-        Args: { p_server: string; p_generation: number; p_kind: OpsIntentRow['kind']; p_attempt: number }
-        Returns: { verdict: OpsDispatchVerdict; intent_id: number | null; org_id: string | null }[]
       }
       /** a start of work on a managed server, allowed under its door's own ticket or held — see 0043 */
       ops_start_open: {

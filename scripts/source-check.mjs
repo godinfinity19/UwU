@@ -66,7 +66,7 @@ const DEPLOY_INPUT = [
   /^(?:app\/)?package(?:-lock)?\.json$/,
   /^infra\/(?:api|host|database\/(?:mail|stack))\//,
   /^runtime\/vault\/(?:deploy\/|tests\/[^/]+\.test\.mjs$)/,
-  /^app\/(?:\.eslintrc\.json$|scripts\/|origin\/|src\/lib\/(?:origin\/|contabo\/products\.ts$))/,
+  /^app\/(?:\.eslintrc\.json$|scripts\/|origin\/|src\/lib\/origin\/)/,
   /(?:^|\/)(?:wrangler[^/]*\.(?:jsonc?|toml)|Dockerfile|compose[^/]*\.ya?ml|Cargo\.lock|test_[^/]+\.py)$/,
 ]
 /** The hash of the last tree of `app/` the TypeScript check passed, in git's own folder (`git rev-parse --git-path`). */

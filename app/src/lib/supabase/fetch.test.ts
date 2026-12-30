@@ -129,7 +129,7 @@ describe('a write the network lost', () => {
   it('is sent again when its caller marked it idempotent, and the mark never leaves the Worker', async () => {
     network({ lost: 1 })
     const receipt = createSupabaseAdminClient()
-      .rpc('ops_dispatch_once', { p_server: 's-1', p_generation: 1, p_kind: 'create', p_attempt: 1 })
+      .rpc('ops_start_open', { p_ticket: 't-1', p_server: 's-1', p_org: ORG, p_kind: 'run' })
       .setHeader(IDEMPOTENT.header, IDEMPOTENT.value)
     const { data, error } = await settle(receipt)
     expect(error).toBeNull()
@@ -221,7 +221,7 @@ describe('a request nothing answers', () => {
 
   it('is given 20 seconds in all when it is a marked write, and is not sent again after them', async () => {
     network({ silent: true })
-    const receipt = () => createSupabaseAdminClient().rpc('ops_dispatch_once', { p_server: 's-1', p_generation: 1, p_kind: 'create', p_attempt: 1 }).setHeader(IDEMPOTENT.header, IDEMPOTENT.value)
+    const receipt = () => createSupabaseAdminClient().rpc('ops_start_open', { p_ticket: 't-1', p_server: 's-1', p_org: ORG, p_kind: 'run' }).setHeader(IDEMPOTENT.header, IDEMPOTENT.value)
     const { waitedMs } = await timed(receipt)
     expect([waitedMs, sent.length]).toEqual([20_000, 1])
   })
@@ -325,11 +325,11 @@ describe('telling of a request whose answer never came', () => {
     const db = createSupabaseAdminClient()
     await settle(db.from('workflow_runs').select('id').eq('org_id', ORG))
     await settle(db.auth.getUser('header.payload.signature'))
-    await settle(db.rpc('ops_dispatch_once', { p_server: 's-1', p_generation: 1, p_kind: 'create', p_attempt: 1 }).setHeader(IDEMPOTENT.header, IDEMPOTENT.value))
+    await settle(db.rpc('ops_start_open', { p_ticket: 't-1', p_server: 's-1', p_org: ORG, p_kind: 'run' }).setHeader(IDEMPOTENT.header, IDEMPOTENT.value))
     expect(told()).toEqual([
       { where: 'supabase.unanswered', line: '[supabase] GET /rest/v1/workflow_runs went unanswered at every try (fetch failed)', level: 'warning', tags: { method: 'GET' } },
       { where: 'supabase.unanswered', line: '[supabase] GET /auth/v1/user went unanswered at every try (fetch failed)', level: 'warning', tags: { method: 'GET' } },
-      { where: 'supabase.unanswered', line: '[supabase] POST /rest/v1/rpc/ops_dispatch_once went unanswered at every try (fetch failed)', level: 'warning', tags: { method: 'POST' } },
+      { where: 'supabase.unanswered', line: '[supabase] POST /rest/v1/rpc/ops_start_open went unanswered at every try (fetch failed)', level: 'warning', tags: { method: 'POST' } },
     ])
   })
 
@@ -339,7 +339,7 @@ describe('telling of a request whose answer never came', () => {
     await settle(db.from('workflow_runs').select('id').eq('org_id', ORG))
     sent = []
     network({ lost: 1 })
-    await settle(db.rpc('ops_dispatch_once', { p_server: 's-1', p_generation: 1, p_kind: 'create', p_attempt: 1 }).setHeader(IDEMPOTENT.header, IDEMPOTENT.value))
+    await settle(db.rpc('ops_start_open', { p_ticket: 't-1', p_server: 's-1', p_org: ORG, p_kind: 'run' }).setHeader(IDEMPOTENT.header, IDEMPOTENT.value))
     expect(reported).not.toHaveBeenCalled()
   })
 })

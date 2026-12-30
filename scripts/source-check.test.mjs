@@ -548,7 +548,7 @@ test('a change to a test of npm run deploy:test outside app/scripts, or to a fil
     .filter((url) => statSync(url, { throwIfNoEntry: false })?.isFile())
     .map((url) => relative(ROOT, fileURLToPath(url)))
     .filter((path) => !path.includes('node_modules/'))
-  assert.ok(['infra/', 'app/src/', 'app/.eslintrc.json'].every((words) => paths.some((path) => path.startsWith(words))))
+  assert.ok(['infra/', 'app/origin/', 'app/.eslintrc.json'].every((words) => paths.some((path) => path.startsWith(words))))
   for (const path of paths) assert.equal(checksFor(branchOf([path])).deploy, true, path)
 })
 

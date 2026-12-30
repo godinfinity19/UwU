@@ -47,13 +47,6 @@ export type PlatformCopy = {
     done: string
     donePrevious: string
   }
-  hosting: ToolCopy & {
-    ok: Forms
-    missing: string
-    unauthorized: string
-    unreachable: string
-    other: string
-  }
   erasure: ToolCopy & {
     field: string
     empty: string
@@ -128,21 +121,6 @@ const en: PlatformCopy = {
     nothing: 'Nothing to re-seal: all {current} values already use key “{key}”.',
     done: 'Re-sealed {rewritten} of {scanned} values with key “{key}”.',
     donePrevious: 'Re-sealed {rewritten} of {scanned} values with key “{key}”. Remove the previous key now: until you do, it still opens everything.',
-  },
-  hosting: {
-    eyebrow: 'Servers',
-    title: 'Server provider',
-    body: 'Checks that the server provider accepts the platform’s credentials. It signs in and counts the account’s servers, and orders or changes nothing.',
-    submit: 'Check the connection',
-    working: 'Checking…',
-    ok: {
-      one: 'Contabo accepted the credentials. The account holds 1 server.',
-      other: 'Contabo accepted the credentials. The account holds {n} servers.',
-    },
-    missing: 'Not set yet: {names}.',
-    unauthorized: 'Contabo refused the credentials. The API password is the one set on Contabo’s API page, not the account’s password.',
-    unreachable: 'Could not reach Contabo: {detail}',
-    other: 'Contabo did not confirm the connection. It said: {detail}',
   },
   erasure: {
     eyebrow: 'Accounts',
@@ -269,25 +247,6 @@ const ar: PlatformCopy = {
     done: 'القيم المُعاد ختمها بالمفتاح «{key}»: {rewritten} من {scanned}.',
     donePrevious: 'القيم المُعاد ختمها بالمفتاح «{key}»: {rewritten} من {scanned}. احذف المفتاح السابق الآن، فحتى تحذفه يظل يفتح كل شيء.',
   },
-  hosting: {
-    eyebrow: 'الخوادم',
-    title: 'مزوّد الخوادم',
-    body: 'تتحقّق من أن مزوّد الخوادم يقبل بيانات دخول المنصّة: تسجّل الدخول وتعدّ خوادم الحساب، ولا تطلب شيئًا ولا تغيّر شيئًا.',
-    submit: 'تحقّق من الاتصال',
-    working: 'جارٍ التحقّق…',
-    ok: {
-      zero: 'قبلت Contabo بيانات الدخول. لا خوادم في الحساب بعد.',
-      one: 'قبلت Contabo بيانات الدخول. في الحساب خادم واحد.',
-      two: 'قبلت Contabo بيانات الدخول. في الحساب خادمان.',
-      few: 'قبلت Contabo بيانات الدخول. في الحساب {n} خوادم.',
-      many: 'قبلت Contabo بيانات الدخول. في الحساب {n} خادمًا.',
-      other: 'قبلت Contabo بيانات الدخول. في الحساب {n} خادم.',
-    },
-    missing: 'غير مضبوط بعد: {names}.',
-    unauthorized: 'رفضت Contabo بيانات الدخول. كلمة مرور الواجهة البرمجية هي التي عيّنتها في صفحتها لدى Contabo، لا كلمة مرور الحساب.',
-    unreachable: 'تعذّر الوصول إلى Contabo: {detail}',
-    other: 'لم تؤكّد Contabo الاتصال. قالت: {detail}',
-  },
   erasure: {
     eyebrow: 'الحسابات',
     title: 'مسح حساب',
@@ -402,9 +361,4 @@ export function platformCopy(locale: Locale): PlatformCopy {
 /** A sentence from the table with its facts filled in. */
 export function say(template: string, params?: Params): string {
   return interpolate(template, params)
-}
-
-/** A count's sentence in the form the locale wants for that count. */
-export function sayCount(locale: Locale, forms: Forms, n: number): string {
-  return interpolate(plural(locale, n, forms), { n })
 }

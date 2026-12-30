@@ -29,7 +29,6 @@ export type ServerTroubleSite =
   | 'entitlements.ledger'
   | 'entitlements.foreign'
   | 'entitlements.installs'
-  | 'ops.hosting'
   | 'ops.agent'
   | 'vault.door'
   | 'ops.start'

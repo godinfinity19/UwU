@@ -7,9 +7,8 @@ import { fakeClient, fakeDatabase, type FakeDatabase } from '@/test/fake-supabas
  * The installation's tools act on every organization at once, so they belong
  * to whoever operates the installation, never to a role: every signup owns an
  * organization (ISSUES `SEC-40`). The allowlist is read from the real env
- * module; only the rotation and the provider are stand-ins. The answers are
- * finished sentences (ADR-087), so the tests read them as the administrator
- * would.
+ * module; only the rotation is a stand-in. The answers are finished sentences
+ * (ADR-087), so the tests read them as the administrator would.
  */
 
 const ADMIN_ID = '0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f'
@@ -18,8 +17,6 @@ const OWNER_OF_AN_ORG = '00000000-0000-4000-8000-000000000001'
 const state = vi.hoisted(() => ({
   db: null as unknown as FakeDatabase,
   rotate: vi.fn(),
-  probe: vi.fn(),
-  builtWith: [] as unknown[],
   locale: 'en' as 'en' | 'ar',
   plan: vi.fn(),
   erase: vi.fn(),
@@ -35,16 +32,9 @@ vi.mock('@/lib/crypto/rotate', () => ({ rotateEncryptedColumns: state.rotate }))
 vi.mock('@/lib/ops/review', () => ({ endReview: state.endReview, STARTS_MAX: 500 }))
 vi.mock('@/lib/ops/stops', () => ({ tellStop: state.tellStop }))
 vi.mock('@/lib/org/erasure', () => ({ planErasure: state.plan, eraseAccount: state.erase }))
-vi.mock('@/lib/contabo/adapter', () => ({
-  contaboHosting: (credentials: unknown) => {
-    state.builtWith.push(credentials)
-    return { probe: state.probe }
-  },
-}))
 
-const { checkHostingProviderAction, endReviewAction, eraseAccountAction, planAccountErasureAction, rotateEncryptionKeyAction, tellStopAction } = await import('./actions')
+const { endReviewAction, eraseAccountAction, planAccountErasureAction, rotateEncryptionKeyAction, tellStopAction } = await import('./actions')
 const press = () => rotateEncryptionKeyAction(null, new FormData())
-const check = () => checkHostingProviderAction(null, new FormData())
 
 const NOT_ADMIN = { ok: false, text: 'Only platform administrators can use this tool.' }
 const SIGN_IN = { ok: false, text: 'Sign in again to use this tool.' }
@@ -123,58 +113,6 @@ describe('rotateEncryptionKeyAction', () => {
     state.locale = 'ar'
     state.rotate.mockResolvedValue({ scanned: 4, rewritten: 0, alreadyCurrent: 4, unsettled: 0, passedOver: 0, failures: [], activeKeyId: 'k2', previousKeyConfigured: false })
     expect(await press()).toEqual({ ok: true, text: 'لا شيء لإعادة ختمه: كل القيم (4) تستخدم المفتاح «k2» أصلًا.' })
-  })
-})
-
-describe('checkHostingProviderAction', () => {
-  const CONTABO = { CONTABO_CLIENT_ID: 'cid', CONTABO_CLIENT_SECRET: 'secret', CONTABO_API_USER: 'ops@example.com', CONTABO_API_PASSWORD: 'pw' }
-  const setContabo = (values: Partial<typeof CONTABO>) => {
-    for (const [name, value] of Object.entries({ ...Object.fromEntries(Object.keys(CONTABO).map((k) => [k, ''])), ...values })) vi.stubEnv(name, value)
-  }
-
-  beforeEach(() => {
-    state.probe.mockReset()
-    state.builtWith = []
-  })
-
-  it('refuses everybody but a platform administrator, before reading a credential', async () => {
-    setContabo(CONTABO)
-    state.db.user = { id: OWNER_OF_AN_ORG }
-    expect(await check()).toEqual(NOT_ADMIN)
-    state.db.user = null
-    expect(await check()).toEqual(SIGN_IN)
-    expect(state.builtWith).toEqual([])
-    expect(state.probe).not.toHaveBeenCalled()
-  })
-
-  it('names the secrets that are missing instead of calling the provider with half of them', async () => {
-    state.db.user = { id: ADMIN_ID }
-    setContabo({ CONTABO_CLIENT_ID: 'cid', CONTABO_API_USER: 'ops@example.com' })
-    expect(await check()).toEqual({ ok: false, text: `Not set yet: ${isolate('CONTABO_CLIENT_SECRET · CONTABO_API_PASSWORD')}.` })
-    expect(state.probe).not.toHaveBeenCalled()
-  })
-
-  it('checks with the four secrets and says how many servers the account holds, in the plural the language wants', async () => {
-    state.db.user = { id: ADMIN_ID }
-    setContabo(CONTABO)
-    state.probe.mockResolvedValue({ ok: true, value: { servers: 2 } })
-    expect(await check()).toEqual({ ok: true, text: 'Contabo accepted the credentials. The account holds 2 servers.' })
-    expect(state.builtWith).toEqual([{ clientId: 'cid', clientSecret: 'secret', apiUser: 'ops@example.com', apiPassword: 'pw' }])
-    state.locale = 'ar'
-    expect(await check()).toEqual({ ok: true, text: 'قبلت Contabo بيانات الدخول. في الحساب خادمان.' })
-    state.probe.mockResolvedValue({ ok: true, value: { servers: 0 } })
-    expect(await check()).toEqual({ ok: true, text: 'قبلت Contabo بيانات الدخول. لا خوادم في الحساب بعد.' })
-  })
-
-  it('says what the provider refused, in words the administrator can act on', async () => {
-    state.db.user = { id: ADMIN_ID }
-    setContabo(CONTABO)
-    state.probe.mockResolvedValue({ ok: false, error: { kind: 'unauthorized' } })
-    expect((await check()).text).toMatch(/^Contabo refused the credentials\./)
-    state.probe.mockResolvedValue({ ok: false, error: { kind: 'unreachable', detail: 'fetch failed' } })
-    expect(await check()).toEqual({ ok: false, text: `Could not reach Contabo: ${isolate('fetch failed')}` })
-    state.probe.mockResolvedValue({ ok: false, error: { kind: 'rejected', status: 503, detail: '' } })
-    expect(await check()).toEqual({ ok: false, text: `Contabo did not confirm the connection. It said: ${isolate('HTTP 503')}` })
   })
 })
 
