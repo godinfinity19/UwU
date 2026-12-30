@@ -41,15 +41,9 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
             return Err(Refusal::Protected);
         }
         let seen = match self.gate.provider.server(server) {
-            Ok(seen) => seen,
+            Ok(Some(seen)) => seen,
+            Ok(None) => return Err(Refusal::NoServer),
             Err(trouble) => return Err(self.unreachable(&trouble)),
-        };
-        let Some(seen) = seen else {
-            self.write(Entry::Gone {
-                allocation: self.order.allocation.clone(),
-                server: Some(server.to_owned()),
-            })?;
-            return Err(Refusal::NoServer);
         };
         let is_its_own =
             seen.id == server && self.gate.limits.named(&seen.name).as_ref() == Some(&self.order.allocation);

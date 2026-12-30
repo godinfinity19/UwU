@@ -6300,10 +6300,12 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   4. **The limits are counted twice, from two different books.** The database counts servers, money and orders a day under one
      lock (`ops_dispatch_once`, `ops_limits`, migration `0061`). The gateway counts them again from its own record against a
      file only Root can write (`/etc/uwu-provider/limits.json`). A number nobody set refuses. Raising a limit takes both.
+     A server leaves the count when the day it ends has passed, and never because the provider's list lacks it.
   5. **The gateway keeps a record of its own,** each line holding the one before it, written before anything is sent. Once a
      day it lays the provider's list beside it, both ways, and tells a person whatever the two do not both say. How far the
      record was told by mail is a mark only Root writes, and the gateway starts on no record that lacks a line it names. While
-     its record is missing, changed or shorter than that, or a server is not as it was ordered, it orders nothing.
+     its record is missing, changed or shorter than that, or a server is not as it was ordered or is not shown though nobody
+     ended it, it orders nothing.
   6. **A person hears of every order, end and wipe by mail,** sent from the server itself, by a path the site has no part in.
      The site tells one of a wish that waits for somebody or was not met in its hour (`ops_desires_undone`).
   7. **An outcome is what the receipt says.** The gateway writes the provider's answer on the receipt, and the journal settles

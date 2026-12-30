@@ -65,10 +65,6 @@ fn says_every_line_in_a_sentence() {
         server: server(),
         as_asked,
     };
-    let gone = |server| Entry::Gone {
-        allocation: allocation(),
-        server,
-    };
     let why = || "403 Forbidden".to_owned();
     let entries = vec![
         found(true),
@@ -90,8 +86,7 @@ fn says_every_line_in_a_sentence() {
             order: wipe_of.clone(),
             why: why(),
         },
-        gone(Some(server())),
-        gone(None),
+        lost(),
     ];
     let expected = [
         format!("Server 42 of {OF} stood already: V153 in EU, 6.05 a month."),
@@ -109,7 +104,6 @@ fn says_every_line_in_a_sentence() {
         format!(
             "WIPE of a server for {OF} (generation 1, attempt 2) got no answer and may have happened: 403 Forbidden."
         ),
-        format!("Server 42 of {OF} is gone."),
         format!("Nothing came of the order for {OF}."),
     ];
     let (told, _) = untold(&lines("sentences", NOW, entries), None);
@@ -121,10 +115,9 @@ fn says_every_line_in_a_sentence() {
     assert_eq!(told[1..], rest);
 }
 
-fn gone() -> Entry {
-    Entry::Gone {
+fn lost() -> Entry {
+    Entry::Lost {
         allocation: allocation(),
-        server: None,
     }
 }
 
@@ -132,7 +125,7 @@ const NOTHING_CAME: &str = "2025-12-21 06:54 UTC  Nothing came of the order for 
 
 #[test]
 fn tells_each_line_once_and_a_new_record_from_its_beginning() {
-    let record = lines("once", NOW, vec![gone(), gone()]);
+    let record = lines("once", NOW, vec![lost(), lost()]);
     let (told, first) = untold(&record[..2], None);
     assert_eq!(told.len(), 2);
     let (told, second) = untold(&record, Some(&first));
@@ -140,20 +133,20 @@ fn tells_each_line_once_and_a_new_record_from_its_beginning() {
     let (told, third) = untold(&record, Some(&second));
     assert_eq!((told.len(), &third), (0, &second));
 
-    let anew = lines("anew", NOW + 1, vec![gone(), gone(), gone()]);
+    let anew = lines("anew", NOW + 1, vec![lost(), lost(), lost()]);
     assert_eq!(untold(&anew, Some(&third)).0, untold(&anew, None).0);
 }
 
 /// Lines missing from its end, other lines in their place, and a record of an earlier day in its place.
 #[test]
 fn says_that_a_record_went_back_and_tells_all_it_holds_now() {
-    let whole = lines("whole", NOW, vec![gone(), gone(), gone()]);
-    let another = Entry::Gone {
-        allocation: allocation(),
-        server: Some("42".to_owned()),
+    let whole = lines("whole", NOW, vec![lost(), lost(), lost()]);
+    let another = Entry::Ends {
+        server: "42".to_owned(),
+        on: Day::parse("2026-01-20").unwrap(),
     };
-    let other = lines("other", NOW, vec![gone(), another, gone(), gone()]);
-    let earlier = lines("earlier", NOW - 1, vec![gone(), gone(), gone(), gone()]);
+    let other = lines("other", NOW, vec![lost(), another, lost(), lost()]);
+    let earlier = lines("earlier", NOW - 1, vec![lost(), lost(), lost(), lost()]);
     let (_, mark) = untold(&whole, None);
     for (what, record) in [("shorter", &whole[..2]), ("other lines", &other), ("earlier", &earlier)] {
         let (told, after) = untold(record, Some(&mark));
@@ -177,12 +170,12 @@ fn says_that_a_record_went_back_and_tells_all_it_holds_now() {
 
 #[test]
 fn is_kept_by_the_record_it_was_written_of_and_by_one_opened_later() {
-    let record = lines("kept", NOW, vec![gone(), gone()]);
+    let record = lines("kept", NOW, vec![lost(), lost()]);
     let (_, mark) = untold(&record[..2], None);
     assert!(mark.is_kept_by(&record));
     assert!(!mark.is_kept_by(&record[..1]));
     assert!(mark.is_kept_by(&lines("later", NOW + 1, Vec::new())));
-    assert!(!mark.is_kept_by(&lines("sooner", NOW - 1, vec![gone(), gone()])));
+    assert!(!mark.is_kept_by(&lines("sooner", NOW - 1, vec![lost(), lost()])));
 }
 
 #[test]

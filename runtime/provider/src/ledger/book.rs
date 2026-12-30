@@ -49,12 +49,8 @@ pub enum Entry {
     Unanswered { order: Order, why: String },
     /// The provider says the server ends on this day.
     Ends { server: String, on: Day },
-    /// The provider has this server of the allocation no more; without a server, nothing came of the order that was
-    /// never answered.
-    Gone {
-        allocation: Allocation,
-        server: Option<String>,
-    },
+    /// Nothing came of the allocation's order that was never answered.
+    Lost { allocation: Allocation },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -173,15 +169,15 @@ impl Book {
             .count()
     }
 
-    /// The servers the company pays for on `today`: every order that was not refused, until the day it ends has passed
-    /// or the provider has it no more.
+    /// The servers the company pays for on `today`: every order that was neither refused nor lost, until the day it ends
+    /// has passed. That the provider shows a server no more takes it off nothing.
     pub fn standing<'a>(&'a self, today: &'a Day) -> impl Iterator<Item = &'a Standing> {
         self.servers
             .iter()
             .filter(move |server| server.ends_on.as_ref().is_none_or(|on| on >= today))
     }
 
-    /// The server of this id, ended or not, unless the provider was seen to have it no more.
+    /// The server of this id, ended or not.
     pub fn server(&self, id: &str) -> Option<&Standing> {
         self.servers
             .iter()
@@ -253,9 +249,9 @@ impl Book {
                     standing.ends_on = Some(on.clone());
                 }
             }
-            Entry::Gone { allocation, server } => {
+            Entry::Lost { allocation } => {
                 self.servers
-                    .retain(|standing| standing.allocation != allocation || standing.server != server);
+                    .retain(|standing| standing.allocation != allocation || standing.server.is_some());
             }
         }
     }

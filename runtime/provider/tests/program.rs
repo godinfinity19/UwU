@@ -35,11 +35,10 @@ struct Record(PathBuf);
 impl Record {
     fn new(name: &str) -> Self {
         let path = std::env::temp_dir().join(format!("uwu-program-{}-{name}", std::process::id()));
-        let gone = Entry::Gone {
+        let lost = Entry::Lost {
             allocation: Allocation::parse(OF).unwrap(),
-            server: Some("42".to_owned()),
         };
-        drop(Ledger::create(&path, NOW, vec![gone]).unwrap());
+        drop(Ledger::create(&path, NOW, vec![lost]).unwrap());
         Record(path)
     }
 
@@ -95,17 +94,17 @@ fn starts_nothing_without_its_settings_and_names_the_one_that_is_missing() {
 #[test]
 fn tells_a_record_from_a_mark_on() {
     let record = Record::new("told");
-    let gone = format!("2025-12-21 06:53 UTC  Server 42 of {OF} is gone.\n");
+    let lost = format!("2025-12-21 06:53 UTC  Nothing came of the order for {OF}.\n");
     let opened = "2025-12-21 06:53 UTC  The record was opened.\n";
     let (first, whole) = (record.mark(1), record.mark(2));
     let elsewhere = format!("{NOW}-9-{}", "0f".repeat(32));
     let back =
         "THE RECORD WENT BACK: line 9 was told and is not in it. The gateway starts on it no more. All it holds now:";
     let cases = [
-        ("-", format!("{whole}\n{opened}{gone}")),
-        (&first, format!("{whole}\n{gone}")),
+        ("-", format!("{whole}\n{opened}{lost}")),
+        (&first, format!("{whole}\n{lost}")),
         (&whole, format!("{whole}\n")),
-        (&elsewhere, format!("{whole}-back\n{back}\n{opened}{gone}")),
+        (&elsewhere, format!("{whole}-back\n{back}\n{opened}{lost}")),
     ];
     for (mark, told) in cases {
         let (code, out, _) = ended(GATEWAY, &["untold", record.at(), mark], &[]);

@@ -78,10 +78,7 @@ fn said(entry: &Entry) -> String {
         Entry::Refused { order, why } => format!("{} was refused: {why}.", named(order)),
         Entry::Unanswered { order, why } => format!("{} got no answer and may have happened: {why}.", named(order)),
         Entry::Ends { server, on } => format!("Server {server} ends on {}.", on.as_str()),
-        Entry::Gone { allocation, server } => match server {
-            Some(server) => format!("Server {server} of {allocation} is gone."),
-            None => format!("Nothing came of the order for {allocation}."),
-        },
+        Entry::Lost { allocation } => format!("Nothing came of the order for {allocation}."),
     }
 }
 

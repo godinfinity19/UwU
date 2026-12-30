@@ -293,8 +293,14 @@ fn finds_a_server_that_is_gone_once_the_provider_says_so_of_it() {
         ..List::default()
     };
     assert_eq!(record.against(&behind), []);
-    let past = Record::of("past", vec![found("42", FIRST), ends("42", "2026-12-20")]);
-    assert_eq!(past.holds(vec![]), []);
+    // on its last day it may be gone already, and after it is nobody's
+    for on in ["2026-12-21", "2026-12-20"] {
+        let past = Record::of("past", vec![found("42", FIRST), ends("42", on)]);
+        assert_eq!(past.holds(vec![]), []);
+    }
+    let early = Record::of("early", vec![found("42", FIRST), ends("42", "2026-12-22")]);
+    let server = "42".to_owned();
+    assert_eq!(early.holds(vec![]), [Difference::Missing { server }]);
 }
 
 #[test]

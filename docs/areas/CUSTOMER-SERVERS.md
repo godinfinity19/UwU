@@ -37,6 +37,8 @@ gateway alone speaks to the hosting provider, and Rust Agent sits on the server 
 - **A limit is written twice and counted twice:** in `ops_limits`, from the receipts, and in the gateway's own file,
   from its own record. An order, an end or a wipe passes both or is not sent, and a limit nobody wrote allows nothing
   (ADR-249).
+- **A server is counted until the day it ends has passed,** in both. That the provider's list lacks one is no end of it:
+  while nobody ended it, every order waits for a person (`runtime/provider/src/gate/count.rs`, ADR-249).
 - **A try is spent only by a command that left for the provider, or may have.** Whatever is turned down before it left,
   for a full limit or a door that did not answer, gives its attempt back and is asked for again, an hour apart at most,
   until there is room or nobody wants it (ADR-249).

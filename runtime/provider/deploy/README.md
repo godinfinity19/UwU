@@ -121,6 +121,21 @@ systemctl start uwu-provider-open-record && systemctl start uwu-provider-gate
 
 The provider's servers under our names are in the new record from its first lines, so they still count against the limits.
 
+"Is not at the provider" is said of a server the provider shows no more though nobody ended it, and no order leaves while it
+is said. First ask the panel whether the server stands. If it does, the reader's key lost its sight of it: mend what that
+user may see, and leave the record as it is. If it does not, open the record anew. The database goes on counting it, so its
+limits have to make room for it.
+
+An order or an end that "got no answer and may have happened" is asked about at the provider by itself. Where the provider
+shows nothing of it, it waits for a person, who looks at the panel and writes what they found as the database's owner; the
+receipt and the journal are written at once, with who looked and why:
+
+```sql
+select id, server_id, kind, generation from public.ops_intents where outcome = 'unknown';
+select public.ops_dispatch_found(<id>, 'accepted' or 'refused', '<server number>', <the day it ends, or null>,
+                                 '<your user id>', '<what the panel showed>');
+```
+
 ## Wipes
 
 Wipes are shut: `wipesADay` is 0 here and in `ops_limits`, no unit loads a wiper's key, and the gateway refuses a wiper's key

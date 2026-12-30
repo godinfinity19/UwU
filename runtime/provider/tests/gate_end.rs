@@ -160,7 +160,16 @@ fn reads_the_end_of_a_lost_command_from_the_server_itself() {
 }
 
 #[test]
-fn takes_a_server_the_provider_has_no_more_for_ended() {
+fn keeps_a_server_in_its_count_though_the_provider_shows_none_to_end() {
+    let world = with_a_server(World::new());
+    world.account().servers.clear();
+    assert_eq!(world.ask(&order(Kind::Cancel, 1)), turned_down(Refusal::NoServer));
+    world.later(DAY + 1);
+    assert_eq!(world.ask(&order(Kind::Create, 2)), turned_down(Refusal::Held));
+}
+
+#[test]
+fn takes_no_server_for_ended_because_the_provider_shows_none() {
     let world = with_a_server(World::new());
     let end = order(Kind::Cancel, 1);
     world.account().takes = Takes::Nothing;
@@ -169,8 +178,9 @@ fn takes_a_server_the_provider_has_no_more_for_ended() {
     assert_eq!(world.outcome(&end), Answer::Unknown);
     world.account().down.clear();
     world.account().servers.clear();
-    assert_eq!(world.outcome(&end), accepted("42"));
-    assert_eq!(world.settled(&end), ends("42", "2026-12-30"));
+    assert_eq!(world.outcome(&end), Answer::Unknown);
+    assert_eq!(world.settled(&end), None);
+    assert_eq!(world.record(), ["sent", "accepted", "sent", "unanswered"]);
 }
 
 #[test]

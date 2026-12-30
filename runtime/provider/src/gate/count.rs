@@ -13,9 +13,9 @@ use crate::Day;
 const LOST_AFTER_MS: u64 = 86_400_000;
 
 impl<J: Journal, P: Provider> Turn<'_, J, P> {
-    /// Brings the record up to what the provider has: the servers that ended, the orders that were never answered, and
-    /// any server that wears one of our names and was not ordered here, which is held against every later order until
-    /// a person opened the record anew.
+    /// Brings the record up to what the provider has: the days servers end on, the orders that were never answered, and
+    /// any server that wears one of our names and was not ordered here. That one, and a server nobody ended that the
+    /// provider does not show, are held against every later order until a person opened the record anew.
     pub(super) fn recount(&mut self, today: &Day) -> Result<(), Refusal> {
         let servers = match self.gate.provider.servers() {
             Ok(servers) => servers,
@@ -31,7 +31,9 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         self.count_strangers(today, &servers)
     }
 
-    /// A server that is not on the list is asked for by its id, and gone only once the provider says so.
+    /// A server that is not on the list is asked for by its id. One the provider shows no more is counted all the same,
+    /// since a reader that may not see a server is answered as if there were none: until the day it ends, or, when
+    /// nobody ended it, with nothing ordered beside it.
     fn recount_server(&mut self, stood: &Standing, id: &str, servers: &[Server]) -> Result<(), Refusal> {
         let asked;
         let server = match servers.iter().find(|server| server.id == id) {
@@ -45,11 +47,13 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
             }
         };
         match server {
-            None => self.write(Entry::Gone {
-                allocation: stood.allocation.clone(),
-                server: Some(id.to_owned()),
-            }),
             Some(server) => self.keep_end(stood.ends_on.as_ref(), server),
+            None if stood.ends_on.is_some() => Ok(()),
+            None => {
+                let words = "a server nobody ended is not at the provider";
+                self.gate.trouble("count", &stood.allocation, words);
+                Err(Refusal::Held)
+            }
         }
     }
 
@@ -77,9 +81,8 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
                 self.keep_end(None, server)
             }
             (None, _, _) if (self.gate.clock)().saturating_sub(stood.since) > LOST_AFTER_MS => {
-                self.write(Entry::Gone {
+                self.write(Entry::Lost {
                     allocation: stood.allocation.clone(),
-                    server: None,
                 })
             }
             _ => Ok(()),

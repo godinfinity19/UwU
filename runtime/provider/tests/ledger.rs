@@ -77,10 +77,9 @@ fn accepted(last: u8, server: &str) -> Entry {
     }
 }
 
-fn gone() -> Entry {
-    Entry::Gone {
+fn lost() -> Entry {
+    Entry::Lost {
         allocation: allocation(2),
-        server: None,
     }
 }
 
@@ -170,7 +169,7 @@ fn counts_a_days_commands_but_for_those_the_provider_refused() {
 }
 
 #[test]
-fn keeps_a_server_in_the_count_until_the_provider_has_it_no_more() {
+fn keeps_a_server_in_the_count_until_its_last_day_has_passed() {
     let folder = Folder::new();
     let mut ledger = Ledger::create(&folder.file(), NOON, Vec::new()).unwrap();
     let mut write = |entry| ledger.write(NOON, entry).unwrap();
@@ -216,9 +215,8 @@ fn keeps_a_server_in_the_count_until_the_provider_has_it_no_more() {
     ledger
         .write(
             NOON,
-            Entry::Gone {
+            Entry::Lost {
                 allocation: allocation(2),
-                server: None,
             },
         )
         .unwrap();
@@ -316,13 +314,27 @@ fn knows_each_command_it_sent_and_what_became_of_it() {
 }
 
 #[test]
+fn a_lost_order_takes_no_server_of_the_same_allocation_with_it() {
+    let folder = Folder::new();
+    let mut ledger = Ledger::create(&folder.file(), 1_000, Vec::new()).unwrap();
+    for entry in [created(1, 550), accepted(1, "42"), created(1, 450)] {
+        ledger.write(2_000, entry).unwrap();
+    }
+    assert_eq!(standing(&ledger), (2, 1000));
+    let nothing_came = Entry::Lost {
+        allocation: allocation(1),
+    };
+    ledger.write(3_000, nothing_came).unwrap();
+    assert_eq!(standing(&ledger), (1, 550));
+}
+
+#[test]
 fn counts_a_server_again_whose_order_was_taken_for_lost() {
     let folder = Folder::new();
     let mut ledger = Ledger::create(&folder.file(), 1_000, Vec::new()).unwrap();
     ledger.write(2_000, created(1, 450)).unwrap();
-    let nothing_came = Entry::Gone {
+    let nothing_came = Entry::Lost {
         allocation: allocation(1),
-        server: None,
     };
     ledger.write(3_000, nothing_came).unwrap();
     assert_eq!(standing(&ledger), (0, 0));
@@ -402,9 +414,9 @@ fn opens_no_record_that_lost_a_line_a_person_was_told_of() {
     let folder = Folder::new();
     let mut ledger = Ledger::create(&folder.file(), NOON, Vec::new()).unwrap();
     let shorter = fs::read(folder.file()).unwrap();
-    ledger.write(NOON, gone()).unwrap();
+    ledger.write(NOON, lost()).unwrap();
     let (_, told) = untold(&look(&folder.file()).unwrap().1, None);
-    ledger.write(NOON, gone()).unwrap();
+    ledger.write(NOON, lost()).unwrap();
     assert_eq!(Ledger::open(&folder.file(), Some(&told)).unwrap().book().lines(), 3);
 
     fs::write(folder.file(), &shorter).unwrap();
@@ -413,8 +425,8 @@ fn opens_no_record_that_lost_a_line_a_person_was_told_of() {
         Err(Unreadable::WentBack)
     ));
     let mut grown = Ledger::open(&folder.file(), None).unwrap();
-    grown.write(NOON + 1, gone()).unwrap();
-    grown.write(NOON + 1, gone()).unwrap();
+    grown.write(NOON + 1, lost()).unwrap();
+    grown.write(NOON + 1, lost()).unwrap();
     assert!(matches!(
         Ledger::open(&folder.file(), Some(&told)),
         Err(Unreadable::WentBack)

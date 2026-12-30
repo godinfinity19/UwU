@@ -118,7 +118,7 @@ fn takes_the_attempt_it_turned_down_once_there_is_room() {
     assert!(!world.has_receipt(&second));
     // its answer was lost on the way, and what became of it is asked
     assert_eq!(world.outcome(&second), turned_down(Refusal::NeverSent));
-    world.account().servers.clear();
+    world.account().servers[0].ends_on = Some(day("2026-12-30"));
     world.later(DAY + 1);
     assert_eq!(world.ask(&second), accepted("43"));
     assert_eq!(world.sent().len(), 2);
@@ -288,7 +288,7 @@ fn holds_every_order_while_a_server_under_our_names_was_not_ordered_here() {
     assert_eq!(world.ask(&order(Kind::Create, 7)), turned_down(Refusal::Held));
     assert_eq!(world.record(), ["found"]);
     assert!(world.sent().is_empty());
-    world.account().servers.pop();
+    world.account().servers[1].ends_on = Some(day("2026-12-29"));
     assert_eq!(world.ask(&order(Kind::Create, 2)), accepted("42"));
 }
 
@@ -314,13 +314,43 @@ fn counts_a_server_until_the_day_it_ends_has_passed() {
 }
 
 #[test]
-fn counts_a_server_the_list_leaves_out_until_the_provider_has_it_no_more() {
+fn counts_a_server_the_list_leaves_out() {
     let world = World::new();
     assert_eq!(world.ask(&order(Kind::Create, 1)), accepted("42"));
     world.account().unlisted = vec!["42".to_owned()];
     assert_eq!(world.ask(&order(Kind::Create, 2)), turned_down(Refusal::Ceiling));
+}
+
+/// What cannot be seen may stand all the same: a reader that was narrowed sees nothing of an account in full use.
+#[test]
+fn holds_every_order_while_the_provider_shows_no_trace_of_a_server_nobody_ended() {
+    let world = World::with(&limits(|file| file["servers"] = 5.into()));
+    assert_eq!(world.ask(&order(Kind::Create, 1)), accepted("42"));
+    let hidden = std::mem::take(&mut world.account().servers);
+    world.later(DAY + 1);
+    // for another allocation, and for a new server in the place of the one that is not shown
+    for held in [order(Kind::Create, 2), second(&order(Kind::Create, 1))] {
+        assert_eq!(world.ask(&held), turned_down(Refusal::Held));
+    }
+    assert_eq!(world.sent().len(), 1);
+    assert_eq!(world.record(), ["sent", "accepted"]);
+    assert!(world.log().contains("a server nobody ended is not at the provider"));
+
+    world.account().servers = hidden;
+    assert_eq!(world.ask(&order(Kind::Create, 2)), accepted("43"));
+}
+
+#[test]
+fn counts_a_server_that_was_ended_until_its_day_though_it_is_shown_no_more() {
+    let world = World::with(&limits(|file| file["ordersADay"] = 10.into()));
+    assert_eq!(world.ask(&order(Kind::Create, 1)), accepted("42"));
+    world.account().servers[0].ends_on = Some(day("2026-12-31"));
+    assert_eq!(world.ask(&order(Kind::Create, 2)), turned_down(Refusal::Ceiling));
     world.account().servers.clear();
-    assert_eq!(world.ask(&order(Kind::Create, 3)), accepted("43"));
+    world.later(DAY);
+    assert_eq!(world.ask(&order(Kind::Create, 2)), turned_down(Refusal::Ceiling));
+    world.later(DAY);
+    assert_eq!(world.ask(&order(Kind::Create, 2)), accepted("43"));
 }
 
 #[test]

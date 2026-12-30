@@ -68,7 +68,7 @@ pub enum Difference {
     },
     /// Still there though its last day is well past.
     Overdue { server: String, on: Day },
-    /// The provider has it no more, and nobody here ended it.
+    /// The provider shows it no more, and it was not to end by today.
     Missing { server: String },
 }
 
@@ -100,7 +100,10 @@ impl fmt::Display for Difference {
                 write!(f, "server {server} was to end on {} and still stands", on.as_str())
             }
             Difference::Missing { server } => {
-                write!(f, "server {server} is gone, and the gateway did not end it")
+                write!(
+                    f,
+                    "server {server} is not at the provider, and the record has no end of it by today"
+                )
             }
         }
     }
@@ -134,8 +137,8 @@ pub fn compare(
         .collect();
     for stood in book.standing(&today) {
         let Some(id) = &stood.server else { continue };
-        let is_listed = servers.iter().any(|server| server.id == *id);
-        if !is_listed && provider.server(id).map_err(Unfinished::Provider)?.is_none() {
+        let is_expected = servers.iter().any(|server| server.id == *id) || stood.ends_on.as_ref() == Some(&today);
+        if !is_expected && provider.server(id).map_err(Unfinished::Provider)?.is_none() {
             found.push(Difference::Missing { server: id.clone() });
         }
     }

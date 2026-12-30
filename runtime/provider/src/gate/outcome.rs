@@ -2,10 +2,9 @@
 
 use super::{Gate, Turn};
 use crate::journal::{Closed, Journal, Receipt, Sending};
-use crate::ledger::{Entry, Fate, Sent};
+use crate::ledger::{Fate, Sent};
 use crate::servers::{Named, Provider, Trouble};
 use crate::wire::{Answer, Kind, Order, Refusal};
-use crate::Day;
 
 /// How much later than the record's first line a receipt has to be for the record to have known its command.
 const CLOCKS_APART_MS: u64 = 60_000;
@@ -92,27 +91,13 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
             return Answer::Unknown;
         };
         match self.gate.provider.server(&server) {
-            Ok(Some(seen)) => match seen.ends_on {
+            // a server that is not shown says nothing of its end: a person looks
+            Ok(seen) => match seen.and_then(|seen| seen.ends_on) {
                 Some(on) => self.done(server, true, Some(on)),
-                None => Answer::Unknown,
-            },
-            // it ended already: the provider has it no more
-            Ok(None) => match self.gate.today() {
-                Some(today) => self.gone(server, today),
                 None => Answer::Unknown,
             },
             Err(trouble) => self.still_unknown(&trouble),
         }
-    }
-
-    fn gone(&mut self, server: String, today: Day) -> Answer {
-        let allocation = self.order.allocation.clone();
-        let answer = self.done(server.clone(), true, Some(today));
-        let _ = self.write(Entry::Gone {
-            allocation,
-            server: Some(server),
-        });
-        answer
     }
 
     fn wiped(&mut self, sent: &Sent, sendings: &[Sending]) -> Answer {
