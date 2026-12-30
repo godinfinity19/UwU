@@ -146,6 +146,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   `OPS_REINSTALL`, `OPS_REGISTRY_READER`). `0061` goes onto the database before the release that carries this.
 - **Rust Ops asks what became of an order whose answer was lost, and a server that is gone from the provider reads as gone
   (ADR-249, 2026-12-30; not installed yet).**
+- **What a second review of the gateway settled (ADR-249, 2026-12-30; not installed yet).** An attempt is spent only by a
+  command that left for the provider; whatever was turned down before that waits and is asked again. A line of the gateway's
+  record that a person was told of stays in it, or the gateway does not start. Nobody signs in to a managed server: SSH never
+  starts there and no password works. A server stays in the count until its last day has passed. The runbook sets the limits
+  with the provider's one-time setup fee inside them.
+- **The folder of the database's Unix socket opens to root and one group, `uwu-data-socket` (2026-12-30; not installed yet).**
+  Rust Ops' unit and the gateway's ask for the group; the address both programs name is the same. On our server the data
+  services' `install.sh` runs first, then the new `uwu-ops.service` (`docs/OWNER_TASKS.md` د-٦٦).
 - **A release's build names no database (`W-329`, 2026-12-30).** The Deploy asked for two names of the retired Supabase project that
   nothing in the build reads any more. It needs Cloudflare's two secrets and no other.
 - **The privacy page says what a run that fails leaves on the engine (`PRD-77` → `CL-361`, 2026-12-29).** One sentence in both

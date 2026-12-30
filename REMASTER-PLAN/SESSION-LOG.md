@@ -26185,3 +26185,67 @@ entries:
     evidence: >-
       Both showed on the throwaway machine on 30 December and were mended before the commit.
 ```
+
+## 2026-12-30 · claude/server-orders · what the second review of the gateway settled
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      An attempt is spent only by a command that left for the provider. Whatever is turned down before that gives its attempt
+      back, waits and is asked again while the wish stands.
+    why: >-
+      A full limit or a program that is starting again says nothing about the server. Counting it as a failed order would end a
+      wish that nobody refused.
+    evidence: >-
+      4242db09; migration 0061 and runtime/ops. Each of 37 guards taken out once turns a test red.
+  - kind: decision
+    what: >-
+      What a person was told of the gateway's record stays in it. Root's teller keeps a mark of the last line it told, and the
+      gateway does not start on a record that lacks that line.
+    why: >-
+      The record is one of the two books an order is counted from, so it has to be the same one a person has read about.
+    evidence: >-
+      17944dd8; 13 guards, and an older record put back by hand on a throwaway Ubuntu 24.04 was refused with a mail.
+  - kind: decision
+    what: >-
+      Nobody signs in to a managed server. SSH never starts there and no password works once it is ready; a person who has to go
+      in comes by the provider's rescue system.
+    why: >-
+      The agent is the one way in by design (ADR-206). A second way that nobody uses is only something to guard.
+    evidence: >-
+      7bd6dc5c; the document's bytes are held by runtime/agent/tests/contract/first-boot. Not tried at the provider (W-31).
+  - kind: rejected
+    what: >-
+      An empty list of users in the first-boot document, so that the image makes no account at all.
+    why: >-
+      cloud-init then has no default user, and the provider's own step that sets a password fails and marks the boot as failed.
+    evidence: >-
+      Measured on cloud-init 24.04 with a made-up provider's document beside ours.
+  - kind: decision
+    what: >-
+      A server stays in the count until the day it ends has passed, or until a person opens the record anew. The provider's
+      silence takes nothing out of it.
+    why: >-
+      A lookup that finds nothing can be a fault of the lookup, and a count that falls by itself lets a new order through.
+    evidence: >-
+      d47c2509; eight guards taken out once, all red.
+  - kind: decision
+    what: >-
+      The folder of the database's Unix socket belongs to root and opens to one group. The socket stands one folder further in,
+      with a link where the programs look.
+    why: >-
+      Who comes as far as the database is settled by one named group, whatever number a program runs under, and neither program
+      had to learn a new address.
+    evidence: >-
+      02321fee; tried on the stack's own Postgres 17 brought from the older layout, and on a real systemd 255 with the
+      gateway's unit.
+  - kind: mistake
+    what: >-
+      The gateway's unit asked for the new group, and on a machine without it the start command would have waited half an hour
+      with no answer (ME-430).
+    why: >-
+      The group was added to the unit without asking what happens when it is missing. Tests and the static check were green.
+    evidence: >-
+      Seen by taking the group away by hand on the throwaway machine; fbab84e3 makes it final and mails at once.
+```
