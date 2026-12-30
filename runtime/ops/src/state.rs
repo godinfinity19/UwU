@@ -14,7 +14,7 @@ pub struct AllocationId(pub String);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Generation(pub u64);
 
-/// A server's state as the provider reports it, the same words as the hosting port (`lib/hosting/port.ts`).
+/// A server's state as the provider reports it, in the words the gateway answers with (`runtime/provider/src/wire.rs`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ServerStatus {
     Provisioning,

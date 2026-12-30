@@ -1,14 +1,14 @@
-//! The provider behind the product's private hosting command (ADR-190): Rust Ops asks the product's hosting port,
-//! which holds the provider's credentials, through one signed HTTPS request per command.
+//! The provider behind its gateway's one command (ADR-190, ADR-249): Rust Ops asks `uwu-provider`, which alone holds the
+//! provider's keys, through one signed request per command.
 //!
 //! A command is a version 1 JSON body, signed with Ed25519 over its purpose, its moment and its bytes; the door reads
-//! the same fixtures this crate's tests send (`tests/contract/hosting`), so a word renamed on one side turns the
+//! the same fixtures this crate's tests send (`tests/contract/hosting`), so a word renamed in one program turns the
 //! other's tests red. Its answers are read as strictly as it reads commands: a field neither side names, a version
 //! other than 1 or an answer that is not exactly one of the door's makes the answer unread.
 //!
 //! How an order ends, in the port's words: a readable 200 is the door's own answer (its `unknown` is `Lost`); a
-//! redirect or a 4xx is `Refused`, since the door answers those before its receipt records the order and an edge in
-//! front of the Worker never reached it; a request that never connected, or whose TLS failed before a byte of it was
+//! redirect or a 4xx is `Refused`, since the door answers those before its receipt records the order and whatever
+//! stands in front of it never reached it; a request that never connected, or whose TLS failed before a byte of it was
 //! written, is `Refused`; anything else (a 5xx, another status, an unread 200, a connection that broke after the
 //! request was sent, a timeout past the connect) is `Lost`, and the controller sends nothing again without a person.
 //! A lookup is `Unreachable` unless its answer is a readable 200. So is the ask about a reinstall whose answer was lost
@@ -28,7 +28,7 @@ use crate::provider::{Answer, Lookup, Provider, ProviderRef, Unreachable};
 use crate::state::{AllocationId, Intent, ServerStatus};
 
 const USER_AGENT: &str = concat!("uwu-ops/", env!("CARGO_PKG_VERSION"));
-/// Half the door's minute (`MOMENT_WINDOW_MS`): clocks farther apart hold every command back.
+/// Half the door's minute (`uwu_protocol::MOMENT_WINDOW_MS`): clocks farther apart hold every command back.
 const SKEW_MAX_MS: u64 = 30_000;
 /// An answer slower than this says too little of when the door read its clock.
 const ROUND_TRIP_MAX_MS: u64 = 5_000;
@@ -39,7 +39,7 @@ const REFERENCE_MAX: usize = 200;
 /// `2027-01-31`.
 const DAY_LENGTH: usize = 10;
 
-/// The hosting command's provider (the `Provider` port over the product's hosting door): one signed request per
+/// The hosting command's provider (the `Provider` port over the gateway's door): one signed request per
 /// command, on a connection of its own, its moment read from the clock it was given.
 pub struct CommandProvider {
     door: DoorClient,
@@ -103,7 +103,7 @@ impl Provider for CommandProvider {
         match self.exchange(&encode(&OrderCommand::of(intent.kind.as_str(), intent))) {
             Reply::Unsent => Answer::Refused,
             Reply::Read(answer) => read_order(&answer, is_why).unwrap_or(Answer::Lost),
-            // a redirect or a 4xx comes before the door's receipt records the order, or from an edge before the Worker
+            // a redirect or a 4xx comes before the door's receipt records the order, or from whatever stands before it
             Reply::Status(status) if (300..500).contains(&status) => Answer::Refused,
             // the door answers every order it read with a 200: anything else may follow the provider's call
             Reply::Status(_) | Reply::Silent => Answer::Lost,
@@ -119,7 +119,7 @@ impl Provider for CommandProvider {
 }
 
 /// How far the door's clock is from this provider's, the door's less this one's: a command's moment must be within a
-/// minute of the door's (`MOMENT_WINDOW_MS`, `lib/ops/signature.ts`).
+/// minute of the door's (`uwu_protocol::MOMENT_WINDOW_MS`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Skew {
     /// Thirty seconds apart or less: a command signed now is well inside the door's minute.
@@ -337,8 +337,9 @@ fn is_outcome(why: &str) -> bool {
     matches!(why, "never-sent" | "provider-refused")
 }
 
-/// A refusal's reason in the door's words (`Refusal` in `lib/ops/command.ts`): lowercase words joined by hyphens. Rust
-/// Ops reads that it was refused and leaves why to the door's log, so a reason the door adds later reads the same.
+/// A refusal's reason in the door's words (`Refusal` in `runtime/provider/src/wire.rs`): lowercase words joined by
+/// hyphens. Rust Ops reads that it was refused and leaves why to the door's log, so a reason the door adds later reads
+/// the same.
 fn is_why(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_lowercase() || byte == b'-')
 }

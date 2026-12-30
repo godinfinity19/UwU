@@ -43,13 +43,14 @@
 > | `STATUS_CACHE_URL` | `redis://uwu@redis:6379`, in the server's `settings.env` alone | the dashboard's summary through Redis (ADR-235), on since 08:40 UTC on 26 December; empty turns it off, with `install.sh --again` |
 > | `VAULT_CALL_DOOR` | `1`, sealed on our own server alone | the door of the vault's functions (ADR-234), open since 08:41 UTC on 26 December to one consumer, customer zero's engine: `vault://media/analyze`, 300 calls within 90 days |
 > | `OPS_COMMAND_KEY`, `OPS_START_FENCE`, `OPS_RELEASE_KEY`, `OPS_AGENT_DOOR` | set, sealed on our own server alone | Rust Ops and Rust Agent (ADR-236, ADR-237), open since 08:53 UTC on 26 December; the release key was made on that server and never leaves it. No server is listed |
-> | `OPS_REINSTALL`, `OPS_REGISTRY_READER` | unset | the first waits for `W-220` and `W-276`; the second for a private image |
+> | `OPS_REINSTALL`, `OPS_REGISTRY_READER` | unset | read by nothing after the release that carries `0061` (ADR-249), nor are `OPS_COMMAND_KEY` and `OPS_RELEASE_KEY`: what they said is the provider gateway's own settings |
 > | `GOOGLE_SIGN_IN` (the stack's) | `false` | sign-in with Google, after its return address is added (`INF-30`) |
 > | `DOOR_TRIALS` | nobody | the two closed YouTube ways (`PRD-69`, `PRD-72`) |
 >
 > - **Migrations:** applied: `0032` to `0060`, each after a fresh copy, run as `postgres` on our own server, its check after
->   it and its undo ready. The next is `0061`. `0046` is undone before any build older than `29ade220` is put back; the
->   undo of `0054` gives back all but comments and spacing in two functions.
+>   it and its undo ready. `0061` (the limits of ordering servers, ADR-249) is written and not applied: it goes on before the
+>   release that carries it, then the gateway `runtime/provider`, then the `uwu-ops` that asks it. `0046` is undone before any
+>   build older than `29ade220` is put back; the undo of `0054` gives back all but comments and spacing in two functions.
 > - **Next, in order:**
 >   1. **On the server, by the thread on the owner's PC** (this seat cannot reach it, and the owner runs no blocks themselves,
 >      `ME-417`): on 2 January a look that the copies from before the deletions are gone; on 7 or 8 January a look that the failed

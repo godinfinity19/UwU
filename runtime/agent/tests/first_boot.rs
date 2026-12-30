@@ -1,5 +1,5 @@
-//! What a host reads of its server's first boot (ADR-206), held to the document the product writes there: the fixture
-//! is `tests/contract/first-boot`, which `app/src/lib/ops/first-boot.test.ts` reads too.
+//! What a host reads of its server's first boot (ADR-206), held to the document the provider gateway writes there: the
+//! fixture is `tests/contract/first-boot`, which the gateway's own tests read too.
 
 #[path = "../../ops/tests/door/mod.rs"]
 mod door;

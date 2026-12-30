@@ -26123,3 +26123,65 @@ entries:
     evidence: >-
       Each guard broken once in a copy: 43 of the app with npm run guards:break, 32 of the media service by hand; all red after the new cases.
 ```
+
+## 2026-12-30 · claude/server-orders · one program that alone holds the hosting provider's keys
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The provider's keys leave the site's settings for a small program of its own on our server, which decides every order, end
+      and wipe for itself (ADR-249).
+    why: >-
+      An order costs money until somebody ends it and a wipe cannot be undone. No single part of ours, the site, Rust Ops or the
+      database, should be enough for either.
+    evidence: >-
+      The owner chose the gateway and the ceiling on 30 December. 151 tests of the program, 12 more on a real Postgres, and its
+      runbook followed word by word on a throwaway Ubuntu 24.04 with systemd 255.
+  - kind: decision
+    what: >-
+      Every limit is written twice and counted twice, from the database's receipts and from the gateway's own chained record.
+    why: >-
+      One count can be wrong or be made wrong. Two that come from different books have to agree before money is spent.
+    evidence: >-
+      Migration 0061 and runtime/provider/src/gate/count.rs; with either count taken out, a test turns red.
+  - kind: rejected
+    what: >-
+      The keys in the site, the keys in Rust Ops, and a cloud key service or a hardware module now.
+    why: >-
+      The first two put a key that spends where strangers or a database's word can reach it. The last adds a supplier and an
+      account to guard before there is one server to order.
+    evidence: >-
+      ADR-249, its rejected options.
+  - kind: rejected
+    what: >-
+      A door that takes in a server bought some other way.
+    why: >-
+      Nothing needs one, and it would be a second way to give a server a place in the journal.
+    evidence: >-
+      ADR-249; a create for a server that has an address is refused, held by ops-dispatches.test.ts.
+  - kind: mistake
+    what: >-
+      The rule that a server which is there already is never ordered again was deleted with the site's old door and not carried
+      over (ME-423).
+    why: >-
+      The door's rules were moved from memory and from its code, not from the list of its tests. Everything stayed green, since
+      the test left with the rule.
+    evidence: >-
+      Found while the area's document was brought up to date, put back in 066d1605 with a test that was red first.
+  - kind: mistake
+    what: >-
+      The gateway waited on its own lock for ever in one branch (ME-424).
+    why: >-
+      A guard made in the head of a match lives to the end of the whole expression in Rust 2021.
+    evidence: >-
+      A test hung for 120 seconds; the lock is now taken in one small function that gives back its result.
+  - kind: mistake
+    what: >-
+      The units passed the static check and would still have mailed at every automatic restart and written over another program's
+      password (ME-426).
+    why: >-
+      Neither shows without a running systemd. The runbook had been read, not followed.
+    evidence: >-
+      Both showed on the throwaway machine on 30 December and were mended before the commit.
+```

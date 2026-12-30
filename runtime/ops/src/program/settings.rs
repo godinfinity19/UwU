@@ -51,7 +51,7 @@ impl Config {
         if !is_name(&name) {
             return Err(refused("UWU_OPS_NAME", "1 to 40 lowercase letters, digits and hyphens"));
         }
-        let door_rule = "the dashboard's origin, https://host[:port]";
+        let door_rule = "the provider gateway's address, http://127.0.0.1:<port>";
         let door = Endpoint::parse(&text(&variable, "UWU_OPS_DOOR", door_rule)?)
             .map_err(|_| refused("UWU_OPS_DOOR", door_rule))?;
         let credentials = credentials(&variable)?;

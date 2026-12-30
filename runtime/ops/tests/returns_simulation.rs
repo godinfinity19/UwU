@@ -90,7 +90,7 @@ struct Seen {
     unknown: u32,
 }
 
-/// The product's door and the provider behind it, as `ops_dispatch_once` and `lib/ops/hosting-door.ts` answer.
+/// The gateway's door and the provider behind it, as `ops_dispatch_once` and `runtime/provider/src/gate` answer.
 struct Door {
     clock: ManualClock,
     journal: Shared<MemoryJournal>,

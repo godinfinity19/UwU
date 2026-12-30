@@ -8,8 +8,9 @@
 //!                                       signed with the release key it is handed (`deploy/uwu-release@.service`). It
 //!                                       waits for the customer's work, six hours at most, and is then put off
 //! uwu-ops release <server> over-work    issues it to run over that work (`deploy/uwu-release-over-work@.service`)
-//! uwu-ops public-key <file>             prints the public half of the key in <file>, for the Worker: the command
-//!                                       key's is its OPS_COMMAND_KEY, the release key's its OPS_RELEASE_KEY
+//! uwu-ops public-key <file>             prints the public half of the key in <file>, for the gateway:
+//!                                       the command key's is its UWU_PROVIDER_OPS_SIGNER, the release key's the
+//!                                       `agent.signer` of its limits
 //! ```
 //!
 //! `run` reads its settings and secrets (`Config::load`), makes its first connection to the journal, then turns until

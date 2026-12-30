@@ -40,7 +40,7 @@ built first, so that the owner chooses how far to go.
 | B | The account | the four values open Contabo's API: "Check connection" on `/platform` (`W-31`, first assumption) | yes | owner places the values; a platform administrator presses | one read at Contabo; none |
 | C | The wipe | the old engines' keys and data are gone; a clean Ubuntu 24.04 | yes (Contabo's panel, `contabo-steps.md`) | owner's own press | destructive for that server alone; a fresh copy of our own server is confirmed in the bucket first |
 | D | The agent, by hand | on Contabo's image: the program is fetched by its digest, let in once by a key it made, refused a second time; a signed release installs the engine; a bad signature and a bad release are refused or rolled back (the twelve proofs of the OVH walk) | yes, as at OVH: the first-boot command is run by a person, not sent by the provider | server seat, with a new key for that server | none at the provider; `OPS_AGENT_DOOR` is open already |
-| E | The provider's door | a reinstall sent through our door with first-boot data brings the server back by itself with a new identity, and the old one is refused (ADR-209, ADR-206); the lost-answer lookup reads Contabo's history | **no**: nobody can reach `restore_approved`; the owner's page and its door are not built (`W-220` (1)) | owner approves in their own session | `OPS_REINSTALL=1` for the window; wipes that one server |
+| E | The provider's door | a reinstall sent through the provider's gateway (ADR-249) with first-boot data brings the server back by itself with a new identity, and the old one is refused (ADR-209, ADR-206); the lost-answer lookup reads Contabo's history | **no**: nobody can reach `restore_approved`; the owner's page and its door are not built (`W-220` (1)) | owner approves in their own session | a wipe a day in the gateway's two limits for the window, once an approval of their own exists; wipes that one server |
 | F | A real run | the engine on it is connected to the product, and one Long to Shorts run passes from the dashboard in a test workspace | **no**: the engine comes up with no owner, key, workflow or tunnel (`W-337` (1)), and the media image is on no registry (`W-337` (2)) | writer builds; owner approves a registry | a private image store, read on its owner's page before it is chosen |
 | G | Handover and return | managed to self-managed and back: freeze, drain, seal, the customer's own Root, then return, export, wipe, resume (ADR-197 to ADR-201) | **in part**: Rust Ops' half and the freeze and drain are built; ending what waits on a handed-over server, the export, revoking our access and checking the customer's device are not (`W-220` (3)) | owner, as the customer | none new |
 
@@ -50,7 +50,7 @@ built first, so that the owner chooses how far to go.
    migration that grants `ops_ask` (`W-220` (1)). A person for an unknown reinstall (`W-276`).
 2. **For F:** the engine's first connection without a person (`W-337` (1)): its owner, its API key, the workflow, the keys
    and the tunnel; `managed_servers.connection_id` written by code (`W-263`); the media image in a store the agent can read
-   (`OPS_REGISTRY_READER`).
+   (the gateway's `registry-reader`).
 3. **For G:** the rest of the product's steps of a handover (`W-220` (3)).
 
 Each is a task of its own with its own plan. None is started by this file.
@@ -58,8 +58,7 @@ Each is a task of its own with its own plan. None is started by this file.
 ## How the server enters the journal
 
 It was bought before the journal existed, so it has no order there. The door refuses to buy for a record that has an
-address (`has-address`, `lib/ops/hosting-door.ts`), and the adapter finds a server by the name the journal gives it
-(`findServer`). So the way in is a record for a test organization and that name given to the server in Contabo's panel
+address (`ops_dispatch_once`), and the gateway finds a server by the name the journal gives it. So the way in is a record for a test organization and that name given to the server in Contabo's panel
 by the owner; then a lookup, never an order. **To be confirmed in stage A against the code and the fake provider before
 anyone renames anything.**
 
@@ -74,7 +73,7 @@ repeats the OVH walk's twelve proofs by name. Stages E to G each end with the jo
 - A, B: nothing to take back.
 - C: none, and none is wanted: the data left on 24 December and lives on our own server and in its copies.
 - D: the host is ended in the journal and the server is reinstalled in the panel.
-- E: `OPS_REINSTALL` unset again; a return called off grows the generation (ADR-209).
+- E: both limits back to no wipe a day; a return called off grows the generation (ADR-209).
 - F, G: written with their own plans.
 
 ## What the owner is asked

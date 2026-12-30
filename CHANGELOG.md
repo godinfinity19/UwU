@@ -109,6 +109,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > `6637b48a` went on answering 200 to every read and write of its minute after them.
 
 ### Added
+- **Servers are ordered by one program of ours that alone holds the provider's keys (ADR-249, migration `0061`,
+  2026-12-30; built, not installed, no key exists and nothing was ordered).** `uwu-provider` (`runtime/provider`) takes one
+  signed command at a time on 127.0.0.1, holds it against the database's wish and limits and then against its own, writes it
+  down before and after, and speaks to the provider as three users, each for its own work. Beside it: its way out to two hosts
+  by name, a daily comparison with the provider, a mail for every order, end and wipe, its units and its runbook. Proven on a
+  throwaway Postgres and a throwaway Ubuntu 24.04, never against the provider (`W-31`).
+- **A wish for a server that waits or was not met in its hour is told to a person, once (`W-240`, 2026-12-30; not live yet).**
+  By the site's minute, from `ops_desires_undone` (`lib/ops/undone-wishes.ts`).
 - **A run can be cancelled (`PRD-71`, ADR-248, 2026-12-30; not live yet).** A button on the last screen of a start, in a video's
   details and on the Processing page, for a run that waits or works. A window says what goes before anything is asked. The media
   service (0.22.0) stops at the nearest place its work can stop, removes what it made and the video that was sent for it, and
@@ -133,6 +141,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   down with it instead of leaving them behind.
 
 ### Changed
+- **The site orders no server and holds no provider key (ADR-249, 2026-12-30; not live yet).** `POST /api/ops/hosting`, the
+  provider's card on `/platform` and eight settings are gone (`CONTABO_*` ×4, `OPS_COMMAND_KEY`, `OPS_RELEASE_KEY`,
+  `OPS_REINSTALL`, `OPS_REGISTRY_READER`). `0061` goes onto the database before the release that carries this.
+- **Rust Ops asks what became of an order whose answer was lost, and a server that is gone from the provider reads as gone
+  (ADR-249, 2026-12-30; not installed yet).**
 - **A release's build names no database (`W-329`, 2026-12-30).** The Deploy asked for two names of the retired Supabase project that
   nothing in the build reads any more. It needs Cloudflare's two secrets and no other.
 - **The privacy page says what a run that fails leaves on the engine (`PRD-77` → `CL-361`, 2026-12-29).** One sentence in both

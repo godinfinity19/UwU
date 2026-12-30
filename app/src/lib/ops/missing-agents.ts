@@ -12,9 +12,9 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin';
  *
  * An agent speaks for its server or nothing does, so what it does not say is looked for every minute, and a person is told:
  *   · of a server whose agent never came in. It is ordered with a token its agent brings at the first boot, good for a
- *     day (`first-boot.ts`); once the day is over with nobody let in, nothing on that host can be let in any more. A
- *     server whose order never went through, or that was cancelled since, is not named; one on its way to its customer
- *     is named only if it comes back;
+ *     day (`runtime/provider/src/gate/create.rs`); once the day is over with nobody let in, nothing on that host can be
+ *     let in any more. A server whose order never went through, or that was cancelled since, is not named; one on its
+ *     way to its customer is named only if it comes back;
  *   · of a host that came in and has stopped asking: its server is down, cut off, or left without its agent;
  *   · of a release its host was given and never ended. An agent says how one ended and nothing else of it, so one that
  *     waits for a person, as one whose journal it cannot explain, looks like one still being applied.

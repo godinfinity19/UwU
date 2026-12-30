@@ -9,9 +9,10 @@ import { asProvider, settleAs } from './ops-orders'
 import { reportBehind } from './ops-report'
 
 /**
- * Which host may speak as a managed server's agent (migration 0047, ADR-206): the product's server opens an admission
- * and gets a token once, to send with the order of the server; the host answers with a key it made itself, and both end
- * when the server leaves the company's hands. The callers are `lib/ops/first-boot.ts` and `lib/ops/agent-door.ts`.
+ * Which host may speak as a managed server's agent (migration 0047, ADR-206): the gateway that orders a server opens an
+ * admission and gets a token once, to send with the order; the host answers with a key it made itself, and both end
+ * when the server leaves the company's hands. The callers are `runtime/provider/src/gate/create.rs` and
+ * `lib/ops/agent-door.ts`.
  */
 
 const CHECK_VIOLATION = '23514'

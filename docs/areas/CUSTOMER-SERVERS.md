@@ -12,8 +12,8 @@ managed mode we install the engine and keep it closed; in self-managed mode the 
 access away (ADR-080). It has its own document because its mistakes cannot be taken back: a second order is money, a
 wipe is a customer's data, and a server has exactly one holder at any moment.
 
-Three programs share the work. The product decides and records, Rust Ops carries an order or a handover through, and
-Rust Agent sits on the server and installs what was signed for it.
+Four programs share the work. The product decides and records, Rust Ops carries an order or a handover through, the
+gateway alone speaks to the hosting provider, and Rust Agent sits on the server and installs what was signed for it.
 
 ## Its borders
 
@@ -27,12 +27,18 @@ Rust Agent sits on the server and installs what was signed for it.
 
 ## Its rules
 
-- **The database refuses a second order** (ADR-180). No program counts on its own memory for that. A server bought some
-  other way has no order there: while its record has an address and the provider holds nothing under the allocation's
-  name, the door refuses to buy one (`has-address`), until a person gives the server that name at the provider.
-- **One way to the hosting provider:** a signed command to the product's door, which answers from its journal (ADR-190).
-  Pages, Rust Ops and the agent never speak to a provider. Another provider is an adapter behind `HostingProvider`
-  (ADR-081).
+- **The database refuses a second order** (ADR-180). No program counts on its own memory for that. A server that is
+  there already is never ordered again: while its record has an address, a create is refused (`has-address`), and what
+  becomes of it is a person's to say.
+- **One way to the hosting provider:** a signed command to the gateway `uwu-provider`, on Rust Ops' own machine
+  (ADR-190, ADR-249). It alone holds the provider's keys, three of them, each for its own work. The site, its pages,
+  Rust Ops and the agent never speak to a provider. Another provider is an adapter behind `servers::Provider`
+  (`runtime/provider/src/servers.rs`).
+- **A limit is written twice and counted twice:** in `ops_limits`, from the receipts, and in the gateway's own file,
+  from its own record. An order, an end or a wipe passes both or is not sent, and a limit nobody wrote allows nothing
+  (ADR-249).
+- **A wish names what it costs:** the product asks for a server on whole terms, and one that waits or was not met in its
+  hour is told to a person by the site's minute (`app/src/lib/ops/undone-wishes.ts`).
 - **What may have reached the provider is never sent again on a guess.** It is looked up, or a person settles it
   (ADR-190, ADR-209).
 - **Who holds a server is one row, moved through one database door,** from the revision its caller saw, along the
@@ -42,8 +48,8 @@ Rust Agent sits on the server and installs what was signed for it.
   not quiet (ADR-199, ADR-200).
 - **A person's move is made by that person:** an owner's in their own session, freshly signed in, an operator's on
   `/platform` under their name (ADR-221). What no program can settle becomes a card there (ADR-201).
-- **A returning server is wiped by one command,** under its owner's approval, once (ADR-209). The switch that lets it be
-  sent is the owner's.
+- **A returning server is wiped by one command,** under its owner's approval, once (ADR-209). Both limits stand at no
+  wipe a day until an approval of its own exists, and opening them is the owner's (ADR-249).
 - **An agent is let in once, by a key it made itself** (ADR-206), and it can install only a release signed for that one
   server (ADR-227). The key that signs releases stays off every managed host and is never the key that signs commands.
 - **An agent that waits for a person is heard by its silence alone.** The minute tells a person, once, of a host that
@@ -66,7 +72,7 @@ Rust Agent sits on the server and installs what was signed for it.
 
 | Path | What |
 | --- | --- |
-| `app/src/lib/ops` | The product's side: the two doors, the freeze, the drain, the lease, reviews and stops |
+| `app/src/lib/ops` | The product's side: the agents' door, the watch over wishes and silent hosts, the freeze, the drain, the lease, reviews and stops |
 | `app/src/lib/platform` | Who is a platform administrator, and the words of `/platform` |
 | `app/src/app/(dashboard)/servers`, `app/src/app/(dashboard)/platform` | The customer's page, and the operator's |
 | `app/src/app/api/ops`, `app/src/app/api/internal/handover`, `app/src/lib/live/handover-dispatch.ts` | The doors, and the minute that freezes, drains, and tells of an agent nobody hears from |

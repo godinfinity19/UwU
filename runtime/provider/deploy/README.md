@@ -22,6 +22,8 @@ limits that somebody else could change.
 - The database's stack lets `uwu_provider` in through its socket (`infra/database/stack/start/pg_hba.conf`).
 - At the provider: three users of its API, never the account's owner. The reader reads instances, their history and images;
   the orderer creates and cancels instances and reads images; the wiper reinstalls, and is not made while wipes are shut.
+- The agents' door on our site is open (`OPS_AGENT_DOOR=1`): a server's agent knocks there at its first boot, and a wish
+  that waits is told of only while it is.
 - Two free ports: `ss -ltn` shows neither 7801 nor 7802, or the settings name two others.
 
 ## The settings

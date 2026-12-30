@@ -1,6 +1,7 @@
 # The agent of a managed server (ADR-206), read against systemd 255, Ubuntu 24.04's. Installed as
 # /etc/systemd/system/uwu-agent.service, with the program at /usr/local/bin/uwu-agent, by `uwu-agent setup`. What it is
-# prepared with, /etc/uwu-agent/enrollment.json, is left by the server's first boot (`app/src/lib/ops/first-boot.ts`).
+# prepared with, /etc/uwu-agent/enrollment.json, is left by the server's first boot
+# (`runtime/provider/src/first_boot.rs`).
 
 [Unit]
 Description=UwUMat9 agent

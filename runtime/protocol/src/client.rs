@@ -15,7 +15,8 @@ use crate::{Endpoint, RequestKey, SignedWire};
 
 /// The doors' answers are under 100 bytes.
 const ANSWER_MAX_BYTES: u64 = 16 * 1024;
-/// The slowest door orders a server: five provider calls of ten seconds each (`lib/engines/http.ts`).
+/// The slowest door is the provider gateway's, a few reads of ten seconds each and one order of thirty at the most
+/// (`runtime/provider/src/contabo/line.rs`). A command not answered by then is asked about, never sent again.
 const WHOLE_REQUEST: Duration = Duration::from_secs(60);
 const CONNECT: Duration = Duration::from_secs(5);
 

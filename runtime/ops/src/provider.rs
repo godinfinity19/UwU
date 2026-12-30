@@ -1,4 +1,4 @@
-//! The port to a hosting provider (today `lib/hosting/port.ts` in TypeScript; OVH and Contabo adapters).
+//! The port to a hosting provider: in production the gateway's door (`CommandProvider`, ADR-249).
 
 use crate::state::{AllocationId, Intent, ServerStatus};
 
