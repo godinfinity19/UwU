@@ -254,6 +254,13 @@ describe('a command the product did not ask for', () => {
     await serve(() => db.query(`update public.managed_servers set plan = 'V158', region = 'JPN' where id = $1`, [server]))
     expect(await dispatch(server)).toMatchObject({ verdict: 'dispatch', product: TERMS.product, region: TERMS.region })
   })
+
+  it('buys no second server beside one that is there already', async () => {
+    const held = await asked()
+    await serve(() => db.query(`update public.managed_servers set hostname = '203.0.113.9' where id = $1`, [held.server]))
+    expect(await verdictOf(held.server, 'create')).toBe('has-address')
+    expect(await receiptsOf(held.intent)).toEqual([])
+  })
 })
 
 describe('an end or a wipe', () => {

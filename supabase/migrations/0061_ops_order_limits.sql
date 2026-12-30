@@ -379,6 +379,7 @@ create index if not exists idx_ops_dispatches_kind on public.ops_dispatches (kin
 --   · `unwanted`: the product asks for no such thing under this generation, or gave no terms for it;
 --   · `held`: the server is its customer's and the wish does not say its contract ends all the same, or the wipe was
 --     approved more than a day ago;
+--   · `has-address`: a server is there already, so one more is a person's to ask for, once they took its address off;
 --   · `unordered`: no order of this server was accepted, so there is nothing to end or wipe;
 --   · `ceiling`: one more would pass what `ops_limits` allows, or no limits are written.
 -- A dispatch answers the terms to order on, or the reference of the server to act on.
@@ -397,6 +398,7 @@ declare
   v_seat record;
   v_wish record;
   v_order record;
+  v_address text;
 begin
   if p_kind is null or p_kind not in ('create', 'cancel', 'reinstall') then
     raise exception 'a command is create, cancel or reinstall, not %', p_kind using errcode = 'invalid_parameter_value';
@@ -422,6 +424,7 @@ begin
   select d.provider, d.provider_ref into v_order
     from public.ops_dispatches d join public.ops_intents i on i.id = d.intent_id
    where i.server_id = p_server and d.kind = 'create' and d.answer = 'accepted';
+  select s.hostname into v_address from public.managed_servers s where s.id = p_server;
 
   v_verdict := case
     when exists (select 1 from public.ops_dispatches d where d.intent_id = v_intent.id) then 'repeat'
@@ -432,6 +435,7 @@ begin
     when v_intent.outcome <> 'reserved' or not v_intent.live then 'unreserved'
     when p_kind = 'reinstall' and v_seat.moved_at < now() - interval '24 hours' then 'held'
     when p_kind = 'create' and (v_wish.desired is distinct from 'running' or v_wish.product is null) then 'unwanted'
+    when p_kind = 'create' and v_address is not null then 'has-address'
     when p_kind = 'cancel' and v_wish.desired is distinct from 'ended' then 'unwanted'
     when p_kind = 'cancel' and v_seat.stage <> 'managed' and not v_wish.though_handed then 'held'
     when p_kind <> 'create' and v_order.provider_ref is null then 'unordered'

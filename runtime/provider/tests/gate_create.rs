@@ -349,7 +349,14 @@ fn says_what_the_database_says_of_a_command_that_may_not_leave() {
     let world = World::new();
     assert_eq!(world.send(&order(Kind::Create, 1)), refused(Refusal::Unreserved));
     world.reserve(&order(Kind::Create, 1));
-    for why in [Refusal::Stale, Refusal::Unwanted, Refusal::Held, Refusal::Ceiling] {
+    let whys = [
+        Refusal::Stale,
+        Refusal::Unwanted,
+        Refusal::Held,
+        Refusal::HasAddress,
+        Refusal::Ceiling,
+    ];
+    for why in whys {
         world.books().dispatch = Some(Dispatch::No(why));
         assert_eq!(world.send(&order(Kind::Create, 1)), refused(why));
     }

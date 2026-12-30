@@ -98,6 +98,7 @@ where
             "unreserved" => Refusal::Unreserved,
             "unwanted" => Refusal::Unwanted,
             "held" => Refusal::Held,
+            "has-address" => Refusal::HasAddress,
             "unordered" => Refusal::NoServer,
             "ceiling" => Refusal::Ceiling,
             _ => return Err(UNREADABLE),

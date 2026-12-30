@@ -207,6 +207,12 @@ fn reads_each_word_of_a_command_that_may_not_leave() {
     stage.orders_a_day(0);
     assert_eq!(stage.journal.dispatch(&create).unwrap(), Dispatch::No(Refusal::Ceiling));
     stage.orders_a_day(1_000);
+    let there = "update public.managed_servers set hostname = '203.0.113.9' where id = $1::text::uuid";
+    stage.admin.run(there, &[&stage.server.0]);
+    assert_eq!(
+        stage.journal.dispatch(&create).unwrap(),
+        Dispatch::No(Refusal::HasAddress)
+    );
     assert_eq!(stage.admin.wants(&stage.server, 1, "ended"), "written");
     assert_eq!(
         stage.journal.dispatch(&create).unwrap(),

@@ -197,6 +197,8 @@ pub enum Refusal {
     Unwanted,
     /// Not until a person says so again.
     Held,
+    /// The allocation's server is there already.
+    HasAddress,
     /// No server was ordered for the allocation, or the provider has it no more.
     NoServer,
     /// Past what the database or this gateway may order, end or wipe.
@@ -220,11 +222,12 @@ pub enum Refusal {
 }
 
 impl Refusal {
-    pub const ALL: [Refusal; 14] = [
+    pub const ALL: [Refusal; 15] = [
         Refusal::Unreserved,
         Refusal::Stale,
         Refusal::Unwanted,
         Refusal::Held,
+        Refusal::HasAddress,
         Refusal::NoServer,
         Refusal::Ceiling,
         Refusal::Terms,
@@ -243,6 +246,7 @@ impl Refusal {
             Refusal::Stale => "stale",
             Refusal::Unwanted => "unwanted",
             Refusal::Held => "held",
+            Refusal::HasAddress => "has-address",
             Refusal::NoServer => "no-server",
             Refusal::Ceiling => "ceiling",
             Refusal::Terms => "terms",

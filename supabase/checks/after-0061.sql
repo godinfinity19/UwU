@@ -57,7 +57,7 @@ select
     as "orders are counted one at a time, and none without limits",
   exists (select 1 from doors where name = 'once' and src ~ 'v_wish\.desired is distinct from ''running'' or v_wish\.product is null'
       and src ~ 'v_wish\.desired is distinct from ''ended''' and src ~ 'not v_wish\.though_handed' and src ~ 'interval ''24 hours'''
-      and src ~ 'v_order\.provider_ref is null')
+      and src ~ 'v_order\.provider_ref is null' and src ~ 'v_address is not null')
     as "nothing is sent that is not wanted, held or never ordered",
   exists (select 1 from doors where name = 'settle' and src ~ 'v_sent\.answer is distinct from ''accepted'''
       and src ~ 'p_provider_ref is distinct from v_sent\.provider_ref' and src ~ 'v_sent\.answer is distinct from ''refused''')
