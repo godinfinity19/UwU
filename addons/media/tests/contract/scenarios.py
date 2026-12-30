@@ -37,6 +37,7 @@ STAGES = ('fetch-info', 'pick', 'fetch', 'words', 'frame', 'render', 'inspect', 
 TIMED = ('seconds_read', 'seconds_choose', 'seconds_fetch', 'seconds_words', 'seconds_presenter', 'seconds_render',
          'seconds_check', 'seconds_keep')
 
+ENDS = ('succeeded', 'failed', 'cancelled')
 failures: list[str] = []
 
 
@@ -83,7 +84,7 @@ def follow(key: str, run_id: str) -> dict[str, object]:
     while time.monotonic() < deadline:
         status, body, _ = door(key, '/run', {'runId': run_id}, 'view')
         view = said(body) if status == 200 else {}
-        if view.get('status') in ('succeeded', 'failed'):
+        if view.get('status') in ENDS:
             return view
         time.sleep(1)
     return view
@@ -333,6 +334,59 @@ def scenario_started_again(key: str, engine: Engine) -> None:
         check(follow(key, run_id).get('status') == 'succeeded', 'which the refusal left at its work')
 
 
+def cancel(key: str, run_id: str) -> tuple[int, dict[str, object]]:
+    """A run asked to stop, through the cancel door as the dashboard asks."""
+    status, body, _ = door(key, '/cancel', {'runId': run_id}, 'cancel')
+    return status, said(body)
+
+
+def scenario_cancelled(key: str, engine: Engine) -> None:
+    _, answer, _ = start(key, 'clips', {'stage_seconds': 3, 'count': 2})
+    run_id = str(answer.get('runId', ''))
+    time.sleep(4)  # its second stage is at work, and its workflow waits for that stage
+    status, answer = cancel(key, run_id)
+    check(status == 202 and answer.get('status') == 'stopping', f'a run at work is asked to stop: {status} {answer}')
+    check(said(door(key, '/run', {'runId': run_id}, 'view')[1]).get('stopping') is True, 'and is stopping until it has')
+    view = follow(key, run_id)
+    check(view.get('status') == 'cancelled' and not view.get('error'), f'it ends as cancelled: {view.get("status")} {view.get("error")}')
+    check(view.get('result') == {}, f'with nothing it made: {view.get("result")}')
+    status, answer = cancel(key, run_id)
+    check(status == 200 and answer.get('status') == 'cancelled', f'asked again it says so: {status} {answer}')
+    line = settled(engine, run_id, True)
+    check(line is not None and line.get('outcome') == 'cancelled' and line.get('error') == '',
+          f'its line says cancelled, with no error: {line and (line.get("outcome"), line.get("error"))}')
+    kept = engine.execution(run_id)
+    check(kept is not None and kept[0] == 'error', f'its execution stopped at once, which the engine calls an error: {kept}')
+
+
+def scenario_cancelled_before_its_file(key: str, engine: Engine) -> None:
+    _, answer, _ = start(key, 'clips', {'stage_seconds': 0, 'source': 'owner-file'}, MODEL)
+    run_id = str(answer.get('runId', ''))
+    check(cancel(key, run_id)[0] in (200, 202), 'a run that waits for its owner\'s file is asked to stop')
+    view = follow(key, run_id)
+    check(view.get('status') == 'cancelled', f'it ends as cancelled: {view.get("status")}')
+    line = settled(engine, run_id, True)
+    check(line is not None and line.get('outcome') == 'cancelled', f'its line says so: {line and line.get("outcome")}')
+
+
+def scenario_not_to_cancel(key: str, engine: Engine) -> None:
+    status, answer = cancel(key, '999999')
+    check(status == 404 and answer.get('error') == 'not-found', f'a run nobody started cannot be stopped: {status} {answer}')
+    _, answer, _ = start(key, 'clips', {'stage_seconds': 0, 'count': 1})
+    run_id = str(answer.get('runId', ''))
+    check(follow(key, run_id).get('status') == 'succeeded', 'a run that finished')
+    status, answer = cancel(key, run_id)
+    check(status == 409 and answer.get('error') == 'ended', f'cannot be stopped any more: {status} {answer}')
+
+
+def scenario_spelling_is_handed_over(key: str, engine: Engine) -> None:
+    _, answer, _ = start(key, 'clips', {'stage_seconds': 0, 'count': 1}, MODEL)
+    handed = stand_in(follow(key, str(answer.get('runId', '')))).get('spell')
+    check(handed == {'url': MODEL['url'], 'pass': MODEL['pass']}, 'the words stage is handed the gateway\'s address and the run\'s pass')
+    _, answer, _ = start(key, 'clips', {'stage_seconds': 0, 'count': 1})
+    check(stand_in(follow(key, str(answer.get('runId', '')))).get('spell') is None, 'and nothing for a run without a pass')
+
+
 def scenario_unknown(key: str, engine: Engine) -> None:
     status, answer, _ = start(key, 'nonsense', {})
     check(400 <= status < 500 and answer.get('error') == 'unknown-kind', f'a kind the service does not know is refused: {status} {answer}')
@@ -345,6 +399,7 @@ def main() -> int:
     engine = Engine(sys.argv[2])
     for scenario in (scenario_succeeds, scenario_fails, scenario_let_go, scenario_quick, scenario_asked_again, scenario_asked_too_often,
                      scenario_burn, scenario_started_again, scenario_unknown,
+                     scenario_cancelled, scenario_cancelled_before_its_file, scenario_not_to_cancel, scenario_spelling_is_handed_over,
                      scenario_failed_clips_keep_no_sound, scenario_failed_hearing_keeps_no_sound):
         print(f'== {scenario.__name__.removeprefix("scenario_")}', flush=True)
         scenario(key, engine)
