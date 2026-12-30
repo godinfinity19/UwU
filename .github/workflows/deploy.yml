@@ -260,12 +260,8 @@ jobs:
       worker: ${{ steps.worker.outputs.artifact-id }}
 
     env:
-      # The hosted Supabase project the product left on 2026-12-25, both public by
-      # design. `next build` inlines them, and only the phase `supabase` reads them:
-      # production's database is a setting of the running site (lib/env.ts). They go
-      # with that phase once the project is gone (ISSUES W-329).
-      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      # No database is named here: where it lives is a setting of the running site
+      # (`OWN_DATABASE`, lib/env.ts), never of a build.
       # Stamped into the bundle so /api/health can say which commit is live.
       NEXT_PUBLIC_BUILD_SHA: ${{ github.sha }}
       # Build-time only: satisfies the 32-byte check while static pages generate.
@@ -274,15 +270,6 @@ jobs:
       TOKEN_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 
     steps:
-      # A bundle built without these would ship the "Supabase is not configured"
-      # setup notice to every visitor and still deploy successfully. Refuse first.
-      - name: Refuse to build without the public Supabase config
-        run: |
-          if [ -z "${NEXT_PUBLIC_SUPABASE_URL}" ] || [ -z "${NEXT_PUBLIC_SUPABASE_ANON_KEY}" ]; then
-            echo "::error::NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY are not set as repository secrets — see docs/OWNER_TASKS.md د-٦"
-            exit 1
-          fi
-
       # The whole history: with the error tracker's token set, the build tells it
       # which commits the release holds.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
