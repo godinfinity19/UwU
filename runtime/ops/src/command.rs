@@ -20,21 +20,13 @@
 use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize};
-use uwu_protocol::{DoorClient, Endpoint, Reply, RequestKey, SignedWire};
+use uwu_protocol::{DoorClient, Endpoint, Reply, RequestKey, HOSTING};
 
 use crate::clock::{At, OnController};
 use crate::http_date;
 use crate::provider::{Answer, Lookup, Provider, ProviderRef, Unreachable};
 use crate::state::{AllocationId, Intent, ServerStatus};
 
-/// Where a command goes on the product's dashboard host, what it is signed for and the headers it carries (the door's
-/// `HOSTING_WIRE`).
-const WIRE: SignedWire = SignedWire {
-    path: "/api/ops/hosting",
-    context: "uwu-ops-hosting/v1",
-    timestamp_header: "x-uwu-ops-timestamp",
-    signature_header: "x-uwu-ops-signature",
-};
 const USER_AGENT: &str = concat!("uwu-ops/", env!("CARGO_PKG_VERSION"));
 /// Half the door's minute (`MOMENT_WINDOW_MS`): clocks farther apart hold every command back.
 const SKEW_MAX_MS: u64 = 30_000;
@@ -71,7 +63,7 @@ impl CommandProvider {
     /// Commands signed at the moment `clock` reads: the simulation's clock, or a fixture's moment.
     pub fn with_clock(endpoint: Endpoint, key: RequestKey, clock: impl Fn() -> At<OnController> + 'static) -> Self {
         CommandProvider {
-            door: DoorClient::new(&endpoint, WIRE, key, USER_AGENT),
+            door: DoorClient::new(&endpoint, HOSTING, key, USER_AGENT),
             clock: Box::new(clock),
         }
     }
