@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { StatusPill } from '@/components/ui/Pill';
 
+import { CancelRun } from '../clips-cancel';
 import { videoName } from '../clips-details';
 import { clipsInstallIds, clipsLibrary, newerProgress, shownStatus } from '../clips-model';
 import { statusKey, waitsForFile } from '@/lib/runs/status';
@@ -38,8 +39,8 @@ import { queueAhead } from './setup-model';
  * other.
  *
  * A run made from its owner's file (ADR-173) is one thing at a time (`phaseOf`):
- * the file on its way, its upload stopped, the file still needed, or the run
- * going. Nothing says processing before the file is in, and a run whose file is
+ * the file on its way, its upload stopped, the file still needed, the run going,
+ * or the run cancelled. Nothing says processing before the file is in, and a run whose file is
  * in, or that needs none, is never asked for one.
  */
 
@@ -49,9 +50,11 @@ const QUEUE_SHOWN = 4;
 const isWorking = (status: RunStatus): boolean => status === 'queued' || status === 'running';
 
 /** What the screen is about. */
-type Phase = 'sending' | 'stopped' | 'needsFile' | 'asking' | 'unreachable' | 'going';
+type Phase = 'sending' | 'stopped' | 'needsFile' | 'asking' | 'unreachable' | 'going' | 'cancelled';
 
-function phaseOf(upload: Upload | undefined, needed: FileNeeded['state'], isLoaded: boolean): Phase {
+function phaseOf(status: RunStatus, upload: Upload | undefined, needed: FileNeeded['state'], isLoaded: boolean): Phase {
+  // the upload it stopped is still known to the page, and is no longer wanted
+  if (status === 'cancelled') return 'cancelled';
   if (upload?.state === 'sending') return 'sending';
   if (upload?.state === 'stopped') return 'stopped';
   if (needed === 'yes') return 'needsFile';
@@ -82,7 +85,7 @@ export function Started({ runId, count }: { runId: string; count: number }) {
   // the run as this window sees it: its server's status and progress, which are fresher than the workspace's
   const seen = run ? { ...run, status, progress } : null;
   const needed = useFileNeeded(seen);
-  const phase = phaseOf(upload, needed.state, run !== null);
+  const phase = phaseOf(status, upload, needed.state, run !== null);
   const word: MessageKey = seen ? statusKey(seen, upload?.state) : `runs.status.${status}`;
 
   // the window's words changed under the person: the new heading takes the focus, and is read out
@@ -140,6 +143,9 @@ export function Started({ runId, count }: { runId: string; count: number }) {
                 </div>
               </>
             ) : null}
+            <div className="mt-2 flex justify-end empty:hidden">
+              <CancelRun runId={runId} name={name} status={status} stopping={heard?.view?.stopping} request={run?.request} />
+            </div>
           </div>
           {phase === 'going' && isWorking(status) ? <Queue library={library} locale={locale} mine={{ id: runId, name, status, word }} /> : null}
         </div>
@@ -153,6 +159,7 @@ const TITLE = {
   stopped: 'upload.title.stopped',
   needsFile: 'upload.title.needsFile',
   going: 'runsetup.started.title',
+  cancelled: 'runsetup.cancelled.title',
 } as const satisfies Record<Exclude<Phase, 'asking' | 'unreachable'>, MessageKey>;
 
 const BODY = {
@@ -160,6 +167,7 @@ const BODY = {
   asking: 'clips.run.reading',
   unreachable: 'upload.ask.failed',
   going: 'runsetup.started.body',
+  cancelled: 'clips.run.cancelled',
 } as const satisfies Record<Exclude<Phase, 'stopped' | 'needsFile'>, MessageKey>;
 
 /** The sentence under the heading: what is happening, or why the upload stopped. */

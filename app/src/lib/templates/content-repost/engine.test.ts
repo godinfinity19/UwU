@@ -487,6 +487,16 @@ describe('askAboutRun', () => {
     expect(res).toEqual({ ok: true, value: { status: 'running', finishedAt: null, error: null, progress: REPORT, clips: [], dropped: [] } });
   });
 
+  it('reads that a run is being stopped, and says nothing of it for one that is not', async () => {
+    respond(() => json({ ...runningView, stopping: true }));
+    expect(await askAboutRun(door, '42')).toMatchObject({ ok: true, value: { status: 'running', stopping: true } });
+    for (const stopping of [false, 'yes', undefined]) {
+      respond(() => json({ ...runningView, stopping }));
+      const view = await askAboutRun(door, '42');
+      expect(view.ok && 'stopping' in view.value).toBe(false);
+    }
+  });
+
   it('keeps of a finished run only what the page shows: never a file name, a poster or where a clip was cut', async () => {
     respond(() => json(succeededView));
     const res = await askAboutRun(door, '42');

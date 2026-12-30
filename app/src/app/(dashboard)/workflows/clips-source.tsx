@@ -17,6 +17,7 @@ import type { StartVideo, VideoChoices, WalkAnswer, WalkCursor } from '@/lib/tem
 
 import { readChannelOverHttp } from './channel-read';
 import { startFromChannel, startFromVideo } from './clips-actions';
+import { cancelRun, type CancelAnswer } from './clips-cancel-actions';
 import { clipFiles, readinessOf, videoPicture, type ClipFiles, type ClipsAnswer } from './clips-model';
 import { readRunOverHttp } from './clips-read';
 import { readEditor, type EditorView } from './editor-actions';
@@ -86,6 +87,8 @@ export type ClipsSource = {
   readonly ready: (connectionId: string) => Promise<boolean | null>;
   /** one read of a run; it throws when no answer came back, and gives up when its signal is aborted */
   readonly read: (runId: string, signal: AbortSignal) => Promise<ClipsAnswer>;
+  /** asks the run's server to stop it (PRD-71) */
+  readonly cancel: (runId: string) => Promise<ActionResult<CancelAnswer>>;
   /** a clip's files; `version` names the burn of hook lines whose stories are shown (ADR-141 #3) */
   readonly files: (runId: string, n: number, version?: string | null) => ClipFiles;
   readonly publishing: PublishingSource;
@@ -204,6 +207,7 @@ const EDITOR = editorOverHttp(pageFetch, (ask, error) => reportTrouble('editor.a
 const LIVE: ClipsSource = {
   ready: askReady,
   read: (runId, signal) => readRunOverHttp(fetch, runId, signal),
+  cancel: answered('runs.cancel', cancelRun),
   files: clipFiles,
   publishing: {
     read: (runId, signal) => readPublishingOverHttp(fetch, runId, signal),

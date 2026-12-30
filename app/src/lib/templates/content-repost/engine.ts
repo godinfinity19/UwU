@@ -128,6 +128,8 @@ export type RunView = {
   readonly dropped: readonly DroppedClip[];
   /** what a finished run says it made (`kinds/clips.py` `_result`): absent while it works, and from a service older than stories */
   readonly format?: RunFormat;
+  /** a person asked for the run to stop, and its server is stopping it; absent once it has ended */
+  readonly stopping?: true;
 };
 
 /** A clip's bytes as the engine streams them, and their length when it said it. */
@@ -179,6 +181,7 @@ const runView = z
     finishedAt: z.iso.datetime({ offset: true }).nullish(),
     error: z.string().max(ERROR_MAX).nullish(),
     progress: progressReportSchema.nullish().catch(null),
+    stopping: z.literal(true).optional().catch(undefined),
     result: z
       .object({
         // a word this build does not know is no word: the run's clips still read
@@ -201,6 +204,7 @@ const runView = z
       })),
       dropped: view.result?.dropped ?? [],
       ...(view.result?.format ? { format: view.result.format } : {}),
+      ...(view.stopping ? { stopping: true as const } : {}),
     }),
   );
 

@@ -51,6 +51,7 @@ export async function readClips(runId: string): Promise<ActionResult<ClipsRunVie
     status: view.value.status,
     progress: progressViewOf(view.value.status) ? progress : null,
     error: view.value.error === null ? null : oneLine(view.value.error),
+    ...(view.value.stopping ? { stopping: true as const } : {}),
     clips: view.value.clips.map(({ n, seconds, bytes, checks, preview, hooked }) => ({
       n,
       seconds,

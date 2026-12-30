@@ -460,3 +460,74 @@ describe('start', () => {
     expect(uploads.holds(RUN)).toBe(true);
   });
 });
+
+describe('a run a person can cancel (PRD-71)', () => {
+  const PRESS = 'data-opens="cancel-run"';
+  const FACES: readonly { readonly where: string; readonly html: (screen?: Screen) => string }[] = [
+    { where: 'the last screen', html: (screen) => started(screen) },
+    { where: 'Processing', html: (screen) => render(<RunsView />, screen) },
+  ];
+
+  it('is offered where the run is followed, while it waits and while it works, in both languages', () => {
+    for (const { where, html } of FACES) {
+      for (const status of ['queued', 'running'] as const) {
+        for (const locale of LOCALES) {
+          const drawn = html({ runs: [waiting({ status })], initial: asked('whole'), locale });
+          expect(drawn, `${where}, ${status}, ${locale}`).toContain(PRESS);
+          expect(drawn).toContain(MESSAGES[locale]['clips.cancel.press']);
+        }
+      }
+    }
+  });
+
+  it('is offered while its file is still on its way, or stopped: a run started by mistake need not be sent its video', () => {
+    for (const state of ['sending', 'stopped'] as const) {
+      const initial = initialOf({ uploads: [upload({ state, stop: state === 'stopped' ? 'stopped' : null })] });
+      for (const { where, html } of FACES) expect(html({ initial }), `${where}, ${state}`).toContain(PRESS);
+    }
+  });
+
+  it('is offered to no one once the run is over, nor to a viewer', () => {
+    for (const { where, html } of FACES) {
+      for (const status of ['succeeded', 'failed', 'cancelled'] as const) {
+        expect(html({ runs: [waiting({ status, finishedAt: AT })] }), `${where}, ${status}`).not.toContain(PRESS);
+      }
+      expect(html({ role: 'viewer' }), where).not.toContain(PRESS);
+    }
+  });
+
+  it('is offered for a video’s clips alone: a burn of hook lines and a check of the server have no door that stops them', () => {
+    const burn = waiting({ request: null, installId: null });
+    expect(render(<RunsView />, { runs: [burn] })).not.toContain(PRESS);
+  });
+
+  it('names the video beside the press where several runs are listed, for a screen reader', () => {
+    expect(render(<RunsView />)).toContain(`<span class="sr-only"> — A talk</span>`);
+  });
+
+  it('says a cancelled run was cancelled, never that it is being made, and asks for no file', () => {
+    for (const locale of LOCALES) {
+      const words = MESSAGES[locale];
+      const cancelled = waiting({ status: 'cancelled', finishedAt: AT });
+      // the upload the cancel stopped is still known to the page
+      const html = started({ runs: [cancelled], initial: initialOf({ uploads: [upload({ state: 'stopped', stop: 'stopped' })] }), locale });
+      expect(html).toContain(words['runsetup.cancelled.title']);
+      expect(html).toContain(words['clips.run.cancelled']);
+      for (const word of ['runsetup.started.title', 'upload.title.stopped', 'source.add'] as const) expect(html).not.toContain(words[word]);
+      expect(hasFileInput(html)).toBe(false);
+    }
+  });
+
+  it('draws no moving bar and no alarm for a cancelled run in the video’s details', () => {
+    const run = waiting({ status: 'cancelled', finishedAt: AT });
+    const view = { status: 'cancelled' as const, progress: null, error: null, clips: [], dropped: [], format: 'clips' as const, madeAsAsked: true, hooks: null };
+    for (const known of [{ view, progress: run.progress, failure: null }, { ...UNREAD, progress: run.progress }]) {
+      const html = render(
+        <RunOutcome runId={RUN} name="A talk" status="cancelled" known={known} progress={run.progress} reading={false} onAgain={() => undefined} onSetUp={() => undefined} />,
+      );
+      expect(html).toContain(EN['clips.run.cancelled']);
+      expect(html).not.toContain('role="progressbar"');
+      expect(html).not.toContain('text-critical-ink');
+    }
+  });
+});

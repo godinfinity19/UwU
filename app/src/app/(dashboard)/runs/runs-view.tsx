@@ -41,6 +41,7 @@ import { cn } from '@/lib/cn';
 
 import { syncEngineRuns } from '@/app/(dashboard)/engines/actions';
 import { useWorkflowViewer } from '@/app/(dashboard)/engines/use-workflow-viewer';
+import { CancelRun } from '@/app/(dashboard)/workflows/clips-cancel';
 import { clipsInstallIds, newerProgress, plainWords, shownStatus, type ClipsRead } from '@/app/(dashboard)/workflows/clips-model';
 import { statusKey, waitsForFile } from '@/lib/runs/status';
 import { useUploads } from '@/components/uploads/upload-provider';
@@ -58,8 +59,9 @@ const KIND_ICON: Record<RunKind, IconName> = { clips: 'scissors', hooks: 'scisso
  * Processing (ADR-113, the owner's Miro board, frame 02): every run of the organisation as one list, the ones
  * working now first. Five counts, then a filter row (status, engine, order, a search), then open rows split by
  * hairlines: what ran and where, the stage it is in above one thin track, how long it took, its status and its
- * share. A row offers only what exists: the workflow's steps, read-only (ADR-075), and a clips run's clips.
- * Nothing pauses, resumes, retries or cancels a run: no engine call for it is written.
+ * share. A row offers only what exists: the workflow's steps, read-only (ADR-075), a clips run's clips, and its
+ * cancelling while it waits or works (ADR-248). Nothing pauses, resumes or retries a run: no engine call for it is
+ * written.
  *
  * A clips run that waits or works is followed from here (`useFollowedRuns`), so a run started on the clips
  * page moves on this one too, for every role; every other run moves as its reports and syncs arrive (ADR-091).
@@ -383,6 +385,9 @@ function RunRow({
       <div className="min-w-0 flex-1 basis-[16rem]">
         <RunTrack status={status} picture={moment.picture} name={name} elapsed={elapsed} waitingFile={waitsForFile(shown, upload)} />
         {status === 'failed' && error ? <RunError error={error} kind={kind} /> : null}
+        {kind === 'clips' ? (
+          <CancelRun runId={run.id} name={video ?? name} status={status} stopping={heard?.view?.stopping} request={run.request} isListed className="-ms-2 mt-1" />
+        ) : null}
       </div>
 
       {/* fixed widths from `lg`, so every row's status, share and action sit in one column */}

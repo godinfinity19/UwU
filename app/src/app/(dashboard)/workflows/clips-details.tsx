@@ -18,6 +18,7 @@ import { ENGINE_REGISTRY } from '@/lib/engines/registry';
 
 import { newerProgress, plainWords, runSteps, shownStatus } from './clips-model';
 import { statusKey, waitsForFile } from '@/lib/runs/status';
+import { CancelRun } from './clips-cancel';
 import { ClipsDropped, ClipsSteps, RunOutcome } from './clips-run';
 import { ClipsTarget } from './clips-set-up';
 import { RunOrigin, RunState } from './run-origin';
@@ -143,11 +144,14 @@ export function ClipsDetails({
             </dl>
           </div>
 
-          {needed.state === 'yes' ? (
-            <Button size="sm" variant="tonal" icon="upload" className="self-start" onClick={() => show(runId)}>
-              {t('source.add')}
-            </Button>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2 empty:hidden">
+            {needed.state === 'yes' ? (
+              <Button size="sm" variant="tonal" icon="upload" onClick={() => show(runId)}>
+                {t('source.add')}
+              </Button>
+            ) : null}
+            <CancelRun runId={runId} name={title} status={status} stopping={known.view?.stopping} request={run?.request} />
+          </div>
           {needed.state === 'unreachable' ? (
             <div className="flex flex-wrap items-center gap-3">
               <p role="status" className="text-body text-ink-700">

@@ -73,6 +73,8 @@ export type ClipsRunView = {
   /** the run's kept progress (`RunProgress`) while it waits, runs, or where it stopped; null once it succeeded */
   progress: unknown | null;
   error: string | null;
+  /** a person asked for the run to stop, and its server is stopping it */
+  stopping?: true;
   /**
    * `preview`: the run kept a small copy of the clip, the one the page plays; `hooked`: its render drew the hook
    * line its workflow wrote (ADR-166), so no second line is burned over it
