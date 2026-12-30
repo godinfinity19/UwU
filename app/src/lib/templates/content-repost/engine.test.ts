@@ -12,6 +12,7 @@ import {
   askAboutRun,
   askForClip,
   askToBurn,
+  askToCancel,
   askToStart,
   clipTypeOf,
   hasRunWorkflow,
@@ -578,6 +579,39 @@ describe('askAboutRun', () => {
     expect(calls).toHaveLength(0);
 
     expect(await askAboutRun(door, '42')).toMatchObject({ ok: false, error: { kind: 'rejected', status: 404 } });
+  });
+});
+
+describe('askToCancel', () => {
+  it('asks the cancel door to stop the run, with a token that says what it is for', async () => {
+    respond(() => json({ runId: '42', status: 'stopping' }, 202));
+    expect(await askToCancel(door, '42')).toEqual({ ok: true, value: 'stopping' });
+    expect(calls[0]?.url).toBe(doorUrl('Cancel asked for'));
+    expect(bodyOf(calls[0])).toEqual({ runId: '42' });
+    expect(tokenOf(calls[0]).sub).toBe('cancel');
+    expectNoKey(calls[0]);
+  });
+
+  it.each([
+    ['a run that was still waiting is cancelled at once', 200, { runId: '42', status: 'cancelled' }, 'cancelled'],
+    ['a run that finished in the same moment has ended', 200, { runId: '42', status: 'succeeded' }, 'ended'],
+    ['a run that had ended before is not cancelled', 409, { error: 'ended' }, 'ended'],
+    ['a run the engine never held is unknown', 404, { error: 'not-found' }, 'unknown'],
+    ['an engine whose workflow has no such door needs its update', 404, { code: 404, message: 'The requested webhook "POST uwu/content-repost/cancel" is not registered.' }, 'no-door'],
+  ])('%s', async (_says, status, body, word) => {
+    respond(() => json(body, status));
+    expect(await askToCancel(door, '42')).toEqual({ ok: true, value: word });
+  });
+
+  it('keeps every other refusal as the engine gave it, so nobody is told that a run stopped', async () => {
+    respond(() => json({ error: 'unavailable' }, 503));
+    expect(await askToCancel(door, '42')).toMatchObject({ ok: false, error: { kind: 'rejected', status: 503 } });
+  });
+
+  it('asks nothing for an id the engine never gives', async () => {
+    respond(() => json({}));
+    expect(await askToCancel(door, '../42')).toMatchObject({ ok: false, error: { kind: 'malformed' } });
+    expect(calls).toHaveLength(0);
   });
 });
 

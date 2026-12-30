@@ -22,11 +22,11 @@ import { RUN_FORMATS, type RunFormat, type StoryStyle } from './stories';
 /**
  * ── What the control plane asks the engine for this template ────────────────
  *
- * Five calls, and nothing else of the engine is touched:
+ * Six calls, and nothing else of the engine is touched:
  *   · `hasRunWorkflow` asks whether the engine holds the run workflow, and
  *     `setRunKey` writes the run key into the engine's credential, both through
  *     n8n's public API with the connection's API key — the only calls that carry a key;
- *   · `askToStart`, `askAboutRun` and `askForClip` knock on the template's three
+ *   · `askToStart`, `askAboutRun`, `askForClip` and `askToCancel` knock on the template's
  *     doors (webhooks of the one workflow in this folder, ADR-163) with a token that
  *     expires in a minute (`run-key.ts`). The engine keeps a webhook's request
  *     headers in its database, so no key ever goes to a door, the API key least.
@@ -52,9 +52,10 @@ export const RUN_WORKFLOW_NAME = 'Long-To-Shorts-Workflow';
 const START_PATH = '/webhook/uwu/content-repost';
 const RUN_PATH = '/webhook/uwu/content-repost/run';
 const CLIP_PATH = '/webhook/uwu/content-repost/clip';
+const CANCEL_PATH = '/webhook/uwu/content-repost/cancel';
 
 /** What each door's token says it is for. The engine checks the signature and the time; this is for its log's reader. */
-const PURPOSE = { start: 'run', view: 'view', clip: 'clip' } as const;
+const PURPOSE = { start: 'run', view: 'view', clip: 'clip', cancel: 'cancel' } as const;
 
 /** The address a run is started for: built here from the video's id, never from the text someone pasted. */
 const WATCH_LINK = 'https://www.youtube.com/watch?v=';
@@ -76,6 +77,7 @@ const RUN_WORKFLOW_PATH = `/api/v1/workflows/${RUN_WORKFLOW_ID}`;
 const NOT_FOUND = 404;
 /** The media service's answer to a start whose key already began a run (`api.py` `REFUSALS`, `already-started`). */
 const ALREADY_STARTED = 409;
+const ALREADY_ENDED = 409;
 const BAD_REQUEST = 400;
 
 /** The largest clip passed on. A finished clip is tens of megabytes; an answer past this is not a clip. */
@@ -92,7 +94,7 @@ const REFUSAL_READ_MS = 10_000;
 const WORD_MAX = 64;
 const ERROR_MAX = 2000;
 
-export const CLIPS_STATUSES = ['queued', 'running', 'succeeded', 'failed'] as const;
+export const CLIPS_STATUSES = ['queued', 'running', 'succeeded', 'failed', 'cancelled'] as const;
 export type ClipsStatus = (typeof CLIPS_STATUSES)[number];
 
 /** Where the template's doors are, and the key a token for them is signed with. The key itself is never sent. */
@@ -388,6 +390,33 @@ export async function askAboutRun(door: Door, runId: string): Promise<EngineResu
   if (!url) return engineFail(NOT_HTTP);
   return requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.view), body: { runId }, idempotent: true }, runView);
 }
+
+/**
+ * What the cancel door answered (ADR-248). `stopping`: the media service stops the run at its next step, and the
+ * run's own state says when it has. `cancelled`: it had not begun, and is over. `ended`: it had ended by itself, so
+ * there was nothing to stop. `unknown`: the engine holds no such run. `no-door`: the workflow on that server is from
+ * before the door, and has to be updated first.
+ */
+export type CancelWord = 'stopping' | 'cancelled' | 'ended' | 'unknown' | 'no-door';
+
+const cancelAnswer = z.object({ status: z.enum(['stopping', ...CLIPS_STATUSES]) });
+/** The media service's own word for a run it does not hold; n8n's 404 for a door it does not have never says it. */
+const RUN_NOT_FOUND = 'not-found';
+
+/** Ask the engine to stop a run. Asking twice is safe: a run that is stopping answers the same again. */
+export async function askToCancel(door: Door, runId: string): Promise<EngineResult<CancelWord>> {
+  if (!isRunId(runId)) return engineFail({ kind: 'malformed', detail: 'Not a run id the engine gives.' });
+  const url = engineUrl(door.baseUrl, CANCEL_PATH);
+  if (!url) return engineFail(NOT_HTTP);
+  const asked = await requestEngine({ url, method: 'POST', headers: await bearer(door, PURPOSE.cancel), body: { runId }, idempotent: true }, cancelAnswer);
+  if (asked.ok) return engineOk(cancelWord(asked.value.status));
+  if (hasStatus(asked.error, ALREADY_ENDED)) return engineOk('ended');
+  if (!hasStatus(asked.error, NOT_FOUND)) return asked;
+  return engineOk('detail' in asked.error && asked.error.detail?.includes(RUN_NOT_FOUND) ? 'unknown' : 'no-door');
+}
+
+const cancelWord = (status: z.infer<typeof cancelAnswer>['status']): CancelWord =>
+  status === 'stopping' || status === 'cancelled' ? status : 'ended';
 
 /**
  * One file an ended run made, streamed: `clip-<n>.mp4` or its poster `clip-<n>.jpg`. Refused when the engine
