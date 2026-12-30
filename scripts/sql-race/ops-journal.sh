@@ -498,9 +498,11 @@ SSL_CERT_FILE="$T/root.pem" \
   || failed=1
 
 # G2: the gateway's own adapter (ADR-249), signed in through the socket as `uwu_provider`, which may call its doors and
-# nothing else.
+# nothing else. Then the whole way of an order: Rust Ops' step, its signed request, the gateway's door, gate and record,
+# with each side signed in as its own role and a stand-in for the provider alone.
 printf 'alter role uwu_provider login;\n' | "${P[@]}" >/dev/null
-cargo test --locked --manifest-path "$ROOT/runtime/Cargo.toml" -p uwu-provider --test journal -- --ignored \
+cargo test --locked --no-fail-fast --manifest-path "$ROOT/runtime/Cargo.toml" -p uwu-provider \
+  --test journal --test whole_way -- --ignored \
   || failed=1
 
 # H: the program itself (ADR-192), the built `uwu-ops` signed in over TLS with its password handed as a file, against
