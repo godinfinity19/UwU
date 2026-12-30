@@ -7,6 +7,10 @@
 //! cloud-init writes its files once and runs a command once, whatever comes of them, and a provider may restart a new
 //! server while they work. So the work is a unit's, which goes on with it at every boot until the host is ready.
 //!
+//! Nobody signs in to the host. The agent asks outward and Root's work on it is the units', so SSH never starts there,
+//! and a password the provider gave out by its own set-up, whoever it was mailed to, works no longer once the host is
+//! ready. A person who has to go in comes by the provider's rescue system.
+//!
 //! Whose releases the host applies is in that file too, as the signer's public key. It is said here and never by the
 //! door: an answer that carried a release and the key it is checked with would prove nothing.
 //!
@@ -58,7 +62,8 @@ pub fn document(
     files.push(RootsFile::open(script::UNIT_FILE, script::until_ready()));
     files.push(RootsFile::open(script::BOOT_FILE, script::at_every_boot()));
     let told = Told {
-        bootcmd: [script::waited_for()],
+        bootcmd: [script::first_of_all()],
+        ssh_pwauth: false,
         write_files: files,
         runcmd: [format!("systemctl start {}", script::UNIT)],
     };
@@ -68,6 +73,8 @@ pub fn document(
 #[derive(Serialize)]
 struct Told {
     bootcmd: [String; 1],
+    /// Kept false even though SSH never starts: it is what still holds if that is ever undone.
+    ssh_pwauth: bool,
     write_files: Vec<RootsFile>,
     runcmd: [String; 1],
 }

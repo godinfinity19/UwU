@@ -23,24 +23,27 @@ pub(super) const BOOT_FILE: &str = "/etc/systemd/system/multi-user.target.d/uwu-
 /// agent's one rule; curl and the roots it and the agent know the product's address by.
 const PACKAGES: &str = "apparmor ca-certificates curl docker-compose-v2 docker.io polkitd";
 
-/// Said to the host at every boot, before cloud-init writes a file: until the host is ready its disk is waited for.
+/// Said to the host at every boot, before cloud-init writes a file and before a socket is opened: until the host is
+/// ready its disk is waited for, and SSH, which nobody of ours signs in by, is kept from starting for good.
+///
 /// cloud-init notes that it has written its files, and never writes them again, up to half a minute before their words
-/// are on the disk: a power cut in that time leaves each of them there and empty. `FILE` ends it, since the packages
-/// would take several times as long.
-pub(super) fn waited_for() -> String {
-    format!("[ -e {READY} ] || mount -o remount,sync /")
+/// are on the disk: a power cut in that time leaves each of them there and empty. `FILE` ends the waiting, since the
+/// packages would take several times as long.
+pub(super) fn first_of_all() -> String {
+    format!("[ -e {READY} ] || {{ mount -o remount,sync /; systemctl mask --now ssh.socket ssh.service; }}")
 }
 
 /// `UNIT`. A try that fails is followed by another, a second later at first and ten minutes later at the most, for as
 /// long as it takes: Ubuntu's archive or the product may be down, or dpkg's lock another's. What it says is in the
-/// journal under its name, and on the console, which a provider shows where nobody can sign in.
+/// journal under its name, and on the console, which a provider shows where nobody can sign in. It waits for the stage
+/// of cloud-init that hands out passwords, so that `FILE` finds each of them.
 pub(super) fn until_ready() -> String {
     format!(
         "[Unit]
 Description=UwUMat9 first boot
 ConditionPathExists=!{READY}
 Wants=network-online.target
-After=network-online.target
+After=network-online.target cloud-config.service
 StartLimitIntervalSec=0
 
 [Service]
@@ -80,12 +83,19 @@ pub(super) fn prepares_host(agent: &Agent) -> String {
         "systemd-sysusers /etc/sysusers.d/uwu-agent.conf".to_owned(),
         "systemctl daemon-reload".to_owned(),
         "systemctl enable uwu-agent.service".to_owned(),
+        lock_passwords(),
         // the product lets a host in by its key once, so all it runs the agent by outlives a power cut from here on
         "sync".to_owned(),
         format!("touch {READY}"),
         "systemctl start uwu-agent.service".to_owned(),
     ]);
     steps.iter().map(|step| format!("{step}\n")).collect()
+}
+
+/// No password on the host works, an empty one included. An account that has none to lock is passed over.
+fn lock_passwords() -> String {
+    let with_one = r"sed -n 's/^\([^:]*\):[^!*].*/\1/p' /etc/shadow";
+    format!(r#"for who in $({with_one}); do passwd --lock "$who"; done"#)
 }
 
 /// The packages, nobody asked anything, and a file the host has its own way stays its own.

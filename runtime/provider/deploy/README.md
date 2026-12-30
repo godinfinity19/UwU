@@ -85,6 +85,18 @@ It stands when all of these do:
 
 Then Rust Ops is pointed at it: `UWU_OPS_DOOR=http://127.0.0.1:7801` in its settings, and it is started again.
 
+## The first server
+
+Two things the provider's reference does not say are looked at on it, once its agent has asked:
+
+- **What answers from outside.** From a machine that is not ours, `nmap -Pn -p- <its address>`: no port is open. SSH never
+  starts on a host of ours (`src/first_boot.rs`), and its components answer on the loopback alone.
+- **Whether a password was mailed,** to the provider's account, for a server nobody asked one for. It opens nothing: the
+  host locks every password before it is ready. If one came, it is written down here, so that nobody wonders later.
+
+Who has to go in on a host comes by the provider's rescue system, a system of its own that the host's disk is mounted in.
+Nothing is opened on the host for it.
+
 ## What it tells of
 
 - Each line of its record, in words, within a minute: an order, an end, a wipe, an answer that never came.

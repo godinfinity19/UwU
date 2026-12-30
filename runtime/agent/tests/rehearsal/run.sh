@@ -32,7 +32,7 @@ remove
 docker build --quiet --tag "$HOST" - >/dev/null <<'DOCKERFILE'
 FROM ubuntu:24.04
 RUN apt-get --quiet update && DEBIAN_FRONTEND=noninteractive apt-get --quiet --yes --no-install-recommends install \
-      cloud-init dbus lsb-release systemd systemd-sysv \
+      cloud-init dbus lsb-release openssh-server systemd systemd-sysv \
  && systemctl mask getty.target systemd-udevd.service systemd-udev-trigger.service \
  && printf '#!/bin/sh\nexit 0\n' > /usr/sbin/policy-rc.d \
  && printf 'network: {config: disabled}\n' > /etc/cloud/cloud.cfg.d/99-rehearsal.cfg
@@ -41,6 +41,13 @@ DOCKERFILE
 DIGEST=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[0])' "$SERVED/programs.json")
 python3 "$HERE/document.py" "$SERVED/uwu-agent-$DIGEST" ${PATIENCE:+"$PATIENCE"} > "$WORK/user-data"
 echo 'instance-id: uwu-rehearsal' > "$WORK/meta-data"
+# what a provider may tell a server beside our document: an account with a password, and SSH that takes it
+cat > "$WORK/vendor-data" <<'VENDOR'
+#cloud-config
+ssh_pwauth: true
+users: [{name: admin, groups: [sudo], lock_passwd: false}]
+chpasswd: {expire: false, users: [{name: admin, password: given-out, type: text}]}
+VENDOR
 sh "$HERE/images.sh" "$IMAGES"
 
 # systemd hands credentials over through mounts that must reach its services, as they do on a machine of its own, and

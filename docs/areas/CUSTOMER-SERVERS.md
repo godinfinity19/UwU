@@ -43,6 +43,9 @@ gateway alone speaks to the hosting provider, and Rust Agent sits on the server 
 - **What a person was told of the gateway's record stays in it.** The mark of how far it was mailed is Root's to write
   (`runtime/provider/src/ledger/mark.rs`). A record that lacks a line of it is told whole again, and the gateway starts on
   none but a newer one, which a person opens (ADR-249).
+- **Nobody signs in to a managed host.** Its first boot masks SSH before it listens and locks every password before it is
+  ready (`runtime/provider/src/first_boot/script.rs`). Nothing of ours may come to need a sign-in there: the agent asks
+  outward, Root's work is its units', and a person comes by the provider's rescue system (ADR-249).
 - **A wish names what it costs:** the product asks for a server on whole terms, and one that waits or was not met in its
   hour is told to a person by the site's minute (`app/src/lib/ops/undone-wishes.ts`).
 - **What may have reached the provider is never sent again on a guess.** It is looked up, or a person settles it
@@ -97,7 +100,8 @@ or a reply never says a customer can have them before that file does.
 ## A host that waits for a person
 
 We are told once: of a release that has not ended after a day, or of a host that has asked nothing for six hours. The
-host's own log says which case it is (`journalctl -u uwu-agent`), and the way out is Root's, on that host:
+host's own log says which case it is (`journalctl -u uwu-agent`), and the way out is Root's, on that host, come to by the
+provider's rescue system, since nobody signs in to it:
 
 - `release_halted` with `unexplained_journal`: the folder kept for release N under `/var/lib/uwu-agent/releases` holds
   another signed paper than the one that was begun. Move that folder aside and restart `uwu-agent`; it takes the release

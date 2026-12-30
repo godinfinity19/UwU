@@ -6313,7 +6313,9 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   8. **A server is ended or wiped by its number, and only while it carries our name for that allocation**
      (`uwu-prod-<allocation>`). Servers that were ours before are listed as never to be touched.
   9. **What a new host is told at its first boot is the gateway's own setting:** the agent's door, the digest of the program it
-     runs, whose releases it believes. The site goes on serving that program's bytes.
+     runs, whose releases it believes. The site goes on serving that program's bytes. The host is told as well that nobody
+     signs in to it: SSH is masked before it can listen, and every password is locked before the host is ready, whatever the
+     provider gave out. The agent asks outward, and a person who has to go in comes by the provider's rescue system.
   10. **Wipes are shut in both books.** Opening them is a change of its own, which brings an approval the site cannot give by
       itself.
 - Rejected:
