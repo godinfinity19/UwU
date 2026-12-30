@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, readMigration, type TestUser } from './harness'
 import { moveServer } from './ops-move'
+import { settleAs, type Outcome } from './ops-orders'
 import { issueRelease } from './ops-release'
 import { bootHost, reinstall, reportBehind } from './ops-report'
 import { retire } from './ops-retire'
@@ -77,12 +78,7 @@ function journalOn(db: PGlite, orgId: string) {
     return rows[0]
   }
 
-  const settle = async (intent: { intent_id: number; claim_version: number }, outcome: string): Promise<boolean> =>
-    (
-      await ops(() =>
-        db.query<{ settled: boolean }>(`select public.ops_settle($1, $2, $3, '9002') as settled`, [intent.intent_id, intent.claim_version, outcome]),
-      )
-    ).rows[0]!.settled
+  const settle = (intent: { intent_id: number; claim_version: number }, outcome: Outcome): Promise<boolean> => settleAs(db, intent, outcome)
 
   /** Ordered and taken by the provider. */
   const ordered = async (org = orgId): Promise<string> => {

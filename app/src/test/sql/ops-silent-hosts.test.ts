@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, readMigration, undoOf, type TestUser } from './harness'
 import { moveServer } from './ops-move'
+import { settleAs } from './ops-orders'
 import { issueRelease } from './ops-release'
 import { reportBehind } from './ops-report'
 import { retire } from './ops-retire'
@@ -83,8 +84,8 @@ async function keptAgo(server: string, ago: string): Promise<number> {
 
 /** Rust Ops' order for the server, or its cancel, and what the provider said to it. */
 async function told(server: string, kind: 'create' | 'cancel', outcome: 'accepted' | 'refused'): Promise<void> {
-  const { rows } = await db.query<{ intent_id: number }>(`select * from public.ops_reserve($1, 1, $2, 1, 'ops-a', 120)`, [server, kind])
-  await db.query(`select public.ops_settle($1, 1, $2, $3)`, [rows[0]?.intent_id, outcome, kind === 'create' ? 'order-1' : null])
+  const { rows } = await db.query<{ intent_id: number; claim_version: number }>(`select * from public.ops_reserve($1, 1, $2, 1, 'ops-a', 120)`, [server, kind])
+  await settleAs(db, rows[0]!, outcome)
 }
 
 /** Rust Ops' door, from revision 0, each move with the report it stands on. */

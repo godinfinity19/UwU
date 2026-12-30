@@ -4,22 +4,24 @@
 # PGlite, which runs src/test/sql, has one session, so two transactions never interleave there. This boots a throwaway
 # Postgres cluster under /tmp, applies the harness's Supabase baseline and every migration, and races the journal's
 # doors where the answer depends on its locks and keys, every door called as the role that calls it in production: Rust
-# Ops' own (W-223), the product's server for the hosting door's receipt (0035), or the tables' owner for a desired state
-# (0036, W-236) and for a move made by hand (0040). A generation retires as the diagram retires it, when intake freezes
-# (0039, W-256), a seal counts the commands still open (0041, W-257), the freeze and the seal stand on what the product
+# Ops' own (W-223), that of the program that holds the provider's key for a receipt (0061, ADR-249), or the tables'
+# owner for a desired state (0036, W-236) and for a move made by hand (0040). A generation retires as the diagram
+# retires it, when intake freezes (0039, W-256), a seal counts the commands still open (0041, W-257), the freeze and the seal stand on what the product
 # reported (0042, ADR-198), the freeze waits for every start of work allowed before it (0043, ADR-199), a person's word
 # at a drain's review lets go of nothing on a server that has moved on (0045, ADR-201), a server's token lets one host
 # in (0047, ADR-206), a return called off and the reinstall that wipes its server never pass each other (0048,
-# ADR-209), and one of a person's word and the provider's answer settles a reinstall nobody answered for (0051, ADR-221). Nine were seen to fail with the allocation locks taken out (W-218, W-256): C then reserved a second order
-# after an accepted one, E dispatched an order under the generation the freeze was retiring, F wrote a desired state
-# under it, O reserved under it, N's twenty failed on the key of the kept moves where each answers `stale` (0039), S
-# allowed all twenty starts on a server being handed over, then froze its intake over one still on its way (0043), T let
-# go of a post nobody knows on a server the company already managed again (0045), U let twenty hosts in by one token
-# (0047), and V reserved the wipe of a server its customer holds (0048). P failed under 0039's own trigger: the second
-# hand took a second revision at the stage the first had left. Q sealed the server over the open reservation without
-# 0041, and with 0041's count out of the trigger and the door's lock out; with only the door's lock out, the trigger
-# refused that seal with its error in place of the door's word. A and D answer the same with their door's lock out: the
-# keys on the intents and on the receipts hold them.
+# ADR-209), one of a person's word and the provider's answer settles a reinstall nobody answered for (0051, ADR-221),
+# and twenty orders at once pass the day's limit no more than one after another would (0061, ADR-249). Nine were seen
+# to fail with the allocation locks taken out (W-218, W-256), and BB with the orders' one lock out, when it ordered
+# past the limit: C then reserved a second order after an accepted one, E dispatched an order under the generation the
+# freeze was retiring, F wrote a desired state under it, O reserved under it, N's twenty failed on the key of the kept
+# moves where each answers `stale` (0039), S allowed all twenty starts on a server being handed over, then froze its
+# intake over one still on its way (0043), T let go of a post nobody knows on a server the company already managed
+# again (0045), U let twenty hosts in by one token (0047), and V reserved the wipe of a server its customer holds
+# (0048). P failed under 0039's own trigger: the second hand took a second revision at the stage the first had left. Q
+# sealed the server over the open reservation without 0041, and with 0041's count out of the trigger and the door's
+# lock out; with only the door's lock out, the trigger refused that seal with its error in place of the door's word. A
+# and D answer the same with their door's lock out: the keys on the intents and on the receipts hold them.
 #
 # Then Rust Ops' own adapter (ADR-188) runs the journal's contract on the same cluster, signed in as `uwu_ops`, through
 # its socket and again over TLS, with what only a real database shows: a connection that drops, a lock another session
@@ -82,6 +84,8 @@ for f in "$ROOT"/supabase/migrations/0*.sql; do "${P[@]}" -f "$f" >/dev/null 2>&
 
 S="set role service_role;"
 O="set role uwu_ops;"
+# the one program that holds a provider's key (0061, ADR-249)
+H="set role uwu_provider;"
 "${P[@]}" -c "insert into auth.users (id, email) values (gen_random_uuid(), 'race@example.com')" >/dev/null
 server() {
   local id
@@ -100,6 +104,27 @@ report() {
   "${P[@]}" -c "select public.ops_report(a.server_id, a.org_id, $2, $3) from public.ops_allocations a
     where a.server_id = '$1'" | grep -qx written || { echo "the report of $3 at revision $2 was not written"; exit 1; }
 }
+# The most the company orders, as the limits' owner writes it (0061): $1 servers, $2 euro cents a month for them all.
+limits() {
+  "${P[@]}" -c "insert into public.ops_limits (servers, monthly_cents, orders_a_day, orders_a_day_each, ends_a_day, wipes_a_day)
+    values ($1, $2, 1000, 1000, 1000, 1000)
+    on conflict (only_row) do update set servers = excluded.servers, monthly_cents = excluded.monthly_cents" >/dev/null
+}
+# The product wants a server, on terms that cost 600 cents a month (0036, 0061), as the wish's owner writes it.
+wanted() {
+  "${P[@]}" -c "select public.ops_desire(a.server_id, a.org_id, a.generation, 'running', 'contabo', 'V153', 'EU', 600, 'payment-race')
+    from public.ops_allocations a where a.server_id = '$1'" | grep -qx written || { echo "the wish for $1 was not written"; exit 1; }
+}
+# The provider's yes to a command under a reference, on its receipt (0061): what the sender wrote before Rust Ops settles.
+taken() {
+  "${P[@]}" -c "insert into public.ops_dispatches
+      (intent_id, org_id, kind, provider, product, region, monthly_cents, payment, answer, provider_ref, answered_at)
+    select i.id, i.org_id, i.kind, o.provider, o.product, o.region, o.cents, o.payment, 'accepted', '$2', now()
+      from public.ops_intents i left join (values ('create', 'contabo', 'V153', 'EU', 600, 'payment-race'))
+        o (kind, provider, product, region, cents, payment) on o.kind = i.kind
+     where i.id = $1" >/dev/null
+}
+limits 1000 10000000
 failed=0
 expect() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: expected '$3', got '$2'"; failed=1; fi; }
 
@@ -112,18 +137,47 @@ expect "A twenty at once, one reserved" "$(cat "$WORK"/a.* | sort | uniq -c | tr
 # C: a settle 'accepted' holds its transaction open; the next attempt is reserved meanwhile.
 s=$(server)
 id=$("${P[@]}" -c "$O select intent_id from public.ops_reserve('$s', 1, 'create', 1, 'ops-a', 60)")
+taken "$id" ovh-order-1
 "${P[@]}" -c "$O begin; select public.ops_settle($id, 1, 'accepted', 'ovh-order-1'); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4
 expect "C attempt 2 during an accepted settle" "$("${P[@]}" -c "$O select verdict from public.ops_reserve('$s', 1, 'create', 2, 'ops-b', 60)")" "done"
 wait
 
-# D: the hosting door's receipts (0035, ADR-190), as the product's server calls them: twenty at once for one reserved
-# intent, one dispatches.
+# D: a command's receipt (0035, ADR-190), as the program that holds the provider's key asks for it (0061): twenty at once
+# for one reserved intent, one dispatches.
 s=$(server)
+wanted "$s"
 "${P[@]}" -c "$O select verdict from public.ops_reserve('$s', 1, 'create', 1, 'ops-e', 60)" >/dev/null
-for i in $(seq 1 20); do "${P[@]}" -c "$S select verdict from public.ops_dispatch_once('$s', 1, 'create', 1)" >"$WORK/e.$i" & done
+for i in $(seq 1 20); do "${P[@]}" -c "$H select verdict from public.ops_dispatch_once('$s', 1, 'create', 1)" >"$WORK/e.$i" & done
 wait
 expect "D twenty receipts at once, one dispatch" "$(cat "$WORK"/e.* | sort | uniq -c | tr -s ' ' | sed 's/^ //' | paste -sd, -)" "1 dispatch,19 repeat"
+
+# BB: twenty servers, each wanted and reserved, are ordered at once where five more may be kept (0061, ADR-249), then
+# twenty more where the month's cost leaves room for five. The first holds its transaction open while the nineteen
+# arrive. Five leave each time: the count is taken under one lock. Without it the nineteen counted without the first,
+# and six left or more.
+twenty_orders() { # $1 a name for the answers
+  local ordered=() i
+  for i in $(seq 1 20); do
+    ordered+=("$(server)")
+    wanted "${ordered[-1]}"
+    "${P[@]}" -c "$O select verdict from public.ops_reserve('${ordered[-1]}', 1, 'create', 1, 'ops-bb', 120)" >/dev/null
+  done
+  "${P[@]}" -c "$H begin; select verdict from public.ops_dispatch_once('${ordered[0]}', 1, 'create', 1); select pg_sleep(1.5); commit;" \
+    | grep . >"$WORK/$1.0" &
+  sleep 0.4
+  for i in $(seq 1 19); do
+    "${P[@]}" -c "$H select verdict from public.ops_dispatch_once('${ordered[$i]}', 1, 'create', 1)" >"$WORK/$1.$i" &
+  done
+  wait
+  cat "$WORK/$1".* | sort | uniq -c | tr -s ' ' | sed 's/^ //' | paste -sd, -
+}
+kept_now=$("${P[@]}" -c "select count(*) from public.ops_dispatches where kind = 'create'")
+limits $((kept_now + 5)) 10000000
+expect "BB twenty orders at once, five more servers allowed" "$(twenty_orders bb1)" "15 ceiling,5 dispatch"
+limits 1000 $(((kept_now + 10) * 600))
+expect "BB twenty orders at once, the cost of five more allowed" "$(twenty_orders bb2)" "15 ceiling,5 dispatch"
+limits 1000 10000000
 
 # E: intake freezes in a transaction held open, retiring the generation (0039); the receipt of an order under the
 # generation before it arrives meanwhile.
@@ -133,7 +187,7 @@ s=$(server)
 report "$s" 1 "'intake_frozen', null, null"
 "${P[@]}" -c "$O begin; select public.ops_move('$s', 1, 'intake_frozen', 'draining'); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4
-expect "E receipt while intake freezes" "$("${P[@]}" -c "$S select verdict from public.ops_dispatch_once('$s', 1, 'create', 1)")" "stale"
+expect "E receipt while intake freezes" "$("${P[@]}" -c "$H select verdict from public.ops_dispatch_once('$s', 1, 'create', 1)")" "stale"
 wait
 
 # F: intake freezes in a transaction held open; a desired state under the generation before it arrives meanwhile
@@ -304,7 +358,7 @@ expect "T twenty people end one review at once" \
 # token before it changes every time.
 bring() { echo "$S select verdict from public.ops_agent_enroll('$1', '$2', '$3')"; }
 key() { printf '%064x' "$1"; }
-opened() { "${P[@]}" -c "$S select token from public.ops_agent_open('$1', 1, 60)"; }
+opened() { "${P[@]}" -c "$H select token from public.ops_agent_open('$1', 1, 60)"; }
 s=$(server)
 token=$(opened "$s")
 "${P[@]}" -c "$S begin; select verdict from public.ops_agent_enroll('$s', '$token', '$(key 1)'); select pg_sleep(1.5); commit;" >/dev/null &
@@ -388,6 +442,7 @@ expect "V a return called off while its reinstall is reserved" "$off, $(standing
 s=$(server)
 returning "$s"
 id=$("${P[@]}" -c "$(reinstall "$s" 1 intent_id)")
+taken "$id" ref-v
 "${P[@]}" -c "$O begin; select public.ops_settle($id, 1, 'accepted', 'ref-v'); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4
 "${P[@]}" -v VERBOSITY=sqlstate -c "$(calloff "$s")" >"$WORK/v2.off" 2>&1 &
@@ -412,6 +467,8 @@ s=$(server) other=$(server)
 returning "$s"
 returning "$other"
 id=$(unanswered "$s") held=$(unanswered "$other")
+taken "$id" ref-w
+taken "$held" ref-w2
 "${P[@]}" -c "$O begin; select public.ops_settle($id, 1, 'accepted', 'ref-w'); select pg_sleep(1.5); commit;" >/dev/null &
 "${P[@]}" -c "begin; $(never_taken "$other"); select pg_sleep(1.5); commit;" >/dev/null &
 sleep 0.4

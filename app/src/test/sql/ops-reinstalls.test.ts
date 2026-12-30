@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { asServiceRole, attempt, createUser, freshDatabase, readMigration } from './harness'
 import { moveServer } from './ops-move'
+import { asProvider, setLimits, settleAs, type Outcome } from './ops-orders'
 import { reinstall, reportBehind } from './ops-report'
 
 /**
@@ -14,6 +15,8 @@ import { reinstall, reportBehind } from './ops-report'
 
 const CHECK_VIOLATION = '23514'
 const NOT_IN_PREREQUISITE_STATE = '55000'
+/** 42P13: a function made again under its name may not answer with other columns. */
+const CHANGES_ITS_ANSWER = '42P13'
 const MIGRATION = '0048_ops_reinstalls.sql'
 
 type Reserved = { verdict: string; intent_id: number | null; claim_version: number | null }
@@ -69,15 +72,20 @@ async function walk(server: string, moves: [string, string][]): Promise<void> {
 }
 
 /** A server in the journal, taken to the stage its last move leads to. */
-async function serverAfter(moves: [string, string][]): Promise<string> {
+async function serverAfter(moves: [string, string][], order?: (server: string) => Promise<unknown>): Promise<string> {
   const made = await asServiceRole(db, () =>
     db.query<{ id: string }>(`insert into public.managed_servers (org_id, provider) values ($1, 'contabo') returning id`, [orgId]),
   )
   const server = made.rows[0]?.id ?? ''
   await ops(() => db.query(`select public.ops_adopt($1)`, [server]))
+  await order?.(server)
   await walk(server, moves)
   return server
 }
+
+/** The same, for a server its provider took the order of. */
+const orderedServer = (moves: [string, string][]): Promise<string> =>
+  serverAfter(moves, async (server) => settle(await reserve(server, 1, 1, 'create'), 'accepted'))
 
 async function reserve(server: string, generation: number, attemptNo = 1, kind = 'reinstall'): Promise<Reserved> {
   const res = await ops(() =>
@@ -88,16 +96,11 @@ async function reserve(server: string, generation: number, attemptNo = 1, kind =
   return reserved
 }
 
-async function settle(command: Reserved, outcome: 'accepted' | 'refused' | 'unknown', ref: string | null = null): Promise<boolean> {
-  const res = await ops(() =>
-    db.query<{ written: boolean }>(`select public.ops_settle($1, $2, $3, $4) as written`, [command.intent_id, command.claim_version, outcome, ref]),
-  )
-  return res.rows[0]?.written ?? false
-}
+const settle = (command: Reserved, outcome: Outcome, ref?: string): Promise<boolean> => settleAs(db, command, outcome, ref)
 
 const dispatch = async (server: string, generation: number, attemptNo = 1): Promise<string | undefined> =>
   (
-    await asServiceRole(db, () =>
+    await asProvider(db, () =>
       db.query<{ verdict: string }>(`select verdict from public.ops_dispatch_once($1, $2, 'reinstall', $3)`, [server, generation, attemptNo]),
     )
   ).rows[0]?.verdict
@@ -196,8 +199,10 @@ describe('a reinstall is reserved', () => {
 })
 
 describe('a reinstall is dispatched', () => {
+  beforeAll(() => setLimits(db))
+
   it('once, for a live reservation of its own generation', async () => {
-    const server = await serverAfter(TO_APPROVED)
+    const server = await orderedServer(TO_APPROVED)
     expect(await dispatch(server, 3)).toBe('unreserved')
     await reserve(server, 3)
     expect(await dispatch(server, 3)).toBe('dispatch')
@@ -297,12 +302,27 @@ describe('migration 0048 itself', () => {
   }, 60_000)
 
   it('runs twice, over a journal in use, and keeps every row', async () => {
-    const server = await serverAfter(TO_APPROVED)
-    await reinstall(db, server)
-    const before = await db.query(`select * from public.ops_intents order by id`)
-    await db.exec(readMigration(MIGRATION))
-    expect((await db.query(`select * from public.ops_intents order by id`)).rows).toEqual(before.rows)
-    expect((await reserve(server, 3, 2)).verdict).toBe('done')
+    const own = await freshDatabase({ through: MIGRATION })
+    const { id } = await createUser(own, 'twice@example.com')
+    await own.query(
+      `with made as (
+         insert into public.managed_servers (org_id, provider)
+         select m.org_id, 'contabo' from public.memberships m where m.user_id = $1 returning id)
+       select public.ops_adopt(id) from made`,
+      [id],
+    )
+    await own.query(`select r.* from public.ops_allocations a, lateral public.ops_reserve(a.server_id, 1, 'create', 1, 'ops-a', 120) r`)
+    const kept = async () => (await own.query(`select * from public.ops_intents order by id`)).rows
+    const before = await kept()
+    await own.exec(readMigration(MIGRATION))
+    expect(await kept()).toEqual(before)
+    expect(before).toHaveLength(1)
+    await own.close()
+  }, 60_000)
+
+  it('is refused over a journal whose orders are held to their terms, so its older door never comes back', async () => {
+    await expect(db.exec(readMigration(MIGRATION))).rejects.toMatchObject({ code: CHANGES_ITS_ANSWER })
+    await db.exec('rollback')
   })
 
   it('reads the servers at a stage through an index, since two lists ask for them every minute (W-258)', async () => {

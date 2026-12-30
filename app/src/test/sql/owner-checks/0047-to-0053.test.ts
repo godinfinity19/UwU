@@ -4,11 +4,11 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { freshDatabase, readMigration } from '../harness'
-import { type Verdict } from './verdict'
+import { BEFORE_THE_SENDER, type Verdict } from './verdict'
 
 describe('the owner’s check after 0047, which host speaks as a server’s agent (ADR-206)', () => {
   const check = (): string => readFileSync(fileURLToPath(new URL('../../../../../supabase/checks/after-0047.sql', import.meta.url)), 'utf8')
-  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through = BEFORE_THE_SENDER): Promise<Verdict> => {
     const db = await freshDatabase({ through })
     await prepare(db)
     const { rows } = await db.query<Verdict>(check())
@@ -67,7 +67,7 @@ describe('the owner’s check after 0047, which host speaks as a server’s agen
 
 describe('the owner’s check after 0048, a server that comes back is reinstalled once (ADR-209)', () => {
   const check = (): string => readFileSync(fileURLToPath(new URL('../../../../../supabase/checks/after-0048.sql', import.meta.url)), 'utf8')
-  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through = BEFORE_THE_SENDER): Promise<Verdict> => {
     const db = await freshDatabase({ through })
     await prepare(db)
     const { rows } = await db.query<Verdict>(check())

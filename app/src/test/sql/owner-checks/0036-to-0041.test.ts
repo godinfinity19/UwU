@@ -4,11 +4,11 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { freshDatabase, readMigration } from '../harness'
-import { type Verdict } from './verdict'
+import { BEFORE_THE_SENDER, type Verdict } from './verdict'
 
 describe('the owner’s check after 0036, what the product wants of each server (ADR-191)', () => {
   const check = (): string => readFileSync(fileURLToPath(new URL('../../../../../supabase/checks/after-0036.sql', import.meta.url)), 'utf8')
-  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through = BEFORE_THE_SENDER): Promise<Verdict> => {
     const db = await freshDatabase({ through })
     await prepare(db)
     const { rows } = await db.query<Verdict>(check())

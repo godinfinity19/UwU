@@ -2,6 +2,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, readMigration, type TestUser } from './harness'
+import { settleAs, type Outcome } from './ops-orders'
 import { retire } from './ops-retire'
 
 /**
@@ -63,12 +64,8 @@ function idOf(v: Verdict): number {
   return v.intent_id
 }
 
-async function settle(intent: number, claim: number, outcome: string, ref: string | null = null): Promise<boolean> {
-  const res = await ops(() =>
-    db.query<{ ok: boolean }>(`select public.ops_settle($1, $2, $3, $4) as ok`, [intent, claim, outcome, ref]),
-  )
-  return res.rows[0]?.ok ?? false
-}
+const settle = (intent: number, claim: number, outcome: Outcome, ref?: string): Promise<boolean> =>
+  settleAs(db, { intent_id: intent, claim_version: claim }, outcome, ref)
 
 async function reclaim(intent: number, holder: string): Promise<number | null> {
   const res = await ops(() => db.query<{ v: number | null }>(`select public.ops_reclaim($1, $2, 120) as v`, [intent, holder]))
@@ -264,7 +261,13 @@ describe('who holds the journal', () => {
       'ops_authority_moves_forward',
       'ops_authority_unreported',
       'ops_desire',
+      'ops_desire_waits',
+      'ops_desires_end_follows',
+      'ops_desires_undone',
+      'ops_dispatch_answer',
+      'ops_dispatch_found',
       'ops_dispatch_once',
+      'ops_dispatches_of',
       'ops_generation_only_grows',
       'ops_host_seen',
       'ops_is_a_persons',
@@ -286,6 +289,7 @@ describe('who holds the journal', () => {
       'ops_reserve',
       'ops_resume',
       'ops_review',
+      'ops_server_address',
       'ops_server_draw',
       'ops_server_drawn',
       'ops_server_picture',
@@ -294,6 +298,7 @@ describe('who holds the journal', () => {
       'ops_start_close',
       'ops_start_open',
       'ops_takes_releases',
+      'ops_within_limits',
     ])
     expect(doors.rows.filter((d) => d.anon || d.signed_in)).toEqual([])
   })
@@ -368,6 +373,7 @@ describe('who holds the journal', () => {
     expect(doors.rows.map((d) => d.name)).toEqual([
       'ops_adopt',
       'ops_agent_end',
+      'ops_desire_waits',
       'ops_host_seen',
       'ops_move',
       'ops_reclaim',
@@ -387,11 +393,10 @@ describe('who holds the journal', () => {
     )
     expect(doors.rows.map((d) => d.name)).toEqual([
       'ops_agent_enroll',
-      'ops_agent_open',
       'ops_agent_standing',
       'ops_agents_silent',
       'ops_agents_unclaimed',
-      'ops_dispatch_once',
+      'ops_desires_undone',
       'ops_reinstall_found',
       'ops_release_newest',
       'ops_release_put_off',

@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import type { PGlite } from '@electric-sql/pglite'
 
 import { SOMEONE } from './ops-move'
+import { settleAs } from './ops-orders'
 
 /**
  * The product's report each move that stands on one needs, by its event and the stage it leads to (migration 0042,
@@ -30,7 +31,7 @@ export async function reinstall(db: PGlite, server: string): Promise<number> {
   )
   const intent = reserved.rows[0]
   if (intent?.verdict !== 'reserved') throw new Error(`the reinstall of ${server}: ${intent?.verdict}`)
-  await db.query(`select public.ops_settle($1, $2, 'accepted', '9002')`, [intent.intent_id, intent.claim_version])
+  await settleAs(db, intent, 'accepted')
   return intent.intent_id
 }
 

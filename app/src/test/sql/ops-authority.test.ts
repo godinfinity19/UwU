@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, readMigration, type TestUser } from './harness'
 import { moveServer } from './ops-move'
+import { settleAs, type Outcome } from './ops-orders'
 import { reportBehind } from './ops-report'
 
 /**
@@ -168,16 +169,7 @@ async function reserve(server: string, generation: number, kind: 'create' | 'can
 }
 
 /** How the command ended, written by the holder of its claim. */
-async function settle(command: Reserved, outcome: 'accepted' | 'refused' | 'unknown'): Promise<boolean> {
-  const res = await ops(() =>
-    db.query<{ written: boolean }>(`select public.ops_settle($1, $2, $3, null) as written`, [
-      command.intent_id,
-      command.claim_version,
-      outcome,
-    ]),
-  )
-  return res.rows[0]?.written ?? false
-}
+const settle = (command: Reserved, outcome: Outcome): Promise<boolean> => settleAs(db, command, outcome)
 
 beforeAll(async () => {
   db = await freshDatabase()
