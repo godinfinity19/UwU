@@ -19,6 +19,7 @@ postgres = ["uwu-database/client"]
 # a release, spelled by the agent's own code so a host reads what was signed (W-221).
 command = [
     "dep:serde", "dep:serde_json", "dep:uwu-protocol", "uwu-protocol/client", "dep:uwu-agent", "dep:ed25519-dalek",
+    "dep:uwu-settings",
 ]
 
 # Rust Ops' runner as a service (ADR-192): it needs the journal and the door, so it is built only with both.
@@ -31,6 +32,7 @@ required-features = ["postgres", "command"]
 [dependencies]
 uwu-database = { path = "../database" }
 uwu-protocol = { path = "../protocol", optional = true }
+uwu-settings = { path = "../settings", optional = true }
 uwu-agent = { path = "../agent", optional = true }
 ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"], optional = true }
 serde = { version = "1", default-features = false, features = ["std", "derive"], optional = true }

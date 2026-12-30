@@ -73,7 +73,7 @@ Rust Agent sits on the server and installs what was signed for it.
 | `app/src/app/api/ops`, `app/src/app/api/internal/handover`, `app/src/lib/live/handover-dispatch.ts` | The doors, and the minute that freezes, drains, and tells of an agent nobody hears from |
 | `runtime/ops` | Rust Ops: orders, desired states, handovers, returns, signed releases |
 | `runtime/agent` | Rust Agent, its units, and the stacks it may install |
-| `runtime/protocol`, `runtime/database`, `runtime/listener`, `runtime/.cargo` | What the programs share: the signature and its client, the connection to our PostgreSQL, the HTTP listener Vault Runtime answers on, and the workspace's build settings |
+| `runtime/protocol`, `runtime/database`, `runtime/listener`, `runtime/settings`, `runtime/.cargo` | What the programs share: the signature and its client, the connection to our PostgreSQL, the HTTP listener Vault Runtime answers on, what the service manager hands a program, and the workspace's build settings |
 
 `/platform` is shared: its Vault cards are in the table of [Products and rights](PRODUCTS.md), and the longer path wins.
 
