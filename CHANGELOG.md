@@ -124,6 +124,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   down with it instead of leaving them behind.
 
 ### Changed
+- **The dashboard's session belongs to the dashboard's host alone (`SEC-63` → `CL-364`, ADR-250, 2026-12-30).** The session and
+  the open organisation are `__Host-uwu_session` and `__Host-uwu_org`: Secure, HttpOnly, Lax and without a `Domain`. The public
+  site neither reads nor renews a session, and sends `/auth/callback`, `/api/auth/signout` and `/invite/…` on to the dashboard.
+  The cookies' older names are taken back from every browser, and the sessions from before the release are ended, so everybody
+  signs in once more. The cookie policy names the two as they are now, in both languages.
 - **The privacy page says what a run that fails leaves on the engine (`PRD-77` → `CL-361`, 2026-12-29).** One sentence in both
   languages, approved by the owner on 27 December: its record for up to 14 days, with the error and the clips' short texts, and
   not the video, its sound, its transcript or a picture from it. True since media 0.21.0 is on both engines.

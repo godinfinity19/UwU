@@ -51,6 +51,8 @@ grants are written as if it did not.
   filter.
 - **An operation across organizations asks for a platform administrator,** never for an owner (ADR-067).
 - **Google hands a sign-in to our own domain** (ADR-127), and every sign-in door has its two limits.
+- **The session is the dashboard host's alone** (ADR-250): a cookie of the dashboard takes `DASHBOARD_COOKIE` and a
+  `__Host-` name, and is taken back with `TAKEN_BACK` beside them. The public site reads none.
 
 **Secrets**
 - **A secret names the key that sealed it, and is never sent to a new destination** (ADR-044).
