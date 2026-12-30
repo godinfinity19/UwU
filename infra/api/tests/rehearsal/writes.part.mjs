@@ -146,7 +146,7 @@ test('a large body that does not say how long it is, is refused', async () => {
 for (const [who, headers] of Object.entries({
   'who are nobody': {},
   // a cookie is only a claim until the app has read it
-  'who say they are signed in': { cookie: 'sb-made-up-auth-token=base64-' },
+  'who say they are signed in': { cookie: '__Host-uwu_session=base64-' },
 })) {
   test(`sixteen from two addresses, ${who}, who send next to nothing: nobody waits for them, and they are ended`, async (t) => {
     const already = restarts()

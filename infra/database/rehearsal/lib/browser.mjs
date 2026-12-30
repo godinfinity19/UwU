@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-const COOKIE = 'sb-tzdrfyzlnicpwawgdtxv-auth-token'
+const COOKIE = '__Host-uwu_session'
 const CHUNK = 3180
 
 function chromeAt() {

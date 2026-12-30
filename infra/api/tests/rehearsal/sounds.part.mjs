@@ -72,7 +72,7 @@ const stretchesOf = (people, send) => people.flatMap((person) => Array.from({ le
 /** A large write nobody asked for, one of many from a few addresses and sessions; a few come each second. */
 async function write(i) {
   await wait((i % 10) * 1_500)
-  const headers = { 'content-length': WRITE_BYTES, 'cf-connecting-ip': `203.0.113.${100 + (i % 5)}`, cookie: `sb-made-up-auth-token=base64-${i % 25}` }
+  const headers = { 'content-length': WRITE_BYTES, 'cf-connecting-ip': `203.0.113.${100 + (i % 5)}`, cookie: `__Host-uwu_session=base64-${i % 25}` }
   return statusOf(ask(HOMES.ovh, { path: '/api/nothing-here', method: 'POST', headers, body: Buffer.alloc(WRITE_BYTES) }))
 }
 
