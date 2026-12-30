@@ -1,0 +1,257 @@
+//! `uwu-provider`, the gateway as a Linux service, and the looks that are taken at its record (ADR-249).
+//!
+//! ```text
+//! uwu-provider run                     takes Rust Ops' commands until it is stopped
+//! uwu-provider open-record             begins a record, where there is none, with what stands at the provider
+//! uwu-provider compare                 holds everything at the provider against the record, and prints each difference
+//! uwu-provider untold <record> <mark>  prints the mark that stands now, then each line of <record> after <mark> in
+//!                                      words; `-` is the mark of a record nothing was told of
+//! ```
+//!
+//! `run` binds its port before it opens its record, and `open-record` binds the same one, so no two programs count in
+//! one record. It writes one JSON line to standard output for each thing it does. The codes are sysexits': 64 for a
+//! command line it does not know, 65 for a record that is missing or was changed, 78 for a setting, a secret or a
+//! journal that refused it, all of which a person must look at; 69 for a port, a journal or a provider that did not
+//! answer and 74 for a record that could not be read or written, after which its service manager starts it again.
+//! `compare` exits with 1 when it found a difference (`deploy/README.md`).
+
+use std::env;
+use std::ffi::OsString;
+use std::io::{self, Write};
+use std::net::{Ipv4Addr, TcpListener};
+use std::path::Path;
+use std::process::{self, ExitCode};
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, SystemTime};
+
+use uwu_database::Fault;
+use uwu_listener::serve;
+use uwu_provider::config::{load_reader, Common, Config};
+use uwu_provider::contabo::{Accounts, Contabo};
+use uwu_provider::door::{Door, MANNERS};
+use uwu_provider::gate::{Gate, Parts};
+use uwu_provider::journal::{Journal, PostgresJournal};
+use uwu_provider::ledger::{look, Ledger, Unreadable};
+use uwu_provider::log::{now_ms, Line, Log};
+use uwu_provider::servers::{Provider, Trouble};
+use uwu_provider::standing::{compare, opening, Unfinished, Unpriced};
+use uwu_provider::told::{untold, Mark};
+use uwu_provider::Day;
+use uwu_settings::Refused;
+
+const DIFFERS: u8 = 1;
+const USAGE: u8 = 64;
+const DATA: u8 = 65;
+const UNAVAILABLE: u8 = 69;
+const IO_ERROR: u8 = 74;
+const CONFIG: u8 = 78;
+
+const USAGE_IS: &str =
+    "usage: uwu-provider run | uwu-provider open-record | uwu-provider compare | uwu-provider untold <record> <mark>";
+/// Who alone may write the limits file.
+const ROOT: u32 = 0;
+/// How long the answer of the command that stopped the gateway has to leave.
+const LAST_WORD: Duration = Duration::from_secs(1);
+
+/// Why a program ended, and the code it ends with.
+struct Stop {
+    code: u8,
+    what: &'static str,
+    why: String,
+}
+
+fn stop(code: u8, what: &'static str, why: impl Into<String>) -> Stop {
+    let why = why.into();
+    Stop { code, what, why }
+}
+
+impl From<Refused> for Stop {
+    fn from(refused: Refused) -> Self {
+        stop(CONFIG, refused.what, refused.why)
+    }
+}
+
+impl From<Fault> for Stop {
+    fn from(fault: Fault) -> Self {
+        match fault {
+            Fault::Unavailable(why) => stop(UNAVAILABLE, "the journal", format!("{why:?}")),
+            Fault::Refused(why) => stop(CONFIG, "the journal", why),
+        }
+    }
+}
+
+impl From<Unreadable> for Stop {
+    fn from(unreadable: Unreadable) -> Self {
+        let record = "the record";
+        match unreadable {
+            Unreadable::Missing => stop(DATA, record, "there is none: open one, as deploy/README.md says"),
+            Unreadable::Changed(line) => stop(DATA, record, format!("line {line} is not as it was written")),
+            Unreadable::File(error) => stop(IO_ERROR, record, error.to_string()),
+        }
+    }
+}
+
+impl From<Trouble> for Stop {
+    fn from(trouble: Trouble) -> Self {
+        stop(UNAVAILABLE, "the provider", trouble.words())
+    }
+}
+
+impl From<io::Error> for Stop {
+    fn from(error: io::Error) -> Self {
+        stop(IO_ERROR, "standard output", error.to_string())
+    }
+}
+
+fn main() -> ExitCode {
+    let arguments: Vec<OsString> = env::args_os().skip(1).collect();
+    let words: Vec<&str> = arguments.iter().map(|word| word.to_str().unwrap_or_default()).collect();
+    let ended = match words[..] {
+        ["run"] => return run(),
+        ["open-record"] => open_record(),
+        ["compare"] => compare_all(),
+        ["untold", record, mark] => tell(Path::new(record), mark),
+        _ => Err(stop(USAGE, "usage", USAGE_IS)),
+    };
+    ended.unwrap_or_else(|Stop { code, what, why }| {
+        // nothing is left to say when standard error is closed
+        let _ = writeln!(io::stderr(), "{what}: {why}");
+        ExitCode::from(code)
+    })
+}
+
+fn setting(name: &str) -> Option<OsString> {
+    env::var_os(name)
+}
+
+fn listen(port: u16) -> Result<TcpListener, Stop> {
+    let taken = |_| {
+        stop(
+            UNAVAILABLE,
+            "the port",
+            "it is taken, by a gateway that runs already or by another program",
+        )
+    };
+    TcpListener::bind((Ipv4Addr::LOCALHOST, port)).map_err(taken)
+}
+
+fn run() -> ExitCode {
+    let log = Arc::new(Log::new(io::stdout()));
+    let Stop { code, what, why } = match take_commands(&log) {
+        Ok(()) => stop(UNAVAILABLE, "the port", "listening ended"),
+        Err(stop) => stop,
+    };
+    log.write(&Line::Refused { what, why: &why });
+    ExitCode::from(code)
+}
+
+fn take_commands(log: &Arc<Log>) -> Result<(), Stop> {
+    let mut config = Config::load(&setting, ROOT)?;
+    let listener = listen(config.common.port)?;
+    let ledger = Ledger::open(&config.common.record)?;
+    let password = config.journal.password.take();
+    let settings = &config.journal.settings;
+    match &config.journal.root {
+        Some(root) => {
+            let journal = PostgresJournal::connect_verified(settings, password, root)?;
+            answer(listener, journal, ledger, config, log)
+        }
+        None => {
+            let journal = PostgresJournal::connect_local(settings, password)?;
+            answer(listener, journal, ledger, config, log)
+        }
+    }
+}
+
+fn answer(
+    listener: TcpListener,
+    journal: impl Journal + 'static,
+    ledger: Ledger,
+    config: Config,
+    log: &Arc<Log>,
+) -> Result<(), Stop> {
+    log.write(&Line::Started {
+        version: env!("CARGO_PKG_VERSION"),
+        listening: &format!("127.0.0.1:{}", config.common.port),
+        lines: Some(ledger.book().lines()),
+    });
+    let gate = Gate::new(Parts {
+        limits: config.common.limits,
+        reader: config.registry,
+        journal,
+        ledger,
+        provider: Contabo::new(config.accounts, Some(config.common.exit)),
+        log: Arc::clone(log),
+        clock: Box::new(now_ms),
+    });
+    let door = Arc::new(Door::new(gate, config.ops, Arc::clone(log), Box::new(now_ms)));
+    let watched = Arc::clone(&door);
+    let watch = move || loop {
+        thread::sleep(LAST_WORD);
+        if watched.is_stopped() {
+            thread::sleep(LAST_WORD);
+            process::exit(i32::from(IO_ERROR));
+        }
+    };
+    thread::Builder::new().spawn(watch)?;
+    serve(listener, MANNERS, move |request| door.answer(request))?;
+    Ok(())
+}
+
+fn open_record() -> Result<ExitCode, Stop> {
+    let common = Common::load(&setting, ROOT)?;
+    let provider = Contabo::new(Accounts::only_reading(load_reader(&setting)?), Some(common.exit));
+    let _held = listen(common.port)?;
+    let today = Day::at(SystemTime::now()).ok_or(stop(DATA, "the clock", "it stands before 1970"))?;
+    let unpriced = |Unpriced(server)| {
+        let why = format!("no product, region or price there is what server {server} is");
+        stop(CONFIG, "the limits file", why)
+    };
+    let stands = opening(&common.limits, &provider.servers()?, &today).map_err(unpriced)?;
+    let count = stands.len();
+    Ledger::create(&common.record, now_ms(), stands)
+        .map_err(|error| stop(IO_ERROR, "the record", error.to_string()))?;
+    writeln!(
+        io::stdout(),
+        "The record was opened with {count} lines of what stands already."
+    )?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn compare_all() -> Result<ExitCode, Stop> {
+    let common = Common::load(&setting, ROOT)?;
+    let provider = Contabo::new(Accounts::only_reading(load_reader(&setting)?), Some(common.exit));
+    let found =
+        compare(&common.limits, &provider, &common.record, SystemTime::now()).map_err(
+            |unfinished| match unfinished {
+                Unfinished::Provider(trouble) => trouble.into(),
+                Unfinished::Record(unreadable) => unreadable.into(),
+                Unfinished::Clock => stop(DATA, "the clock", "it stands before 1970"),
+            },
+        )?;
+    let mut out = io::stdout().lock();
+    for difference in &found {
+        writeln!(out, "{difference}")?;
+    }
+    if found.is_empty() {
+        writeln!(out, "Everything at the provider is as the record holds it.")?;
+        return Ok(ExitCode::SUCCESS);
+    }
+    Ok(ExitCode::from(DIFFERS))
+}
+
+fn tell(record: &Path, mark: &str) -> Result<ExitCode, Stop> {
+    let known = match mark {
+        "-" => None,
+        _ => Some(Mark::parse(mark).ok_or(stop(USAGE, "the mark", "it is none this program wrote"))?),
+    };
+    let (_, lines) = look(record)?;
+    let (sentences, mark) = untold(&lines, known);
+    let mut out = io::stdout().lock();
+    writeln!(out, "{}", mark.written())?;
+    for sentence in sentences {
+        writeln!(out, "{sentence}")?;
+    }
+    Ok(ExitCode::SUCCESS)
+}

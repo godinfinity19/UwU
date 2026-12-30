@@ -41,11 +41,14 @@ class NoPasswordInALog(unittest.TestCase):
 
 
 class WhoReachesTheDatabase(unittest.TestCase):
-    HOSTS = [
-        line.split()[3:]
-        for line in (STACK / 'start' / 'pg_hba.conf').read_text(encoding='utf-8').splitlines()
-        if line.startswith('host')
-    ]
+    RULES = (STACK / 'start' / 'pg_hba.conf').read_text(encoding='utf-8').splitlines()
+    HOSTS = [line.split()[3:] for line in RULES if line.startswith('host')]
+
+    def test_who_comes_through_the_socket_laid_outside_has_a_password(self):
+        # the first line that fits decides, and `all` is let in on its word inside the container alone
+        rules = [line.split()[2:4] for line in self.RULES if line.startswith('local all ')]
+        before_all = rules[:[who for who, _ in rules].index('all')]
+        self.assertEqual([who for who, how in before_all if how == 'scram-sha-256'], ['uwu_ops', 'uwu_provider'])
 
     def test_its_neighbours_get_in_by_password_whatever_range_docker_gave_their_network(self):
         # its first networks lie in 172.16.0.0/12, and once those are taken the next ones in 192.168.0.0/16

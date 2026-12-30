@@ -1,0 +1,9 @@
+[Unit]
+Description=Every ten minutes, what the provider gateway wrote while a mail was on its way
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=10min
+
+[Install]
+WantedBy=timers.target

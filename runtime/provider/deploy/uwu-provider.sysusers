@@ -1,0 +1,2 @@
+# The gateway's own user, with no way to sign in. Installed as /etc/sysusers.d/uwu-provider.conf.
+u uwu-provider - "UwUMat9 provider gateway" /var/lib/uwu-provider

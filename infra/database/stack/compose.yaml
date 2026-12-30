@@ -27,7 +27,7 @@ services:
       - ./start/99-roles.sql:/docker-entrypoint-initdb.d/init-scripts/99-roles.sql:ro
       - ./start/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
       - ./start/pg_ident.conf:/etc/postgresql/pg_ident.conf:ro
-      - ${SOCKET_FOLDER}:/outside  # its socket, for Rust Ops on the same machine
+      - ${SOCKET_FOLDER}:/outside  # its socket, for Rust Ops and the provider gateway on the same machine
     environment:
       POSTGRES_HOST: /var/run/postgresql
       POSTGRES_DB: postgres

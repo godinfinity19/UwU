@@ -1,0 +1,42 @@
+# The gateway that orders, ends and wipes the customers' servers (ADR-249). Installed in /etc/systemd/system, with the
+# program at /usr/local/bin/uwu-provider, its settings in /etc/uwu-provider/ and its secrets encrypted by systemd-creds
+# in /etc/credstore.encrypted/ (README.md).
+
+[Unit]
+Description=UwUMat9 provider gateway
+Wants=uwu-provider-exit.service
+After=uwu-provider-exit.service uwu-provider-open-record.service docker.service
+AssertPathExists=/etc/systemd/system/uwu-provider-.service.d/sandbox.conf
+# half an hour of starting again, and then a person is told
+StartLimitIntervalSec=1h
+StartLimitBurst=30
+OnFailure=uwu-tell-failed@%n.service
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/uwu-provider run
+User=uwu-provider
+StateDirectory=uwu-provider
+StateDirectoryMode=0700
+EnvironmentFile=/etc/uwu-provider/uwu-provider.env
+# decrypted for this process alone, into memory no other user may read
+# Rust Ops keeps its own password of the journal under this name in the same credstore
+LoadCredentialEncrypted=journal-password:/etc/credstore.encrypted/provider-journal-password
+LoadCredentialEncrypted=contabo-reader
+LoadCredentialEncrypted=contabo-orderer
+LoadCredentialEncrypted=registry-reader
+Restart=on-failure
+# A try that will be made again is not told of: only the last one is.
+RestartMode=direct
+RestartSec=60s
+# 64 a command line it does not know, 65 a record that is missing or was changed, 78 a setting, a secret or a journal
+# that refused it, 243 a credential the service manager could not hand over: starting again changes none of them
+RestartPreventExitStatus=64 65 78 243
+# it speaks to this machine alone: Rust Ops, the journal's socket and the way out
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

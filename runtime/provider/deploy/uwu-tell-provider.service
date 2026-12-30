@@ -1,0 +1,19 @@
+# Mails each new line of the gateway's record, in words. It is Root's and no part of the gateway, which cannot keep a
+# line of its own record from being told.
+
+[Unit]
+Description=Tell what the provider gateway did
+After=network-online.target
+ConditionPathExists=/var/lib/uwu-provider/record
+
+[Service]
+Type=oneshot
+# an order and its answer arrive in one mail
+ExecStartPre=/usr/bin/sleep 40
+ExecStart=/opt/uwu/provider/tell.py record /var/lib/uwu-provider/record /var/lib/uwu-tell-provider/mark
+StateDirectory=uwu-tell-provider
+StateDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+TimeoutStartSec=5min

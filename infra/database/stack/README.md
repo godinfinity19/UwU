@@ -29,7 +29,8 @@ containers and volumes); a second stack on one machine also needs `UWU_NETWORKS`
   templates on `gateway:8002` are on that network alone too.
 - `uwu-data-gateway:8001` on `uwu_door`: for whatever carries a public name. `403 closed` without the header
   `x-uwu-door: <DOOR_KEY>`, and then each service's own key on top.
-- The database's socket in `SOCKET_FOLDER`: for Rust Ops on the same machine, as `uwu_ops` with its password.
+- The database's socket in `SOCKET_FOLDER`: for Rust Ops on the same machine, as `uwu_ops`, and for the provider gateway
+  (`runtime/provider/deploy`), as `uwu_provider`, each with its password.
 - Sign-in alone has a way out (`uwu_data_out`), for the mail service.
 
 ## Sign-in with Google
@@ -79,7 +80,7 @@ sign-in, the data API and storage are healthy. In order:
    whole and the bucket no longer holds the rest, `copies.py restore <copy> --replace --without-lost-files` lays back the
    database and every file that is there, names the missing ones and ends with 3: not a whole restore.
 3. New here, made by `install.sh`: the JWT secret, the two service keys, the door key and the database and Redis
-   passwords. Accounts, data and files are the copy's; `uwu_ops` keeps the password it had.
+   passwords. Accounts, data and files are the copy's; `uwu_ops` and `uwu_provider` keep the passwords they had.
 4. Set again what held the old ones: `OWN_DATABASE` (the anon key, the service key, the door key) as the Worker's secret,
    and `OWN_DATABASE` and `REDIS_PASSWORD` for the API (`infra/api/hand-settings.sh`).
 
