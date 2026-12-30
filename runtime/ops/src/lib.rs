@@ -30,7 +30,6 @@ mod http_date;
 mod issue;
 mod journal;
 mod memory;
-mod password;
 mod plan;
 #[cfg(feature = "postgres")]
 mod postgres;
@@ -56,11 +55,10 @@ pub use handover::{conduct, next, Awaited, Conducted, Conductor, HandoverStep, H
 pub use issue::{issue, NotIssued, Order, Signer, Unsigned};
 pub use journal::{
     Authorities, AuthorityMoved, DatabaseCode, DesireWritten, Desires, Handover, Handovers, Holder, HostSeen, Journal,
-    JournalFault, OpenIntent, Rebuild, Rebuilds, ReportWritten, Reports, Reservation, Settle, Snapshot, Ticket,
-    Unanswered, ATTEMPTS, LEASE_MS,
+    JournalFault, JournalPassword, OpenIntent, Rebuild, Rebuilds, ReportWritten, Reports, Reservation, Settle,
+    Snapshot, Ticket, Unanswered, ATTEMPTS, LEASE_MS,
 };
 pub use memory::{ManualClock, MemoryJournal};
-pub use password::JournalPassword;
 pub use plan::{plan, Decision, Policy, ReviewReason};
 #[cfg(feature = "postgres")]
 pub use postgres::PostgresJournal;

@@ -17,7 +17,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use cluster::{database, Admin};
-use tokio_postgres::NoTls;
+use uwu_database::NoTls;
 use uwu_ops::{
     AllocationId, Authorities, Authority, AuthorityMoved, Event, Generation, Journal, JournalFault, PostgresJournal,
     Stage, Unanswered,

@@ -2,15 +2,13 @@
 //! `ops_release_keep`, and `0054`'s, `ops_release_keep_over_work`. What a host said of a release is the product's to
 //! write, and this role reads none of it.
 
-use tokio_postgres::tls::MakeTlsConnect;
-use tokio_postgres::types::Type;
-use tokio_postgres::Socket;
+use uwu_database::{column, signed, unsigned, MakeTlsConnect, Socket, Type, UNREADABLE};
 
 use crate::journal::JournalFault;
 use crate::releases::{Offered, ReleaseKept, ReleaseReserved, Releases, SignedRelease};
 use crate::state::{AllocationId, Generation};
 
-use super::{column, signed, unsigned, PostgresJournal, UNREADABLE};
+use super::PostgresJournal;
 
 const RESERVE: &str = "select verdict, sequence, healthy from public.ops_release_reserve($1::text::uuid, $2)";
 const KEEP: &str = "select public.ops_release_keep($1::text::uuid, $2, $3, $4, $5, $6)";

@@ -12,7 +12,7 @@ use uwu_protocol::{Endpoint, RequestKey};
 
 use crate::clock::{At, OnController};
 use crate::journal::Holder;
-use crate::password::JournalPassword;
+use crate::journal::JournalPassword;
 use crate::release_key::ReleaseKey;
 
 /// A name of 40 characters keeps the holder (`name-pid-start`) within the journal's 120.

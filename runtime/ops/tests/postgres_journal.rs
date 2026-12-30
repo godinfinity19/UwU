@@ -34,11 +34,9 @@ use cluster::{database, environment, Admin};
 use contract::{Bench, LEASE};
 use desires::DesiresBench;
 use persons::Persons;
-use postgres_native_tls::MakeTlsConnector;
 use releases::ReleasesBench;
 use tokio::runtime::Builder;
-use tokio_postgres::tls::MakeTlsConnect;
-use tokio_postgres::{NoTls, Socket};
+use uwu_database::{MakeTlsConnect, MakeTlsConnector, NoTls, Socket};
 use uwu_ops::{
     apply, AllocationId, At, Authorities, AuthorityMoved, CommandKind, DesireWritten, DesiredState, Desires, Event,
     Export, Fact, Generation, Holder, HostSeen, Intent, Journal, JournalFault, JournalPassword, Offered, OnJournal,
@@ -694,7 +692,7 @@ fn takes_a_password_of_1_to_1024_bytes_without_a_nul() {
 #[test]
 fn shows_nothing_of_a_password() {
     let password = JournalPassword::new(b"written-down".to_vec()).unwrap_or_else(|fault| panic!("{fault:?}"));
-    assert_eq!(format!("{password:?}"), "JournalPassword(..)");
+    assert_eq!(format!("{password:?}"), "Password(..)");
 }
 
 #[test]
