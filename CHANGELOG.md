@@ -10,7 +10,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
-> **What is live (2026-12-29, 21:35 UTC).** Both hosts run `73e7e6c6` (PR 174; Deploy `52614963870`, about 14 minutes, all twelve
+> **What is live (2026-12-30, 11:59 UTC).** Both hosts run `28a314ae` (PR 177; Deploy `52741671811`, all twelve jobs green):
+> the public site from Cloudflare, the dashboard and the API from our own server, swapped at 11:59 in 13 s (83 asks meanwhile, none
+> wrong). It adds one thing to the release under it, the dashboard's session kept to the dashboard's host (`CL-364`): the 11 sign-ins
+> open before it were ended, so everybody signs in once more. After it, in a browser: 48 looks at the pages open without a sign-in on
+> both hosts, both languages, wide and phone, no finding, and no production error at the tracker. Not checked: a sign-in with a real
+> account on it, and, as before, a signed-in page, a real link in the field, and a file sent through the page.
+>
+> **Before it (2026-12-29, 21:35 UTC).** Both hosts ran `73e7e6c6` (PR 174; Deploy `52614963870`, about 14 minutes, all twelve
 > jobs green): the public site since 21:27 from Cloudflare, the dashboard and the API since 21:31 from our own server, swapped in
 > 12 s with no wrong answer. It adds one thing to the release under it, the font kept in the tree (`CL-362`). After it, in a
 > browser: 48 looks at the pages open without a sign-in on both hosts, no finding, the public site's words drawn in Rubik from two

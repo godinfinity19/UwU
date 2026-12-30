@@ -26190,3 +26190,34 @@ entries:
     evidence: >-
       Each guard broken once in a copy: 43 of the app with npm run guards:break, 32 of the media service by hand; all red after the new cases.
 ```
+
+## 2026-12-30 · claude/words-and-cancel · main taken in, and what the session's release left
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The session's release is written down here, on the next branch, and not in a pull request of its own.
+    why: >-
+      A pull request that changes records alone would ask for the same checks as one that changes the product, and the next
+      release carries them anyway.
+    evidence: >-
+      Deploy 52741671811 on 28a314ae, twelve jobs green; the swap at 11:59 UTC in 13 seconds with 83 asks and none wrong;
+      48 looks at the open pages with no finding.
+  - kind: decision
+    what: >-
+      The route of a run's file and the sign-out ask where a request came from by the one rule the other routes of a page
+      ask by.
+    why: >-
+      One rule in one module holds for a route written tomorrow; the same question written twice had two answers.
+    evidence: >-
+      isFromOwnPage in app/src/lib/net/own-page.ts; five breaks of it, one at a time, turned their tests red.
+  - kind: mistake
+    what: >-
+      The merge of the session log joined two blocks without the fence between them, and the memory gate refused it.
+    why: >-
+      The closing fence stood after the conflict, shared by both sides, so keeping both sides kept one fence for two blocks.
+    evidence: >-
+      node scripts/memory-check.mjs --strict answered that the block of claude/session-host cannot be read, before the merge
+      was committed.
+```
