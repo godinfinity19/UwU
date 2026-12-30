@@ -20,25 +20,21 @@ const HANGS_UP = `(request) => request.socket.destroy()`
 /** Its loop never turns again once it listens: connections still queue up in the system. */
 const NEVER_TURNS = `() => {}); server.on('listening', () => setTimeout(() => { for (;;); }, 100)`
 
-const free = () => new Promise((resolve) => {
-  const probe = createServer().listen(0, '127.0.0.1', () => {
-    const { port } = probe.address()
-    probe.close(() => resolve(port))
-  })
-})
+/** A port the system hands to nobody. One that was asked for and let go may be another test's a moment later. */
+const SHUT = 1
 
-/** An app that behaves so, with its number where the real one writes it, and a door beside it unless it is shut. */
-async function app(t, behaves, { isDoorOpen = true } = {}) {
+/** An app that behaves so, with its number where the real one writes it, and a door beside it; either may be shut. */
+async function app(t, behaves, { isOpen = true, isDoorOpen = true } = {}) {
   const work = mkdtempSync(join(tmpdir(), 'uwu-health-'))
-  const [appPort, doorPort] = [await free(), await free()]
   const own = `
     const server = require('node:http').createServer(${behaves})
-    server.listen(${appPort}, '127.0.0.1', () => process.send('ready'))
-    process.on('message', () => server.close())`
+    server.listen(0, '127.0.0.1', () => process.send(server.address().port))`
   const child = spawn(process.execPath, ['-e', own], { stdio: ['ignore', 'ignore', openSync(join(work, 'log'), 'w'), 'ipc'] })
-  await once(child, 'message')
+  const [port] = await once(child, 'message')
+  const appPort = isOpen ? port : SHUT
   const door = createServer(() => {})
-  if (isDoorOpen) await once(door.listen(doorPort, '127.0.0.1'), 'listening')
+  if (isDoorOpen) await once(door.listen(0, '127.0.0.1'), 'listening')
+  const doorPort = isDoorOpen ? door.address().port : SHUT
   const [pidFile, silent] = [join(work, 'pid'), join(work, 'pid.silent')]
   writeFileSync(pidFile, String(child.pid))
   t.after(() => {
@@ -102,9 +98,7 @@ test('one answer in between and the two minutes begin anew', async (t) => {
 })
 
 test('an app that takes no connection is starting or finishing what runs: it is never ended', async (t) => {
-  const one = await app(t, ANSWERS)
-  one.child.send('close')
-  await wait(200)
+  const one = await app(t, ANSWERS, { isOpen: false })
   one.silentFor(600)
   assert.equal(one.ask().status, 1)
   assert.equal(await isAlive(one), true)

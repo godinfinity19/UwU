@@ -26127,4 +26127,13 @@ entries:
     evidence: >-
       infra/api/tests/rehearsal/writes.part.mjs, two steps red three times of three on an idle machine; origin/crowd.test.ts, four
       of 17 red before the mend and none after it (ME-429). The whole rehearsal on the mended release, 90 steps of 90 at 10:58 UTC.
+  - kind: measurement
+    what: >-
+      A test of the server's health check stopped the first push: a door that should have been shut was found open.
+    why: >-
+      The test asked the system for a free port, let it go and counted on nobody taking it, while the other test files run beside it and
+      ask for ports too. What listens now asks for its port and keeps it, and what must stay shut is a port the system hands to nobody.
+    evidence: >-
+      infra/api/tests/health.test.mjs beside a process that opens listeners all the time: it hung on its first run before the mend, and
+      passed 13 times of 13 after it. The two rules it holds were broken once each, and each turned it red.
 ```
