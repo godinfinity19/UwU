@@ -260,6 +260,8 @@ describe('the model\'s gateway for an engine\'s workflow (ADR-166)', () => {
     const runs = [1, 2, 3, 4].map(() => sealPass(ORG, CONN, NOW));
     for (const sealed of runs.slice(0, 3)) {
       for (let ask = 0; ask < 20; ask += 1) expect((await answerModelAsk(form({ pass: sealed, shape: 'spelling' }), NOW)).status).toBe(503);
+      // a run's own twenty, while its organisation still has asks left
+      if (sealed === runs[0]) expect((await answerModelAsk(form({ pass: sealed, shape: 'spelling' }), NOW)).status).toBe(429);
     }
     expect(await answerModelAsk(form({ pass: runs[0] ?? '', shape: 'spelling' }), NOW)).toEqual({ status: 429, body: { refused: 'allowance' } });
     expect((await answerModelAsk(form({ pass: runs[3] ?? '', shape: 'spelling' }), NOW)).status).toBe(429);

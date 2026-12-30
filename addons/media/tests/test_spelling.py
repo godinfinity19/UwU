@@ -92,6 +92,11 @@ class CorrectionsTest(unittest.TestCase):
             assert corrected is not None
             self.assertEqual(corrected.texts, {1: 'يا جماعة الخير'}, str(line)[:80])
 
+    def test_a_true_is_not_the_first_line(self) -> None:
+        corrected = self.asked(answered(lines=[{'i': True, 'text': 'يا جماعة الخير'}]))
+        assert corrected is not None
+        self.assertEqual(corrected.texts, {})
+
     def test_a_gateway_away_for_a_moment_is_asked_again(self) -> None:
         self.assertIsNotNone(self.asked(Answer(503, b'{"error":"away"}'), answered()))
         self.assertEqual(len(self.sent), 2)
@@ -139,6 +144,45 @@ class CorrectionsTest(unittest.TestCase):
         self.assertIsNone(corrections.of(1))
         self.assertLess(time.monotonic() - began, 3, 'the wait before the next try ends with the run')
         self.assertEqual(len(self.sent), 1)
+
+    def held(self) -> tuple[threading.Event, threading.Semaphore, spelling.Corrections]:
+        """Corrections whose every ask waits at the gateway until the event is set, and counts itself as it gets there."""
+        answering, arrived = threading.Event(), threading.Semaphore(0)
+
+        def send(url: str, body: bytes, content_type: str, seconds: float) -> Answer:
+            self.sent.append((url, body, content_type, seconds))
+            arrived.release()
+            answering.wait(20)
+            return answered()
+
+        self.addCleanup(answering.set)
+        return answering, arrived, spelling.Corrections('r1', send)
+
+    def ask_past_the_lanes(self, corrections: spelling.Corrections, arrived: threading.Semaphore) -> int:
+        """Ask for one clip more than are asked for at once, and give its number once every lane is taken."""
+        last = spelling.AT_ONCE + 1
+        for n in range(1, last + 1):
+            corrections.ask(n, spelling.Gateway(GATEWAY, 'a-sealed-pass'), SOUND, SAID)
+        for _ in range(spelling.AT_ONCE):
+            self.assertTrue(arrived.acquire(timeout=10))
+        return last
+
+    def test_a_clip_still_in_line_when_the_run_ends_is_never_asked_about(self) -> None:
+        answering, arrived, corrections = self.held()
+        last = self.ask_past_the_lanes(corrections, arrived)
+        corrections.close()
+        answering.set()
+        self.assertIsNone(corrections.of(last))
+        self.assertFalse(arrived.acquire(timeout=0.5), 'its sound never left')
+
+    def test_a_clip_whose_time_ran_out_in_line_is_never_asked_about(self) -> None:
+        answering, arrived, corrections = self.held()
+        self.addCleanup(corrections.close)
+        with mock.patch.object(spelling, 'ASK_SECONDS', 0.2):
+            last = self.ask_past_the_lanes(corrections, arrived)
+        self.assertIsNone(corrections.of(last))
+        answering.set()
+        self.assertFalse(arrived.acquire(timeout=0.5), 'its sound never left')
 
     def test_the_log_counts_the_words_and_holds_none_nor_the_address_nor_the_pass(self) -> None:
         self.asked(answered())

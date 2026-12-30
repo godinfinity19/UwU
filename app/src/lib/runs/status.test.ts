@@ -5,7 +5,7 @@ import type { RunProgress } from '@/lib/progress/model';
 import type { RunRequest } from '@/lib/templates/content-repost/request';
 import type { WorkflowRun } from '@/lib/workspace/types';
 
-import { mayNeedFile, statusKey, waitsForFile } from './status';
+import { lacksItsFile, mayNeedFile, statusKey, waitsForFile } from './status';
 
 const en = translatorFor('en');
 const ar = translatorFor('ar');
@@ -137,6 +137,7 @@ describe('a run its server was asked to stop', () => {
   it('waits for no file and needs none any more', () => {
     for (const status of ['queued', 'running'] as const) {
       expect(waitsForFile(stopping(status), 'sending')).toBe(false);
+      expect(lacksItsFile(stopping(status), 'sending')).toBe(false);
       expect(mayNeedFile(stopping(status))).toBe(false);
     }
   });

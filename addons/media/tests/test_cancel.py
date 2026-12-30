@@ -4,7 +4,7 @@ import unittest
 
 from tests.run_lifetime import release
 from tests.test_steps import MAY_PASS, SteppedService, opening, waiting
-from uwu_media.runs import HANDED, LENT, OUT, WORK, Failed, Refused, Run, Work
+from uwu_media.runs import ENDED, HANDED, LENT, OUT, WORK, Failed, Refused, Run, Work
 
 
 class CancelTest(SteppedService):
@@ -104,13 +104,17 @@ class CancelTest(SteppedService):
         self.assertEqual((self.finish(3).id, self.finish(3).status), ('77', 'succeeded'), 'the line goes on')
         self.assertFalse(self.ended[0].started_at, 'it was never begun')
         self.assertEqual([run.id for run in self.ended], ['42', '41', '77'], 'each end is said once')
+        self.assertEqual(self.service().recover(), 0, 'a restart finds nothing left to end')
 
     def test_only_a_run_that_can_still_stop_is_stopped(self) -> None:
         self.assertEqual(self.refused('404'), 'not-found')
-        self.assertEqual(self.refused('../41'), 'not-found')
         self.runs.accept(opening('77', stepped=False))
         self.assertEqual(self.finish().status, 'succeeded')
         self.assertEqual(self.refused('77'), 'ended')
+        outside = self.home / '41'
+        outside.mkdir()
+        (outside / ENDED).touch()
+        self.assertEqual(self.refused('../41'), 'not-found', 'a name that is no run’s is looked for nowhere')
         self.runs.accept(opening())
         first = self.runs.cancel('41')
         self.finish(2)

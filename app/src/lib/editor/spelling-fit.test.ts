@@ -50,6 +50,22 @@ describe('a caption\'s misspelt words, put right in code', () => {
     }
   });
 
+  it('puts a word of two letters right only when it sounds the same: one letter is half of it', () => {
+    expect(one('هو دا كويس', 'دا', 'دي')).toBe('هو دا كويس');
+    expect(one('هو زا كويس', 'زا', 'دا')).toBe('هو دا كويس');
+  });
+
+  it('puts right three words together at most, however alike they sound', () => {
+    expect(one('هو بيقول كلب كبير قوي', 'بيقول كلب كبير', 'بيقول قلب كبير')).toBe('هو بيقول قلب كبير قوي');
+    expect(one('هو بيقول كلب كبير قوي', 'بيقول كلب كبير قوي', 'بيقول قلب كبير قوي')).toBe('هو بيقول كلب كبير قوي');
+  });
+
+  it('never corrects its own correction', () => {
+    const lines = linesOf('هو الجلب ده', ...AROUND);
+    const said = [{ line: 1, heard: 'الجلب', right: 'القلب' }, { line: 1, heard: 'القلب', right: 'الكلب' }];
+    expect(correctedLines(lines, said)).toEqual({ lines: [{ i: 1, text: 'هو القلب ده' }], corrected: 1, refused: 1 });
+  });
+
   it('never adds a negation or takes one away: the sentence would say the opposite', () => {
     expect(one('هو لو ينفع', 'لو ينفع', 'لا ينفع')).toBe('هو لو ينفع');
     expect(one('انا مش عارف', 'مش عارف', 'عارف')).toBe('انا مش عارف');
@@ -60,6 +76,8 @@ describe('a caption\'s misspelt words, put right in code', () => {
     expect(one('عندي 15 سنة', '15', '50')).toBe('عندي 15 سنة');
     expect(one('عندي خمستاشر سنة', 'خمستاشر', '15')).toBe('عندي خمستاشر سنة');
     expect(one('ده فرش ستارت', 'ستارت', 'start')).toBe('ده فرش ستارت');
+    // one letter of another script inside a word that sounds the same
+    expect(one('هو بالكراءة ده', 'بالكراءة', 'بالقراءةa')).toBe('هو بالكراءة ده');
     expect(one('هو الجلب ده', 'الجلب', 'القلب😀')).toBe('هو الجلب ده');
     expect(one('هو الجلب ده', 'الجلب', '{القلب}')).toBe('هو الجلب ده');
   });
