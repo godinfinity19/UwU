@@ -133,6 +133,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   down with it instead of leaving them behind.
 
 ### Changed
+- **A run's file and a sign-out answer the dashboard's own page alone (ADR-169, ADR-250, 2026-12-30).** `/api/clips/{runId}/source`
+  asks where a request came from as the other routes a page reads do, and answers 403 to any other origin. `/api/auth/signout`
+  takes the dashboard's own pages and an address typed by hand.
 - **The dashboard's session belongs to the dashboard's host alone (`SEC-63` → `CL-364`, ADR-250, 2026-12-30).** The session and
   the open organisation are `__Host-uwu_session` and `__Host-uwu_org`: Secure, HttpOnly, Lax and without a `Domain`. The public
   site neither reads nor renews a session, and sends `/auth/callback`, `/api/auth/signout` and `/invite/…` on to the dashboard.
