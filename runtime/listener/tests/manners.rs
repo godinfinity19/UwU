@@ -1,5 +1,5 @@
 //! What a service hands the listener is what its callers meet: its bound on a body, its words where no route answers,
-//! and the moment every answer names. Vault Runtime's own tests hold the reading itself (`vault/tests/http.rs`).
+//! and the moment every answer names. `reading.rs` holds how a request is read.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

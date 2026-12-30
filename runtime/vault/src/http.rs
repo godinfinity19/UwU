@@ -1,11 +1,11 @@
 //! Vault Runtime's own manners on the shared listener (`uwu-listener`): the largest call it takes, and its words where
 //! no function answers.
 
-use std::io::{self, Read};
+use std::io;
 use std::net::TcpListener;
 
 use uwu_listener::Manners;
-pub use uwu_listener::{Refused, Request, Response, MOST_HEAD};
+pub use uwu_listener::{Request, Response};
 
 use crate::answer::{Answer, Why};
 
@@ -30,11 +30,6 @@ pub fn response(answer: &Answer) -> Response {
         status: answer.status(),
         body: answer.body().to_string(),
     }
-}
-
-/// Reads one request; `late` says whether the caller has had its time.
-pub fn read_request<R: Read>(stream: &mut R, late: &dyn Fn() -> bool) -> Result<Request, Refused> {
-    uwu_listener::read_request(stream, MOST_BODY, late)
 }
 
 /// Answers the callers of `listener` with `route` for as long as the process lives.
