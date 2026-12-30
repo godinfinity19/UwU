@@ -9,7 +9,7 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
-pub use book::{Book, Entry, Line, Standing};
+pub use book::{Book, Entry, Fate, Line, Sent, Standing};
 
 /// A line is a few hundred bytes, so this is a record of some hundred thousand commands.
 const FILE_MAX: u64 = 64 * 1024 * 1024;
@@ -126,6 +126,11 @@ impl Ledger {
         }
         self.book.take(line);
         Ok(())
+    }
+
+    /// Whether a line could not be kept, after which nothing more is.
+    pub fn is_stopped(&self) -> bool {
+        self.stopped
     }
 
     pub fn book(&self) -> &Book {

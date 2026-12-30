@@ -1,6 +1,6 @@
 //! What the ledger's lines come to: the servers that stand, and what was sent in a day.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::io;
 
 use serde::{Deserialize, Serialize};
@@ -95,7 +95,41 @@ pub struct Standing {
     pub ends_on: Option<Day>,
     /// When it was ordered or found, in milliseconds since 1970.
     pub since: u64,
-    order: Option<Order>,
+    /// The command that ordered it, none for a server that was found.
+    pub order: Option<Order>,
+}
+
+/// A command that left, and what is known of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sent {
+    /// The server it was to end or wipe.
+    pub server: Option<String>,
+    /// The terms it ordered on.
+    pub terms: Option<Terms>,
+    pub fate: Fate,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fate {
+    /// Nobody knows yet.
+    Open,
+    /// The provider did it, to the server of this id.
+    Accepted(String),
+    Refused,
+}
+
+impl Standing {
+    fn ordered(at: u64, order: &Order, terms: &Terms) -> Self {
+        Standing {
+            allocation: order.allocation.clone(),
+            server: None,
+            terms: terms.clone(),
+            as_asked: true,
+            ends_on: None,
+            since: at,
+            order: Some(order.clone()),
+        }
+    }
 }
 
 struct Sending {
@@ -110,7 +144,7 @@ pub struct Book {
     opened_at: u64,
     last_at: u64,
     sendings: Vec<Sending>,
-    sent: HashSet<Order>,
+    sent: HashMap<Order, Sent>,
     servers: Vec<Standing>,
 }
 
@@ -128,9 +162,9 @@ impl Book {
         now_ms.max(self.last_at)
     }
 
-    /// Whether this very command ever left.
-    pub fn sent(&self, order: &Order) -> bool {
-        self.sent.contains(order)
+    /// This very command, if it ever left.
+    pub fn sent(&self, order: &Order) -> Option<&Sent> {
+        self.sent.get(order)
     }
 
     /// The commands of `kind` that left in the twenty-four hours before `now_ms`, whatever they were answered.
@@ -184,36 +218,23 @@ impl Book {
                 terms,
                 as_asked,
             } => self.found(at, allocation, server, terms, as_asked),
-            Entry::Sent { order, terms, .. } => {
+            Entry::Sent { order, server, terms } => {
                 self.sendings.push(Sending { at, kind: order.kind });
-                self.sent.insert(order.clone());
-                if let (Kind::Create, Some(terms)) = (order.kind, terms) {
-                    self.servers.push(Standing {
-                        allocation: order.allocation.clone(),
-                        server: None,
-                        terms,
-                        as_asked: true,
-                        ends_on: None,
-                        since: at,
-                        order: Some(order),
-                    });
+                if let (Kind::Create, Some(terms)) = (order.kind, &terms) {
+                    self.servers.push(Standing::ordered(at, &order, terms));
                 }
+                let fate = Fate::Open;
+                self.sent.insert(order, Sent { server, terms, fate });
             }
             Entry::Accepted {
                 order,
                 server,
                 as_asked,
-            } => {
-                if let Some(standing) = self
-                    .servers
-                    .iter_mut()
-                    .find(|standing| standing.order.as_ref() == Some(&order))
-                {
-                    standing.server = Some(server);
-                    standing.as_asked = as_asked;
-                }
+            } => self.accepted(at, &order, server, as_asked),
+            Entry::Refused { order, .. } => {
+                self.servers.retain(|standing| standing.order.as_ref() != Some(&order));
+                self.settle(&order, Fate::Refused);
             }
-            Entry::Refused { order, .. } => self.servers.retain(|standing| standing.order.as_ref() != Some(&order)),
             Entry::Unanswered { .. } => {}
             Entry::Ends { server, on } => {
                 for standing in self
@@ -228,6 +249,29 @@ impl Book {
                 self.servers
                     .retain(|standing| standing.allocation != allocation || standing.server != server);
             }
+        }
+    }
+
+    fn settle(&mut self, order: &Order, fate: Fate) {
+        if let Some(sent) = self.sent.get_mut(order) {
+            sent.fate = fate;
+        }
+    }
+
+    /// The server of an order that was taken for lost counts again once the provider is seen to have it.
+    fn accepted(&mut self, at: u64, order: &Order, server: String, as_asked: bool) {
+        self.settle(order, Fate::Accepted(server.clone()));
+        let Some(terms) = self.sent.get(order).and_then(|sent| sent.terms.clone()) else {
+            return;
+        };
+        let of_order = |standing: &Standing| standing.order.as_ref() == Some(order);
+        let place = self.servers.iter().position(of_order).unwrap_or(self.servers.len());
+        if place == self.servers.len() {
+            self.servers.push(Standing::ordered(at, order, &terms));
+        }
+        if let Some(standing) = self.servers.get_mut(place) {
+            standing.server = Some(server);
+            standing.as_asked = as_asked;
         }
     }
 

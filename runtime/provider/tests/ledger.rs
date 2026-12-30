@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
 
-use uwu_provider::ledger::{Entry, Ledger, Page, Unreadable, Unwritten};
+use uwu_provider::ledger::{Entry, Fate, Ledger, Page, Unreadable, Unwritten};
 use uwu_provider::limits::Terms;
 use uwu_provider::wire::{Allocation, Kind, Order};
 use uwu_provider::Day;
@@ -265,17 +265,61 @@ fn keeps_that_what_came_of_an_order_is_not_what_was_asked_for() {
 }
 
 #[test]
-fn knows_what_it_sent() {
+fn knows_each_command_it_sent_and_what_became_of_it() {
     let folder = Folder::new();
-    let mut ledger = Ledger::create(&folder.file(), NOON, Vec::new()).unwrap();
-    ledger.write(NOON, created(1, 550)).unwrap();
-    assert!(ledger.book().sent(&order(Kind::Create, 1)));
-    assert!(!ledger.book().sent(&order(Kind::Cancel, 1)));
+    let mut ledger = Ledger::create(&folder.file(), 1_000, Vec::new()).unwrap();
+    assert_eq!(ledger.book().sent(&order(Kind::Create, 1)), None);
+    ledger.write(2_000, created(1, 450)).unwrap();
+    let left = ledger.book().sent(&order(Kind::Create, 1)).unwrap();
+    assert_eq!((&left.fate, &left.terms), (&Fate::Open, &Some(terms(450))));
+    ledger.write(3_000, accepted(1, "42")).unwrap();
+
+    let end = order(Kind::Cancel, 1);
+    let ends = Entry::Sent {
+        order: end.clone(),
+        server: Some("42".to_owned()),
+        terms: None,
+    };
+    ledger.write(4_000, ends).unwrap();
+    assert_eq!(ledger.book().sent(&end).unwrap().server.as_deref(), Some("42"));
+    let why = "no".to_owned();
+    ledger
+        .write(
+            5_000,
+            Entry::Refused {
+                order: end.clone(),
+                why,
+            },
+        )
+        .unwrap();
+
+    drop(ledger);
+    let ledger = Ledger::open(&folder.file()).unwrap();
+    let fate = |order: &Order| ledger.book().sent(order).map(|sent| sent.fate.clone());
+    assert_eq!(fate(&order(Kind::Create, 1)), Some(Fate::Accepted("42".to_owned())));
+    assert_eq!(fate(&end), Some(Fate::Refused));
     let second = Order {
         attempt: 2,
         ..order(Kind::Create, 1)
     };
-    assert!(!ledger.book().sent(&second));
+    assert_eq!(fate(&second), None);
+}
+
+#[test]
+fn counts_a_server_again_whose_order_was_taken_for_lost() {
+    let folder = Folder::new();
+    let mut ledger = Ledger::create(&folder.file(), 1_000, Vec::new()).unwrap();
+    ledger.write(2_000, created(1, 450)).unwrap();
+    let nothing_came = Entry::Gone {
+        allocation: allocation(1),
+        server: None,
+    };
+    ledger.write(3_000, nothing_came).unwrap();
+    assert_eq!(standing(&ledger), (0, 0));
+    ledger.write(4_000, accepted(1, "42")).unwrap();
+    assert_eq!(standing(&ledger), (1, 450));
+    ledger.write(5_000, accepted(1, "42")).unwrap();
+    assert_eq!(standing(&ledger), (1, 450));
 }
 
 #[test]

@@ -81,6 +81,13 @@ impl Kind {
             Kind::Reinstall => "reinstall",
         }
     }
+
+    /// The kind this word names, as the database spells it.
+    pub fn parse(word: &str) -> Option<Self> {
+        [Kind::Create, Kind::Cancel, Kind::Reinstall]
+            .into_iter()
+            .find(|kind| kind.word() == word)
+    }
 }
 
 /// One command that changes something, as the journal reserved it.
@@ -206,12 +213,14 @@ pub enum Refusal {
     NeverSent,
     /// The provider said no.
     ProviderRefused,
+    /// Nothing was sent, since the provider could not be asked first.
+    ProviderUnreachable,
     /// The gateway's own record cannot be written, so nothing is sent.
     Unrecorded,
 }
 
 impl Refusal {
-    pub const ALL: [Refusal; 13] = [
+    pub const ALL: [Refusal; 14] = [
         Refusal::Unreserved,
         Refusal::Stale,
         Refusal::Unwanted,
@@ -224,6 +233,7 @@ impl Refusal {
         Refusal::WipesOff,
         Refusal::NeverSent,
         Refusal::ProviderRefused,
+        Refusal::ProviderUnreachable,
         Refusal::Unrecorded,
     ];
 
@@ -241,6 +251,7 @@ impl Refusal {
             Refusal::WipesOff => "wipes-off",
             Refusal::NeverSent => "never-sent",
             Refusal::ProviderRefused => "provider-refused",
+            Refusal::ProviderUnreachable => "provider-unreachable",
             Refusal::Unrecorded => "unrecorded",
         }
     }
