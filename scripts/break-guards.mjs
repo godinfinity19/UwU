@@ -22,8 +22,8 @@ import { fileURLToPath } from 'node:url'
 
 import { gitIn } from './git-run.mjs'
 
-/** What `app/`'s tests read: their own folder, the migrations, and the services and programs a contract test opens. */
-const FOLDERS = ['app', 'supabase', 'addons', 'runtime']
+/** What `app/`'s tests read: their own folder, the migrations, and the services, programs and server scripts a test opens. */
+const FOLDERS = ['app', 'supabase', 'addons', 'runtime', 'infra']
 /** Vitest runs its files side by side already: three lanes fill the four cores of the sandbox. */
 const LANES = 3
 
