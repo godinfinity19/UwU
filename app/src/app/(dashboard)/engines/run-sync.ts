@@ -118,7 +118,7 @@ async function storedRuns(s: Session, connectionId: string, rows: readonly Synce
   if (rows.length === 0) return [];
   const { data, error } = await s.supabase
     .from('workflow_runs')
-    .select('engine_run_id, finished_at, progress')
+    .select('engine_run_id, status, finished_at, progress')
     .eq('org_id', s.orgId)
     .eq('connection_id', connectionId)
     .in('engine_run_id', rows.map((r) => r.engine_run_id));
@@ -130,7 +130,7 @@ async function storedRuns(s: Session, connectionId: string, rows: readonly Synce
 type SyncedRun = Omit<WorkflowRunRow, 'id' | 'progress' | 'error'> & { readonly error?: string | null };
 
 /** What a sync read of a run it already keeps. */
-type StoredRun = Pick<WorkflowRunRow, 'engine_run_id' | 'finished_at' | 'progress'>;
+type StoredRun = Pick<WorkflowRunRow, 'engine_run_id' | 'status' | 'finished_at' | 'progress'>;
 
 /** The runs a sync writes, by how each is written, and the ids of those it removes. */
 type SyncPlan = { readonly ended: SyncedRun[]; readonly added: SyncedRun[]; readonly refreshed: SyncedRun[]; readonly gone: string[] };
@@ -139,13 +139,14 @@ type SyncPlan = { readonly ended: SyncedRun[]; readonly added: SyncedRun[]; read
  * What the engine says of a run that has not ended never replaces a run that has ended, or one whose workflow
  * reports for itself (ADR-098). The engine holds such a run as "waiting" while the media service works it, and a
  * sync in that time would take a running or a failed run back to queued. The engine's word that a run has ended
- * is always taken; a run it says has not ended is added when it is new, and refreshed only while nothing settled it.
+ * is taken, except over a run that was cancelled here: its workflow stops as an error, which the engine lists as a
+ * failure. A run it says has not ended is added when it is new, and refreshed only while nothing settled it.
  */
 function planSync(rows: SyncedRun[], stored: readonly StoredRun[]): Omit<SyncPlan, 'gone'> {
   const kept = new Map(stored.map((run) => [run.engine_run_id, run]));
   const open = rows.filter((r) => !r.finished_at);
   return {
-    ended: rows.filter((r) => r.finished_at),
+    ended: rows.filter((r) => r.finished_at && kept.get(r.engine_run_id)?.status !== 'cancelled'),
     added: open.filter((r) => !kept.has(r.engine_run_id)),
     refreshed: open.filter((r) => {
       const run = kept.get(r.engine_run_id);
