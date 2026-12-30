@@ -34,7 +34,8 @@ macro_rules! desires_contract {
             lists_in_the_allocations_order_after_the_one_given,
             lists_no_more_than_asked,
             writes_a_desired_state_only_under_the_generation_it_saw,
-            keeps_the_generation_a_desired_state_was_written_under,
+            keeps_the_generation_a_wish_to_run_was_written_under,
+            moves_a_wish_to_end_on_with_its_generation,
             writes_no_desired_state_for_an_allocation_not_in_the_journal,
             writes_over_an_earlier_desired_state,
             writes_what_a_person_is_waited_for_with_once,
@@ -121,11 +122,18 @@ pub fn writes_a_desired_state_only_under_the_generation_it_saw<B: DesiresBench>(
     );
 }
 
-pub fn keeps_the_generation_a_desired_state_was_written_under<B: DesiresBench>(mut bench: B) {
+pub fn keeps_the_generation_a_wish_to_run_was_written_under<B: DesiresBench>(mut bench: B) {
     let allocation = wanted(&mut bench, DesiredState::Running);
     retire(bench.store(), &allocation);
     let kept = desire_of(&mut bench, &allocation).map(|d| d.generation);
     assert_eq!(kept, Some(Generation(1)));
+}
+
+pub fn moves_a_wish_to_end_on_with_its_generation<B: DesiresBench>(mut bench: B) {
+    let allocation = wanted(&mut bench, DesiredState::Ended);
+    let retired = retire(bench.store(), &allocation);
+    let kept = desire_of(&mut bench, &allocation).map(|d| (d.state, d.generation));
+    assert_eq!(kept, Some((DesiredState::Ended, retired.generation)));
 }
 
 pub fn writes_no_desired_state_for_an_allocation_not_in_the_journal<B: DesiresBench>(mut bench: B) {

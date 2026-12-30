@@ -277,8 +277,15 @@ impl MemoryJournal {
         AuthorityMoved::Moved(next)
     }
 
-    /// The server at `next`, from now on.
+    /// The server at `next`, from now on. A wish to end it is about its contract, not about who manages it: it moves on
+    /// with the generation, as `ops_desires_end_follows` moves it.
     fn stands_at(&mut self, allocation: &AllocationId, next: Authority) {
+        let left = self.generation(allocation);
+        if let Some(wish) = self.desires.get_mut(allocation) {
+            if wish.state == DesiredState::Ended && Some(wish.generation) == left {
+                wish.generation = next.generation;
+            }
+        }
         self.authorities.insert(allocation.clone(), next);
         self.moved_at.insert(allocation.clone(), self.now());
     }
