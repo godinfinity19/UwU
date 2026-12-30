@@ -39,8 +39,15 @@ limits that somebody else could change.
 ## The settings
 
 - `limits.json`: `neverTouch` holds the provider's own number of every server that is ours already. `products` holds what
-  one month of each costs us in euro cents. `agent.program` is the first digest in the `programs.json` of the release that
-  runs, read from that release's own files; `agent.signer` is the public half of the key our releases are signed with.
+  one month of each costs us in euro cents, VAT in it. `agent.program` is the first digest in the `programs.json` of the
+  release that runs, read from that release's own files; `agent.signer` is the public half of the key our releases are
+  signed with.
+- `monthlyCents` and `servers` count months alone. The provider also asks a one-time setup fee for some plans on a contract of
+  one month, Core VPS 4 among them ([its help centre](https://help.contabo.com/en/support/solutions/articles/103000398194));
+  the amount stands on its price page only, and every server ordered here is on such a contract. So before a limit is
+  written, the fee is read off that page the same day, and the two are chosen so that each server's month and each server's
+  fee, VAT in both, stay inside the money that was allowed. For the trial that is one month and one fee inside 20 euro; if
+  they are more, nothing is ordered until whoever pays agreed to the sum.
 - `UWU_PROVIDER_OPS_SIGNER`: what `uwu-ops public-key` prints for Rust Ops' command key.
 
 ## The secrets

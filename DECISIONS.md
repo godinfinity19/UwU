@@ -6340,6 +6340,9 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     gateway stand on the same ones.
   - A server that is there already is not ordered again: the database refuses a create while its record has an address. It
     was the site's rule before, and there is no door that takes in a server bought some other way.
+  - The limits count what a month costs, not the setup fee the provider asks once for some plans on a contract of one month,
+    Core VPS 4 among them. The sum is worked out when a limit is written (the runbook, "The settings"); a fee in the file would
+    be a second price to keep true, for a number that is paid once and bounded by the servers a day.
   - Unproven until the first supervised order and its end: every request to the provider is built from its published reference
     (`W-31`). The day's number of ends and a mail for each bound a wrong command to end a server, and the provider ends a
     contract only when its paid period does.
