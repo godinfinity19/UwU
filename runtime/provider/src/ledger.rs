@@ -72,21 +72,11 @@ impl Ledger {
     /// The record at `path`, checked line by line. A last line without its end was never whole, and what it says never
     /// left, so it is cut off.
     pub fn open(path: &Path) -> Result<Self, Unreadable> {
-        let mut file = match appended(path) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(Unreadable::Missing),
-            opened => opened.map_err(Unreadable::File)?,
-        };
-        let mut bytes = Vec::new();
+        let mut file = appended(path).map_err(unopened)?;
         file.seek(SeekFrom::Start(0)).map_err(Unreadable::File)?;
-        Read::by_ref(&mut file)
-            .take(FILE_MAX + 1)
-            .read_to_end(&mut bytes)
-            .map_err(Unreadable::File)?;
-        if u64::try_from(bytes.len()).map_or(true, |length| length > FILE_MAX) {
-            return Err(Unreadable::File(io::Error::from(io::ErrorKind::FileTooLarge)));
-        }
+        let bytes = everything(&mut file)?;
         let whole = whole(&bytes);
-        let book = read(whole)?;
+        let (book, _) = read(whole)?;
         if whole.len() < bytes.len() {
             let length = u64::try_from(whole.len()).unwrap_or(FILE_MAX);
             file.set_len(length)
@@ -100,7 +90,7 @@ impl Ledger {
     pub fn over(page: Box<dyn Page + Send>, bytes: &[u8]) -> Result<Self, Unreadable> {
         Ok(Ledger {
             page,
-            book: read(whole(bytes))?,
+            book: read(whole(bytes))?.0,
             stopped: false,
         })
     }
@@ -138,8 +128,32 @@ impl Ledger {
     }
 }
 
+/// The record at `path` and its lines, read and left as they are: the gateway may be writing the next one.
+pub fn look(path: &Path) -> Result<(Book, Vec<Line>), Unreadable> {
+    let mut file = File::open(path).map_err(unopened)?;
+    read(whole(&everything(&mut file)?))
+}
+
 fn appended(path: &Path) -> io::Result<File> {
     OpenOptions::new().read(true).append(true).open(path)
+}
+
+fn unopened(error: io::Error) -> Unreadable {
+    match error.kind() {
+        io::ErrorKind::NotFound => Unreadable::Missing,
+        _ => Unreadable::File(error),
+    }
+}
+
+fn everything(file: &mut File) -> Result<Vec<u8>, Unreadable> {
+    let mut bytes = Vec::new();
+    file.take(FILE_MAX + 1)
+        .read_to_end(&mut bytes)
+        .map_err(Unreadable::File)?;
+    if u64::try_from(bytes.len()).map_or(true, |length| length > FILE_MAX) {
+        return Err(Unreadable::File(io::Error::from(io::ErrorKind::FileTooLarge)));
+    }
+    Ok(bytes)
 }
 
 /// The bytes up to the end of the last whole line.
@@ -148,14 +162,16 @@ fn whole(bytes: &[u8]) -> &[u8] {
     &bytes[..end]
 }
 
-fn read(bytes: &[u8]) -> Result<Book, Unreadable> {
+fn read(bytes: &[u8]) -> Result<(Book, Vec<Line>), Unreadable> {
     let mut book = Book::default();
+    let mut lines = Vec::new();
     for line in bytes.split_inclusive(|byte| *byte == b'\n') {
         let line = book.follows(line).ok_or(Unreadable::Changed(book.lines() + 1))?;
+        lines.push(line.clone());
         book.take(line);
     }
-    if book.lines() == 0 {
+    if lines.is_empty() {
         return Err(Unreadable::Changed(1));
     }
-    Ok(book)
+    Ok((book, lines))
 }

@@ -109,7 +109,7 @@ fn writes_the_answers_rust_ops_reads() {
             .iter()
             .find(|case| case["name"] == name)
             .unwrap_or_else(|| panic!("no answer named {name}"));
-        text(case, "body").as_bytes().to_vec()
+        text(case, "body").to_owned()
     };
     assert_eq!(Answer::Accepted("9002".to_owned()).body(), written("accepted", "order"));
     assert_eq!(Answer::Refused(Refusal::Stale).body(), written("refused", "order"));
@@ -128,7 +128,7 @@ fn writes_the_answers_rust_ops_reads() {
         status,
         ends_on: ends_on.map(|day| Day::parse(day).unwrap()),
     };
-    let mut bodies: Vec<Vec<u8>> = [Seen::Nothing, Seen::Gone, Seen::Several]
+    let mut bodies: Vec<String> = [Seen::Nothing, Seen::Gone, Seen::Several]
         .iter()
         .map(Seen::body)
         .collect();
@@ -148,7 +148,7 @@ fn writes_the_answers_rust_ops_reads() {
         let expected: Value = serde_json::from_str(text(case, "body")).unwrap();
         let same = bodies
             .iter()
-            .map(|body| serde_json::from_slice::<Value>(body).unwrap())
+            .map(|body| serde_json::from_str::<Value>(body).unwrap())
             .any(|mut body| {
                 // the day and the reference are the fixture's own
                 for field in ["endsOn", "reference"] {

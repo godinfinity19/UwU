@@ -184,6 +184,13 @@ impl Book {
             .filter(move |server| server.ends_on.as_ref().is_none_or(|on| on >= today))
     }
 
+    /// The server of this id, ended or not, unless the provider was seen to have it no more.
+    pub fn server(&self, id: &str) -> Option<&Standing> {
+        self.servers
+            .iter()
+            .find(|standing| standing.server.as_deref() == Some(id))
+    }
+
     /// The line that would say `entry` next.
     pub(super) fn next(&self, now_ms: u64, entry: Entry) -> Line {
         Line {

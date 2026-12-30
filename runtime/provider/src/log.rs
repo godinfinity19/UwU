@@ -12,11 +12,16 @@ pub enum Line<'a> {
     Started {
         version: &'static str,
         listening: &'a str,
-        /// The commands kept in the gateway's own record.
-        lines: u64,
+        /// What the gateway's own record holds; the way out keeps none.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        lines: Option<u64>,
     },
     /// Something handed to the program that it will not run with, and why, never its value.
     Refused { what: &'a str, why: &'a str },
+    /// A request the door did not take a command from.
+    Turned { status: u16, why: &'a str },
+    /// A way out of the machine that was asked for and not opened.
+    Shut { to: &'a str, why: &'a str },
     /// A command and what it was answered.
     Command {
         command: &'a str,

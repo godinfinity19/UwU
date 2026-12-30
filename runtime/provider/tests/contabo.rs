@@ -440,10 +440,14 @@ fn leaves_the_machine_only_through_the_way_out_it_was_given() {
     let address = way_out.local_addr().unwrap();
     let asked = thread::spawn(move || {
         let (mut stream, _) = way_out.accept().unwrap();
-        let mut line = String::new();
-        BufReader::new(&stream).read_line(&mut line).unwrap();
+        // to its empty line: closing on words nobody read takes the answer back
+        let head: Vec<String> = BufReader::new(&stream)
+            .lines()
+            .map_while(Result::ok)
+            .take_while(|line| !line.is_empty())
+            .collect();
         let _ = stream.write_all(b"HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\n\r\n");
-        line
+        head.first().cloned().unwrap_or_default()
     });
     let places = Places {
         sign_in: "https://sign-in.invalid/token".to_owned(),
@@ -462,5 +466,5 @@ fn leaves_the_machine_only_through_the_way_out_it_was_given() {
     assert!(is_refused(&answer), "{answer:?}");
     // ends the wait of a way out that nobody took
     drop(TcpStream::connect(address));
-    assert_eq!(asked.join().unwrap().trim_end(), "CONNECT sign-in.invalid:443 HTTP/1.1");
+    assert_eq!(asked.join().unwrap(), "CONNECT sign-in.invalid:443 HTTP/1.1");
 }

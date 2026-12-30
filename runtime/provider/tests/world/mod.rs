@@ -336,7 +336,13 @@ impl Page for Sheet {
 }
 
 #[derive(Clone, Default)]
-struct Paper(Arc<Mutex<Vec<u8>>>);
+pub struct Paper(Arc<Mutex<Vec<u8>>>);
+
+impl Paper {
+    pub fn text(&self) -> String {
+        String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+    }
+}
 
 impl io::Write for Paper {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
@@ -445,7 +451,7 @@ impl World {
     }
 
     pub fn log(&self) -> String {
-        String::from_utf8(self.log.0.lock().unwrap().clone()).unwrap()
+        self.log.text()
     }
 
     pub fn later(&self, by: u64) {
@@ -531,7 +537,7 @@ fn gate(
             account: Arc::clone(account),
             disk: Arc::clone(disk),
         },
-        log: Log::new(log.clone()),
+        log: Arc::new(Log::new(log.clone())),
         clock: Box::new(move || time.lock().unwrap().now),
     })
 }

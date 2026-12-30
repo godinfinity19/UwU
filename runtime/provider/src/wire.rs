@@ -320,13 +320,13 @@ struct ServerBody<'a> {
 }
 
 impl Answer {
-    pub fn body(&self) -> Vec<u8> {
+    pub fn body(&self) -> String {
         let (answer, reference, why) = match self {
             Answer::Accepted(reference) => ("accepted", Some(reference.as_str()), None),
             Answer::Refused(refusal) => ("refused", None, Some(refusal.word())),
             Answer::Unknown => ("unknown", None, None),
         };
-        bytes(&AnswerBody {
+        json(&AnswerBody {
             v: VERSION,
             answer,
             reference,
@@ -336,8 +336,8 @@ impl Answer {
 }
 
 impl Seen {
-    pub fn body(&self) -> Vec<u8> {
-        let word = |lookup| bytes(&SeenBody { v: VERSION, lookup });
+    pub fn body(&self) -> String {
+        let word = |lookup| json(&SeenBody { v: VERSION, lookup });
         match self {
             Seen::Nothing => word("nothing"),
             Seen::Gone => word("gone"),
@@ -346,7 +346,7 @@ impl Seen {
                 reference,
                 status,
                 ends_on,
-            } => bytes(&ServerBody {
+            } => json(&ServerBody {
                 v: VERSION,
                 lookup: "server",
                 reference,
@@ -358,6 +358,6 @@ impl Seen {
 }
 
 /// These bodies are words, numbers and nulls, which JSON always holds; an empty body would be read as no answer.
-fn bytes(body: &impl Serialize) -> Vec<u8> {
-    serde_json::to_vec(body).unwrap_or_default()
+fn json(body: &impl Serialize) -> String {
+    serde_json::to_string(body).unwrap_or_default()
 }

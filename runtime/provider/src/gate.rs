@@ -14,7 +14,7 @@ mod lookup;
 mod outcome;
 mod reinstall;
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use crate::first_boot::Reader;
@@ -65,7 +65,7 @@ pub struct Parts<J, P> {
     pub journal: J,
     pub ledger: Ledger,
     pub provider: P,
-    pub log: Log,
+    pub log: Arc<Log>,
     pub clock: Clock,
 }
 
@@ -73,7 +73,7 @@ pub struct Gate<J, P> {
     limits: Limits,
     reader: Option<Reader>,
     provider: P,
-    log: Log,
+    log: Arc<Log>,
     clock: Clock,
     journal: Mutex<J>,
     /// Held by a command from before it asks for its receipt until it is answered, so commands are taken one at a time
