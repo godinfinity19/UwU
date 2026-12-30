@@ -8,7 +8,8 @@ use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, Command, Output, Stdio};
 
-use uwu_provider::ledger::{Entry, Ledger};
+use uwu_provider::ledger::{look, Entry, Ledger};
+use uwu_provider::told::untold;
 use uwu_provider::wire::Allocation;
 
 const GATEWAY: &str = env!("CARGO_BIN_EXE_uwu-provider");
@@ -44,6 +45,11 @@ impl Record {
 
     fn at(&self) -> &str {
         self.0.to_str().unwrap()
+    }
+
+    /// The mark of its first `lines` lines.
+    fn mark(&self, lines: usize) -> String {
+        untold(&look(&self.0).unwrap().1[..lines], None).1.written()
     }
 }
 
@@ -91,10 +97,15 @@ fn tells_a_record_from_a_mark_on() {
     let record = Record::new("told");
     let gone = format!("2025-12-21 06:53 UTC  Server 42 of {OF} is gone.\n");
     let opened = "2025-12-21 06:53 UTC  The record was opened.\n";
+    let (first, whole) = (record.mark(1), record.mark(2));
+    let elsewhere = format!("{NOW}-9-{}", "0f".repeat(32));
+    let back =
+        "THE RECORD WENT BACK: line 9 was told and is not in it. The gateway starts on it no more. All it holds now:";
     let cases = [
-        ("-", format!("{NOW}-2\n{opened}{gone}")),
-        ("1766300000000-1", format!("{NOW}-2\n{gone}")),
-        ("1766300000000-2", format!("{NOW}-2\n")),
+        ("-", format!("{whole}\n{opened}{gone}")),
+        (&first, format!("{whole}\n{gone}")),
+        (&whole, format!("{whole}\n")),
+        (&elsewhere, format!("{whole}-back\n{back}\n{opened}{gone}")),
     ];
     for (mark, told) in cases {
         let (code, out, _) = ended(GATEWAY, &["untold", record.at(), mark], &[]);

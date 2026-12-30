@@ -32,11 +32,11 @@ use uwu_provider::contabo::{Accounts, Contabo};
 use uwu_provider::door::{Door, MANNERS};
 use uwu_provider::gate::{Gate, Parts};
 use uwu_provider::journal::{Journal, PostgresJournal};
-use uwu_provider::ledger::{look, Ledger, Unreadable};
+use uwu_provider::ledger::{look, Ledger, Mark, Unreadable};
 use uwu_provider::log::{now_ms, Line, Log};
 use uwu_provider::servers::{Provider, Trouble};
 use uwu_provider::standing::{compare, opening, Unfinished, Unpriced};
-use uwu_provider::told::{untold, Mark};
+use uwu_provider::told::untold;
 use uwu_provider::Day;
 use uwu_settings::Refused;
 
@@ -87,6 +87,7 @@ impl From<Unreadable> for Stop {
         match unreadable {
             Unreadable::Missing => stop(DATA, record, "there is none: open one, as deploy/README.md says"),
             Unreadable::Changed(line) => stop(DATA, record, format!("line {line} is not as it was written")),
+            Unreadable::WentBack => stop(DATA, record, "lines that were told are not in it: see deploy/README.md"),
             Unreadable::File(error) => stop(IO_ERROR, record, error.to_string()),
         }
     }
@@ -149,7 +150,7 @@ fn run() -> ExitCode {
 fn take_commands(log: &Arc<Log>) -> Result<(), Stop> {
     let mut config = Config::load(&setting, ROOT)?;
     let listener = listen(config.common.port)?;
-    let ledger = Ledger::open(&config.common.record)?;
+    let ledger = Ledger::open(&config.common.record, config.told.as_ref())?;
     let password = config.journal.password.take();
     let settings = &config.journal.settings;
     match &config.journal.root {
@@ -247,7 +248,7 @@ fn tell(record: &Path, mark: &str) -> Result<ExitCode, Stop> {
         _ => Some(Mark::parse(mark).ok_or(stop(USAGE, "the mark", "it is none this program wrote"))?),
     };
     let (_, lines) = look(record)?;
-    let (sentences, mark) = untold(&lines, known);
+    let (sentences, mark) = untold(&lines, known.as_ref());
     let mut out = io::stdout().lock();
     writeln!(out, "{}", mark.written())?;
     for sentence in sentences {

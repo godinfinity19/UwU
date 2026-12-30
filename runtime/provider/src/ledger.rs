@@ -1,8 +1,10 @@
 //! The gateway's own record of every order, end and wipe it sent (ADR-249), outside the database, so that a database
 //! that is broken into, restored or wrong cannot make it forget one. A line is on the disk before what it says leaves;
-//! each line holds the digest of the one before it, so a line changed or taken out is seen at the next start.
+//! each line holds the digest of the one before it, so a line changed or taken out from among them is seen at the next
+//! start, and lines missing from the end by the mark of what was told of them (`Mark`), which others keep.
 
 mod book;
+mod mark;
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -10,6 +12,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 pub use book::{Book, Entry, Fate, Line, Sent, Standing};
+pub use mark::Mark;
 
 /// A line is a few hundred bytes, so this is a record of some hundred thousand commands.
 const FILE_MAX: u64 = 64 * 1024 * 1024;
@@ -34,6 +37,8 @@ pub enum Unreadable {
     File(io::Error),
     /// The line of this number is not the one that was written.
     Changed(u64),
+    /// Lines a person was told of are not in it.
+    WentBack,
 }
 
 /// The line could not be kept. Nothing may be sent any more, since what the file holds now is not known.
@@ -69,14 +74,17 @@ impl Ledger {
         Ok(Ledger::on(appended(path)?, book))
     }
 
-    /// The record at `path`, checked line by line. A last line without its end was never whole, and what it says never
-    /// left, so it is cut off.
-    pub fn open(path: &Path) -> Result<Self, Unreadable> {
+    /// The record at `path`, checked line by line and against how far it was `told`. A last line without its end was
+    /// never whole, and what it says never left, so it is cut off.
+    pub fn open(path: &Path, told: Option<&Mark>) -> Result<Self, Unreadable> {
         let mut file = appended(path).map_err(unopened)?;
         file.seek(SeekFrom::Start(0)).map_err(Unreadable::File)?;
         let bytes = everything(&mut file)?;
         let whole = whole(&bytes);
-        let (book, _) = read(whole)?;
+        let (book, lines) = read(whole)?;
+        if told.is_some_and(|mark| !mark.is_kept_by(&lines)) {
+            return Err(Unreadable::WentBack);
+        }
         if whole.len() < bytes.len() {
             let length = u64::try_from(whole.len()).unwrap_or(FILE_MAX);
             file.set_len(length)

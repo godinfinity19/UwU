@@ -8,8 +8,9 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
 
-use uwu_provider::ledger::{Entry, Fate, Ledger, Page, Unreadable, Unwritten};
+use uwu_provider::ledger::{look, Entry, Fate, Ledger, Page, Unreadable, Unwritten};
 use uwu_provider::limits::Terms;
+use uwu_provider::told::untold;
 use uwu_provider::wire::{Allocation, Kind, Order};
 use uwu_provider::Day;
 
@@ -76,6 +77,13 @@ fn accepted(last: u8, server: &str) -> Entry {
     }
 }
 
+fn gone() -> Entry {
+    Entry::Gone {
+        allocation: allocation(2),
+        server: None,
+    }
+}
+
 fn day(text: &str) -> Day {
     Day::parse(text).unwrap()
 }
@@ -93,14 +101,14 @@ fn standing(ledger: &Ledger) -> (usize, u32) {
 #[test]
 fn is_opened_once_and_never_made_again_by_itself() {
     let folder = Folder::new();
-    assert!(matches!(Ledger::open(&folder.file()), Err(Unreadable::Missing)));
+    assert!(matches!(Ledger::open(&folder.file(), None), Err(Unreadable::Missing)));
     let ledger = Ledger::create(&folder.file(), NOON, Vec::new()).unwrap();
     assert_eq!(ledger.book().opened_at(), NOON);
     assert!(
         Ledger::create(&folder.file(), NOON, Vec::new()).is_err(),
         "the first ledger was written over"
     );
-    assert_eq!(Ledger::open(&folder.file()).unwrap().book().opened_at(), NOON);
+    assert_eq!(Ledger::open(&folder.file(), None).unwrap().book().opened_at(), NOON);
 }
 
 #[test]
@@ -112,11 +120,11 @@ fn counts_the_same_after_a_restart() {
     ledger.write(NOON, created(2, 700)).unwrap();
     drop(ledger);
 
-    let mut ledger = Ledger::open(&folder.file()).unwrap();
+    let mut ledger = Ledger::open(&folder.file(), None).unwrap();
     assert_eq!(standing(&ledger), (2, 1250));
     assert_eq!(ledger.book().left_in_a_day(Kind::Create, NOON), 2);
     ledger.write(NOON, created(3, 1)).unwrap();
-    assert_eq!(standing(&Ledger::open(&folder.file()).unwrap()), (3, 1251));
+    assert_eq!(standing(&Ledger::open(&folder.file(), None).unwrap()), (3, 1251));
 }
 
 #[test]
@@ -130,7 +138,7 @@ fn starts_from_the_servers_that_stand_already() {
     };
     let ledger = Ledger::create(&folder.file(), NOON, vec![found]).unwrap();
     assert_eq!(standing(&ledger), (1, 550));
-    assert_eq!(standing(&Ledger::open(&folder.file()).unwrap()), (1, 550));
+    assert_eq!(standing(&Ledger::open(&folder.file(), None).unwrap()), (1, 550));
 }
 
 #[test]
@@ -296,7 +304,7 @@ fn knows_each_command_it_sent_and_what_became_of_it() {
         .unwrap();
 
     drop(ledger);
-    let ledger = Ledger::open(&folder.file()).unwrap();
+    let ledger = Ledger::open(&folder.file(), None).unwrap();
     let fate = |order: &Order| ledger.book().sent(order).map(|sent| sent.fate.clone());
     assert_eq!(fate(&order(Kind::Create, 1)), Some(Fate::Accepted("42".to_owned())));
     assert_eq!(fate(&end), Some(Fate::Refused));
@@ -334,7 +342,7 @@ fn drops_a_last_line_that_was_never_whole() {
     let longer = fs::read(folder.file()).unwrap();
     fs::write(folder.file(), &longer[..longer.len() - 1]).unwrap();
 
-    let mut ledger = Ledger::open(&folder.file()).unwrap();
+    let mut ledger = Ledger::open(&folder.file(), None).unwrap();
     assert_eq!(standing(&ledger).0, 1);
     assert_eq!(
         fs::read(folder.file()).unwrap(),
@@ -342,7 +350,7 @@ fn drops_a_last_line_that_was_never_whole() {
         "the torn line is still in the file"
     );
     ledger.write(NOON, created(3, 550)).unwrap();
-    assert_eq!(standing(&Ledger::open(&folder.file()).unwrap()).0, 2);
+    assert_eq!(standing(&Ledger::open(&folder.file(), None).unwrap()).0, 2);
 }
 
 #[test]
@@ -371,7 +379,7 @@ fn refuses_a_record_that_was_changed() {
     for (name, changed) in cases {
         fs::write(folder.file(), &changed).unwrap();
         assert!(
-            matches!(Ledger::open(&folder.file()), Err(Unreadable::Changed(_))),
+            matches!(Ledger::open(&folder.file(), None), Err(Unreadable::Changed(_))),
             "{name}"
         );
     }
@@ -382,7 +390,39 @@ fn is_opened_by_its_first_line_and_no_other() {
     let folder = Folder::new();
     let mut ledger = Ledger::create(&folder.file(), NOON, Vec::new()).unwrap();
     ledger.write(NOON, Entry::Opened).unwrap();
-    assert!(matches!(Ledger::open(&folder.file()), Err(Unreadable::Changed(2))));
+    assert!(matches!(
+        Ledger::open(&folder.file(), None),
+        Err(Unreadable::Changed(2))
+    ));
+}
+
+/// What the lines missing from its end said is not known, so nothing is ordered on it.
+#[test]
+fn opens_no_record_that_lost_a_line_a_person_was_told_of() {
+    let folder = Folder::new();
+    let mut ledger = Ledger::create(&folder.file(), NOON, Vec::new()).unwrap();
+    let shorter = fs::read(folder.file()).unwrap();
+    ledger.write(NOON, gone()).unwrap();
+    let (_, told) = untold(&look(&folder.file()).unwrap().1, None);
+    ledger.write(NOON, gone()).unwrap();
+    assert_eq!(Ledger::open(&folder.file(), Some(&told)).unwrap().book().lines(), 3);
+
+    fs::write(folder.file(), &shorter).unwrap();
+    assert!(matches!(
+        Ledger::open(&folder.file(), Some(&told)),
+        Err(Unreadable::WentBack)
+    ));
+    let mut grown = Ledger::open(&folder.file(), None).unwrap();
+    grown.write(NOON + 1, gone()).unwrap();
+    grown.write(NOON + 1, gone()).unwrap();
+    assert!(matches!(
+        Ledger::open(&folder.file(), Some(&told)),
+        Err(Unreadable::WentBack)
+    ));
+
+    fs::remove_file(folder.file()).unwrap();
+    Ledger::create(&folder.file(), NOON + 1, Vec::new()).unwrap();
+    assert!(Ledger::open(&folder.file(), Some(&told)).is_ok());
 }
 
 #[test]

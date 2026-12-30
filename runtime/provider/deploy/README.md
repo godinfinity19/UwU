@@ -95,8 +95,11 @@ Then Rust Ops is pointed at it: `UWU_OPS_DOOR=http://127.0.0.1:7801` in its sett
 
 ## A difference, or a record that was lost
 
-The gateway orders nothing while its record is missing or was changed by hand. To settle one, first look at the provider's
-own panel for what is true. Then open the record anew; the old one is kept, never deleted:
+The gateway does not start on a record that is missing, was changed by hand, or went back: lines you were mailed are not
+in it, as after a disk was put back to an earlier day. It knows by the mark in `/var/lib/uwu-tell-provider`, which says how
+far the record was told and which only Root writes; a line the mail had not told yet, a minute's worth, is not in the mark.
+To settle one, first look at the provider's own panel, and at the mails, for what is true. Then open the record anew; the
+old one is kept, never deleted, and the mark stays, since a record opened later, by the server's clock, owes it nothing:
 
 ```sh
 systemctl stop uwu-provider-gate

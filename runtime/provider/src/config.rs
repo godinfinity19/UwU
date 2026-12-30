@@ -5,10 +5,11 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use uwu_protocol::{Proxy, PublicKey};
-use uwu_settings::{credentials, read_secret, refused, text, JournalAccess, JournalNames, Refused};
+use uwu_settings::{credentials, read_rules, read_secret, refused, text, JournalAccess, JournalNames, Refused};
 
 use crate::contabo::{Account, Accounts};
 use crate::first_boot::Reader;
+use crate::ledger::Mark;
 use crate::limits::Limits;
 
 const JOURNAL: JournalNames = JournalNames {
@@ -19,6 +20,7 @@ const PORT: &str = "UWU_PROVIDER_PORT";
 const EXIT: &str = "UWU_PROVIDER_EXIT_PORT";
 const OPS_SIGNER: &str = "UWU_PROVIDER_OPS_SIGNER";
 const LIMITS: &str = "UWU_PROVIDER_LIMITS";
+const TOLD: &str = "UWU_PROVIDER_TOLD";
 const STATE: &str = "STATE_DIRECTORY";
 
 const READER: &str = "contabo-reader";
@@ -31,6 +33,8 @@ const PORT_RULE: &str = "a port of this machine, 1024 to 65535";
 const PROVIDER: &str = "contabo";
 /// The gateway's own record, in the folder the service manager keeps for it.
 const RECORD: &str = "record";
+/// More than a mark holds.
+const MARK_MAX: u64 = 256;
 
 /// What each of the gateway's programs runs with.
 pub struct Common {
@@ -44,6 +48,8 @@ pub struct Common {
 /// What the gateway itself runs with.
 pub struct Config {
     pub common: Common,
+    /// How far the record was told, none before its first mail.
+    pub told: Option<Mark>,
     pub journal: JournalAccess,
     /// Rust Ops' public key: who may command.
     pub ops: PublicKey,
@@ -103,12 +109,30 @@ impl Config {
         };
         Ok(Config {
             common,
+            told: told(variable, owner)?,
             journal: JournalAccess::load(variable, JOURNAL, &handed)?,
             ops,
             accounts,
             registry: registry(&handed)?,
         })
     }
+}
+
+/// The mark at the path `TOLD` names, which only `owner` may write: the teller's, that mails the record. Only a file that
+/// is not there says that nothing was told yet; one that cannot be read or trusted is refused.
+fn told(variable: &impl Fn(&str) -> Option<OsString>, owner: u32) -> Result<Option<Mark>, Refused> {
+    let path = variable(TOLD).map(PathBuf::from).filter(|path| path.is_absolute());
+    let path = path.ok_or(refused(
+        TOLD,
+        "the absolute path of the mark of what was told of the record",
+    ))?;
+    let rule = refused(TOLD, "a mark the teller wrote, which only its owner may write");
+    if !path.try_exists().map_err(|_| rule)? {
+        return Ok(None);
+    }
+    let written = read_rules(&path, MARK_MAX, owner).ok().flatten().ok_or(rule)?;
+    let text = String::from_utf8(written).map_err(|_| rule)?;
+    Mark::parse(text.trim_end_matches('\n')).map(Some).ok_or(rule)
 }
 
 /// Where the way out listens.

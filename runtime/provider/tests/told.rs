@@ -2,9 +2,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use uwu_provider::ledger::{look, Entry, Ledger, Line};
+use uwu_provider::ledger::{look, Entry, Ledger, Line, Mark};
 use uwu_provider::limits::Terms;
-use uwu_provider::told::{untold, Mark};
+use uwu_provider::told::untold;
 use uwu_provider::wire::{Allocation, Kind, Order};
 use uwu_provider::Day;
 
@@ -121,38 +121,90 @@ fn says_every_line_in_a_sentence() {
     assert_eq!(told[1..], rest);
 }
 
-#[test]
-fn tells_each_line_once_and_a_new_record_from_its_beginning() {
-    let ends = || Entry::Gone {
+fn gone() -> Entry {
+    Entry::Gone {
         allocation: allocation(),
         server: None,
-    };
-    let record = lines("once", NOW, vec![ends(), ends()]);
-    let (told, first) = untold(&record[..2], None);
-    assert_eq!((told.len(), first.written()), (2, format!("{NOW}-2")));
-    let (told, second) = untold(&record, Some(first));
-    assert_eq!((told.len(), second.written()), (1, format!("{NOW}-3")));
-    let (told, third) = untold(&record, Some(second));
-    assert_eq!((told.len(), third), (0, second));
+    }
+}
 
-    let anew = lines("anew", NOW + 1, vec![ends(), ends(), ends()]);
-    let (told, mark) = untold(&anew, Some(third));
-    assert_eq!((told.len(), mark.written()), (4, format!("{}-4", NOW + 1)));
+const NOTHING_CAME: &str = "2025-12-21 06:54 UTC  Nothing came of the order for 6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13.";
+
+#[test]
+fn tells_each_line_once_and_a_new_record_from_its_beginning() {
+    let record = lines("once", NOW, vec![gone(), gone()]);
+    let (told, first) = untold(&record[..2], None);
+    assert_eq!(told.len(), 2);
+    let (told, second) = untold(&record, Some(&first));
+    assert_eq!(told, [NOTHING_CAME]);
+    let (told, third) = untold(&record, Some(&second));
+    assert_eq!((told.len(), &third), (0, &second));
+
+    let anew = lines("anew", NOW + 1, vec![gone(), gone(), gone()]);
+    assert_eq!(untold(&anew, Some(&third)).0, untold(&anew, None).0);
+}
+
+/// Lines missing from its end, other lines in their place, and a record of an earlier day in its place.
+#[test]
+fn says_that_a_record_went_back_and_tells_all_it_holds_now() {
+    let whole = lines("whole", NOW, vec![gone(), gone(), gone()]);
+    let another = Entry::Gone {
+        allocation: allocation(),
+        server: Some("42".to_owned()),
+    };
+    let other = lines("other", NOW, vec![gone(), another, gone(), gone()]);
+    let earlier = lines("earlier", NOW - 1, vec![gone(), gone(), gone(), gone()]);
+    let (_, mark) = untold(&whole, None);
+    for (what, record) in [("shorter", &whole[..2]), ("other lines", &other), ("earlier", &earlier)] {
+        let (told, after) = untold(record, Some(&mark));
+        let (all, _) = untold(record, None);
+        assert_eq!(
+            told[0],
+            "THE RECORD WENT BACK: line 4 was told and is not in it. The gateway starts on it no more. All it holds now:",
+            "{what}"
+        );
+        assert_eq!(told[1..], all, "{what}");
+        // told once, and never taken for whole again, however far it grows
+        assert_eq!(untold(record, Some(&after)), (Vec::new(), after.clone()), "{what}");
+        assert!(!after.is_kept_by(record), "{what}");
+    }
+
+    let (_, after) = untold(&whole[..2], Some(&mark));
+    let (told, later) = untold(&whole, Some(&after));
+    assert_eq!(told, [NOTHING_CAME, NOTHING_CAME]);
+    assert!(!later.is_kept_by(&whole));
+}
+
+#[test]
+fn is_kept_by_the_record_it_was_written_of_and_by_one_opened_later() {
+    let record = lines("kept", NOW, vec![gone(), gone()]);
+    let (_, mark) = untold(&record[..2], None);
+    assert!(mark.is_kept_by(&record));
+    assert!(!mark.is_kept_by(&record[..1]));
+    assert!(mark.is_kept_by(&lines("later", NOW + 1, Vec::new())));
+    assert!(!mark.is_kept_by(&lines("sooner", NOW - 1, vec![gone(), gone()])));
 }
 
 #[test]
 fn reads_only_a_mark_it_wrote() {
-    assert_eq!(Mark::parse("1766300000000-3").unwrap().written(), "1766300000000-3");
+    let digest = "0f".repeat(32);
+    for text in [format!("{NOW}-3-{digest}"), format!("{NOW}-3-{digest}-back")] {
+        assert_eq!(Mark::parse(&text).unwrap().written(), text);
+    }
     for text in [
-        "",
-        "3",
-        "-3",
-        "1766300000000-",
-        "1766300000000-03",
-        "1766300000000--3",
-        " 1-1",
-        "1-1\n",
+        String::new(),
+        format!("{NOW}-3"),
+        format!("3-{digest}"),
+        format!("{NOW}--{digest}"),
+        format!("{NOW}-03-{digest}"),
+        format!("{NOW}-3-{}", "0F".repeat(32)),
+        format!("{NOW}-3-{}", "0f".repeat(31)),
+        format!("{NOW}-3-{digest}-"),
+        format!("{NOW}-3-{digest}-on"),
+        format!("{NOW}-3-{digest}-back-back"),
+        format!(" {NOW}-3-{digest}"),
+        format!("{NOW}-3-{digest}\n"),
     ] {
-        assert_eq!(Mark::parse(text), None, "{text:?}");
+        assert_eq!(Mark::parse(&text), None, "{text:?}");
     }
 }

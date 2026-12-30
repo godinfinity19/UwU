@@ -40,6 +40,9 @@ gateway alone speaks to the hosting provider, and Rust Agent sits on the server 
 - **A try is spent only by a command that left for the provider, or may have.** Whatever is turned down before it left,
   for a full limit or a door that did not answer, gives its attempt back and is asked for again, an hour apart at most,
   until there is room or nobody wants it (ADR-249).
+- **What a person was told of the gateway's record stays in it.** The mark of how far it was mailed is Root's to write
+  (`runtime/provider/src/ledger/mark.rs`). A record that lacks a line of it is told whole again, and the gateway starts on
+  none but a newer one, which a person opens (ADR-249).
 - **A wish names what it costs:** the product asks for a server on whole terms, and one that waits or was not met in its
   hour is told to a person by the site's minute (`app/src/lib/ops/undone-wishes.ts`).
 - **What may have reached the provider is never sent again on a guess.** It is looked up, or a person settles it

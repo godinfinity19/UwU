@@ -2,45 +2,34 @@
 //! leaves by a way no program of the product owns, so a server that was bought is known of even where the product was
 //! broken into.
 
-use crate::ledger::{Entry, Line};
+use crate::ledger::{Entry, Line, Mark};
 use crate::limits::Terms;
 use crate::wire::{Kind, Order};
 
 const A_MINUTE_MS: u64 = 60_000;
 
-/// How far a record was told: the record, by the moment it was opened, and the last line of it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Mark {
-    opened_at: u64,
-    line: u64,
-}
-
-impl Mark {
-    /// `text` as `written` says it.
-    pub fn parse(text: &str) -> Option<Self> {
-        let (opened_at, line) = text.split_once('-')?;
-        let mark = Mark {
-            opened_at: opened_at.parse().ok()?,
-            line: line.parse().ok()?,
-        };
-        (mark.written() == text).then_some(mark)
-    }
-
-    pub fn written(&self) -> String {
-        format!("{}-{}", self.opened_at, self.line)
-    }
-}
-
 /// The lines after `mark`, each a sentence, and the mark that stands after them. A record that was opened anew is told
-/// from its beginning.
-pub fn untold(lines: &[Line], mark: Option<Mark>) -> (Vec<String>, Mark) {
-    let opened_at = lines.first().map_or(0, |line| line.at);
-    let told = mark
-        .filter(|mark| mark.opened_at == opened_at)
-        .map_or(0, |mark| mark.line);
-    let sentences = lines.iter().filter(|line| line.n > told).map(sentence).collect();
-    let line = lines.last().map_or(0, |line| line.n).max(told);
-    (sentences, Mark { opened_at, line })
+/// from its beginning, and so is one that does not hold a line that was told, after a sentence that says so.
+pub fn untold(lines: &[Line], mark: Option<&Mark>) -> (Vec<String>, Mark) {
+    let all = || lines.iter().map(sentence);
+    match mark.filter(|mark| !mark.is_of_one_before(lines)) {
+        None => (all().collect(), Mark::after(lines, false)),
+        Some(mark) if mark.holds(lines) => {
+            let told = lines.iter().filter(|line| line.n > mark.line()).map(sentence);
+            (told.collect(), Mark::after(lines, mark.went_back()))
+        }
+        Some(mark) => {
+            let told = std::iter::once(went_back(mark)).chain(all());
+            (told.collect(), Mark::after(lines, true))
+        }
+    }
+}
+
+fn went_back(mark: &Mark) -> String {
+    format!(
+        "THE RECORD WENT BACK: line {} was told and is not in it. The gateway starts on it no more. All it holds now:",
+        mark.line()
+    )
 }
 
 fn sentence(line: &Line) -> String {

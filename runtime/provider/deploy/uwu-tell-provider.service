@@ -12,7 +12,8 @@ Type=oneshot
 ExecStartPre=/usr/bin/sleep 40
 ExecStart=/opt/uwu/provider/tell.py record /var/lib/uwu-provider/record /var/lib/uwu-tell-provider/mark
 StateDirectory=uwu-tell-provider
-StateDirectoryMode=0700
+# the gateway reads the mark in it, and writes nothing here
+StateDirectoryMode=0755
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes

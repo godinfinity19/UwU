@@ -74,7 +74,7 @@ impl Line {
         Ok(bytes)
     }
 
-    fn digest(&self) -> String {
+    pub(super) fn digest(&self) -> String {
         // a line that cannot be written is never kept, so nothing follows this empty digest
         let bytes = self.written().unwrap_or_default();
         Sha256::digest(&bytes)

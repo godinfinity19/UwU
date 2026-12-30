@@ -31,6 +31,7 @@ impl Handed {
             ("UWU_PROVIDER_EXIT_PORT", "7802".into()),
             ("UWU_PROVIDER_LIMITS", folder.join("limits.json").into()),
             ("UWU_PROVIDER_OPS_SIGNER", OPS_KEY.into()),
+            ("UWU_PROVIDER_TOLD", folder.join("mark").into()),
             ("UWU_PROVIDER_JOURNAL", "host=/run/postgresql dbname=postgres".into()),
             ("STATE_DIRECTORY", "/var/lib/uwu-provider".into()),
             ("CREDENTIALS_DIRECTORY", folder.join("secrets").into()),
@@ -197,6 +198,25 @@ fn runs_under_no_limits_but_the_owners_of_its_own_provider() {
 }
 
 #[test]
+fn reads_how_far_the_record_was_told_where_only_its_owner_writes() {
+    let mark = format!("1766300000000-3-{}", "0f".repeat(32));
+    let handed = Handed::new("told");
+    assert_eq!(handed.load().unwrap().told, None);
+    handed.write("mark", &format!("{mark}\n"), 0o644);
+    assert_eq!(handed.load().unwrap().told.unwrap().written(), mark);
+
+    for text in ["", "\n", "yesterday", &mark[..20], &"0".repeat(300)] {
+        handed.write("mark", text, 0o644);
+        handed.refuses("UWU_PROVIDER_TOLD");
+    }
+    handed.write("mark", &mark, 0o666);
+    handed.refuses("UWU_PROVIDER_TOLD");
+    Handed::new("told-where")
+        .set("UWU_PROVIDER_TOLD", "mark")
+        .refuses("UWU_PROVIDER_TOLD");
+}
+
+#[test]
 fn a_program_that_looks_asks_for_the_reader_alone() {
     let handed = Handed::new("looks").without("contabo-orderer");
     assert!(load_reader(&|name| handed.settings.get(name).cloned()).is_ok());
@@ -226,6 +246,7 @@ fn runs_with_the_examples_beside_its_units() {
     )
     .unwrap();
     assert_eq!(example["UWU_PROVIDER_LIMITS"], "/etc/uwu-provider/limits.json");
+    assert_eq!(example["UWU_PROVIDER_TOLD"], "/var/lib/uwu-tell-provider/mark");
     assert_eq!(
         config.journal.settings,
         "host=/var/lib/uwu-data-socket dbname=postgres user=uwu_provider"
