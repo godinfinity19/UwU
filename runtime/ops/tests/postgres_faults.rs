@@ -3,7 +3,6 @@
 //! journal's rules, each named in the fault; and the connection kept or dropped as the cause requires.
 //!
 //! `scripts/sql-race/ops-journal.sh` runs them beside the journal's contract (`tests/postgres_journal.rs`).
-#![cfg(feature = "postgres")]
 
 mod cluster;
 

@@ -21,11 +21,26 @@ command = [
     "dep:serde", "dep:serde_json", "dep:uwu-protocol", "uwu-protocol/client", "dep:uwu-agent", "dep:ed25519-dalek",
     "dep:uwu-settings",
 ]
+# The tests that need the Postgres `scripts/sql-race/ops-journal.sh` boots, and nothing but tests. A feature of their
+# own: `postgres` is on in a run over the whole workspace, since the gateway's tests ask for it (ADR-249).
+race = ["postgres"]
 
 # Rust Ops' runner as a service (ADR-192): it needs the journal and the door, so it is built only with both.
 [[bin]]
 name = "uwu-ops"
 required-features = ["postgres", "command"]
+
+[[test]]
+name = "postgres_journal"
+required-features = ["race"]
+
+[[test]]
+name = "postgres_faults"
+required-features = ["race"]
+
+[[test]]
+name = "program_e2e"
+required-features = ["race", "command"]
 
 # Each crate is the owner's word (2026-12-20, ADR-186), on a line RustSec lists no advisory against and at least two
 # weeks old (ADR-187). The async runtime lives inside `uwu-database` only; the controller stays synchronous.

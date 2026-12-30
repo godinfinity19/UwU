@@ -493,7 +493,7 @@ export UWU_OPS_TEST_OTHER_ROOT="$T/other.pem"
 export UWU_OPS_TEST_PASSWORD="$T/ops.password"
 # two targets: without --no-fail-fast a failure in the first hides the second's results
 SSL_CERT_FILE="$T/root.pem" \
-  cargo test --locked --no-fail-fast --manifest-path "$ROOT/runtime/Cargo.toml" -p uwu-ops --features postgres \
+  cargo test --locked --no-fail-fast --manifest-path "$ROOT/runtime/Cargo.toml" -p uwu-ops --features race \
   --test postgres_journal --test postgres_faults \
   || failed=1
 
@@ -507,7 +507,7 @@ cargo test --locked --no-fail-fast --manifest-path "$ROOT/runtime/Cargo.toml" -p
 
 # H: the program itself (ADR-192), the built `uwu-ops` signed in over TLS with its password handed as a file, against
 # a door on 127.0.0.1. It takes nothing from this environment but what each test hands it.
-cargo test --locked --manifest-path "$ROOT/runtime/Cargo.toml" -p uwu-ops --features postgres,command --test program_e2e \
+cargo test --locked --manifest-path "$ROOT/runtime/Cargo.toml" -p uwu-ops --features race,command --test program_e2e \
   || failed=1
 
 # I: a door that reads a command and never answers is given up on at the command's minute, without Postgres.

@@ -7,7 +7,6 @@
 //! `scripts/sql-race/ops-journal.sh` runs it, with the cluster `postgres_journal.rs` reads: its TCP address in
 //! `UWU_OPS_TEST_TLS_DATABASE`, the root that signed its certificate in `UWU_OPS_TEST_ROOT`, and `uwu_ops`' password
 //! in the file `UWU_OPS_TEST_PASSWORD` names.
-#![cfg(all(feature = "postgres", feature = "command"))]
 
 mod cluster;
 mod door;

@@ -10,7 +10,6 @@
 //! in `UWU_OPS_TEST_DATABASE`; its TCP address, which takes TLS only, in `UWU_OPS_TEST_TLS_DATABASE`; the root that
 //! signed the server's certificate (issued to `localhost`) in `UWU_OPS_TEST_ROOT`, and a root that did not in
 //! `UWU_OPS_TEST_OTHER_ROOT`.
-#![cfg(feature = "postgres")]
 
 #[macro_use]
 mod authorities;
