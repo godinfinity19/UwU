@@ -5,7 +5,6 @@ use std::io::Read;
 /// The request line and the headers together.
 pub const MOST_HEAD: usize = 16 * 1024;
 const MOST_REQUEST_LINE: usize = 8 * 1024;
-pub const MOST_BODY: usize = 2 * 1024 * 1024;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Request {
@@ -78,8 +77,8 @@ impl<R: Read> Source<'_, R> {
     }
 }
 
-/// Reads one request; `late` says whether the caller has had its time.
-pub fn read_request<R: Read>(stream: &mut R, late: &dyn Fn() -> bool) -> Result<Request, Refused> {
+/// Reads one request with a body of `most_body` bytes at most; `late` says whether the caller has had its time.
+pub fn read_request<R: Read>(stream: &mut R, most_body: usize, late: &dyn Fn() -> bool) -> Result<Request, Refused> {
     let mut source = Source {
         stream,
         late,
@@ -88,7 +87,7 @@ pub fn read_request<R: Read>(stream: &mut R, late: &dyn Fn() -> bool) -> Result<
     let head_end = head_end(&mut source)?;
     let head = std::str::from_utf8(source.got.get(..head_end).unwrap_or_default()).map_err(|_| Refused::Malformed)?;
     let (method, path, headers) = parse_head(head)?;
-    let length = length_of(&method, &headers)?;
+    let length = length_of(&method, &headers, most_body)?;
     let start = head_end + 4;
     while source.got.len() < start + length {
         source.more()?;
@@ -149,7 +148,7 @@ fn header(row: &str) -> Result<(String, String), Refused> {
     Ok((name.to_ascii_lowercase(), value.trim().to_owned()))
 }
 
-fn length_of(method: &str, headers: &[(String, String)]) -> Result<usize, Refused> {
+fn length_of(method: &str, headers: &[(String, String)], most_body: usize) -> Result<usize, Refused> {
     let all = |name: &'static str| headers.iter().filter(move |(n, _)| n == name).map(|(_, v)| v.as_str());
     let lengths: Vec<&str> = all("content-length").collect();
     if all("transfer-encoding").next().is_some() {
@@ -165,7 +164,7 @@ fn length_of(method: &str, headers: &[(String, String)]) -> Result<usize, Refuse
         [one] if !one.is_empty() && one.bytes().all(|b| b.is_ascii_digit()) => {
             // a number too long to hold is past the bound all the same
             let length: usize = one.parse().map_err(|_| Refused::TooLarge)?;
-            if length > MOST_BODY {
+            if length > most_body {
                 Err(Refused::TooLarge)
             } else {
                 Ok(length)

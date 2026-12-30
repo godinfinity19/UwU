@@ -6,10 +6,10 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
-use super::{read_request, Refused, Request};
-use crate::answer::{Answer, Why};
+use crate::date::fixdate;
+use crate::read::{read_request, Refused, Request};
 
 /// Callers being read or answered at once; the health check is among them.
 const MOST_CALLERS: usize = 32;
@@ -24,13 +24,16 @@ pub struct Response {
     pub body: String,
 }
 
-impl Response {
-    pub fn of(answer: &Answer) -> Self {
-        Response {
-            status: answer.status(),
-            body: answer.body().to_string(),
-        }
-    }
+/// The service's own manners: the largest body it takes, and its words where no route answers.
+#[derive(Clone, Copy, Debug)]
+pub struct Manners {
+    pub most_body: usize,
+    /// For a request that could not be read; one whose caller went away is answered by nobody.
+    pub refused: fn(Refused) -> Response,
+    /// For a caller past the bound on callers.
+    pub busy: fn() -> Response,
+    /// For a call that panicked.
+    pub failed: fn() -> Response,
 }
 
 struct Seat(Arc<AtomicUsize>);
@@ -42,7 +45,7 @@ impl Drop for Seat {
 }
 
 /// Answers the callers of `listener` with `route` for as long as the process lives.
-pub fn serve<F>(listener: TcpListener, route: F) -> io::Result<()>
+pub fn serve<F>(listener: TcpListener, manners: Manners, route: F) -> io::Result<()>
 where
     F: Fn(&Request) -> Response + Send + Sync + 'static,
 {
@@ -54,48 +57,43 @@ where
         let _ = stream.set_write_timeout(Some(WRITE_WITHIN));
         let seat = Seat(Arc::clone(&callers));
         if callers.fetch_add(1, Ordering::SeqCst) >= MOST_CALLERS {
-            turn_away(&mut stream);
+            turn_away(&mut stream, manners);
             continue;
         }
         let route = Arc::clone(&route);
         // a thread that cannot be started drops the seat and the stream with it
         let _ = thread::Builder::new().spawn(move || {
             let _seat = seat;
-            answer(&mut stream, route.as_ref());
+            answer(&mut stream, manners, route.as_ref());
         });
     }
     Ok(())
 }
 
-fn turn_away(stream: &mut TcpStream) {
-    write(stream, &Response::of(&Answer::no(Why::Busy)));
+fn turn_away(stream: &mut TcpStream, manners: Manners) {
+    write(stream, &(manners.busy)());
     let _ = stream.shutdown(Shutdown::Write);
     // what the caller had sent is taken off the socket, so that closing it does not take the answer back
     let _ = stream.set_read_timeout(Some(Duration::from_millis(50)));
     let _ = stream.read(&mut [0; 4096]);
 }
 
-fn answer(stream: &mut TcpStream, route: &dyn Fn(&Request) -> Response) {
+fn answer(stream: &mut TcpStream, manners: Manners, route: &dyn Fn(&Request) -> Response) {
     let _ = stream.set_read_timeout(Some(SILENCE_WITHIN));
     let started = Instant::now();
-    let request = read_request(stream, &|| started.elapsed() > REQUEST_WITHIN);
+    let request = read_request(stream, manners.most_body, &|| started.elapsed() > REQUEST_WITHIN);
     let response = match request {
-        Ok(request) => catch_unwind(AssertUnwindSafe(|| route(&request))).unwrap_or_else(|_| Response {
-            status: 500,
-            body: Answer::no(Why::Failed).body().to_string(),
-        }),
+        Ok(request) => catch_unwind(AssertUnwindSafe(|| route(&request))).unwrap_or_else(|_| (manners.failed)()),
         Err(Refused::Closed) => return,
-        Err(refused) => Response {
-            status: refused.status(),
-            body: r#"{"ok":false,"why":"malformed","again":"no"}"#.to_owned(),
-        },
+        Err(refused) => (manners.refused)(refused),
     };
     write(stream, &response);
 }
 
 fn write(stream: &mut TcpStream, response: &Response) {
+    let date = fixdate(SystemTime::now()).map_or_else(String::new, |date| format!("date: {date}\r\n"));
     let head = format!(
-        "HTTP/1.1 {} {}\r\ncontent-type: application/json\r\ncontent-length: {}\r\ncache-control: no-store\r\nconnection: close\r\n\r\n",
+        "HTTP/1.1 {} {}\r\n{date}content-type: application/json\r\ncontent-length: {}\r\ncache-control: no-store\r\nconnection: close\r\n\r\n",
         response.status,
         reason(response.status),
         response.body.len()
