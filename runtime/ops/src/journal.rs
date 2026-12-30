@@ -11,6 +11,7 @@ use std::ops::RangeInclusive;
 
 use crate::authority::{apply, Authority, Cursor, Event, Export, Fact, Refusal, Stage};
 use crate::clock::{At, OnController, OnJournal};
+use crate::plan::ReviewReason;
 use crate::provider::ProviderRef;
 use crate::state::{AllocationId, CommandKind, Desired, Generation, Intent, Outcome, Pending};
 
@@ -120,8 +121,8 @@ pub enum Reservation {
 /// How an attempt ended, as written back.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Settle {
-    /// An accepted order must carry the provider's id; a cancel may not have one left to read.
-    Accepted(Option<ProviderRef>),
+    /// The provider took it, under the id its receipt carries: the server it ordered, ends or reinstalls.
+    Accepted(ProviderRef),
     Refused,
     Unknown,
 }
@@ -220,6 +221,10 @@ pub enum DesireWritten {
 pub trait Desires {
     /// At most `limit` of them, those after `after`, so a long list is read in pages (keyset pagination).
     fn desires(&mut self, after: Option<&AllocationId>, limit: usize) -> Result<Vec<Desired>, JournalFault>;
+    /// Writes on the wish `desired` was read from what a person is waited for with, or that none is any more; the
+    /// product tells a person of it once (`ops_desire_waits`, migration `0061`). False when that is what stands there,
+    /// or when the wish has been written anew under another generation.
+    fn waits(&mut self, desired: &Desired, reason: Option<ReviewReason>) -> Result<bool, JournalFault>;
 }
 
 /// How moving a server's authority went: the words of its door (`ops_move`, migrations `0039`, `0041`, `0048`, `0050`,
@@ -515,7 +520,7 @@ pub(crate) fn check_reservation(intent: &Intent, holder: &Holder, lease_ms: u64)
 /// What `ops_settle` refuses before it reads a row: a provider's id is 1 to 200 characters.
 pub(crate) fn check_outcome(outcome: &Settle) -> Result<(), JournalFault> {
     match outcome {
-        Settle::Accepted(Some(reference)) if !PROVIDER_REF_CHARS.contains(&reference.0.chars().count()) => {
+        Settle::Accepted(reference) if !PROVIDER_REF_CHARS.contains(&reference.0.chars().count()) => {
             Err(JournalFault::Refused("a provider's id is 1 to 200 characters"))
         }
         _ => Ok(()),

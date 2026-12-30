@@ -17,9 +17,10 @@ const MINUTE: u64 = 60_000;
 const LIMIT: u64 = 180 * MINUTE;
 const POLICY: Policy = Policy {
     max_attempts: 3,
+    max_orders: 2,
     first_wait_ms: MINUTE,
     longest_wait_ms: 60 * MINUTE,
-    order_shows_within_ms: 60 * MINUTE,
+    shows_within_ms: 60 * MINUTE,
 };
 
 /// A provider that says one thing of the server, and counts how often it was asked. The check commands nothing.

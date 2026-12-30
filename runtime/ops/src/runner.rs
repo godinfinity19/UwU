@@ -275,7 +275,7 @@ impl Runner {
         started: At<OnController>,
     ) -> (Vec<Stepped>, Option<Stop>)
     where
-        S: Journal,
+        S: Journal + Desires,
         P: Provider,
     {
         let mut due: Vec<(bool, At<OnController>, AllocationId)> = self
@@ -299,7 +299,7 @@ impl Runner {
                 return (steps, Some(Stop::Paced));
             }
             self.recent.push_back(now);
-            let step = reconcile(&desired, store, provider, &self.me, now);
+            let step = self.step(&desired, store, provider, now);
             let fault = self.schedule(&allocation, &step, clock());
             let stepped = Stepped { at: now, desired, step };
             let told = report(&stepped);
@@ -314,6 +314,25 @@ impl Runner {
             }
         }
         (steps, None)
+    }
+
+    /// One reconcile, and on the wish it read, that it left the next step to a person, or that none is waited for any
+    /// more. A journal that did not take that word leaves the step to be taken again, for no one else tells of it.
+    fn step<S, P>(&self, desired: &Desired, store: &mut S, provider: &mut P, now: At<OnController>) -> Step
+    where
+        S: Journal + Desires,
+        P: Provider,
+    {
+        let step = reconcile(desired, store, provider, &self.me, now);
+        let waits_for = match step {
+            Step::Planned(Decision::NeedsReview(reason)) => Some(reason),
+            Step::Planned(Decision::Converged) => None,
+            _ => return step,
+        };
+        match store.waits(desired, waits_for) {
+            Ok(_) => step,
+            Err(fault) => Step::JournalDown(fault),
+        }
     }
 
     /// Whether a step may start now: fewer than the pace's steps began in the last minute.

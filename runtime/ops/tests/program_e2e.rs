@@ -24,13 +24,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use cluster::{environment, Admin};
 use door::{door, door_answering, Reply};
 use serde_json::Value;
-use uwu_ops::AllocationId;
+use uwu_ops::{AllocationId, ProviderRef};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_uwu-ops");
 /// RFC 8032's first test key (`contract/hosting/rfc8032-test-1.json`), never a key in use.
 const SEED_HEX: &str = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60";
 const PUBLIC: &str = "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo";
-const REFERENCE: &str = "9003";
 
 /// A folder of this test's own.
 fn folder(name: &str) -> PathBuf {
@@ -136,12 +135,35 @@ fn lines(stdout: &str) -> Vec<Value> {
 fn wanted(admin: &Admin) -> AllocationId {
     let server = admin.server();
     admin.run("select public.ops_adopt($1::text::uuid)", &[&server.0]);
-    let written = admin.text(
-        "select public.ops_desire(s.id, s.org_id, 1, 'running') from public.managed_servers s where s.id = $1::text::uuid",
-        &[&server.0],
-    );
-    assert_eq!(written, "written");
+    assert_eq!(admin.wants(&server, 1, "running"), "written");
     server
+}
+
+/// The provider's id for an allocation's server, no other's.
+fn reference_of(allocation: &str) -> ProviderRef {
+    ProviderRef(format!("vps-{allocation}"))
+}
+
+/// The provider takes the command the door read, and its receipt says so before the door answers.
+fn takes(command: &Value) -> Reply {
+    let allocation = command["allocation"].as_str().unwrap_or_default();
+    let (kind, attempt) = (command["command"].as_str(), command["attempt"].as_i64());
+    let reference = reference_of(allocation);
+    let admin = Admin::connect();
+    let intent: i64 = admin
+        .run(
+            "select id from public.ops_intents
+              where server_id = $1::text::uuid and kind = $2 and attempt = $3::bigint order by id desc limit 1",
+            &[&allocation, &kind, &attempt],
+        )
+        .first()
+        .map(|row| row.get(0))
+        .unwrap_or_else(|| panic!("no reservation for {command}"));
+    admin.taken(intent.unsigned_abs(), &reference);
+    Reply::Answer(
+        200,
+        format!(r#"{{"v":1,"answer":"accepted","reference":"{}"}}"#, reference.0),
+    )
 }
 
 /// The allocation's attempts: kind, attempt, outcome, the provider's reference and the holder.
@@ -168,10 +190,7 @@ fn orders_a_wanted_server_once_and_says_so_in_its_journal_and_its_log() {
         match (seen.method.as_str(), command["command"].as_str()) {
             ("GET", _) => Reply::Dated(405, http_date(0)),
             (_, Some("lookup")) => Reply::Answer(200, r#"{"v":1,"lookup":"nothing"}"#.to_owned()),
-            (_, Some("create" | "cancel")) => Reply::Answer(
-                200,
-                format!(r#"{{"v":1,"answer":"accepted","reference":"{REFERENCE}"}}"#),
-            ),
+            (_, Some("create" | "cancel")) => takes(&command),
             _ => Reply::Answer(400, String::new()),
         }
     });
@@ -198,7 +217,8 @@ fn orders_a_wanted_server_once_and_says_so_in_its_journal_and_its_log() {
     assert_eq!(intents.len(), 1, "{intents:?}\n{stdout}");
     let (kind, attempt, outcome, reference, holder) = &intents[0];
     assert_eq!((kind.as_str(), *attempt, outcome.as_str()), ("create", 1, "accepted"));
-    assert_eq!(reference.as_deref(), Some(REFERENCE));
+    let ordered = reference_of(&server.0);
+    assert_eq!(reference.as_deref(), Some(ordered.0.as_str()));
     assert!(holder.starts_with("e2e-1-"), "{holder}");
 
     assert_eq!(
@@ -243,7 +263,7 @@ fn orders_a_wanted_server_once_and_says_so_in_its_journal_and_its_log() {
         (sent["answer"].clone(), sent["written"].clone()),
         ("accepted".into(), "yes".into())
     );
-    assert_eq!(sent["reference"], REFERENCE);
+    assert_eq!(sent["reference"], ordered.0.as_str());
 
     // nothing of its secrets, or of where its journal and its door are, reaches what it writes
     let password = fs::read_to_string(environment("UWU_OPS_TEST_PASSWORD")).unwrap_or_default();

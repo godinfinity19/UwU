@@ -10,8 +10,8 @@ use std::rc::Rc;
 use uwu_ops::{
     AllocationId, Answer, At, Controller, Decision, Desired, DesiredState, Desires, FakeProvider, Faults, Generation,
     Holder, Intent, Journal, JournalFault, Lookup, ManualClock, MemoryJournal, OnController, OnJournal, Pace, Policy,
-    Provider, Reservation, Runner, Settle, Snapshot, SplitMix64, Step, Stepped, Stop, Tick, Ticket, Unanswered,
-    Unreachable, Written,
+    Provider, Reservation, ReviewReason, Runner, Settle, Snapshot, SplitMix64, Step, Stepped, Stop, Tick, Ticket,
+    Unanswered, Unreachable, Written,
 };
 
 const START_MS: u64 = 1_797_750_000_000;
@@ -20,9 +20,10 @@ const SETTLE_MS: u64 = 180_000;
 const RUNS_ON_MS: u64 = 30 * 24 * 3_600_000;
 const POLICY: Policy = Policy {
     max_attempts: 3,
+    max_orders: 2,
     first_wait_ms: 60_000,
     longest_wait_ms: 3_600_000,
-    order_shows_within_ms: 3_600_000,
+    shows_within_ms: 3_600_000,
 };
 const PACE: Pace = Pace {
     steps_per_minute: 50,
@@ -395,6 +396,13 @@ impl Desires for Listing {
         listed.truncate(limit);
         Ok(listed)
     }
+
+    fn waits(&mut self, desired: &Desired, reason: Option<ReviewReason>) -> Result<bool, JournalFault> {
+        if self.unwritable {
+            return Err(UNREAD);
+        }
+        self.journal.waits(desired, reason)
+    }
 }
 
 /// Why `Listing` could not be read or written, as the tick must say it.
@@ -454,6 +462,44 @@ fn pauses_when_three_answers_in_a_row_could_not_be_written_down() {
 
     // each of the three was ordered, and no more are while the journal cannot say so
     assert_eq!((tick.steps.len(), tick.stop), (3, Some(Stop::FaultsInARow)));
+}
+
+#[test]
+fn writes_on_the_wish_that_a_person_is_waited_for_and_takes_it_back() {
+    let mut world = World::new();
+    let allocation = world.want("server-1", DesiredState::Running);
+    world.provider.hold_account(true);
+    world.until(20, |step| matches!(step, Step::Planned(Decision::NeedsReview(_))));
+    assert_eq!(
+        world.journal.waits_for(&allocation),
+        Some(ReviewReason::ProviderNeedsAction)
+    );
+    world.provider.hold_account(false);
+    world.until(20, converged);
+    assert_eq!(world.journal.waits_for(&allocation), None);
+}
+
+#[test]
+fn takes_a_step_again_soon_when_the_journal_did_not_take_that_a_person_is_waited_for() {
+    let mut world = World::new();
+    let allocation = world.want("server-1", DesiredState::Running);
+    world.provider.hold_account(true);
+    world.tick();
+    let mut store = listing(&mut world);
+    store.unwritable = true;
+    let mut tick = tick_on(&mut world, &mut store);
+    while tick.steps.is_empty() {
+        world.after(PACE.list_every_ms);
+        tick = tick_on(&mut world, &mut store);
+    }
+    assert_eq!(tick.steps[0].step, Step::JournalDown(UNREAD));
+    store.unwritable = false;
+    world.after(2 * POLICY.first_wait_ms);
+    tick_on(&mut world, &mut store);
+    assert_eq!(
+        store.journal.waits_for(&allocation),
+        Some(ReviewReason::ProviderNeedsAction)
+    );
 }
 
 #[test]
@@ -640,7 +686,7 @@ fn keeps_the_planners_wait_after_a_refusal() {
     let Step::Planned(Decision::WaitUntil { at }) = planned.steps[0].step else {
         panic!("{planned:?}");
     };
-    assert!(planned.next >= at);
+    assert_eq!(at.since(now(&world.clock)), POLICY.shows_within_ms);
     world.after(at.since(now(&world.clock)) - 1);
     assert_eq!(world.tick().steps, vec![]);
 }
@@ -850,6 +896,10 @@ impl Desires for SharedJournal {
     fn desires(&mut self, after: Option<&AllocationId>, limit: usize) -> Result<Vec<Desired>, JournalFault> {
         self.0.borrow_mut().desires(after, limit)
     }
+
+    fn waits(&mut self, desired: &Desired, reason: Option<ReviewReason>) -> Result<bool, JournalFault> {
+        self.0.borrow_mut().waits(desired, reason)
+    }
 }
 
 struct SharedProvider(Shared<FakeProvider>);
@@ -876,6 +926,7 @@ const ALLOCATIONS: usize = 6;
 const CALM_MS: u64 = 6 * 3_600_000;
 const CHAOS: Faults = Faults {
     lost_before: 40,
+    silent: 100,
     lost_after: 40,
     refused: 80,
     unreachable: 50,
@@ -964,7 +1015,10 @@ impl Two {
                 } => seen.fenced += 1,
                 _ => {}
             }
-            self.last.insert(stepped.desired.allocation, stepped.step);
+            // while one runner holds a command nobody can speak for, the other's step says only that
+            if !matches!(stepped.step, Step::Occupied { .. }) {
+                self.last.insert(stepped.desired.allocation, stepped.step);
+            }
         }
         for i in 0..ALLOCATIONS {
             let orders = self.provider.borrow().orders(&AllocationId(format!("server-{i}")));

@@ -5,10 +5,10 @@
 //! read, so a clock that runs ahead or behind the database's neither skips a wait nor holds back a lease that ended.
 
 use crate::clock::{At, OnController};
-use crate::journal::{Holder, Journal, JournalFault, OpenIntent, Reservation, Settle, Ticket};
-use crate::plan::{plan, Decision, Policy, ReviewReason};
+use crate::journal::{Holder, Journal, JournalFault, OpenIntent, Reservation, Settle, LEASE_MS};
+use crate::plan::{backoff, plan, Decision, Policy, ReviewReason};
 use crate::provider::{Answer, Lookup, Provider};
-use crate::state::{CommandKind, Desired, Intent, Observed, Outcome};
+use crate::state::{CommandKind, Desired, Intent, Observed, Outcome, Pending};
 
 /// Who this controller is and how it waits.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,7 +23,7 @@ pub struct Controller {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Written {
     Yes,
-    /// The claim moved or the lease ended first: the next holder reclaims the intent and settles it by a lookup.
+    /// The claim moved or the lease ended first: the next holder takes the intent over and asks what became of it.
     Fenced,
     /// The journal could not be reached, or refused the write; the same as fenced for whoever comes next.
     JournalDown(JournalFault),
@@ -39,8 +39,7 @@ pub enum Step {
     ProviderDown { retry_at: At<OnController> },
     /// Another controller holds the command in flight until then.
     Occupied { until: At<OnController> },
-    /// What became of a command an earlier step left open was read at the provider and written. A lookup finds only
-    /// what the provider took, so an order or a cancel is settled as accepted; a reinstall is as its provider says.
+    /// What became of a command an earlier step left open was asked and written.
     Settled { intent: Intent, outcome: Outcome },
     /// Nothing to send: converged, a wait, a review or a stale desired state.
     Planned(Decision),
@@ -88,22 +87,20 @@ pub fn reconcile<J: Journal, P: Provider>(
         // no server says in a lookup whether it was wiped: the return it belongs to settles it (`restore`)
         return left_to_its_own(reinstall, me, now);
     }
-    let lookup = match provider.lookup(&desired.allocation) {
-        Ok(found) => found,
+    if let Some(open) = &snapshot.open {
+        return settle_open(open, &snapshot.last, journal, provider, me, now);
+    }
+    let observed = match provider.lookup(&desired.allocation) {
+        Ok(Lookup::Nothing) => Observed::NoServer,
+        Ok(Lookup::Gone) => Observed::Gone,
+        Ok(Lookup::Server { ending: true, .. }) => Observed::Ending,
+        Ok(Lookup::Server { status, .. }) => Observed::Server(status),
+        Ok(Lookup::Several) => Observed::Several,
         Err(_) => {
             return Step::ProviderDown {
                 retry_at: now.after(me.policy.first_wait_ms),
             }
         }
-    };
-    if let Some(open) = &snapshot.open {
-        return resolve_open(open, &lookup, journal, me, now);
-    }
-    let observed = match lookup {
-        Lookup::Nothing => Observed::NoServer,
-        Lookup::Server { ending: true, .. } => Observed::Ending,
-        Lookup::Server { status, .. } => Observed::Server(status),
-        Lookup::Several => Observed::Several,
     };
     match plan(desired, snapshot.generation, observed, &snapshot.last, &me.policy, now) {
         Decision::Send(intent) => send(intent, journal, provider, me),
@@ -111,55 +108,68 @@ pub fn reconcile<J: Journal, P: Provider>(
     }
 }
 
-/// A command is in flight or its answer was lost. Nothing new is planned until it is settled, from what the provider
-/// holds now, by the controller that holds it (taking it over once its lease ended): an order by the server it made, a
-/// cancel by no server or by one whose end the provider named (`W-231`). An unknown answer no lookup can settle goes to
-/// a person, and any controller may say so without writing; it is never sent again.
-fn resolve_open<J: Journal>(
+/// A command is in flight, or its answer was lost: nothing new is planned until what became of it is known, and it is
+/// never sent again on a guess. The journal lets nobody take it over while its lease runs, since whoever sent it may
+/// still be sending it; once it ended, this controller takes it over, which records it as unknown, and asks whoever
+/// sends the commands. While nobody can say, it asks again, and once the provider had its time to show it a person
+/// looks.
+pub(crate) fn settle_open<J: Journal, P: Provider>(
     open: &OpenIntent<OnController>,
-    lookup: &Lookup,
+    last: &[Pending<OnController>],
     journal: &mut J,
+    provider: &mut P,
     me: &Controller,
     now: At<OnController>,
 ) -> Step {
-    let review = Step::Planned(Decision::NeedsReview(ReviewReason::UnknownOutcome(open.intent.kind)));
-    let found = match (open.intent.kind, lookup) {
-        (CommandKind::Create, Lookup::Server { reference, .. }) => Some(Settle::Accepted(Some(reference.clone()))),
-        (CommandKind::Cancel, Lookup::Nothing) => Some(Settle::Accepted(None)),
-        // cancelled, a server runs on until the day its provider named
-        (
-            CommandKind::Cancel,
-            Lookup::Server {
-                reference,
-                ending: true,
-                ..
-            },
-        ) => Some(Settle::Accepted(Some(reference.clone()))),
-        _ => None,
+    let occupied = Step::Occupied {
+        until: open.leased_until,
     };
-    if found.is_none() && open.unknown {
-        return review;
-    }
-    let ticket = match take(open, journal, me, now) {
-        Ok(ticket) => ticket,
-        Err(step) => return step,
+    // each time it was taken over and stayed unknown makes the next question later, however often a controller restarts
+    let taken_over = u32::try_from(open.claim).unwrap_or(u32::MAX);
+    let lease_ms = backoff(taken_over, &me.policy).max(me.lease_ms).min(*LEASE_MS.end());
+    let ticket = match journal.reclaim(open.id, &me.holder, lease_ms) {
+        Ok(Some(ticket)) => ticket,
+        Ok(None) => return occupied,
+        Err(fault) => return Step::JournalDown(fault),
     };
-    let Some(outcome) = found else {
-        // its holder vanished before writing: say what is known
-        return match journal.settle(ticket, Settle::Unknown) {
-            Err(fault) => Step::JournalDown(fault),
-            Ok(_) => review,
-        };
+    let (settle, outcome) = match provider.outcome(&open.intent) {
+        Ok(Answer::Accepted(reference)) => (Settle::Accepted(reference), Outcome::Accepted),
+        Ok(Answer::Refused) => (Settle::Refused, Outcome::Refused),
+        Ok(Answer::Lost) => return Step::Planned(still_unknown(open.intent.kind, last, lease_ms, &me.policy, now)),
+        Err(_) => {
+            return Step::ProviderDown {
+                retry_at: now.after(lease_ms),
+            }
+        }
     };
-    match journal.settle(ticket, outcome) {
+    match journal.settle(ticket, settle) {
         Ok(true) => Step::Settled {
             intent: open.intent.clone(),
-            outcome: Outcome::Accepted,
+            outcome,
         },
-        Ok(false) => Step::Occupied {
-            until: open.leased_until,
-        },
+        Ok(false) => occupied,
         Err(fault) => Step::JournalDown(fault),
+    }
+}
+
+/// What to do about an open command nobody can say more of: ask again after `lease_ms`, or have a person look once the
+/// provider had its time to show it, counted from its reservation.
+fn still_unknown(
+    kind: CommandKind,
+    last: &[Pending<OnController>],
+    lease_ms: u64,
+    policy: &Policy,
+    now: At<OnController>,
+) -> Decision {
+    let sent = last
+        .iter()
+        .find(|p| p.kind == kind && p.last == Outcome::Unknown)
+        .map(|p| p.last_at);
+    match sent {
+        Some(sent) if now.since(sent) < policy.shows_within_ms => Decision::WaitUntil {
+            at: now.after(lease_ms),
+        },
+        _ => Decision::NeedsReview(ReviewReason::UnknownOutcome(kind)),
     }
 }
 
@@ -168,33 +178,6 @@ fn resolve_open<J: Journal>(
 pub(crate) fn left_to_its_own(open: &OpenIntent<OnController>, me: &Controller, now: At<OnController>) -> Step {
     Step::Occupied {
         until: open.leased_until.max(now.after(me.policy.first_wait_ms)),
-    }
-}
-
-/// The right to write an open intent: this controller's own claim while its lease runs, a reclaimed one once it ended.
-fn take<J: Journal>(
-    open: &OpenIntent<OnController>,
-    journal: &mut J,
-    me: &Controller,
-    now: At<OnController>,
-) -> Result<Ticket, Step> {
-    let occupied = Step::Occupied {
-        until: open.leased_until,
-    };
-    if open.leased_until > now {
-        return if open.holder == me.holder {
-            Ok(Ticket {
-                intent_id: open.id,
-                claim: open.claim,
-            })
-        } else {
-            Err(occupied)
-        };
-    }
-    match journal.reclaim(open.id, &me.holder, me.lease_ms) {
-        Ok(Some(ticket)) => Ok(ticket),
-        Ok(None) => Err(occupied),
-        Err(fault) => Err(Step::JournalDown(fault)),
     }
 }
 
@@ -212,7 +195,7 @@ pub(crate) fn send<J: Journal, P: Provider>(
     };
     let answer = provider.send(&intent);
     let outcome = match &answer {
-        Answer::Accepted(reference) => Settle::Accepted(Some(reference.clone())),
+        Answer::Accepted(reference) => Settle::Accepted(reference.clone()),
         Answer::Refused => Settle::Refused,
         Answer::Lost => Settle::Unknown,
     };

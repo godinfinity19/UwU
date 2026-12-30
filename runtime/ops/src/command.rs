@@ -44,8 +44,6 @@ const ROUND_TRIP_MAX_MS: u64 = 5_000;
 const SECOND_MS: u64 = 1_000;
 /// The longest provider's reference the journal keeps (`ops_intents.provider_ref`, migration `0033`).
 const REFERENCE_MAX: usize = 200;
-/// The door's word for a reinstall it holds no receipt for: it never reached the provider, and never will.
-const NEVER_SENT: &str = "never-sent";
 /// `2027-01-31`.
 const DAY_LENGTH: usize = 10;
 
@@ -120,9 +118,9 @@ impl Provider for CommandProvider {
         }
     }
 
-    fn outcome(&mut self, reinstall: &Intent) -> Result<Answer, Unreachable> {
-        match self.exchange(&encode(&OrderCommand::of("outcome", reinstall))) {
-            Reply::Read(answer) => read_order(&answer, |why| why == NEVER_SENT).ok_or(Unreachable),
+    fn outcome(&mut self, command: &Intent) -> Result<Answer, Unreachable> {
+        match self.exchange(&encode(&OutcomeCommand::of(command))) {
+            Reply::Read(answer) => read_order(&answer, is_outcome).ok_or(Unreachable),
             Reply::Unsent | Reply::Status(_) | Reply::Silent => Err(Unreachable),
         }
     }
@@ -161,6 +159,30 @@ impl<'a> OrderCommand<'a> {
         OrderCommand {
             v: 1,
             command,
+            allocation: &intent.allocation.0,
+            generation: intent.generation.0,
+            attempt: intent.attempt,
+        }
+    }
+}
+
+/// The question what became of a command, which it names by its kind.
+#[derive(Serialize)]
+struct OutcomeCommand<'a> {
+    v: u8,
+    command: &'static str,
+    kind: &'static str,
+    allocation: &'a str,
+    generation: u64,
+    attempt: u32,
+}
+
+impl<'a> OutcomeCommand<'a> {
+    fn of(intent: &'a Intent) -> Self {
+        OutcomeCommand {
+            v: 1,
+            command: "outcome",
+            kind: intent.kind.as_str(),
             allocation: &intent.allocation.0,
             generation: intent.generation.0,
             attempt: intent.attempt,
@@ -211,6 +233,7 @@ fn present<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Option<S
 #[serde(rename_all = "lowercase")]
 enum LookupWord {
     Nothing,
+    Gone,
     Server,
     Several,
 }
@@ -275,6 +298,7 @@ fn read_lookup(body: &[u8]) -> Option<Lookup> {
     }
     match (answer.lookup, answer.reference, answer.status, answer.ends_on) {
         (LookupWord::Nothing, None, None, None) => Some(Lookup::Nothing),
+        (LookupWord::Gone, None, None, None) => Some(Lookup::Gone),
         (LookupWord::Server, Some(reference), Some(status), Some(ends_on))
             if is_reference(&reference) && ends_on.as_deref().is_none_or(is_day) =>
         {
@@ -313,6 +337,12 @@ fn is_day(text: &str) -> bool {
     };
     let month = usize::try_from(month).unwrap_or(0);
     (1..=12).contains(&month) && (1..=http_date::days_in(year, month)).contains(&day)
+}
+
+/// The two refusals that say what became of a command: the provider turned it down, or it never left and never will. Any
+/// other is of the question itself, which leaves the command as unknown as it was.
+fn is_outcome(why: &str) -> bool {
+    matches!(why, "never-sent" | "provider-refused")
 }
 
 /// A refusal's reason in the door's words (`Refusal` in `lib/ops/command.ts`): lowercase words joined by hyphens. Rust

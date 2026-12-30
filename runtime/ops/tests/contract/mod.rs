@@ -22,6 +22,9 @@ pub trait Bench {
     fn pass(&mut self, ms: u64);
     /// The journal's clock now.
     fn now(&mut self) -> At<OnJournal>;
+    /// The provider took the command under `reference`: whoever sent it writes so on its receipt, which a journal that
+    /// keeps receipts settles by.
+    fn taken(&mut self, ticket: Ticket, reference: &ProviderRef);
 }
 
 /// Runs every rule below on the bench the expression builds, one test each.
@@ -35,7 +38,6 @@ macro_rules! journal_contract {
             never_reserves_an_attempt_after_an_accepted_one,
             never_orders_again_under_a_later_generation,
             settles_once_and_only_with_the_current_claim,
-            refuses_an_accepted_order_without_the_providers_id,
             fences_a_holder_whose_lease_ended,
             reads_a_reclaimed_intent_as_unknown_until_a_lookup_settles_it,
             refuses_a_lease_outside_one_second_to_fifteen_minutes,
@@ -79,8 +81,20 @@ fn reserved<B: Bench>(bench: &mut B, kind: CommandKind, attempt: u32) -> Ticket 
     }
 }
 
-fn ordered() -> Settle {
-    Settle::Accepted(Some(ProviderRef("ovh-order-1".into())))
+/// The provider's id for the bench's server: no other allocation is ordered under it.
+fn order<B: Bench>(bench: &B) -> ProviderRef {
+    ProviderRef(format!("order-{}", bench.server().0))
+}
+
+fn ordered<B: Bench>(bench: &B) -> Settle {
+    Settle::Accepted(order(bench))
+}
+
+/// The order was taken, and settled so.
+fn accepted<B: Bench>(bench: &mut B, ticket: Ticket) -> Result<bool, JournalFault> {
+    let reference = order(bench);
+    bench.taken(ticket, &reference);
+    bench.journal().settle(ticket, Settle::Accepted(reference))
 }
 
 /// Retires the generation the bench's server was held under; the one it is held under now.
@@ -120,7 +134,7 @@ pub fn holds_one_command_in_flight_per_server<B: Bench>(mut bench: B) {
 
 pub fn never_reserves_an_attempt_after_an_accepted_one<B: Bench>(mut bench: B) {
     let ticket = reserved(&mut bench, CommandKind::Create, 1);
-    assert_eq!(bench.journal().settle(ticket, ordered()), Ok(true));
+    assert_eq!(accepted(&mut bench, ticket), Ok(true));
     let next = intent(&bench, CommandKind::Create, 2);
     assert_eq!(
         bench.journal().reserve(&next, &holder("ops-a"), LEASE),
@@ -130,7 +144,7 @@ pub fn never_reserves_an_attempt_after_an_accepted_one<B: Bench>(mut bench: B) {
 
 pub fn never_orders_again_under_a_later_generation<B: Bench>(mut bench: B) {
     let ticket = reserved(&mut bench, CommandKind::Create, 1);
-    assert_eq!(bench.journal().settle(ticket, ordered()), Ok(true));
+    assert_eq!(accepted(&mut bench, ticket), Ok(true));
     let generation = retired(&mut bench);
     let later = Intent {
         generation,
@@ -151,15 +165,8 @@ pub fn settles_once_and_only_with_the_current_claim<B: Bench>(mut bench: B) {
     let forged = Ticket { claim: 2, ..ticket };
     assert_eq!(bench.journal().settle(forged, Settle::Refused), Ok(false));
     assert_eq!(bench.journal().settle(ticket, Settle::Refused), Ok(true));
-    assert_eq!(bench.journal().settle(ticket, ordered()), Ok(false));
-}
-
-pub fn refuses_an_accepted_order_without_the_providers_id<B: Bench>(mut bench: B) {
-    let ticket = reserved(&mut bench, CommandKind::Create, 1);
-    assert!(matches!(
-        bench.journal().settle(ticket, Settle::Accepted(None)),
-        Err(JournalFault::Refused(_))
-    ));
+    let order = ordered(&bench);
+    assert_eq!(bench.journal().settle(ticket, order), Ok(false));
 }
 
 pub fn fences_a_holder_whose_lease_ended<B: Bench>(mut bench: B) {
@@ -169,10 +176,12 @@ pub fn fences_a_holder_whose_lease_ended<B: Bench>(mut bench: B) {
         Ok(None)
     );
     bench.pass(LEASE);
-    assert_eq!(bench.journal().settle(ticket, ordered()), Ok(false));
+    let order = ordered(&bench);
+    assert_eq!(bench.journal().settle(ticket, order), Ok(false));
     let taken = bench.journal().reclaim(ticket.intent_id, &holder("ops-b"), LEASE);
     assert_eq!(taken, Ok(Some(Ticket { claim: 2, ..ticket })));
-    assert_eq!(bench.journal().settle(ticket, ordered()), Ok(false));
+    let order = ordered(&bench);
+    assert_eq!(bench.journal().settle(ticket, order), Ok(false));
 }
 
 pub fn reads_a_reclaimed_intent_as_unknown_until_a_lookup_settles_it<B: Bench>(mut bench: B) {
@@ -181,7 +190,7 @@ pub fn reads_a_reclaimed_intent_as_unknown_until_a_lookup_settles_it<B: Bench>(m
     let taken = bench.journal().reclaim(ticket.intent_id, &holder("ops-b"), LEASE);
     assert_eq!(last(&mut bench).map(|p| p.last), Some(Outcome::Unknown));
     let taken = taken.ok().flatten().unwrap_or(ticket);
-    assert_eq!(bench.journal().settle(taken, ordered()), Ok(true));
+    assert_eq!(accepted(&mut bench, taken), Ok(true));
 }
 
 pub fn refuses_a_lease_outside_one_second_to_fifteen_minutes<B: Bench>(mut bench: B) {
@@ -232,15 +241,16 @@ pub fn refuses_a_provider_id_of_no_characters_or_more_than_200<B: Bench>(mut ben
     for reference in [String::new(), "x".repeat(201)] {
         let answer = bench
             .journal()
-            .settle(ticket, Settle::Accepted(Some(ProviderRef(reference.clone()))));
+            .settle(ticket, Settle::Accepted(ProviderRef(reference.clone())));
         assert!(
             matches!(answer, Err(JournalFault::Refused(_))),
             "{}: {answer:?}",
             reference.len()
         );
     }
-    let longest = Settle::Accepted(Some(ProviderRef("ط".repeat(200))));
-    assert_eq!(bench.journal().settle(ticket, longest), Ok(true));
+    let longest = ProviderRef(format!("{:ط<200}", bench.server().0));
+    bench.taken(ticket, &longest);
+    assert_eq!(bench.journal().settle(ticket, Settle::Accepted(longest)), Ok(true));
 }
 
 pub fn dates_an_open_attempt_by_its_reservation<B: Bench>(mut bench: B) {

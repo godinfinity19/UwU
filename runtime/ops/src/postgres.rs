@@ -47,6 +47,7 @@ use crate::journal::{
     Judged, Mover, Rebuild, Rebuilds, Reports, Reservation, Settle, Snapshot, Ticket, Unanswered,
 };
 use crate::password::JournalPassword;
+use crate::plan::ReviewReason;
 use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent};
 
 /// The longest one call may take, its connection included when it makes one.
@@ -116,6 +117,7 @@ const DESIRES: &str = "select d.server_id::text, d.generation, d.desired
   where $1::text is null or d.server_id > $1::text::uuid
   order by d.server_id
   limit $2";
+const WAITS: &str = "select public.ops_desire_waits($1::text::uuid, $2, $3)";
 
 /// What the journal's own rules refuse, by the database's code: a caller's bug, never a race. Every other failure is
 /// the journal being unavailable: one of the two limits of `SESSION_LIMITS` reached (`LIMITS`), or an error kept by its
@@ -400,7 +402,7 @@ where
         let intent_id = signed(ticket.intent_id)?;
         let claim = signed(ticket.claim)?;
         let reference = match &outcome {
-            Settle::Accepted(Some(reference)) => Some(reference.0.as_str()),
+            Settle::Accepted(reference) => Some(reference.0.as_str()),
             _ => None,
         };
         let rows = self.call(
@@ -540,6 +542,23 @@ where
         let limit = signed(u64::try_from(limit).unwrap_or(u64::MAX))?;
         let rows = self.call(DESIRES, &[(&after, Type::TEXT), (&limit, Type::INT8)])?;
         rows.iter().map(desired_in).collect()
+    }
+
+    fn waits(&mut self, desired: &Desired, reason: Option<ReviewReason>) -> Result<bool, JournalFault> {
+        let seen = signed(desired.generation.0)?;
+        let word = reason.map(|reason| match reason.word() {
+            (word, Some(kind)) => format!("{word}_{}", kind.as_str()),
+            (word, None) => word.to_owned(),
+        });
+        let rows = self.call(
+            WAITS,
+            &[
+                (&desired.allocation.0, Type::TEXT),
+                (&seen, Type::INT8),
+                (&word, Type::TEXT),
+            ],
+        )?;
+        column(rows.first().ok_or(UNREADABLE)?, 0)
     }
 }
 

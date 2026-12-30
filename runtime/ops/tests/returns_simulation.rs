@@ -37,9 +37,10 @@ const MINUTE_MS: u64 = 60_000;
 const LEASE_MS: u64 = 120_000;
 const POLICY: Policy = Policy {
     max_attempts: 3,
+    max_orders: 2,
     first_wait_ms: MINUTE_MS,
     longest_wait_ms: 60 * MINUTE_MS,
-    order_shows_within_ms: 60 * MINUTE_MS,
+    shows_within_ms: 60 * MINUTE_MS,
 };
 const SKEWS_MS: [i64; 5] = [0, 2_000, -2_000, 900_000, -10_800_000];
 

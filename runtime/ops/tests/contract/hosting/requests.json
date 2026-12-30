@@ -53,17 +53,46 @@
       "signature": "UJDqRky0HzjpBBclMDGi8ob2j8Z5N3OiVVONZAcMnagspLlaBqkajOvXSWUaGGwEh7beEjyqriTyG4rf2H6CAQ"
     },
     {
-      "name": "outcome",
+      "name": "outcome-of-a-create",
       "timestamp": "1766300000000",
-      "body": "{\"v\":1,\"command\":\"outcome\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":2}",
+      "body": "{\"v\":1,\"command\":\"outcome\",\"kind\":\"create\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":1}",
       "command": {
         "v": 1,
         "command": "outcome",
+        "kind": "create",
+        "allocation": "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13",
+        "generation": 3,
+        "attempt": 1
+      },
+      "signature": "IRVxTTmdbtU2uDmGVwt7y94REor5AjbJb0jpBtNO9a0p4RCQrTNqbyJ6N6P6valE5YoC-fHq-M-v7DdhBIrmBw"
+    },
+    {
+      "name": "outcome-of-a-cancel",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"outcome\",\"kind\":\"cancel\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":1}",
+      "command": {
+        "v": 1,
+        "command": "outcome",
+        "kind": "cancel",
+        "allocation": "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13",
+        "generation": 3,
+        "attempt": 1
+      },
+      "signature": "0VHhXBYn4p7bWfGczKvFJD0qgPcfmn_wT977vTa-LZqqqdGUk8TNzIPEHksDmCYCAudos_AZv-7AyJlpPlUDCA"
+    },
+    {
+      "name": "outcome-of-a-reinstall",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"outcome\",\"kind\":\"reinstall\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":2}",
+      "command": {
+        "v": 1,
+        "command": "outcome",
+        "kind": "reinstall",
         "allocation": "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13",
         "generation": 3,
         "attempt": 2
       },
-      "signature": "YZyxcyCCLwabAlUUTlkhEWTe-Cjxp-36U4QIWHdn69e6pGpMSV4JNSO6iU80jyhnA29_cuzArKpXNoojyBL5Bg"
+      "signature": "jYNPyALN1OW9fj1fFHMxV8SkeoflScBKK5LuAxGCIf-TRgVDB1p67YZPNJzhFjNiMYkkZ1SGCRYDdqWvDdanBA"
     }
   ],
   "refused": [
@@ -152,17 +181,31 @@
       "why": "command"
     },
     {
+      "name": "outcome-without-kind",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"outcome\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":2}",
+      "signature": "YZyxcyCCLwabAlUUTlkhEWTe-Cjxp-36U4QIWHdn69e6pGpMSV4JNSO6iU80jyhnA29_cuzArKpXNoojyBL5Bg",
+      "why": "command"
+    },
+    {
+      "name": "outcome-of-a-lookup",
+      "timestamp": "1766300000000",
+      "body": "{\"v\":1,\"command\":\"outcome\",\"kind\":\"lookup\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":2}",
+      "signature": "KxrpeHs550XvbxjDfyLliMbzP-Gy9345_o6m0Gbt_mDOKjIo_O_o3cm8h62pbCdZ6v_cfT3f7_SESTh_mx2cBg",
+      "why": "command"
+    },
+    {
       "name": "outcome-without-attempt",
       "timestamp": "1766300000000",
-      "body": "{\"v\":1,\"command\":\"outcome\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3}",
-      "signature": "XrqP0vBvEQLLSYf5svk1THPJ0doPZYEojV-lkLrUzrPCRXjNEVosuz6aPbYbjmQDrAraIfIT9njCucr4c4JJDQ",
+      "body": "{\"v\":1,\"command\":\"outcome\",\"kind\":\"reinstall\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3}",
+      "signature": "-_ruatSnhE_8SxcOsNNQOzyTXRNg62Rbh6ISgU0TfH8ajO0aY0WOLuLixBseFvHkhR10REqBjsUi8aOOWmMIDw",
       "why": "command"
     },
     {
       "name": "outcome-that-names-a-server",
       "timestamp": "1766300000000",
-      "body": "{\"v\":1,\"command\":\"outcome\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":2,\"reference\":\"9002\"}",
-      "signature": "Qe9dxCp2mx4XfEdfQU89g-eiVQL_i6g5XVnS3ljGJ3rwzwKwe1i8yGUkca3npc5RrQL2-k69XBWMr8CAUfZAAw",
+      "body": "{\"v\":1,\"command\":\"outcome\",\"kind\":\"reinstall\",\"allocation\":\"6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13\",\"generation\":3,\"attempt\":2,\"reference\":\"9002\"}",
+      "signature": "iq3xvY7CaZpaeLE5cX46EfXrdicCD7Swmcxd7sjnU1VS9oI2rzhkozfT8jpviDwsKI7ceVYCzU30jAUpUgmTCQ",
       "why": "command"
     },
     {

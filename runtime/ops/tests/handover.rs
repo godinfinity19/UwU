@@ -290,7 +290,12 @@ fn waits_for_its_own_command_in_flight_and_seals_once_it_settles() {
         Conducted::Asked(drained_event(0, Export::Waived), AuthorityMoved::Unsettled)
     );
     assert_eq!(handover.authority().stage, Stage::Draining);
-    assert_eq!(handover.journal.settle(ticket, Settle::Accepted(None)), Ok(true));
+    assert_eq!(
+        handover
+            .journal
+            .settle(ticket, Settle::Accepted(ProviderRef("9002".into()))),
+        Ok(true)
+    );
     let Conducted::Asked(_, AuthorityMoved::Moved(after)) = handover.conduct() else {
         panic!("the seal did not move once the command settled");
     };
@@ -645,8 +650,7 @@ impl Simulation {
         let open = &self.open[index];
         let outcome = match self.rng.below(3) {
             0 if !open.unknown => Settle::Unknown,
-            1 if open.kind == CommandKind::Create => Settle::Accepted(Some(ProviderRef("order-sim".into()))),
-            1 => Settle::Accepted(None),
+            1 => Settle::Accepted(ProviderRef("order-sim".into())),
             _ => Settle::Refused,
         };
         let unknown = outcome == Settle::Unknown;

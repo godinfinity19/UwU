@@ -35,12 +35,14 @@ use crate::runner::{BadPace, Pace, Runner};
 pub use log::Log;
 pub use settings::{read_command_key, Config, ConfigRefused, ReleaseConfig};
 
-/// Five refusals at most, a minute doubling to an hour between them, and an hour for an accepted order to show.
+/// Five refusals at most, a minute doubling to an hour between them, an order sent twice at most, and an hour for the
+/// provider to show what a command did.
 const POLICY: Policy = Policy {
     max_attempts: 5,
+    max_orders: 2,
     first_wait_ms: 60_000,
     longest_wait_ms: 3_600_000,
-    order_shows_within_ms: 3_600_000,
+    shows_within_ms: 3_600_000,
 };
 /// Fifty steps a minute: at most 100 requests to the door in any minute, measured, and 102 with the step under way as
 /// one begins, under the 120 it takes from one address (`contract/hosting/limits.json`, `W-232`). About 750 allocations

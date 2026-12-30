@@ -11,9 +11,10 @@ const NOW_MS: u64 = 1_797_750_000_000;
 const NOW: At<OnController> = At::from_ms(NOW_MS);
 const POLICY: Policy = Policy {
     max_attempts: 3,
+    max_orders: 2,
     first_wait_ms: 60_000,
     longest_wait_ms: 3_600_000,
-    order_shows_within_ms: 6 * 3_600_000,
+    shows_within_ms: 6 * 3_600_000,
 };
 
 fn at(ms: u64) -> At<OnController> {
@@ -80,7 +81,7 @@ fn running_without_a_server(pending: &[Pending<OnController>]) -> Decision {
 
 #[test]
 fn starts_the_attempts_again_under_a_new_authority() {
-    let spent = earlier(CommandKind::Create, POLICY.max_attempts, Outcome::Refused);
+    let spent = earlier(CommandKind::Create, POLICY.max_orders, Outcome::Refused);
     assert_eq!(
         running_without_a_server(&[spent]),
         Decision::Send(intent(CommandKind::Create, 1))
@@ -110,7 +111,7 @@ fn never_retries_an_answer_an_earlier_authority_lost() {
 #[test]
 fn hands_an_order_that_never_shows_to_a_person() {
     let ordered = Pending {
-        last_at: at(NOW_MS - POLICY.order_shows_within_ms),
+        last_at: at(NOW_MS - POLICY.shows_within_ms),
         ..pending(CommandKind::Create, 1, Outcome::Accepted)
     };
     assert_eq!(
@@ -119,17 +120,107 @@ fn hands_an_order_that_never_shows_to_a_person() {
     );
 }
 
+/// The provider took the cancellation and names no day yet: it is never sent again, and the server that may run on is a
+/// person's to look at once the provider had its time.
 #[test]
-fn never_ends_a_server_twice() {
-    let decision = plan(
-        &desired(DesiredState::Ended),
-        Generation(4),
-        Observed::Server(ServerStatus::Stopped),
-        &[earlier(CommandKind::Cancel, 1, Outcome::Accepted)],
-        &POLICY,
-        NOW,
+fn never_ends_a_server_twice_and_hands_one_that_shows_no_end_to_a_person() {
+    let ended = |cancelled_at_ms: u64| {
+        plan(
+            &desired(DesiredState::Ended),
+            Generation(4),
+            Observed::Server(ServerStatus::Stopped),
+            &[Pending {
+                last_at: at(cancelled_at_ms),
+                ..earlier(CommandKind::Cancel, 1, Outcome::Accepted)
+            }],
+            &POLICY,
+            NOW,
+        )
+    };
+    assert_eq!(
+        ended(NOW_MS - 1_000),
+        Decision::WaitUntil {
+            at: at(NOW_MS + POLICY.first_wait_ms)
+        }
     );
-    assert_eq!(decision, Decision::Converged);
+    assert_eq!(
+        ended(NOW_MS - POLICY.shows_within_ms),
+        Decision::NeedsReview(ReviewReason::EndNotSeen)
+    );
+}
+
+/// A server that waits on the account, or never came up, is paid for like any other.
+#[test]
+fn ends_a_server_that_never_came_up() {
+    for status in [
+        ServerStatus::NeedsAction,
+        ServerStatus::Failed,
+        ServerStatus::Provisioning,
+    ] {
+        let decision = plan(
+            &desired(DesiredState::Ended),
+            Generation(4),
+            Observed::Server(status),
+            &[pending(CommandKind::Create, 1, Outcome::Accepted)],
+            &POLICY,
+            NOW,
+        );
+        assert_eq!(decision, Decision::Send(intent(CommandKind::Cancel, 1)), "{status:?}");
+    }
+}
+
+#[test]
+fn tries_a_refused_cancellation_again_after_the_doubling_wait() {
+    let refused = |attempts: u32| {
+        plan(
+            &desired(DesiredState::Ended),
+            Generation(4),
+            Observed::Server(ServerStatus::Running),
+            &[pending(CommandKind::Cancel, attempts, Outcome::Refused)],
+            &POLICY,
+            NOW,
+        )
+    };
+    for (attempts, waits) in [(1, 1), (2, 2)] {
+        assert_eq!(
+            refused(attempts),
+            Decision::WaitUntil {
+                at: at(NOW_MS - 1_000 + waits * POLICY.first_wait_ms)
+            }
+        );
+    }
+    assert_eq!(
+        refused(POLICY.max_attempts),
+        Decision::NeedsReview(ReviewReason::AttemptsSpent(CommandKind::Cancel))
+    );
+}
+
+/// The provider says that the server it ordered is not there: whoever pays for one is asked before another is bought.
+#[test]
+fn never_orders_another_for_a_server_that_is_gone() {
+    let gone = |ordered_at_ms: u64| {
+        plan(
+            &desired(DesiredState::Running),
+            Generation(4),
+            Observed::Gone,
+            &[Pending {
+                last_at: at(ordered_at_ms),
+                ..pending(CommandKind::Create, 1, Outcome::Accepted)
+            }],
+            &POLICY,
+            NOW,
+        )
+    };
+    assert_eq!(
+        gone(NOW_MS - 1_000),
+        Decision::WaitUntil {
+            at: at(NOW_MS + POLICY.first_wait_ms)
+        }
+    );
+    assert_eq!(
+        gone(NOW_MS - POLICY.shows_within_ms),
+        Decision::NeedsReview(ReviewReason::OrderNotSeen)
+    );
 }
 
 /// A server whose provider names the day it ends: cancelled, by this controller or by anyone, it runs on until then.
@@ -256,7 +347,7 @@ fn tries_a_refused_order_again_later_and_stops_after_the_allowed_attempts() {
         Generation(4),
         Observed::NoServer,
         &[Pending {
-            last_at: at(NOW_MS - 10 * POLICY.first_wait_ms),
+            last_at: at(NOW_MS - POLICY.shows_within_ms),
             ..pending(CommandKind::Create, 1, Outcome::Refused)
         }],
         &POLICY,
@@ -266,14 +357,14 @@ fn tries_a_refused_order_again_later_and_stops_after_the_allowed_attempts() {
         &desired(DesiredState::Running),
         Generation(4),
         Observed::NoServer,
-        &[pending(CommandKind::Create, POLICY.max_attempts, Outcome::Refused)],
+        &[pending(CommandKind::Create, POLICY.max_orders, Outcome::Refused)],
         &POLICY,
         NOW,
     );
     assert_eq!(
         again,
         Decision::WaitUntil {
-            at: at(NOW_MS - 1_000 + POLICY.first_wait_ms)
+            at: at(NOW_MS - 1_000 + POLICY.shows_within_ms)
         }
     );
     assert_eq!(wait_over, Decision::Send(intent(CommandKind::Create, 2)));
@@ -336,30 +427,53 @@ fn waits_for_a_server_the_provider_cannot_describe_yet() {
     );
 }
 
+/// Where an ended allocation stands whose order was taken at `ordered_at_ms`, with the commands `after` it.
+fn ended_after_its_order(observed: Observed, ordered_at_ms: u64, after: &[Pending<OnController>]) -> Decision {
+    let ordered = Pending {
+        last_at: at(ordered_at_ms),
+        ..earlier(CommandKind::Create, 1, Outcome::Accepted)
+    };
+    let pending: Vec<_> = std::iter::once(ordered).chain(after.iter().cloned()).collect();
+    plan(
+        &desired(DesiredState::Ended),
+        Generation(4),
+        observed,
+        &pending,
+        &POLICY,
+        NOW,
+    )
+}
+
 #[test]
 fn keeps_an_ended_allocation_open_while_its_order_may_still_show() {
-    let ended_without_a_server = |ordered_at_ms: u64| {
-        plan(
-            &desired(DesiredState::Ended),
-            Generation(4),
-            Observed::NoServer,
-            &[Pending {
-                last_at: at(ordered_at_ms),
-                ..earlier(CommandKind::Create, 1, Outcome::Accepted)
-            }],
-            &POLICY,
-            NOW,
-        )
-    };
+    for observed in [Observed::NoServer, Observed::Gone] {
+        assert_eq!(
+            ended_after_its_order(observed, NOW_MS - 1_000, &[]),
+            Decision::WaitUntil {
+                at: at(NOW_MS + POLICY.first_wait_ms)
+            },
+            "{observed:?}"
+        );
+    }
+}
+
+/// A name nobody answers to is no proof that the server is gone; the provider's word on its own id is.
+#[test]
+fn closes_an_ended_allocation_that_was_ordered_only_once_the_provider_says_its_server_is_gone() {
+    let shown = NOW_MS - POLICY.shows_within_ms;
     assert_eq!(
-        ended_without_a_server(NOW_MS - 1_000),
-        Decision::WaitUntil {
-            at: at(NOW_MS + POLICY.first_wait_ms)
-        }
+        ended_after_its_order(Observed::NoServer, shown, &[]),
+        Decision::NeedsReview(ReviewReason::OrderNotSeen)
+    );
+    assert_eq!(ended_after_its_order(Observed::Gone, shown, &[]), Decision::Converged);
+    let cancelled = [pending(CommandKind::Cancel, 1, Outcome::Accepted)];
+    assert_eq!(
+        ended_after_its_order(Observed::Gone, NOW_MS - 1_000, &cancelled),
+        Decision::Converged
     );
     assert_eq!(
-        ended_without_a_server(NOW_MS - POLICY.order_shows_within_ms),
-        Decision::Converged
+        ended_after_its_order(Observed::NoServer, shown, &cancelled),
+        Decision::NeedsReview(ReviewReason::OrderNotSeen)
     );
 }
 
@@ -383,6 +497,7 @@ fn hands_an_ended_allocation_whose_order_was_lost_to_a_person() {
 fn stops_at_the_journals_last_attempt_whatever_the_policy_allows() {
     let generous = Policy {
         max_attempts: 50,
+        max_orders: 50,
         ..POLICY
     };
     let twentieth = Pending {

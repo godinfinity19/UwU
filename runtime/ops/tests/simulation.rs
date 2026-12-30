@@ -37,12 +37,14 @@ const SETTLE_MS: u64 = 180_000;
 const RUNS_ON_MS: u64 = 30 * 24 * 3_600_000;
 const POLICY: Policy = Policy {
     max_attempts: 3,
+    max_orders: 2,
     first_wait_ms: 60_000,
     longest_wait_ms: 3_600_000,
-    order_shows_within_ms: 3_600_000,
+    shows_within_ms: 3_600_000,
 };
 const CHAOS: Faults = Faults {
     lost_before: 40,
+    silent: 100,
     lost_after: 40,
     refused: 80,
     unreachable: 50,
@@ -366,7 +368,12 @@ fn assert_where_it_should_be(world: &mut World, seed: u64, seen: &mut Seen) {
             seen.converged += 1;
             continue;
         }
-        let last = world.step(0, a, seen);
+        let mut last = world.step(0, a, seen);
+        if matches!(last, Step::Occupied { .. }) {
+            // another controller asked about a command nobody can speak for, and holds it until its lease ends
+            world.clock.advance(*uwu_ops::LEASE_MS.end());
+            last = world.step(0, a, seen);
+        }
         let live = world.provider.borrow().live(&allocation(a));
         let unending = world.provider.borrow().unending(&allocation(a));
         match (&last, world.desired[a].state) {

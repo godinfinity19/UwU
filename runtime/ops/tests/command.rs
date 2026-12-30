@@ -78,11 +78,11 @@ fn intent_of(case: &Value) -> Intent {
     Intent {
         allocation: AllocationId(text(command, "allocation")),
         generation: Generation(number(command, "generation")),
-        kind: match text(command, "command").as_str() {
+        // what became of a command is asked with that command's own intent, its kind beside the word
+        kind: match command["kind"].as_str().unwrap_or(&text(command, "command")) {
             "create" => CommandKind::Create,
             "cancel" => CommandKind::Cancel,
-            // what became of a reinstall is asked with the reinstall's own intent
-            "reinstall" | "outcome" => CommandKind::Reinstall,
+            "reinstall" => CommandKind::Reinstall,
             other => panic!("not an order: {other}"),
         },
         attempt: u32::try_from(number(command, "attempt")).unwrap_or_else(|error| panic!("attempt: {error}")),
@@ -111,9 +111,9 @@ fn lookup_at(origin: &str) -> Result<Lookup, Unreachable> {
     provider_at(origin, &case).lookup(&AllocationId(text(&case["command"], "allocation")))
 }
 
-/// What the door at `origin` says became of a reinstall.
+/// What the door at `origin` says became of an order.
 fn outcome_at(origin: &str) -> Result<Answer, Unreachable> {
-    let case = request("outcome");
+    let case = request("outcome-of-a-create");
     provider_at(origin, &case).outcome(&intent_of(&case))
 }
 
@@ -133,7 +133,7 @@ fn lookup_answered(status: u16, body: &str) -> Result<Lookup, Unreachable> {
     found
 }
 
-/// What became of a reinstall, when the door answers with `status` and `body`.
+/// What became of an order, when the door answers with `status` and `body`.
 fn outcome_answered(status: u16, body: &str) -> Result<Answer, Unreachable> {
     let door = door(vec![Reply::Answer(status, body.to_owned())]);
     let answer = outcome_at(&door.origin());
@@ -198,7 +198,7 @@ fn every_order_answer_the_door_gives_is_read() {
     for (name, body) in answers("order", "valid") {
         let expected = match name.as_str() {
             "accepted" => accepted("9002"),
-            "refused" | "refused-never-sent" => Answer::Refused,
+            "refused" | "refused-never-sent" | "refused-provider-refused" => Answer::Refused,
             // the door may have ordered: what happened is a correlated lookup's or a person's to say
             "unknown" => Answer::Lost,
             other => panic!("an order answer this test does not know: {other}"),
@@ -215,27 +215,29 @@ fn an_order_answer_the_door_never_gives_is_lost() {
 }
 
 #[test]
-fn what_became_of_a_reinstall_is_asked_with_the_fixture_signed() {
-    let case = request("outcome");
-    let door = door(vec![Reply::Answer(
-        200,
-        r#"{"v":1,"answer":"accepted","reference":"9002"}"#.to_owned(),
-    )]);
-    let mut provider = provider_at(&door.origin(), &case);
+fn what_became_of_each_command_is_asked_with_the_fixture_signed() {
+    for name in ["outcome-of-a-create", "outcome-of-a-cancel", "outcome-of-a-reinstall"] {
+        let case = request(name);
+        let door = door(vec![Reply::Answer(
+            200,
+            r#"{"v":1,"answer":"accepted","reference":"9002"}"#.to_owned(),
+        )]);
+        let mut provider = provider_at(&door.origin(), &case);
 
-    let answer = provider.outcome(&intent_of(&case));
+        let answer = provider.outcome(&intent_of(&case));
 
-    assert_sent(&door.finish(), &case);
-    assert_eq!(answer, Ok(accepted("9002")));
+        assert_sent(&door.finish(), &case);
+        assert_eq!(answer, Ok(accepted("9002")), "{name}");
+    }
 }
 
 #[test]
-fn a_reinstall_is_settled_as_refused_only_when_the_door_says_it_never_sent_it() {
+fn a_command_is_settled_as_refused_only_when_it_never_left_or_the_provider_refused_it() {
     for (name, body) in answers("order", "valid") {
         let expected = match name.as_str() {
             "accepted" => Ok(accepted("9002")),
-            "refused-never-sent" => Ok(Answer::Refused),
-            // a reason that is not about whether the reinstall was sent says nothing of what became of it
+            "refused-never-sent" | "refused-provider-refused" => Ok(Answer::Refused),
+            // a reason that is about neither says nothing of what became of the command
             "refused" => Err(Unreachable),
             "unknown" => Ok(Answer::Lost),
             other => panic!("an order answer this test does not know: {other}"),
@@ -248,7 +250,7 @@ fn a_reinstall_is_settled_as_refused_only_when_the_door_says_it_never_sent_it() 
 }
 
 #[test]
-fn an_ask_about_a_reinstall_that_was_not_answered_settles_nothing() {
+fn an_ask_that_was_not_answered_settles_nothing() {
     let never_sent = r#"{"v":1,"answer":"refused","why":"never-sent"}"#;
     for status in [201, 301, 307, 400, 401, 404, 429, 500, 502, 503] {
         assert_eq!(outcome_answered(status, never_sent), Err(Unreachable), "{status}");
@@ -284,6 +286,7 @@ fn every_lookup_answer_the_door_gives_is_read_in_each_status_and_with_the_day_it
         };
         let expected = match name.as_str() {
             "nothing" => Lookup::Nothing,
+            "gone" => Lookup::Gone,
             "several" => Lookup::Several,
             "server-provisioning" => server(ServerStatus::Provisioning, false),
             "server-running" => server(ServerStatus::Running, false),

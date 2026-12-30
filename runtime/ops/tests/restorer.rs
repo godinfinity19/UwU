@@ -18,9 +18,10 @@ const MINUTE: u64 = 60_000;
 const ALWAYS: u32 = 1_000;
 const POLICY: Policy = Policy {
     max_attempts: 2,
+    max_orders: 2,
     first_wait_ms: MINUTE,
     longest_wait_ms: 60 * MINUTE,
-    order_shows_within_ms: 60 * MINUTE,
+    shows_within_ms: 60 * MINUTE,
 };
 const PAGE: usize = 100;
 const STEPS: usize = 5;

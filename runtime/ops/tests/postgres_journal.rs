@@ -42,7 +42,8 @@ use tokio_postgres::{NoTls, Socket};
 use uwu_ops::{
     apply, AllocationId, At, Authorities, AuthorityMoved, CommandKind, DesireWritten, DesiredState, Desires, Event,
     Export, Fact, Generation, Holder, HostSeen, Intent, Journal, JournalFault, JournalPassword, Offered, OnJournal,
-    PostgresJournal, Rebuilds, Refusal, ReleaseEnded, ReportWritten, Reservation, Unanswered,
+    PostgresJournal, ProviderRef, Rebuilds, Refusal, ReleaseEnded, ReportWritten, Reservation, Settle, Ticket,
+    Unanswered,
 };
 
 /// A root certificate whose key was thrown away when it was made (2026-12-21): it parses, and signs nothing.
@@ -161,6 +162,10 @@ where
             .unwrap_or_else(|| panic!("no clock"));
         At::from_ms(u64::try_from(now).unwrap_or(0))
     }
+
+    fn taken(&mut self, ticket: Ticket, reference: &ProviderRef) {
+        self.admin.taken(ticket.intent_id, reference);
+    }
 }
 
 impl<T> Persons for PostgresJournal<T>
@@ -196,6 +201,36 @@ where
 }
 
 journal_contract!(postgres());
+
+/// A command's receipt is written by whoever sent it, and a controller's word stands only beside it (migration 0061).
+#[test]
+fn settles_only_as_the_commands_receipt_says() {
+    let mut pg = postgres();
+    let wanted = Intent {
+        allocation: pg.server(),
+        generation: Generation(1),
+        kind: CommandKind::Create,
+        attempt: 1,
+    };
+    let Ok(Reservation::Reserved(ticket)) = pg.journal().reserve(&wanted, &Holder("ops-a".into()), LEASE) else {
+        panic!("not reserved");
+    };
+    let reference = ProviderRef(format!("order-{}", wanted.allocation.0));
+    let refused = |answer: Result<bool, JournalFault>| matches!(answer, Err(JournalFault::Refused(_)));
+
+    let before_it_was_sent = pg.journal().settle(ticket, Settle::Accepted(reference.clone()));
+    pg.taken(ticket, &reference);
+    let under_another = pg
+        .journal()
+        .settle(ticket, Settle::Accepted(ProviderRef("another".into())));
+    let as_refused = pg.journal().settle(ticket, Settle::Refused);
+    let as_it_says = pg.journal().settle(ticket, Settle::Accepted(reference));
+
+    assert!(refused(before_it_was_sent), "accepted before it was sent");
+    assert!(refused(under_another), "accepted under another reference");
+    assert!(refused(as_refused), "refused though it was taken");
+    assert_eq!(as_it_says, Ok(true));
+}
 
 /// The work list on Postgres: Rust Ops lists it as `uwu_ops`, and a desired state is written through `ops_desire` as the
 /// tables' owner, the door's one caller until the product's writer comes (W-236). Rust Ops moves who holds a server on
@@ -236,11 +271,7 @@ impl DesiresBench for PgServers {
             DesiredState::Running => "running",
             DesiredState::Ended => "ended",
         };
-        let verdict = self.admin.text(
-            "select public.ops_desire(s.id, s.org_id, $2, $3) from public.managed_servers s where s.id = $1::text::uuid",
-            &[&allocation.0, &seen, &word],
-        );
-        match verdict.as_str() {
+        match self.admin.wants(allocation, seen, word).as_str() {
             "written" => DesireWritten::Written,
             "stale" => DesireWritten::Stale,
             "unadopted" => DesireWritten::Unadopted,
@@ -296,6 +327,10 @@ impl AuthoritiesBench for PgServers {
             "enrolled" => HostSeen::LetIn,
             other => panic!("the host of {allocation:?} was answered {other}"),
         }
+    }
+
+    fn taken(&mut self, ticket: Ticket, reference: &ProviderRef) {
+        self.admin.taken(ticket.intent_id, reference);
     }
 }
 

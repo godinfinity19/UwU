@@ -15,6 +15,10 @@
         "body": "{\"v\":1,\"answer\":\"refused\",\"why\":\"never-sent\"}"
       },
       {
+        "name": "refused-provider-refused",
+        "body": "{\"v\":1,\"answer\":\"refused\",\"why\":\"provider-refused\"}"
+      },
+      {
         "name": "unknown",
         "body": "{\"v\":1,\"answer\":\"unknown\"}"
       }
@@ -125,6 +129,10 @@
         "body": "{\"v\":1,\"lookup\":\"nothing\"}"
       },
       {
+        "name": "gone",
+        "body": "{\"v\":1,\"lookup\":\"gone\"}"
+      },
+      {
         "name": "server-provisioning",
         "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"provisioning\",\"endsOn\":null}"
       },
@@ -166,6 +174,14 @@
       }
     ],
     "refused": [
+      {
+        "name": "gone-with-a-reference",
+        "body": "{\"v\":1,\"lookup\":\"gone\",\"reference\":\"9002\"}"
+      },
+      {
+        "name": "gone-with-the-day-it-ended",
+        "body": "{\"v\":1,\"lookup\":\"gone\",\"endsOn\":\"2027-01-31\"}"
+      },
       {
         "name": "server-without-status",
         "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"endsOn\":null}"

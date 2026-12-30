@@ -22,8 +22,8 @@ use uwu_ops::{
     AllocationId, Answer, At, Authorities, Authority, AuthorityMoved, CommandKind, Config, DatabaseCode, Desired,
     DesiredState, Desires, DoorClock, Event, Export, Fact, FakeProvider, Faults, Generation, Handover, Handovers,
     Holder, HostSeen, Intent, Journal, JournalFault, Log, Lookup, ManualClock, MemoryJournal, OnController, OnJournal,
-    Program, Provider, Rebuild, Rebuilds, ReleaseConfig, ReportWritten, Reservation, Settle, Skew, Snapshot, Stage,
-    Ticket, Unanswered, Unreachable,
+    Program, Provider, Rebuild, Rebuilds, ReleaseConfig, ReportWritten, Reservation, ReviewReason, Settle, Skew,
+    Snapshot, Stage, Ticket, Unanswered, Unreachable,
 };
 
 const START_MS: u64 = 1_797_825_579_000;
@@ -528,6 +528,10 @@ impl Journal for SharedJournal {
 impl Desires for SharedJournal {
     fn desires(&mut self, after: Option<&AllocationId>, limit: usize) -> Result<Vec<Desired>, JournalFault> {
         self.0.borrow_mut().desires(after, limit)
+    }
+
+    fn waits(&mut self, desired: &Desired, reason: Option<ReviewReason>) -> Result<bool, JournalFault> {
+        self.0.borrow_mut().waits(desired, reason)
     }
 }
 
@@ -1128,6 +1132,7 @@ const MINUTE_MS: u64 = 60_000;
 /// The provider's faults, as the runner's own chaos runs them (`tests/runner.rs`).
 const CHAOS: Faults = Faults {
     lost_before: 40,
+    silent: 100,
     lost_after: 40,
     refused: 80,
     unreachable: 50,

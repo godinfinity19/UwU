@@ -16,12 +16,12 @@ const START: u64 = 1_797_750_000_000;
 const MINUTE: u64 = 60_000;
 const POLICY: Policy = Policy {
     max_attempts: 3,
+    max_orders: 2,
     first_wait_ms: MINUTE,
     longest_wait_ms: 60 * MINUTE,
-    order_shows_within_ms: 60 * MINUTE,
+    shows_within_ms: 60 * MINUTE,
 };
 const NOTHING: &str = r#"{"v":1,"lookup":"nothing"}"#;
-const PROVISIONING: &str = r#"{"v":1,"lookup":"server","reference":"9004","status":"provisioning","endsOn":null}"#;
 const RUNNING: &str = r#"{"v":1,"lookup":"server","reference":"9004","status":"running","endsOn":null}"#;
 const ENDING: &str = r#"{"v":1,"lookup":"server","reference":"9004","status":"running","endsOn":"2027-01-31"}"#;
 const ACCEPTED: &str = r#"{"v":1,"answer":"accepted","reference":"9004"}"#;
@@ -140,16 +140,19 @@ fn a_server_is_ordered_through_the_door_once_and_then_seen_running() {
 }
 
 #[test]
-fn an_order_whose_answer_was_lost_is_settled_by_the_next_lookup_and_never_sent_again() {
+fn an_order_whose_answer_was_lost_is_settled_by_what_the_door_says_became_of_it_and_never_sent_again() {
     let mut replies = answers(&[NOTHING]);
     replies.push(Reply::HangUp);
-    replies.extend(answers(&[PROVISIONING, RUNNING]));
+    replies.extend(answers(&[ACCEPTED, RUNNING]));
     let door = door(replies);
     let mut rig = Rig::new(&door.origin());
 
-    let steps = [rig.step(), rig.step(), rig.step()];
+    let lost = rig.step();
+    // nobody asks about it before its own hold on it ends
+    rig.clock.advance(MINUTE);
+    let steps = [lost, rig.step(), rig.step()];
 
-    assert_eq!(commands(&door.finish()), ["lookup", "create 1", "lookup", "lookup"]);
+    assert_eq!(commands(&door.finish()), ["lookup", "create 1", "outcome 1", "lookup"]);
     assert_eq!(
         steps,
         [
@@ -171,31 +174,43 @@ fn an_order_turned_away_before_the_door_acted_is_sent_again_after_its_wait_as_th
     let door = door(replies);
     let mut rig = Rig::new(&door.origin());
 
-    let steps = [rig.step(), rig.step()];
+    let refused = rig.step();
+    // an order is not sent again before a server an earlier one made would have been seen
+    rig.clock.advance(POLICY.shows_within_ms);
+    let steps = [refused, rig.step()];
 
     assert_eq!(commands(&door.finish()), ["lookup", "create 1", "lookup", "create 2"]);
     assert_eq!(steps, [sent(1, Answer::Refused), sent(2, accepted())]);
 }
 
 #[test]
-fn a_cancel_whose_answer_was_lost_is_settled_once_the_door_names_the_day_its_server_ends() {
+fn a_cancel_whose_answer_was_lost_is_settled_by_what_the_door_says_became_of_it() {
     let mut replies = answers(&[NOTHING, ACCEPTED, RUNNING, RUNNING]);
     replies.push(Reply::HangUp);
-    replies.extend(answers(&[ENDING, ENDING]));
+    replies.extend(answers(&[ACCEPTED, ENDING]));
     let door = door(replies);
     let mut rig = Rig::new(&door.origin());
 
-    let steps = [
-        rig.step(),
-        rig.step(),
-        rig.step_toward(DesiredState::Ended),
+    let sent_and_lost = [rig.step(), rig.step(), rig.step_toward(DesiredState::Ended)];
+    // nobody asks about it before its own hold on it ends
+    rig.clock.advance(MINUTE);
+    let settled = [
         rig.step_toward(DesiredState::Ended),
         rig.step_toward(DesiredState::Ended),
     ];
+    let steps = [&sent_and_lost[..], &settled[..]].concat();
 
     assert_eq!(
         commands(&door.finish()),
-        ["lookup", "create 1", "lookup", "lookup", "cancel 1", "lookup", "lookup"]
+        [
+            "lookup",
+            "create 1",
+            "lookup",
+            "lookup",
+            "cancel 1",
+            "outcome 1",
+            "lookup"
+        ]
     );
     assert_eq!(
         steps,

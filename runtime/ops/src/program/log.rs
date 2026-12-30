@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 use crate::clock::{At, OnController};
 use crate::command::Skew;
 use crate::journal::{Holder, JournalFault, Reservation, Unanswered};
-use crate::plan::{Decision, ReviewReason};
+use crate::plan::Decision;
 use crate::provider::Answer;
 use crate::reconcile::{Step, Written};
 use crate::runner::{Stepped, Stop, Tick};
@@ -246,16 +246,7 @@ fn decision_fields(decision: &Decision) -> Vec<(&'static str, Value)> {
         Decision::WaitUntil { at } => vec![("decision", "wait".into()), ("until", at.ms().into())],
         Decision::StaleGeneration { current } => vec![("decision", "stale".into()), ("current", current.0.into())],
         Decision::NeedsReview(reason) => {
-            let (review, kind) = match reason {
-                ReviewReason::UnknownOutcome(kind) => ("unknown_outcome", Some(kind)),
-                ReviewReason::AttemptsSpent(kind) => ("attempts_spent", Some(kind)),
-                ReviewReason::OrderNotSeen => ("order_not_seen", None),
-                ReviewReason::ProviderNeedsAction => ("provider_needs_action", None),
-                ReviewReason::ProviderFailed => ("provider_failed", None),
-                ReviewReason::ServerStopped => ("server_stopped", None),
-                ReviewReason::ServerEnding => ("server_ending", None),
-                ReviewReason::SeveralServers => ("several_servers", None),
-            };
+            let (review, kind) = reason.word();
             let mut fields = vec![("decision", "review".into()), ("review", review.into())];
             if let Some(kind) = kind {
                 fields.push(("kind", kind.as_str().into()));
@@ -329,7 +320,7 @@ mod tests {
     fn names_every_step_in_the_journals_and_the_doors_words() {
         let create = intent(CommandKind::Create, 1);
         let cancel = intent(CommandKind::Cancel, 2);
-        let cases: [(Step, Value); 23] = [
+        let cases: [(Step, Value); 24] = [
             (Step::Unadopted, json!({"step": "unadopted", "fault": null})),
             (
                 Step::JournalDown(JournalFault::Unavailable(Unanswered::LockLimit)),
@@ -387,6 +378,10 @@ mod tests {
             (
                 Step::Planned(Decision::NeedsReview(ReviewReason::OrderNotSeen)),
                 json!({"review": "order_not_seen", "kind": null}),
+            ),
+            (
+                Step::Planned(Decision::NeedsReview(ReviewReason::EndNotSeen)),
+                json!({"review": "end_not_seen"}),
             ),
             (
                 Step::Planned(Decision::NeedsReview(ReviewReason::ProviderNeedsAction)),

@@ -8,9 +8,9 @@ mod returning;
 use returning::{approve_return, moved};
 use uwu_ops::{
     reconcile, restore, AllocationId, Answer, At, Authorities, Authority, AuthorityMoved, CommandKind, Controller,
-    Decision, Desired, DesiredState, Event, FakeProvider, Faults, Generation, Handover, Holder, HostSeen, Intent,
-    Journal, Lookup, ManualClock, MemoryJournal, Outcome, Policy, Provider, ProviderRef, Reservation, RestoreStep,
-    ReviewReason, Stage, Step, Unreachable, Written,
+    Decision, Desired, DesiredState, Event, FakeProvider, Faults, Generation, Handover, Holder, Intent, Journal,
+    Lookup, ManualClock, MemoryJournal, Outcome, Policy, Provider, ProviderRef, Reservation, RestoreStep, ReviewReason,
+    Stage, Step, Unreachable, Written,
 };
 
 const START: u64 = 1_797_750_000_000;
@@ -20,9 +20,10 @@ const MINUTE: u64 = 60_000;
 const ALWAYS: u32 = 1_000;
 const POLICY: Policy = Policy {
     max_attempts: 3,
+    max_orders: 2,
     first_wait_ms: MINUTE,
     longest_wait_ms: 3_600_000,
-    order_shows_within_ms: 3_600_000,
+    shows_within_ms: 3_600_000,
 };
 
 struct Rig {
@@ -279,46 +280,22 @@ fn never_resends_a_reinstall_nobody_can_speak_for_and_asks_about_it_less_and_les
         CommandKind::Reinstall,
     ))));
     assert_eq!(provider.sends, 1);
-    // every answer goes to a person, and between two the server only waits
+    // it is asked about again while the provider may still show it, then every answer goes to a person, and between two
+    // the server only waits
+    let hour = usize::try_from(POLICY.shows_within_ms / MINUTE).unwrap_or(usize::MAX);
+    assert!(!steps[..hour].contains(&review), "{steps:?}");
+    let asked_later = provider
+        .asked_at
+        .iter()
+        .filter(|at| **at >= START + POLICY.shows_within_ms);
     assert_eq!(
         steps.iter().filter(|step| **step == review).count(),
-        provider.asked_at.len()
+        asked_later.count()
     );
     let waits: Vec<u64> = provider.asked_at.windows(2).map(|w| w[1] - w[0]).collect();
     assert_eq!(waits[..5], [2, 2, 4, 8, 15].map(|minutes| minutes * MINUTE));
     assert!(waits[5..].iter().all(|wait| *wait == 15 * MINUTE), "{waits:?}");
     assert_eq!(rig.stands().stage, Stage::RestoreApproved);
-}
-
-/// The host brought the token only its reinstall carried, so the server was wiped, whatever its provider says or cannot
-/// say of it.
-#[test]
-fn takes_the_new_hosts_word_that_the_reinstall_ran_over_the_providers() {
-    for says in [Ok(Answer::Lost), Ok(Answer::Refused), Err(Unreachable)] {
-        let mut rig = Rig::new();
-        let mut provider = Speechless::saying(says.clone(), &rig.clock);
-        let mut step = |rig: &mut Rig| {
-            let listed = Handover {
-                allocation: server(),
-                authority: rig.stands(),
-                reported: None,
-            };
-            let now = At::from_ms(rig.clock.now_ms());
-            restore(&listed, &mut rig.journal, &mut provider, &controller("ops-a"), now)
-        };
-        assert_eq!(step(&mut rig), sent(1, Answer::Lost));
-        assert_eq!(rig.journal.host_asks(&server()), Some(HostSeen::Heard));
-
-        // whoever sent it may still be sending it
-        assert!(matches!(step(&mut rig), RestoreStep::Reinstall(Step::Occupied { .. })));
-        rig.clock.advance(LEASE);
-        assert_eq!(step(&mut rig), settled(1, Outcome::Accepted), "{says:?}");
-        assert!(matches!(
-            step(&mut rig),
-            RestoreStep::Asked(Event::ReinstallSubmitted, AuthorityMoved::Moved(_))
-        ));
-        assert_eq!((provider.sends, provider.asked_at.len()), (1, 0));
-    }
 }
 
 #[test]

@@ -12,25 +12,49 @@ use crate::state::{
     AllocationId, CommandKind, Desired, DesiredState, Generation, Intent, Observed, Outcome, Pending, ServerStatus,
 };
 
-/// How often a refused command is tried, and how long the planner waits between tries and for an order to show.
+/// How often a refused command is tried, and how long the planner waits between tries and for a command to show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Policy {
     pub max_attempts: u32,
+    /// How often an order is sent before a person looks: each may be a server that is paid for.
+    pub max_orders: u32,
     pub first_wait_ms: u64,
     pub longest_wait_ms: u64,
-    /// How long an accepted order may stay out of the provider's lookup before a person looks.
-    pub order_shows_within_ms: u64,
+    /// How long the provider may take to show what a command did before a person looks: the server it ordered, the end
+    /// it gave one, or what became of a command whose answer was lost. An order it refused is not sent again sooner,
+    /// since a server it made all the same would show by then.
+    pub shows_within_ms: u64,
+}
+
+impl Policy {
+    /// The journal holds no attempt past its last, whatever the policy allows.
+    fn attempts_of(&self, kind: CommandKind) -> u32 {
+        let allowed = match kind {
+            CommandKind::Create => self.max_orders,
+            CommandKind::Cancel | CommandKind::Reinstall => self.max_attempts,
+        };
+        allowed.min(*ATTEMPTS.end())
+    }
+
+    fn wait_after_refusal(&self, kind: CommandKind, attempts: u32) -> u64 {
+        match kind {
+            CommandKind::Create => self.shows_within_ms,
+            CommandKind::Cancel | CommandKind::Reinstall => backoff(attempts, self),
+        }
+    }
 }
 
 /// Why a person must look before anything else is sent.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReviewReason {
     /// The command left and no answer came back; sending it again could buy or end a second time.
     UnknownOutcome(CommandKind),
     /// The provider refused every attempt the policy allows.
     AttemptsSpent(CommandKind),
-    /// The provider took the order and its lookup still shows no server.
+    /// The provider took the order and still shows no server for it.
     OrderNotSeen,
+    /// The provider took the cancellation and still names no day the server ends on, so it may run, and be paid for, on.
+    EndNotSeen,
     /// The provider waits on the account: a payment or an identity check.
     ProviderNeedsAction,
     ProviderFailed,
@@ -41,6 +65,23 @@ pub enum ReviewReason {
     ServerEnding,
     /// The provider holds more than one server for the allocation; ending the wrong one cannot be taken back.
     SeveralServers,
+}
+
+impl ReviewReason {
+    /// Its word, the same in the log and on the wish a person is told of, and the kind of command it is about.
+    pub fn word(self) -> (&'static str, Option<CommandKind>) {
+        match self {
+            ReviewReason::UnknownOutcome(kind) => ("unknown_outcome", Some(kind)),
+            ReviewReason::AttemptsSpent(kind) => ("attempts_spent", Some(kind)),
+            ReviewReason::OrderNotSeen => ("order_not_seen", None),
+            ReviewReason::EndNotSeen => ("end_not_seen", None),
+            ReviewReason::ProviderNeedsAction => ("provider_needs_action", None),
+            ReviewReason::ProviderFailed => ("provider_failed", None),
+            ReviewReason::ServerStopped => ("server_stopped", None),
+            ReviewReason::ServerEnding => ("server_ending", None),
+            ReviewReason::SeveralServers => ("several_servers", None),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -92,16 +133,25 @@ fn command_for(
         (DesiredState::Running, Observed::Ending) => Decision::NeedsReview(ReviewReason::ServerEnding),
         // the provider named the day it ends the server, whoever cancelled it and whatever became of our commands
         (DesiredState::Ended, Observed::Ending) => Decision::Converged,
-        (_, Observed::Server(ServerStatus::NeedsAction)) => Decision::NeedsReview(ReviewReason::ProviderNeedsAction),
-        (_, Observed::Server(ServerStatus::Failed)) => Decision::NeedsReview(ReviewReason::ProviderFailed),
+        // a server that never came up is ended like any other: it is paid for until it is
+        (DesiredState::Ended, Observed::Server(_)) => return ControlFlow::Continue(CommandKind::Cancel),
+        (DesiredState::Ended, Observed::NoServer | Observed::Gone) => {
+            ended_without_a_server(observed, pending, policy, now)
+        }
+        (DesiredState::Running, Observed::Server(ServerStatus::NeedsAction)) => {
+            Decision::NeedsReview(ReviewReason::ProviderNeedsAction)
+        }
+        (DesiredState::Running, Observed::Server(ServerStatus::Failed)) => {
+            Decision::NeedsReview(ReviewReason::ProviderFailed)
+        }
         (DesiredState::Running, Observed::Server(ServerStatus::Running)) => Decision::Converged,
         (DesiredState::Running, Observed::Server(ServerStatus::Stopped)) => {
             Decision::NeedsReview(ReviewReason::ServerStopped)
         }
         (DesiredState::Running, Observed::Server(_)) => wait(now, policy.first_wait_ms),
-        (DesiredState::Running, Observed::NoServer) => return ControlFlow::Continue(CommandKind::Create),
-        (DesiredState::Ended, Observed::NoServer) => ended_without_a_server(pending, policy, now),
-        (DesiredState::Ended, Observed::Server(_)) => return ControlFlow::Continue(CommandKind::Cancel),
+        (DesiredState::Running, Observed::NoServer | Observed::Gone) => {
+            return ControlFlow::Continue(CommandKind::Create)
+        }
     };
     ControlFlow::Break(decided)
 }
@@ -134,21 +184,17 @@ pub(crate) fn next_attempt(
     };
     match last.last {
         Outcome::Unknown => Decision::NeedsReview(ReviewReason::UnknownOutcome(kind)),
-        // a created server shows at the provider in its own time; a cancelled one runs to the end of its contract
-        Outcome::Accepted if kind == CommandKind::Create => {
-            if now.since(last.last_at) >= policy.order_shows_within_ms {
-                Decision::NeedsReview(ReviewReason::OrderNotSeen)
-            } else {
-                wait(now, policy.first_wait_ms)
-            }
-        }
-        Outcome::Accepted => Decision::Converged,
-        // the journal holds no attempt past its last, whatever the policy allows
-        Outcome::Refused if last.attempts >= policy.max_attempts.min(*ATTEMPTS.end()) => {
+        // the server's return carries on from here (`restore`)
+        Outcome::Accepted if kind == CommandKind::Reinstall => Decision::Converged,
+        // what the provider took it shows in its own time, and until then the server looks as it did
+        Outcome::Accepted if now.since(last.last_at) < policy.shows_within_ms => wait(now, policy.first_wait_ms),
+        Outcome::Accepted if kind == CommandKind::Create => Decision::NeedsReview(ReviewReason::OrderNotSeen),
+        Outcome::Accepted => Decision::NeedsReview(ReviewReason::EndNotSeen),
+        Outcome::Refused if last.attempts >= policy.attempts_of(kind) => {
             Decision::NeedsReview(ReviewReason::AttemptsSpent(kind))
         }
         Outcome::Refused => {
-            let next_at = last.last_at.after(backoff(last.attempts, policy));
+            let next_at = last.last_at.after(policy.wait_after_refusal(kind, last.attempts));
             if now < next_at {
                 Decision::WaitUntil { at: next_at }
             } else {
@@ -158,24 +204,34 @@ pub(crate) fn next_attempt(
     }
 }
 
-/// Nothing at the provider for an ended allocation. An order it took may not show yet, and a runner stops stepping an
-/// allocation once it is converged, so it stays open until such an order had its time to show or was cancelled.
-fn ended_without_a_server(pending: &[Pending<OnController>], policy: &Policy, now: At<OnController>) -> Decision {
-    let cancelled = pending
-        .iter()
-        .any(|p| p.kind == CommandKind::Cancel && p.last == Outcome::Accepted);
+/// No server at the provider for an ended allocation. A runner stops stepping an allocation once it is converged, so one
+/// whose order was taken stays open until the provider itself says that server is gone: a name nobody answers to is no
+/// proof that nothing is paid for.
+fn ended_without_a_server(
+    observed: Observed,
+    pending: &[Pending<OnController>],
+    policy: &Policy,
+    now: At<OnController>,
+) -> Decision {
     let order = pending
         .iter()
         .find(|p| p.kind == CommandKind::Create && p.last != Outcome::Refused);
     match order {
-        Some(order) if !cancelled && order.last == Outcome::Unknown => {
+        None => Decision::Converged,
+        Some(order) if order.last == Outcome::Unknown => {
             Decision::NeedsReview(ReviewReason::UnknownOutcome(CommandKind::Create))
         }
-        Some(order) if !cancelled && now.since(order.last_at) < policy.order_shows_within_ms => {
-            wait(now, policy.first_wait_ms)
-        }
-        _ => Decision::Converged,
+        // it was there to be ended; one just ordered may not show under its own id yet either
+        Some(_) if observed == Observed::Gone && took(pending, CommandKind::Cancel) => Decision::Converged,
+        Some(order) if now.since(order.last_at) < policy.shows_within_ms => wait(now, policy.first_wait_ms),
+        Some(_) if observed == Observed::Gone => Decision::Converged,
+        Some(_) => Decision::NeedsReview(ReviewReason::OrderNotSeen),
     }
+}
+
+/// The provider took a command of this kind for the allocation.
+fn took(pending: &[Pending<OnController>], kind: CommandKind) -> bool {
+    pending.iter().any(|p| p.kind == kind && p.last == Outcome::Accepted)
 }
 
 /// The wait after `attempts` refusals: doubling from the first wait, never past the longest. The runner adds jitter.

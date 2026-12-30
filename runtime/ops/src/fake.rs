@@ -42,6 +42,8 @@ impl SplitMix64 {
 pub struct Faults {
     /// The request never reached the provider, and no answer came: nothing happened.
     pub lost_before: u32,
+    /// Of those, the ones that left all the same, so nobody can ever say that they never did.
+    pub silent: u32,
     /// The provider did it, and the answer was lost on the way back.
     pub lost_after: u32,
     pub refused: u32,
@@ -75,8 +77,10 @@ pub struct FakeProvider {
     runs_on_ms: u64,
     account_held: bool,
     servers: Vec<FakeServer>,
-    /// The reinstalls it took, in order.
-    reinstalled: Vec<(Intent, ProviderRef)>,
+    /// The commands it took, in order.
+    taken: Vec<(Intent, ProviderRef)>,
+    /// The commands that left and that nobody can ever say more of.
+    silent: Vec<Intent>,
 }
 
 impl FakeProvider {
@@ -90,7 +94,8 @@ impl FakeProvider {
             runs_on_ms: settle_ms,
             account_held: false,
             servers: Vec::new(),
-            reinstalled: Vec::new(),
+            taken: Vec::new(),
+            silent: Vec::new(),
         }
     }
 
@@ -138,14 +143,20 @@ impl FakeProvider {
     /// The generations whose reinstall the provider did for an allocation, in order: a generation named twice is a
     /// server wiped twice.
     pub fn reinstalls(&self, allocation: &AllocationId) -> Vec<Generation> {
-        self.reinstalled
+        self.taken
             .iter()
-            .filter(|(intent, _)| intent.allocation == *allocation)
+            .filter(|(intent, _)| intent.kind == CommandKind::Reinstall && intent.allocation == *allocation)
             .map(|(intent, _)| intent.generation)
             .collect()
     }
 
     fn apply(&mut self, intent: &Intent) -> Option<ProviderRef> {
+        let reference = self.carry_out(intent)?;
+        self.taken.push((intent.clone(), reference.clone()));
+        Some(reference)
+    }
+
+    fn carry_out(&mut self, intent: &Intent) -> Option<ProviderRef> {
         let now = self.clock.now_ms();
         match intent.kind {
             CommandKind::Create => {
@@ -181,9 +192,7 @@ impl FakeProvider {
                     .iter_mut()
                     .find(|s| s.allocation == intent.allocation && s.ends_at_ms.is_none())?;
                 server.ready_at_ms = settled;
-                let reference = server.reference.clone();
-                self.reinstalled.push((intent.clone(), reference.clone()));
-                Some(reference)
+                Some(server.reference.clone())
             }
         }
     }
@@ -198,9 +207,10 @@ impl Provider for FakeProvider {
         let found = self
             .servers
             .iter()
-            .find(|s| s.allocation == *allocation && s.seen_from_ms <= now && s.ends_at_ms.is_none_or(|end| end > now));
+            .rfind(|s| s.allocation == *allocation && s.seen_from_ms <= now);
         Ok(match found {
             None => Lookup::Nothing,
+            Some(server) if server.ends_at_ms.is_some_and(|end| end <= now) => Lookup::Gone,
             Some(server) => Lookup::Server {
                 reference: server.reference.clone(),
                 // cancelled, a server keeps its status and names its end, as Contabo's does
@@ -218,6 +228,9 @@ impl Provider for FakeProvider {
 
     fn send(&mut self, intent: &Intent) -> Answer {
         if self.rng.chance(self.faults.lost_before) {
+            if self.rng.chance(self.faults.silent) {
+                self.silent.push(intent.clone());
+            }
             return Answer::Lost;
         }
         if self.rng.chance(self.faults.refused) {
@@ -236,12 +249,15 @@ impl Provider for FakeProvider {
         Answer::Accepted(reference)
     }
 
-    /// It keeps every reinstall it took, so one it does not name never reached it.
-    fn outcome(&mut self, reinstall: &Intent) -> Result<Answer, Unreachable> {
+    /// It keeps every command it took, so one it does not name never reached it, but for the ones it is silent on.
+    fn outcome(&mut self, command: &Intent) -> Result<Answer, Unreachable> {
         if self.rng.chance(self.faults.unreachable) {
             return Err(Unreachable);
         }
-        let taken = self.reinstalled.iter().find(|(intent, _)| intent == reinstall);
+        if self.silent.contains(command) {
+            return Ok(Answer::Lost);
+        }
+        let taken = self.taken.iter().find(|(intent, _)| intent == command);
         Ok(taken.map_or(Answer::Refused, |(_, reference)| Answer::Accepted(reference.clone())))
     }
 }

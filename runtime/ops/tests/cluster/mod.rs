@@ -5,7 +5,7 @@
 use tokio::runtime::{Builder, Runtime};
 use tokio_postgres::types::ToSql;
 use tokio_postgres::{Client, NoTls};
-use uwu_ops::AllocationId;
+use uwu_ops::{AllocationId, ProviderRef};
 
 pub fn environment(name: &str) -> String {
     std::env::var(name)
@@ -82,6 +82,37 @@ impl Admin {
              select id, 'ovh' from public.organizations order by created_at desc limit 1 returning id::text",
             &[],
         ))
+    }
+
+    /// The state wanted of the allocation `server` as the caller last saw it, at generation `seen`, under its own
+    /// organization; a server to keep is wanted on terms it could be ordered on. The door's own word comes back.
+    pub fn wants(&self, server: &AllocationId, seen: i64, state: &str) -> String {
+        self.text(
+            "select public.ops_desire(s.id, s.org_id, $2, $3, o.provider, o.product, o.region, o.cents, o.payment)
+               from public.managed_servers s
+               left join (values ('running', 'contabo', 'V153', 'EU', 600, 'payment-journal'))
+                 o (desired, provider, product, region, cents, payment) on o.desired = $3
+              where s.id = $1::text::uuid",
+            &[&server.0, &seen, &state],
+        )
+    }
+
+    /// The provider took the command under `reference`: its receipt says so, as the program that sends commands writes
+    /// it (migration 0061), with the day a cancelled server ends on.
+    pub fn taken(&self, intent: u64, reference: &ProviderRef) {
+        let intent = i64::try_from(intent).unwrap_or_else(|_| panic!("intent {intent}"));
+        self.run(
+            "insert into public.ops_dispatches
+               (intent_id, org_id, kind, provider, product, region, monthly_cents, payment,
+                answer, provider_ref, ends_on, answered_at)
+             select i.id, i.org_id, i.kind, o.provider, o.product, o.region, o.cents, o.payment,
+                    'accepted', $2::text, case i.kind when 'cancel' then current_date + 30 end, now()
+               from public.ops_intents i
+               left join (values ('create', 'contabo', 'V153', 'EU', 600, 'payment-journal'))
+                 o (kind, provider, product, region, cents, payment) on o.kind = i.kind
+              where i.id = $1",
+            &[&intent, &reference.0],
+        );
     }
 
     /// A server whose handover waits on Rust Ops alone, at revision 1: adopted, its owner's ask made and its intake
