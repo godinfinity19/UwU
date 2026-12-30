@@ -3,6 +3,7 @@ with a docker that only answers what it is asked."""
 import grp
 import os
 import pathlib
+import pwd
 import shutil
 import socket
 import subprocess
@@ -53,7 +54,7 @@ class SignInWithGoogle(unittest.TestCase):
 
 @unittest.skipUnless(os.geteuid() == 0, 'it makes users of the machine and speaks as them: root alone does')
 class WhoReachesTheDatabasesSocket(unittest.TestCase):
-    """Root and the group made for it, whatever number a program of the machine runs under."""
+    """Root and the group made for it. A user of the machine with both numbers of the database's own is told of."""
 
     ITS_OWN_NUMBER = 4100
     ANOTHER = 4200
@@ -69,16 +70,22 @@ class WhoReachesTheDatabasesSocket(unittest.TestCase):
         for name in ('start', 'mail'):
             shutil.copytree(STACK / name, self.folder / name)
         (self.folder / 'settings.env').write_text(f'SOCKET_FOLDER={self.address}\n', encoding='utf-8')
-        docker = self.folder / 'docker'
-        docker.write_text(f'#!/bin/sh\ncase "$*" in *"--entrypoint id"*) echo {self.ITS_OWN_NUMBER} ;; esac\n', encoding='utf-8')
-        docker.chmod(0o755)
+        self.the_database_runs_as(self.ITS_OWN_NUMBER, self.ITS_OWN_NUMBER)
         if self.GROUP not in (one.gr_name for one in grp.getgrall()):
             self.addCleanup(subprocess.run, ['groupdel', self.GROUP], check=True)
 
+    def the_database_runs_as(self, user, group):
+        docker = self.folder / 'docker'
+        docker.write_text('#!/bin/sh\ncase "$*" in *"--entrypoint getent "*" passwd postgres") '
+                          f'echo postgres:x:{user}:{group}:its own:/var/lib/postgresql:/bin/bash ;; esac\n', encoding='utf-8')
+        docker.chmod(0o755)
+
     def install(self):
+        """What the installer said beside its work, which it finished."""
         env = {'PATH': f'{self.folder}:{os.environ["PATH"]}', 'SUPPORT_MAIL_PASSWORD': 'p'}
         said = subprocess.run(['bash', str(self.folder / 'install.sh')], env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(said.returncode, 0, said.stderr)
+        return said.stderr
 
     def listen(self):
         """As the database does: under its own number, standing in the folder compose hands its container."""
@@ -100,7 +107,7 @@ class WhoReachesTheDatabasesSocket(unittest.TestCase):
         self.assertTrue(said.returncode == 0 or 'PermissionError' in said.stderr, said.stderr)
         return said.returncode == 0
 
-    def test_only_the_group_made_for_it_reaches_it_whatever_number_a_program_has(self):
+    def test_only_the_group_made_for_it_reaches_it_and_another_program_does_not(self):
         self.install()
         self.listen()
         group = grp.getgrnam(self.GROUP).gr_gid
@@ -118,6 +125,14 @@ class WhoReachesTheDatabasesSocket(unittest.TestCase):
         self.listen()
         self.assertTrue(self.reaches(self.ANOTHER, [grp.getgrnam(self.GROUP).gr_gid]))
         self.assertFalse(self.reaches(self.ITS_OWN_NUMBER))
+
+    def test_a_user_of_the_machine_with_both_of_the_databases_numbers_is_told_of_by_name(self):
+        nobody = pwd.getpwnam('nobody')
+        for user, group, told in ((nobody.pw_uid, nobody.pw_gid, True), (nobody.pw_uid, self.ANOTHER, False),
+                                  (self.ANOTHER, nobody.pw_gid, False)):
+            with self.subTest(user=user, group=group):
+                self.the_database_runs_as(user, group)
+                self.assertEqual('warning: nobody ' in self.install(), told)
 
 
 class FilesTheServicesReadAtTheirStart(unittest.TestCase):

@@ -153,7 +153,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   with the provider's one-time setup fee inside them.
 - **The folder of the database's Unix socket opens to root and one group, `uwu-data-socket` (2026-12-30; not installed yet).**
   Rust Ops' unit and the gateway's ask for the group; the address both programs name is the same. On our server the data
-  services' `install.sh` runs first, then the new `uwu-ops.service` (`docs/OWNER_TASKS.md` د-٦٦).
+  services' `install.sh` runs first, then the new `uwu-ops.service` (`docs/OWNER_TASKS.md` د-٦٦). It names, in a warning, a
+  user of the machine that has both numbers of the database's own user, and goes on.
 - **A release's build names no database (`W-329`, 2026-12-30).** The Deploy asked for two names of the retired Supabase project that
   nothing in the build reads any more. It needs Cloudflare's two secrets and no other.
 - **The privacy page says what a run that fails leaves on the engine (`PRD-77` → `CL-361`, 2026-12-29).** One sentence in both

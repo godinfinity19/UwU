@@ -116,8 +116,10 @@ Nothing is opened on the host for it.
 ## A difference, or a record that was lost
 
 The gateway does not start on a record that is missing, was changed by hand, or went back: lines you were mailed are not
-in it, as after a disk was put back to an earlier day. It knows by the mark in `/var/lib/uwu-tell-provider`, which says how
-far the record was told and which only Root writes; a line the mail had not told yet, a minute's worth, is not in the mark.
+in it, as after its own folder was put back to an earlier day. It knows by the mark in `/var/lib/uwu-tell-provider`, which says
+how far the record was told and which only Root writes; a line the mail had not told yet, a minute's worth, is not in the mark.
+A whole disk put back takes the mark and the database back with the record. What holds then is the provider's own list: a server
+under one of our names that the record does not have holds every later order, and the next comparison mails it.
 To settle one, first look at the provider's own panel, and at the mails, for what is true. Then open the record anew; the
 old one is kept, never deleted, and the mark stays, since a record opened later, by the server's clock, owes it nothing:
 

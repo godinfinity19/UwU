@@ -1563,7 +1563,7 @@ rm -r "$V/ready/<video id>"
    sudo install -m 0644 journal-root.pem /etc/uwu-ops/journal-root.pem
    sudo install -m 0644 uwu-ops.service /etc/systemd/system/uwu-ops.service
    ```
-   من 30 ديسمبر الوحدة بتطلب مجموعة `uwu-data-socket`، وهي اللي بتوصّلها لقاعدة البيانات. بيعملها `install.sh` بتاع خدمات البيانات (`infra/database/stack/`)، فبيتشغّل قبل نسخة `uwu-ops.service` الجديدة.
+   من 30 ديسمبر الوحدة بتطلب مجموعة `uwu-data-socket`، وهي اللي بتوصّلها لقاعدة البيانات. بيعملها `install.sh` بتاع خدمات البيانات (`infra/database/stack/`)، فبيتشغّل قبل نسخة `uwu-ops.service` الجديدة. قبل التشغيلة دي نسخة احتياط، وتتعمل في وقت هادي: التركيب بيعمل حاوية القاعدة من جديد، فالموقع بيقعد ثواني من غير قاعدة، وRust Ops بيستنى لحد ما وحدته الجديدة تشتغل.
    `uwu-ops.env` هو `uwu-ops.env.example` بقيم الجهاز (اسم الجهاز، وإعدادات القاعدة من غير كلمة سر، وعنوان الداشبورد)، و`journal-root.pem` شهادة Supabase العامة؛ هقولك القيم ساعتها.
 3. المفتاح وكلمة السر بيتولّدوا على الجهاز في الذاكرة (`/run`)، ويتشفّروا بـ`systemd-creds`، ومايتكتبوش على القرص مكشوفين:
    ```bash
