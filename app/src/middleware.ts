@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { retireZoneCookies } from '@/lib/auth/retired-cookies'
 import { databasePhase, isProduction, isSupabaseConfigured } from '@/lib/env'
 import { contentSecurityPolicy, createNonce, NONCE_HEADER } from '@/lib/net/csp'
 import { continueWith, type ForwardedHeaders } from '@/lib/net/forward'
@@ -10,10 +11,12 @@ import { updateSession } from '@/lib/supabase/middleware'
 /**
  * Two hosts, one app, one container.
  *
- * The apex serves the public site — the landing and eleven company and legal
- * pages — its crawler files and the sign-in callback. `dashboard.` serves sign-in and the dashboard. Anything asked of the wrong host is sent to
- * the right one, and the session cookie is widened (see lib/supabase/*) so the
- * hop keeps you signed in.
+ * The apex serves the public site, the landing and the company and legal pages,
+ * and its crawler files. `dashboard.` serves the dashboard and everything a
+ * session is opened, read or ended with: the sign-in pages, the link in a mail,
+ * an invitation, sign-out. The session's cookie belongs to that host alone
+ * (`lib/supabase/session-cookie.ts`), so the apex neither reads nor renews one,
+ * and what is asked of the wrong host is sent to the right one.
  *
  * Host is matched by the `dashboard.` PREFIX (`isDashboardHostName`) rather
  * than a configured hostname: `localhost` has to keep serving both halves for
@@ -30,20 +33,11 @@ import { updateSession } from '@/lib/supabase/middleware'
  * Redirecting or rewriting one breaks live publishing or signing in, and needs
  * re-approval to fix. They are exempt on EVERY host, checked before anything
  * else, and `/auth/callback` (Supabase's own, no platform segment) is
- * deliberately not caught by this — it is in APEX_ALLOWED instead.
+ * deliberately not caught by this: it opens a session, so it is the
+ * dashboard's.
  */
 function isPlatformCallback(pathname: string): boolean {
   return /^\/auth\/[^/]+\/callback/.test(pathname)
-}
-
-/**
- * An invitation link is handed to somebody who is not in the workspace yet — and
- * is very often opened on whichever host the sender happened to copy. Forwarding
- * it between hosts is harmless (the session cookie is zone-wide) but it must not
- * be treated as a dashboard path that requires a membership to reach.
- */
-function isInvite(pathname: string): boolean {
-  return pathname.startsWith('/invite/')
 }
 
 async function refresh(request: NextRequest, forwarded: ForwardedHeaders): Promise<NextResponse> {
@@ -79,6 +73,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   if (isUnindexed(request.headers.get('host') ?? '', request.nextUrl.pathname)) {
     response.headers.set('X-Robots-Tag', UNINDEXED)
   }
+  retireZoneCookies(request, response)
   return response
 }
 
@@ -116,23 +111,13 @@ async function route(request: NextRequest, forwarded: ForwardedHeaders): Promise
     return refresh(request, forwarded)
   }
 
-  /**
-   * On the apex (`uwumat9.com`). Only the company/marketing paths in APEX_ALLOWED
-   * belong here; auth routes (`/login`, `/signup`, `/forgot`) and all dashboard
-   * paths are forwarded to `dashboard.uwumat9.com`.
-   *
-   * Guarded by `dashboardHost`: with no DASHBOARD_URL configured (e.g. localhost)
-   * there is nowhere separate to forward to, so localhost continues serving both.
-   */
-  if (!APEX_ALLOWED.has(pathname) && !isInvite(pathname)) {
-    const dashboardHost = dashboardUrl()
-    if (dashboardHost) {
-      const target = new URL(pathname + request.nextUrl.search, dashboardHost)
-      return NextResponse.redirect(target, 302)
-    }
-  }
+  // With no DASHBOARD_URL (localhost, the development environment) one host serves both halves.
+  const dashboardHost = dashboardUrl()
+  if (!dashboardHost) return refresh(request, forwarded)
 
-  return refresh(request, forwarded)
+  // On the apex: its own paths are answered here, and every other one is the dashboard's.
+  if (APEX_ALLOWED.has(pathname)) return continueWith(request, forwarded)
+  return NextResponse.redirect(new URL(pathname + request.nextUrl.search, dashboardHost), 302)
 }
 
 export const config = {

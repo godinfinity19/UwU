@@ -7,7 +7,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
 import { fail, readFailed, saveFailed, succeed, type ActionResult } from '@/lib/action-result'
-import { zoneCookieOptions } from '@/lib/env'
+import { DASHBOARD_COOKIE } from '@/lib/auth/dashboard-cookies'
 import { ORG_COOKIE, getActiveOrg, listMemberships, type ActiveOrg } from '@/lib/org/active'
 import {
   checkInvitation,
@@ -66,14 +66,8 @@ const nameSchema = z.string().trim().min(2).max(80)
 const roleSchema = z.enum(['owner', 'admin', 'member', 'viewer'])
 const idSchema = z.string().uuid()
 
-/* The org cookie must carry the SAME Domain as the session cookie, or the
-   selection is lost on the apex → dashboard hop while the session survives —
-   which reads as "the switcher randomly resets" rather than as a cookie bug. */
-const cookieOptions = {
-  ...zoneCookieOptions(),
-  httpOnly: true,
-  maxAge: 60 * 60 * 24 * 365,
-}
+/** The open organisation is remembered for a year, on the host its session is on. */
+const cookieOptions = { ...DASHBOARD_COOKIE, maxAge: 60 * 60 * 24 * 365 }
 
 /** A failed roster write: the last-owner guard by name, anything else as the database said it. */
 function writeFailed(error: { message: string }): ActionResult {

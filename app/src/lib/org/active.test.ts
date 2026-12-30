@@ -18,7 +18,7 @@ const STRANGERS = '33333333-3333-4333-8333-333333333333'
 const state = vi.hoisted(() => ({ db: null as unknown as FakeDatabase, cookie: undefined as string | undefined }))
 
 vi.mock('next/headers', () => ({
-  cookies: async () => ({ get: (name: string) => (name === 'rf_org' && state.cookie !== undefined ? { name, value: state.cookie } : undefined) }),
+  cookies: async () => ({ get: (name: string) => (name === '__Host-uwu_org' && state.cookie !== undefined ? { name, value: state.cookie } : undefined) }),
 }))
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }))
 

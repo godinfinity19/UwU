@@ -55,7 +55,7 @@ async function samePerson(world) {
   const before = await sessionOf(world.first)
   await visit(context, world.page, '/overview')
   report.ok(path(world.page) === '/overview', 'person 1’s page opens without signing in again')
-  report.ok((await sessionCookies(world.first)).length > 0, 'the cookie has the name it had')
+  report.ok((await sessionCookies(world.first)).length > 0, 'the browser still holds its session')
   await runOut(world.first)
   await visit(context, world.page, '/overview')
   const after = await sessionOf(world.first)

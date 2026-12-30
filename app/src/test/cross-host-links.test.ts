@@ -58,9 +58,6 @@ const isLeftToTheBrowser = (link: ts.JsxOpeningLikeElement): boolean =>
 /** The public site's own modules, whose pages are the apex's, and the one list of them. */
 const isOfTheSite = (path: string): boolean => /^app\/(\(site\)|_site)\//.test(path) || path === 'lib/site-paths.ts'
 
-/** What the apex answers: the site, and an invitation, which either host opens. */
-const isOnTheApex = (path: string): boolean => isOfTheSite(path) || path.startsWith('app/invite/')
-
 const SOURCES = modules(SRC).map((file) => ({ path: pathOf(file), texts: textsOf(file) }))
 
 describe('a link that crosses the two hosts', () => {
@@ -81,7 +78,7 @@ describe('a link that crosses the two hosts', () => {
   })
 
   it('names the host when a page of the apex leads to the dashboard', () => {
-    const fetched = SOURCES.filter(({ path }) => isOnTheApex(path)).flatMap(({ path, texts }) =>
+    const fetched = SOURCES.filter(({ path }) => isOfTheSite(path)).flatMap(({ path, texts }) =>
       texts
         .filter(({ value, link }) => link && !isLeftToTheBrowser(link) && value.startsWith('/') && !APEX_ALLOWED.has(pageOf(value)))
         .map(({ value }) => `${path}: ${value}`),

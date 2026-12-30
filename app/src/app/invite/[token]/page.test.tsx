@@ -11,7 +11,6 @@ const state = vi.hoisted(() => ({ db: null as unknown as FakeDatabase }));
 vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({ redirect: vi.fn() }));
 vi.mock('@/lib/locale-server', () => ({ readLocale: async () => 'en' }));
-vi.mock('@/lib/urls', () => ({ dashboardUrl: () => 'https://dashboard.example.com' }));
 vi.mock('@/lib/org/actions', () => ({ acceptInvite: vi.fn() }));
 vi.mock('@/lib/org/invitations', () => ({ INVITATION_PROBLEMS: ['invite.err.invalid'], checkInvitation: async () => ({ ok: true, invite: { org_id: 'o-1', email: 'new@example.com', role: 'member' } }) }));
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }));

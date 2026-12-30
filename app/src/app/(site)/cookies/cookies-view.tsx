@@ -18,16 +18,16 @@ export const COOKIE_ROWS: readonly Row[] = [
     lasts: { en: 'One year', ar: 'سنة واحدة' },
   },
   {
-    name: 'sb-…-auth-token',
+    name: '__Host-uwu_session',
     what: {
-      en: 'Keeps you signed in. Set when you sign in, removed when you sign out. A long value is split into numbered parts.',
-      ar: 'يُبقيك مسجّل الدخول. يُضبط حين تسجّل الدخول ويُحذف حين تخرج. والقيمة الطويلة تُقسَم إلى أجزاء مرقّمة.',
+      en: 'Keeps you signed in. Set when you sign in, removed when you sign out. A long value is split into numbered parts. Only our server can read it.',
+      ar: 'يُبقيك مسجّل الدخول. يُضبط حين تسجّل الدخول ويُحذف حين تخرج. والقيمة الطويلة تُقسَم إلى أجزاء مرقّمة. ولا يقرؤه إلا خادمنا.',
     },
     where: { en: 'The dashboard and the sign-in pages', ar: 'لوحة التحكم وصفحات الدخول' },
     lasts: { en: 'Until you sign out, at most 400 days', ar: 'حتى تخرج، و400 يوم على الأكثر' },
   },
   {
-    name: 'rf_org',
+    name: '__Host-uwu_org',
     what: { en: 'Remembers which of your organizations is open. Only our server can read it.', ar: 'يتذكّر أيّ مؤسساتك مفتوحة. ولا يقرؤه إلا خادمنا.' },
     where: { en: 'The dashboard', ar: 'لوحة التحكم' },
     lasts: { en: 'One year', ar: 'سنة واحدة' },
