@@ -54,14 +54,14 @@ export const SITE_PAGES = [
 ] as const
 
 /**
- * Endpoints the apex answers on its own host. `/auth/callback` is where
- * Supabase returns a sign-in started on either host; the cookie it sets is
- * zone-wide, so it does not matter which. The error tunnel takes a page's error
- * reports on the host the page is on (ADR-130): sent to the other host, a
- * report would be a cross-origin request the CSP refuses. The edge door is
- * asked by our own server alone, which follows no redirect.
+ * Endpoints the apex answers on its own host. None of them opens, reads or ends
+ * a session: that is the dashboard's alone, where its cookie is. The error
+ * tunnel takes a page's error reports on the host the page is on (ADR-130):
+ * sent to the other host, a report would be a cross-origin request the CSP
+ * refuses. The edge door is asked by our own server alone, which follows no
+ * redirect.
  */
-export const APEX_ENDPOINTS = ['/auth/callback', '/api/auth/signout', '/api/health', ERROR_TUNNEL_PATH, EDGE_DOOR_PATH] as const
+export const APEX_ENDPOINTS = ['/api/health', ERROR_TUNNEL_PATH, EDGE_DOOR_PATH] as const
 
 /**
  * What a crawler asks a host for before any page — `app/robots.ts`,

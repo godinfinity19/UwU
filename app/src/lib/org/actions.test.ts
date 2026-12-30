@@ -30,20 +30,24 @@ const state = vi.hoisted(() => ({
   db: null as unknown as FakeDatabase,
   actor: { userId: '', role: 'owner' as MemberRole },
   cookies: new Map<string, string>(),
+  /** How the cookie last set is to be kept. */
+  kept: {} as Record<string, unknown>,
 }))
 
 vi.mock('next/cache', () => ({ revalidatePath: () => undefined }))
 vi.mock('next/headers', () => ({
-  cookies: async () => ({ set: (name: string, value: string) => state.cookies.set(name, value), get: () => undefined }),
-}))
-vi.mock('@/lib/env', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/env')>()),
-  zoneCookieOptions: () => ({ path: '/' }),
+  cookies: async () => ({
+    set: (name: string, value: string, options: Record<string, unknown>) => {
+      state.cookies.set(name, value)
+      state.kept = options
+    },
+    get: () => undefined,
+  }),
 }))
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () => fakeClient(state.db, 'user') }))
 vi.mock('@/lib/supabase/admin', () => ({ createSupabaseAdminClient: () => fakeClient(state.db, 'admin') }))
 vi.mock('@/lib/org/active', () => ({
-  ORG_COOKIE: 'rf_org',
+  ORG_COOKIE: '__Host-uwu_org',
   getActiveOrg: async () => ({
     userId: state.actor.userId,
     orgId: ORG,
@@ -298,7 +302,7 @@ describe('acceptInvite', () => {
     expect(await actions.acceptInvite(TOKEN)).toEqual({ ok: true, key: 'invite.joined' })
     expect(membership(ORG, OUTSIDER)?.role).toBe('member')
     expect(state.db.tables.invitations?.[0]).toMatchObject({ accepted_by: OUTSIDER })
-    expect(state.cookies.get('rf_org')).toBe(ORG)
+    expect(state.cookies.get('__Host-uwu_org')).toBe(ORG)
 
     const claim = writes().find((q) => q.table === 'invitations')
     expect(claim?.filters.map(([column, test]) => `${column} ${test}`)).toEqual([
@@ -371,10 +375,12 @@ describe('acceptInvite', () => {
 describe('switchOrg and createOrg', () => {
   it('switches only into an organization the caller belongs to', async () => {
     expect(await actions.switchOrg(OTHER_ORG)).toEqual({ ok: false, key: 'org.err.notMember' })
-    expect(state.cookies.has('rf_org')).toBe(false)
+    expect(state.cookies.has('__Host-uwu_org')).toBe(false)
     as(OUTSIDER, 'owner')
     expect(await actions.switchOrg(OTHER_ORG)).toEqual({ ok: true, key: 'org.switched' })
-    expect(state.cookies.get('rf_org')).toBe(OTHER_ORG)
+    expect(state.cookies.get('__Host-uwu_org')).toBe(OTHER_ORG)
+    // the dashboard’s host alone keeps it, and only the server reads it
+    expect(state.kept).toEqual({ path: '/', secure: true, httpOnly: true, sameSite: 'lax', maxAge: 31_536_000 })
   })
 
   it('provisions an organization owned by the session’s user — never by an id the form sends', async () => {
@@ -389,7 +395,7 @@ describe('switchOrg and createOrg', () => {
         headers: { 'x-uwu-idempotent': 'yes' },
       },
     ])
-    expect(state.cookies.get('rf_org')).toBe(NEW_ORG)
+    expect(state.cookies.get('__Host-uwu_org')).toBe(NEW_ORG)
   })
 
   it('reads a taken slug from the unique index', async () => {
@@ -413,7 +419,7 @@ describe('switchOrg and createOrg', () => {
       expect(first).toMatchObject({ ok: false, key: 'err.saveFailed' })
       expect(await actions.createOrg(form({ name, request: REQUEST }))).toEqual({ ok: true, key: 'org.created', params: { name } })
       expect(db.orgs).toHaveLength(1)
-      expect(state.cookies.get('rf_org')).toBe(db.orgs[0]?.id)
+      expect(state.cookies.get('__Host-uwu_org')).toBe(db.orgs[0]?.id)
     }
   })
 
@@ -445,7 +451,7 @@ describe('switchOrg and createOrg', () => {
         { args: { p_name: 'Second Shop', p_slug: 'second-shop', p_owner: OWNER, p_request_key: REQUEST }, headers: { 'x-uwu-idempotent': 'yes' } },
         { args: { p_name: 'Second Shop', p_slug: 'second-shop', p_owner: OWNER }, headers: undefined },
       ])
-      expect(state.cookies.get('rf_org')).toBe(NEW_ORG)
+      expect(state.cookies.get('__Host-uwu_org')).toBe(NEW_ORG)
       expect(lines).toEqual([`[org] request ${REQUEST}: the database has no keyed provision_org yet (migration 0037), so it is sent once, without its key`])
     } finally {
       warn.mockRestore()

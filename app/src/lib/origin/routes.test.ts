@@ -29,9 +29,7 @@ describe('what our own server is asked', () => {
   })
 
   it('is a static file the Worker does not hold, asked by a page of another release', () => {
-    // the invitation page on the apex is our server's, so its scripts may be of its release
-    for (const host of [DASHBOARD, APEX])
-      expect(belongsToOrigin(host, '/_next/static/chunks/main-1234.js')).toBe(true)
+    expect(belongsToOrigin(DASHBOARD, '/_next/static/chunks/main-1234.js')).toBe(true)
     expect(belongsToOrigin(WWW, '/_next/static/chunks/main-1234.js')).toBe(false)
   })
 
@@ -39,9 +37,7 @@ describe('what our own server is asked', () => {
     const doors = [
       '/auth/callback',
       '/auth/google/callback',
-      '/api/auth/signout',
       '/api/clip-fetch/clip.mp4',
-      '/invite/abc',
     ]
     for (const path of doors) expect(belongsToOrigin(APEX, path)).toBe(true)
   })
@@ -79,7 +75,7 @@ describe('what our own server is asked', () => {
   })
 
   it('takes a name that only begins like a door for what it is', () => {
-    for (const path of ['/authors', '/api/auth/signout-all', '/api/clip-fetcher', '/invited'])
+    for (const path of ['/authors', '/api/auth/signout', '/api/clip-fetcher', '/invite/abc', '/_next/static/chunks/main-1234.js'])
       expect(belongsToOrigin(APEX, path)).toBe(false)
     for (const path of ['/api/monitoring-room', '/api/edges', '/_next/images'])
       expect(belongsToOrigin(DASHBOARD, path)).toBe(true)
@@ -99,8 +95,7 @@ describe('the doors of the app', () => {
     for (const path of callbacks) expect(belongsToOrigin(APEX, path)).toBe(true)
   })
 
-  it('every path the apex answers itself is a page, a crawler file, a door of the API or the Worker’s own', () => {
-    const moved = [...APEX_ALLOWED].filter((path) => belongsToOrigin(APEX, path))
-    expect(moved.sort()).toEqual(['/api/auth/signout', '/auth/callback'])
+  it('every path the apex answers itself is a page, a crawler file or the Worker’s own', () => {
+    expect([...APEX_ALLOWED].filter((path) => belongsToOrigin(APEX, path))).toEqual([])
   })
 })

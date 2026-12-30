@@ -104,6 +104,21 @@ describe('production, two hosts', () => {
     expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow')
   })
 
+  it('sends what a session opens to the dashboard: a sign-in link, an invitation, a sign-out', async () => {
+    for (const path of ['/auth/callback?code=c&next=%2Finvite%2Fabc', '/invite/abc', '/api/auth/signout']) {
+      const response = await middleware(request(`https://uwumat9.com${path}`))
+      expect(response.status, path).toBe(302)
+      expect(response.headers.get('location'), path).toBe(`https://dashboard.uwumat9.com${path}`)
+    }
+  })
+
+  it('answers those three itself on the dashboard', async () => {
+    for (const path of ['/auth/callback?code=c', '/invite/abc', '/api/auth/signout']) {
+      const response = await middleware(request(`https://dashboard.uwumat9.com${path}`))
+      expect(response.headers.get('location'), path).toBeNull()
+    }
+  })
+
   it('sends www to the site itself', async () => {
     const response = await middleware(request('https://www.uwumat9.com/pricing'))
     expect(response.status).toBe(301)
@@ -115,6 +130,55 @@ describe('production, two hosts', () => {
       const response = await middleware(request(`${origin}/auth/google/callback?state=s&code=c`))
       expect(response.headers.get('location'), origin).toBeNull()
     }
+  })
+})
+
+describe('a session on the site’s own host', () => {
+  it('is neither read nor renewed there: it belongs to the dashboard', async () => {
+    deployedAs(PRODUCTION)
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://project.supabase.co')
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon-key')
+    const asked = vi.fn(async () => new Response('{}'))
+    vi.stubGlobal('fetch', asked)
+    for (const path of ['/', '/pricing']) {
+      const page = new NextRequest(`https://uwumat9.com${path}`, { headers: { host: 'uwumat9.com', cookie: `${SESSION_COOKIE_NAME}=base64-e30` } })
+      const response = await middleware(page)
+      expect(response.headers.getSetCookie(), path).toEqual([])
+    }
+    expect(asked).not.toHaveBeenCalled()
+  })
+})
+
+describe('the cookies this product once kept for the whole zone', () => {
+  const RETIRED = ['sb-tzdrfyzlnicpwawgdtxv-auth-token', 'sb-tzdrfyzlnicpwawgdtxv-auth-token.0', 'sb-tzdrfyzlnicpwawgdtxv-auth-token.1', 'sb-tzdrfyzlnicpwawgdtxv-auth-token-code-verifier', 'rf_org']
+  const KEPT = ['rf_locale_v2', 'sb-another-auth-token', 'rf_organisation', 'uwu_google_signin']
+  const carrying = (url: string): NextRequest =>
+    new NextRequest(url, { headers: { host: new URL(url).host, cookie: [...RETIRED, ...KEPT].map((name) => `${name}=v`).join('; ') } })
+
+  it('leave the browser on its next visit, whichever host it asks and whatever is answered', async () => {
+    deployedAs(PRODUCTION)
+    for (const url of ['https://uwumat9.com/', 'https://uwumat9.com/login', 'https://dashboard.uwumat9.com/overview', 'https://dashboard.uwumat9.com/']) {
+      const lines = (await middleware(carrying(url))).headers.getSetCookie()
+      expect(lines.map((line) => line.split('=')[0]).sort(), url).toEqual([...RETIRED].sort())
+      for (const line of lines) {
+        expect(line, url).toMatch(/^[^=]+=;/)
+        expect(line, url).toMatch(/Max-Age=0/)
+        expect(line, url).toMatch(/Path=\/(?:;|$)/)
+        expect(line, url).toMatch(/Domain=\.?uwumat9\.com/)
+      }
+    }
+  })
+
+  it('leave the one host they were kept on where there is no zone', async () => {
+    deployedAs(ONE_HOST)
+    const lines = (await middleware(carrying(`https://${DEVELOPMENT_HOST}/overview`))).headers.getSetCookie()
+    expect(lines).toHaveLength(RETIRED.length)
+    for (const line of lines) expect(line).not.toMatch(/Domain=/)
+  })
+
+  it('cost a browser without them no line', async () => {
+    deployedAs(PRODUCTION)
+    expect((await middleware(request('https://uwumat9.com/'))).headers.getSetCookie()).toEqual([])
   })
 })
 
