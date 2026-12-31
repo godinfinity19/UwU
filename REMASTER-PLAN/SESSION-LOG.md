@@ -26568,3 +26568,31 @@ entries:
     evidence: >-
       The list's test walks every file the deploy's tests take and read, and asks that a change to each one runs them.
 ```
+
+## 2026-12-31 · claude/after-the-move · ten new dependency alerts, and one guard that had no test
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Ten new alerts stand on five packages of the app's lock file. None of the five is in the archive of the live release.
+    why: >-
+      An alert marked "runtime" says how the lock file reaches a package and not whether the live program loads it.
+    evidence: >-
+      npm ls for each package, and the file list of the archive of f7c253dc, which holds only Next's own built-in copies.
+  - kind: rejected
+    what: >-
+      Raising the five versions now.
+    why: >-
+      Two of the mended versions are six days old and the rule here waits seven. No visitor's text reaches any of the five,
+      and a change of the build's tools days before the filming could cost more than it closes. SEC-64 names the versions.
+    evidence: >-
+      Publishing dates from npm: minimatch 11.0.25 and glob 15.0.14 on 25 December.
+  - kind: decision
+    what: >-
+      The switch's reading of a health answer is held to the homes it knows by a test of its own.
+    why: >-
+      Taking that guard out had turned no test red, while the drill reads an unnamed home as our server being gone.
+    evidence: >-
+      25 of 26 tests pass with the guard loosened, the new one red, and 26 of 26 with it.
+```
