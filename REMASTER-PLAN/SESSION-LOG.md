@@ -26221,3 +26221,19 @@ entries:
       node scripts/memory-check.mjs --strict answered that the block of claude/session-host cannot be read, before the merge
       was committed.
 ```
+
+## 2026-12-31 · claude/words-and-cancel · the cancel button and the captions' correction are approved
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Both go live together, as they were shown: the button that stops a run, and the correction of the captions' letters
+      with its sentence in the privacy policy.
+    why: >-
+      The correction sends the captions' sound to the model, so the policy says so in the release that starts it and not in
+      a later one.
+    evidence: >-
+      The four sentences of the privacy page, two in each language, and its date; the page's own tests, the rule of one
+      language in one version and the types pass.
+```

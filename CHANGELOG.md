@@ -125,6 +125,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   clip says which words the recogniser misspelt; code takes a change of letters close to what was heard and refuses the rest.
   The number of words may change only where a phrase was cut in the wrong places, and the lines keep their times. Late,
   wrong or missing, the clip is burned as it was heard. Measured before it was built: about seven words in a hundred.
+  The privacy policy says it in both languages, for a clip and for a story, in the words approved on 2026-12-31.
 - **A video can be named before its file: by its YouTube link in the one field, or by a button on the channel's list
   (ADR-239, `PRD-58`, 2026-12-26).** Approved by the owner as previewed. A pasted link only names a video. YouTube is asked whose it is, with the sign-in of a channel the workspace
   connected, and one on no connected channel is refused with the reason. Each listed video that can be made has a button
