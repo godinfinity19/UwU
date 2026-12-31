@@ -35,7 +35,6 @@ vi.mock('./use-google-way', () => ({ useGoogleWay: () => ({ refresh: () => undef
 vi.mock('./use-one-video', () => ({ useOneVideo: () => ({ draft: { count: 1 }, fieldTurn: 0, alreadyRunning: null, consent: null }) }));
 vi.mock('../use-clips-connections', () => ({ useClipsConnections: () => [] }));
 vi.mock('@/components/uploads/upload-provider', () => ({ useUploads: () => ({ shown: null, show: () => undefined }) }));
-vi.mock('@/lib/templates/content-repost/open-doors', () => ({ useDoorOpen: () => () => false }));
 
 beforeEach(() => {
   workspace.installsUnread = false;

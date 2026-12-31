@@ -3,7 +3,7 @@ import type { MessageKey, Params } from '@/lib/messages';
 import { isFromEarlierBuild } from '@/lib/stale-build';
 import { addLineKey } from '@/lib/templates/content-repost/automatic';
 import { doorState, type DoorId } from '@/lib/templates/content-repost/doors';
-import { REFUSAL_WORDS, type ChosenVideo, type FileFacts, type FindAnswer, type FindCursor, type FoundVideo, type PickedVideo } from '@/lib/templates/content-repost/find';
+import { REFUSAL_WORDS, type ChosenVideo, type FileFacts, type FindAnswer, type FindCursor, type FoundVideo, type NamedVideo, type PickedVideo } from '@/lib/templates/content-repost/find';
 import type { RunFormat } from '@/lib/templates/content-repost/stories';
 
 import { readDurationMs } from './file-length';
@@ -12,9 +12,10 @@ import { readDurationMs } from './file-length';
  * ── What the one field holds (`source-field.tsx`) ───────────────────────────
  *
  * The field takes a file, asks which video of the owner's channel it is, and reports when there is one to start on. A
- * video may also be named first, by its link or on the channel's list: it is then `chosen`, and carried as `chosen` by
- * the file held to it, so a file that is not it, or is put down, leaves the video where it was. These are the field's
- * states and rules, kept apart from the component so each is tested alone. Client-safe.
+ * video may also be named first, by its link or on the channel's list: it is then `chosen`, waiting for its file, or
+ * `picked`, where Google may hand the file over. Either way a file brought is held to it and carries it as `chosen`, so
+ * a file that is not it, or is put down, leaves the video where it was. These are the field's states and rules, kept
+ * apart from the component so each is tested alone. Client-safe.
  */
 
 export type FieldState =
@@ -24,10 +25,10 @@ export type FieldState =
   /** named, and waiting for its file: `failure` says why the last file brought was not it */
   | { readonly kind: 'chosen'; readonly video: ChosenVideo; readonly failure: Failure | null }
   /** a file whose video is being looked for, on the channel or, where one is `chosen`, held to that one alone */
-  | { readonly kind: 'looking'; readonly name: string; readonly chosen?: ChosenVideo }
-  | { readonly kind: 'found'; readonly file: File; readonly facts: FileFacts; readonly video: FoundVideo; readonly chosen?: ChosenVideo }
-  /** picked from the channel's list: no file is held, Google hands it over (ADR-215) */
-  | { readonly kind: 'picked'; readonly video: PickedVideo }
+  | { readonly kind: 'looking'; readonly name: string; readonly chosen?: NamedVideo }
+  | { readonly kind: 'found'; readonly file: File; readonly facts: FileFacts; readonly video: FoundVideo; readonly chosen?: NamedVideo }
+  /** named, and needing no file: Google hands it over (ADR-215, ADR-253). `failure` as a chosen one's */
+  | { readonly kind: 'picked'; readonly video: PickedVideo; readonly failure: Failure | null }
   /** a file or a link that was not taken; the link stays in the text, to be mended or replaced */
   | { readonly kind: 'refused'; readonly failure: Failure; readonly link?: string }
   | { readonly kind: 'sample' };
@@ -43,7 +44,7 @@ export type FieldReady =
 
 export function readyOf(state: FieldState): FieldReady | null {
   if (state.kind === 'found') return { kind: 'file', file: state.file, facts: state.facts, video: state.video };
-  if (state.kind === 'picked') return state;
+  if (state.kind === 'picked') return { kind: 'picked', video: state.video };
   return state.kind === 'sample' ? { kind: 'sample' } : null;
 }
 
@@ -54,35 +55,37 @@ export function wayOf(state: FieldState): DoorId | null {
 }
 
 /** The video a file brought now is held to; null where a file is looked for on the whole channel. */
-export function chosenOf(state: FieldState): ChosenVideo | null {
-  if (state.kind === 'chosen') return state.video;
+export function chosenOf(state: FieldState): NamedVideo | null {
+  if (state.kind === 'chosen' || state.kind === 'picked') return state.video;
   return state.kind === 'looking' || state.kind === 'found' ? (state.chosen ?? null) : null;
 }
 
-/** A video named, and its file still to come. */
-export const waitingForFile = (video: ChosenVideo, failure: Failure | null = null): Extract<FieldState, { kind: 'chosen' }> => ({ kind: 'chosen', video, failure });
-
-/** What the field holds once what it holds is put down: the file goes before the video it was held to. */
-export function letGo(state: FieldState): FieldState {
-  const chosen = state.kind === 'chosen' ? null : chosenOf(state);
-  return chosen ? waitingForFile(chosen) : IDLE;
-}
-
 /**
- * What the page keeps while the field is away with its tab: a video named or picked, which costs an ask to name again.
- * A file is not kept: the browser hands it over once.
+ * What the page keeps while the field is away with its tab: a video named, which costs an ask to name again. A file is
+ * not kept: the browser hands it over once.
  */
 export type KeptState = Extract<FieldState, { kind: 'picked' | 'chosen' }>;
 
+/** What the field holds once a video is named, however it was: ready where Google hands its file over, else waiting for it. */
+export function whenNamed(video: NamedVideo, failure: Failure | null = null): KeptState {
+  return 'rowId' in video ? { kind: 'picked', video, failure } : { kind: 'chosen', video, failure };
+}
+
+/** What the field holds once what it holds is put down: the file goes before the video it was held to. */
+export function letGo(state: FieldState): FieldState {
+  const chosen = state.kind === 'chosen' || state.kind === 'picked' ? null : chosenOf(state);
+  return chosen ? whenNamed(chosen) : IDLE;
+}
+
 export function keptOf(state: FieldState): KeptState | null {
-  if (state.kind === 'picked') return state;
   const chosen = chosenOf(state);
-  return chosen ? waitingForFile(chosen) : null;
+  return chosen ? whenNamed(chosen) : null;
 }
 
 /** A video its person pressed "Use" on in the channel's list: it waits for its file, unless Google hands that over (ADR-215). */
-export function takenFromList({ rowId, ...video }: PickedVideo, handedOver: boolean): KeptState {
-  return handedOver ? { kind: 'picked', video: { ...video, rowId } } : waitingForFile(video);
+export function takenFromList(listed: PickedVideo, handedOver: boolean): KeptState {
+  const { rowId: _rowId, ...video } = listed;
+  return whenNamed(handedOver ? listed : video);
 }
 
 /** The link the field's text holds as it opens on a state. */
@@ -98,9 +101,12 @@ export function afterSample(state: FieldState, hasSample: boolean): FieldState {
   return state;
 }
 
-/** Whether a way takes a file: only a built one does, and the channel way is a pick from a list, never a file. */
-export function takesFile(way: DoorId): boolean {
-  return way !== 'automatic' && doorState(way) === 'built';
+/**
+ * Whether the field takes a file as it stands on `way`: that of a video already named, or by a built way, and never by
+ * the channel way alone, which is a pick from a list.
+ */
+export function takesFile(state: FieldState, way: DoorId): boolean {
+  return chosenOf(state) !== null || (way !== 'automatic' && doorState(way) === 'built');
 }
 
 /* ── the search ──────────────────────────────────────────────────────────── */
@@ -182,7 +188,9 @@ export function sentenceOf(input: {
   readonly archive?: boolean;
 }): FieldSentence {
   const { state, made } = input;
-  const failure = (state.kind === 'refused' || state.kind === 'chosen' ? state.failure : null) ?? input.failure;
+  const ofField = state.kind === 'refused' || state.kind === 'chosen' ? state.failure : null;
+  // a video Google hands over can be started past a file that was not it: a start refused since is the newer word
+  const failure = ofField ?? input.failure ?? (state.kind === 'picked' ? state.failure : null);
   if (failure) return { key: failure.key, params: failure.params, failed: true };
   if (state.kind === 'reading') return { key: 'lts.field.reading', failed: false };
   if (state.kind === 'looking' && state.chosen) return { key: 'lts.field.checking', failed: false };

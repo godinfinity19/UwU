@@ -26617,3 +26617,34 @@ entries:
     evidence: >-
       Deploy run 52980964609, twelve jobs green; both hosts name f5f53e8c in their health answer; 96 looks without a finding.
 ```
+
+## 2026-12-31 · claude/link-inside-the-29 · a link inside the 29 countries leads to Google's hand-over
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A pasted link and a pick from the channel's list are one thing, a named video, and inside the 29 countries both lead to
+      the file Google hands over (ADR-253). It is built behind the lock that was there, and opens for nobody.
+    why: >-
+      A link only names a video. Asking for a file on one road and not on the other had no reason but the shape of the code.
+    evidence: >-
+      The lock, the country's word and the organisation's scope were each taken out in a copy of the tree, and a test turned red
+      for every one: twenty guards of twenty.
+  - kind: rejected
+    what: >-
+      Writing the one row of the video a link names, in place of reading the list on.
+    why: >-
+      A look at the newest page stops at the first row it knows. A row put in early would hide every upload above it for good.
+    evidence: >-
+      Read in readNewestPages; a test reads from the top to a kept row and finds every upload between them.
+  - kind: mistake
+    what: >-
+      Three guards of the new list reader, the organisation and the list it reads, had no test that failed without them, and
+      so had the live file button. The list's button also sent a person outside the 29 to Google once the way would open.
+    why: >-
+      The first tests asked for the right row and never looked at how it was asked for, and the old button read the lock and
+      not the country. Breaking each guard once is what showed the first; reading the owner's own words again, the second.
+    evidence: >-
+      Five of the first twenty stayed green or unread; six of six were red after the tests asked for the scope of every query.
+```

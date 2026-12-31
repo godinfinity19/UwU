@@ -121,7 +121,16 @@ describe('findOwnVideo', () => {
 describe('readVideoLink', () => {
   it('asks whose the video is in the person’s own organisation, by the id alone', async () => {
     expect(await readVideoLink(LINK)).toEqual({ ok: true, value: YOURS });
-    expect(state.linked).toHaveBeenCalledExactlyOnceWith(ORG, MATCH.videoId);
+    expect(state.linked).toHaveBeenCalledExactlyOnceWith(ORG, MATCH.videoId, false);
+  });
+
+  it.each([
+    [true, true],
+    ['true', false],
+    [1, false],
+  ])('takes %j for whether the page offers the file from Google as %j', async (sent, taken) => {
+    await readVideoLink(LINK, sent);
+    expect(state.linked).toHaveBeenCalledExactlyOnceWith(ORG, MATCH.videoId, taken);
   });
 
   it.each(['viewer', 'signed out'] as const)('refuses a person who is a %s before anything is asked', async (who) => {

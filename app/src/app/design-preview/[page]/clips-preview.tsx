@@ -31,12 +31,12 @@ import type { ClipsRunView } from '@/app/(dashboard)/workflows/clips-actions';
 import { clipFiles, type ClipsAnswer } from '@/app/(dashboard)/workflows/clips-model';
 import { ClipsSourceProvider, type ClipsSource } from '@/app/(dashboard)/workflows/clips-source';
 import { LongToShortsView } from '@/app/(dashboard)/workflows/long-to-shorts/long-to-shorts-view';
-import { waitingForFile, type FieldState } from '@/app/(dashboard)/workflows/long-to-shorts/source-field-model';
+import { whenNamed, type FieldState } from '@/app/(dashboard)/workflows/long-to-shorts/source-field-model';
 import type { RunPublishing } from '@/app/(dashboard)/workflows/publish-actions';
 import type { SampleView } from '@/app/(dashboard)/workflows/sample-actions';
 import type { PublishedByRun } from '@/lib/publishing/published';
 import type { DoorId } from '@/lib/templates/content-repost/doors';
-import type { ChosenVideo } from '@/lib/templates/content-repost/find';
+import type { ChosenVideo, PickedVideo } from '@/lib/templates/content-repost/find';
 import { youtubeVideoId } from '@/lib/templates/content-repost/link';
 import { OpenDoors } from '@/lib/templates/content-repost/open-doors';
 import type { PublishingPlatform } from '@/types/db';
@@ -598,6 +598,8 @@ const FIELD_FILE = 'a-whole-year-of-the-podcast.mp4';
 const FIELD_SIZE = 1_840_000_000;
 /** The video the field's states are about, as YouTube names it. */
 const FIELD_VIDEO: ChosenVideo = { videoId: 'previewVid1', accountId: FIXTURE_YOUTUBE_ACCOUNT, title: 'A whole year of the podcast', picture: STILL, seconds: 2776 };
+/** The same as the channel's list holds it, which Google may hand over. */
+const LISTED_VIDEO: PickedVideo = { ...FIELD_VIDEO, rowId: 'preview-row' };
 /** The one video that is on another channel. */
 const ANOTHERS_VIDEO = 'anotherVid1';
 const ANOTHERS_LINK = `https://www.youtube.com/watch?v=${ANOTHERS_VIDEO}`;
@@ -662,7 +664,8 @@ function previewSource(writerReady = true): ClipsSource {
     find: async () =>
       ok({ state: 'found' as const, video: { videoId: 'previewVid1', accountId: FIXTURE_YOUTUBE_ACCOUNT, title: 'A whole year of the podcast', picture: STILL } }),
     // any video's link is theirs but one, and only the field's own file is that video's, so each answer can be tried by hand
-    readLink: async (link) => soon(ok(youtubeVideoId(link) === ANOTHERS_VIDEO ? { state: 'refused' as const, why: 'not-yours' as const } : { state: 'yours' as const, video: FIELD_VIDEO })),
+    readLink: async (link, fromGoogle) =>
+      soon(ok(youtubeVideoId(link) === ANOTHERS_VIDEO ? { state: 'refused' as const, why: 'not-yours' as const } : { state: 'yours' as const, video: fromGoogle ? LISTED_VIDEO : FIELD_VIDEO })),
     checkFile: async (video, { name }) => soon(name === FIELD_FILE ? ok({ title: video.title }) : fail('clips.err.fileMismatch')),
     sample: async () => ok(null),
     destinations: async () => ok({ accounts: PUBLISHING.accounts }),
@@ -796,11 +799,11 @@ function fieldStateOf(field: PreviewField | null): FieldState | undefined {
         video: { videoId: 'previewVid1', accountId: FIXTURE_YOUTUBE_ACCOUNT, title: 'A whole year of the podcast', picture: STILL },
       };
     case 'picked':
-      return { kind: 'picked', video: { ...FIELD_VIDEO, rowId: 'preview-row' } };
+      return whenNamed(LISTED_VIDEO);
     case 'reading':
       return { kind: 'reading', link: `https://www.youtube.com/watch?v=${FIELD_VIDEO.videoId}` };
     case 'chosen':
-      return waitingForFile(FIELD_VIDEO);
+      return whenNamed(FIELD_VIDEO);
     case 'notyours':
       return { kind: 'refused', failure: fail('lts.link.notYours'), link: ANOTHERS_LINK };
     case 'refused':

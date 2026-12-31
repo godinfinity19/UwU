@@ -19,3 +19,11 @@ export function useDoorOpen(): (id: DoorId) => boolean {
   const trial = useContext(Trial);
   return useCallback((id) => doorState(id) === 'built' || trial.includes(id), [trial]);
 }
+
+/**
+ * Whether a page offers its person a video's file from Google, however they named the video: `inside` the countries
+ * Google does so in, and only where that way is open (ADR-253). Anyone else brings the file.
+ */
+export function useFromGoogle(inside: boolean): boolean {
+  return useDoorOpen()('automatic') && inside;
+}

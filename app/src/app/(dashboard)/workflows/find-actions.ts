@@ -60,15 +60,18 @@ export async function findOwnVideo(file: unknown, cursor: unknown): Promise<Acti
   return isFailure(answer) ? answer : ok(answer);
 }
 
-/** Whose video a pasted `link` names, and whether it can be made. The link is only a name: nothing is read from it. */
-export async function readVideoLink(link: unknown): Promise<ActionResult<LinkAnswer>> {
+/**
+ * Whose video a pasted `link` names, and whether it can be made. The link is only a name: nothing is read from it.
+ * `fromGoogle` is whether the page offers its person the video's file from Google.
+ */
+export async function readVideoLink(link: unknown, fromGoogle?: unknown): Promise<ActionResult<LinkAnswer>> {
   if (typeof link !== 'string') return fail('err.invalid');
   const videoId = youtubeVideoId(link);
   if (videoId === null) return fail('lts.link.notALink');
 
   const orgId = await asker();
   if (typeof orgId !== 'string') return orgId;
-  const answer = await readLinkedVideo(orgId, videoId);
+  const answer = await readLinkedVideo(orgId, videoId, fromGoogle === true);
   return isFailure(answer) ? answer : ok(answer);
 }
 

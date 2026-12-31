@@ -6,7 +6,7 @@ import type { EngineConnection, WorkflowInstall } from '@/lib/workspace/types';
 
 import type * as Choices from './customise-model';
 import { EMPTY_DRAFT } from './setup-model';
-import { waitingForFile, type KeptState } from './source-field-model';
+import { readyOf, whenNamed, type KeptState } from './source-field-model';
 import { useOneVideo } from './use-one-video';
 
 /**
@@ -74,11 +74,11 @@ const FILE = { name: 'talk.mp4', size: 100 } as File;
 const FACTS = { name: 'talk.mp4', sizeBytes: 100, durationMs: 60_000 };
 const READY = { kind: 'file', file: FILE, facts: FACTS, video: { videoId: 'dQw4w9WgXcQ', accountId: 'acc', title: 'A talk', picture: '' } } as const;
 
-const render = (chosen = SECOND, first: KeptState | null = null) => {
+const render = (chosen = SECOND, first: KeptState | null = null, fromGoogle = false) => {
   host.slot = 0;
   host.effect = 0;
   const hook = useOneVideo;
-  const out = hook({ connections: CONNECTIONS, chosen, mode: 'clips', first, onWaiting: host.waiting });
+  const out = hook({ connections: CONNECTIONS, chosen, mode: 'clips', first, fromGoogle, onWaiting: host.waiting });
   for (const effect of host.due.splice(0)) effect();
   return out;
 };
@@ -376,12 +376,18 @@ describe('a video picked from the channel', () => {
 });
 
 describe('a video named before its file', () => {
+  it.each([true, false])('is asked about by its link with what its person is offered: from Google %j', async (fromGoogle) => {
+    host.source.readLink.mockReset().mockResolvedValue(fail('eng.err.tooMany'));
+    expect(await render(SECOND, null, fromGoogle).readLink('https://youtu.be/dQw4w9WgXcQ')).toEqual(fail('eng.err.tooMany'));
+    expect(host.source.readLink).toHaveBeenCalledExactlyOnceWith('https://youtu.be/dQw4w9WgXcQ', fromGoogle);
+  });
+
   const CHOSEN = { videoId: 'dQw4w9WgXcQ', accountId: 'acc', title: 'A talk', picture: null, seconds: 60 };
-  const PICKED: KeptState = { kind: 'picked', video: { ...CHOSEN, rowId: 'row-1' } };
+  const PICKED = whenNamed({ ...CHOSEN, rowId: 'row-1' });
 
   it('is kept for the next mounting of the field, until the field says otherwise', () => {
-    render().keep(waitingForFile(CHOSEN));
-    expect(render().kept).toEqual(waitingForFile(CHOSEN));
+    render().keep(whenNamed(CHOSEN));
+    expect(render().kept).toEqual(whenNamed(CHOSEN));
 
     render().keep(null);
     expect(render().kept).toBeNull();
@@ -392,7 +398,7 @@ describe('a video named before its file', () => {
   });
 
   it('goes once its run starts, so the field is mounted afresh with nothing in it', async () => {
-    render().keep(waitingForFile(CHOSEN));
+    render().keep(whenNamed(CHOSEN));
     render().onReady(READY);
     await settle();
     await render().process();
@@ -402,7 +408,7 @@ describe('a video named before its file', () => {
   });
 
   it('goes once Google is asked for it', async () => {
-    render(SECOND, PICKED).onReady(PICKED);
+    render(SECOND, PICKED).onReady(readyOf(PICKED));
     await settle();
     await render(SECOND, PICKED).process();
 
@@ -412,11 +418,11 @@ describe('a video named before its file', () => {
 
   it('stays when its start is refused', async () => {
     host.source.start.mockResolvedValue(fail('clips.err.fileMismatch'));
-    render().keep(waitingForFile(CHOSEN));
+    render().keep(whenNamed(CHOSEN));
     render().onReady(READY);
     await settle();
     await render().process();
 
-    expect(render().kept).toEqual(waitingForFile(CHOSEN));
+    expect(render().kept).toEqual(whenNamed(CHOSEN));
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { fail, ok } from '@/lib/action-result';
-import { LINK_WORDS, type ChosenVideo, type LinkAnswer, type LinkRefusal } from '@/lib/templates/content-repost/find';
+import { LINK_WORDS, type ChosenVideo, type LinkAnswer, type LinkRefusal, type PickedVideo } from '@/lib/templates/content-repost/find';
 
 import { holdTo, nameByLink, type CheckFile, type NamingControl, type ReadLink } from './named-video';
 
@@ -13,6 +13,8 @@ import { holdTo, nameByLink, type CheckFile, type NamingControl, type ReadLink }
 
 const LINK = 'https://www.youtube.com/watch?v=abc123def45&t=30s';
 const chosen: ChosenVideo = { videoId: 'abc123def45', accountId: 'account-1', title: 'My video', picture: '/api/channel-videos/row/picture', seconds: 2776 };
+/** The same video where Google may hand its file over: with its row on the channel's list. */
+const picked: PickedVideo = { ...chosen, rowId: 'row-1' };
 const file = new File([new Uint8Array([1, 2, 3])], 'my video.mp4', { type: 'video/mp4' });
 const facts = { name: 'my video.mp4', sizeBytes: 3, durationMs: null };
 
@@ -24,6 +26,10 @@ describe('a video named by its link', () => {
     const ask = vi.fn<ReadLink>(async () => ok<LinkAnswer>({ state: 'yours', video: chosen }));
     expect(await nameByLink(LINK, ask, listening())).toEqual({ kind: 'chosen', video: chosen, failure: null });
     expect(ask).toHaveBeenCalledExactlyOnceWith(LINK);
+  });
+
+  it('needs no file where the answer has its row, by which Google is asked for one', async () => {
+    expect(await nameByLink(LINK, async () => ok<LinkAnswer>({ state: 'yours', video: picked }), listening())).toEqual({ kind: 'picked', video: picked, failure: null });
   });
 
   it.each(['my first episode', 'https://vimeo.com/76979871', 'https://www.youtube.com/@cornershop', 'https://youtube.com.evil.test/watch?v=abc123def45'])('asks nothing about %j, and says it is no link to a video', async (text) => {
@@ -76,6 +82,12 @@ describe('a file held to the chosen video', () => {
     const control = listening();
     expect(await holdTo(chosen, file, () => Promise.reject(new Error('the network')), control)).toEqual({ kind: 'chosen', video: chosen, failure: fail('clips.err.engine') });
     expect(control.troubled).toHaveBeenCalledOnce();
+  });
+
+  it('holds the same for one that needs no file: the person’s own is what a start takes, and any other leaves the video picked', async () => {
+    const { seconds: _seconds, ...found } = chosen;
+    expect(await holdTo(picked, file, async () => ok({ title: 'My video' }), listening())).toEqual({ kind: 'found', file, facts, video: found, chosen: picked });
+    expect(await holdTo(picked, file, async () => fail('clips.err.fileMismatch'), listening())).toEqual({ kind: 'picked', video: picked, failure: fail('clips.err.fileMismatch') });
   });
 
   it('changes nothing once another file came in its place', async () => {

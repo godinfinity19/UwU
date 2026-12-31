@@ -114,7 +114,7 @@ export function InnerButton({
   icon: IconName;
   live: boolean;
   busy?: boolean;
-  /** `file` marks the button a chosen video waits for (`focusField`) */
+  /** `file` marks the button of a file that is waited for (`focusField`) */
   marks?: 'file';
   onPress: () => void;
   children: ReactNode;
@@ -211,15 +211,21 @@ function shownOf(view: FieldState, sample: SampleVideo | null, t: (key: MessageK
   return { title: view.kind === 'looking' ? view.name : '', picture: null, seconds: null, bytes: null, stands: 'lts.field.looking', settled: false };
 }
 
-/** A video the field holds, or the file whose video is being looked for; one named first keeps the button that takes its file. */
+/**
+ * A video the field holds, or the file whose video is being looked for. One named first keeps the button that takes its
+ * file, whether it waits for that file or Google may hand it over.
+ */
 export function VideoFace({ view, sample, onFile, onRemove }: { view: FieldState; sample: SampleVideo | null; onFile: () => void; onRemove: () => void }) {
   const t = useT();
   const locale = useLocale();
   const { title, picture, seconds, bytes, stands, settled } = shownOf(view, sample, t);
-  const awaits = view.kind === 'chosen' || (view.kind === 'looking' && view.chosen !== undefined);
-  const remove = t(view.kind === 'picked' || view.kind === 'chosen' ? 'lts.field.removePicked' : 'lts.field.remove');
+  const isNamed = view.kind === 'chosen' || view.kind === 'picked';
+  const takesOwn = isNamed || (view.kind === 'looking' && view.chosen !== undefined);
+  // one Google hands over waits for no file until one that was brought was not it
+  const waitsForFile = view.kind !== 'picked' || view.failure !== null;
+  const remove = t(isNamed ? 'lts.field.removePicked' : 'lts.field.remove');
   return (
-    <div className={cn('flex h-full items-center gap-3 pe-1.5', awaits && '[@container(max-width:419px)]:gap-2')}>
+    <div className={cn('flex h-full items-center gap-3 pe-1.5', takesOwn && '[@container(max-width:419px)]:gap-2')}>
       <span className="relative h-10 w-[60px] shrink-0 overflow-hidden rounded-sm bg-ink-100 outline outline-1 -outline-offset-1 outline-black/10 [@container(max-width:300px)]:hidden">
         <motion.span className="absolute inset-0 grid place-items-center text-ink-500" initial={false} animate={{ opacity: settled ? 1 : 0, scale: settled ? 1 : 1.08 }} transition={SPRING.settle}>
           {picture ? <Image src={picture} alt="" fill unoptimized className="object-cover" /> : <Icon name="film" size={16} />}
@@ -234,14 +240,14 @@ export function VideoFace({ view, sample, onFile, onRemove }: { view: FieldState
             <motion.span initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING.pop} className="inline-flex min-w-0 items-center gap-1 font-medium text-success-ink">
               <Icon name="check" size={12} strokeWidth={2.6} className="shrink-0" />
               {/* a narrow field has room for the check and the length beside the button; the words stay heard */}
-              <span className={cn('truncate', awaits && '[@container(max-width:419px)]:sr-only')}>{t(stands)}</span>
+              <span className={cn('truncate', takesOwn && '[@container(max-width:419px)]:sr-only')}>{t(stands)}</span>
             </motion.span>
           ) : (
             <span className="truncate">{t(stands)}</span>
           )}
           {seconds !== null ? (
             <>
-              <span aria-hidden className={cn(awaits && '[@container(max-width:419px)]:hidden')}>
+              <span aria-hidden className={cn(takesOwn && '[@container(max-width:419px)]:hidden')}>
                 ·
               </span>
               <bdi dir="ltr">{duration(seconds)}</bdi>
@@ -255,8 +261,8 @@ export function VideoFace({ view, sample, onFile, onRemove }: { view: FieldState
           ) : null}
         </span>
       </span>
-      {awaits ? (
-        <InnerButton icon="upload" marks="file" live={view.kind === 'chosen'} busy={view.kind === 'looking'} onPress={onFile}>
+      {takesOwn ? (
+        <InnerButton icon="upload" marks={waitsForFile ? 'file' : undefined} live={isNamed} busy={view.kind === 'looking'} onPress={onFile}>
           <span className="[@container(max-width:419px)]:sr-only">{t('lts.field.file')}</span>
           <span aria-hidden className="hidden [@container(max-width:419px)]:inline">
             {t('lts.field.fileShort')}

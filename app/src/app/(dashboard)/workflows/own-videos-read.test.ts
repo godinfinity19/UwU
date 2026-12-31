@@ -62,18 +62,18 @@ describe('whose video a link names, and whether a file is a chosen video', () =>
 
   it('are each one request, naming the link or the video and never both', async () => {
     const fetcher = vi.fn<typeof fetch>(async (address) => json(ok(String(address).endsWith('/link') ? { state: 'yours', video: VIDEO } : { title: 'Episode' })))
-    expect(await linkOverHttp(fetcher)('https://youtu.be/v0000000000')).toEqual(ok({ state: 'yours', video: VIDEO }))
+    expect(await linkOverHttp(fetcher)('https://youtu.be/v0000000000', true)).toEqual(ok({ state: 'yours', video: VIDEO }))
     expect(await checkOverHttp(fetcher)(VIDEO, FILE)).toEqual(ok({ title: 'Episode' }))
 
     const asked = await Promise.all(fetcher.mock.calls.map(async ([address, init]) => [address, init?.method, JSON.parse(await (init?.body as Blob).text())]))
     expect(asked).toEqual([
-      ['/api/channel-videos/link', 'POST', { link: 'https://youtu.be/v0000000000' }],
+      ['/api/channel-videos/link', 'POST', { link: 'https://youtu.be/v0000000000', fromGoogle: true }],
       ['/api/channel-videos/check', 'POST', { video: { videoId: VIDEO.videoId, accountId: VIDEO.accountId }, file: FILE }],
     ])
   })
 
   it('hand a refusal on', async () => {
-    expect(await linkOverHttp(async () => json(ok({ state: 'refused', why: 'not-yours' })))('x')).toEqual(ok({ state: 'refused', why: 'not-yours' }))
+    expect(await linkOverHttp(async () => json(ok({ state: 'refused', why: 'not-yours' })))('x', false)).toEqual(ok({ state: 'refused', why: 'not-yours' }))
     expect(await checkOverHttp(async () => json(fail('clips.err.fileMismatch')))(VIDEO, FILE)).toEqual(fail('clips.err.fileMismatch'))
   })
 
@@ -83,7 +83,7 @@ describe('whose video a link names, and whether a file is a chosen video', () =>
     ['a video that is not there', () => json(ok({ state: 'yours' }))],
     ['a value that is not one', () => json(ok(null))],
   ])('take %s for no answer', async (_what, response) => {
-    await expect(linkOverHttp(async () => response())('x')).rejects.toMatchObject({ name: 'NoAnswerError' })
+    await expect(linkOverHttp(async () => response())('x', false)).rejects.toMatchObject({ name: 'NoAnswerError' })
     await expect(checkOverHttp(async () => response())(VIDEO, FILE)).rejects.toMatchObject({ name: 'NoAnswerError' })
   })
 })

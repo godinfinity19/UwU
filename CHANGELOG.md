@@ -178,6 +178,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   down with it instead of leaving them behind.
 
 ### Changed
+- **Inside the 29 countries a pasted link leads where a pick from the channel's list does (ADR-253, 2026-12-31; behind the lock,
+  not merged, not live).** The video is ready with no file brought, since Google hands it over, and a file of the person's own is
+  still taken. Its row is found by reading the channel's list on (`lib/automation/row-on-list.ts`), and nothing is fetched from
+  the link. A person outside the 29 brings the file, as today, on the link and on the list alike. While the way is shut nothing
+  changes for anybody.
 - **The database has one home in the code as well (ADR-251, `W-329`, 2026-12-31; not live yet).** The phases of the move, the
   page visitors saw while rows were copied and the tools that copied them are gone. `OWN_DATABASE` is the database's whole
   setting, the Switch workflow moves the API and nothing else, no build is given a stand-in for a database, and

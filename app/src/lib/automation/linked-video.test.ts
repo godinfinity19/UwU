@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
 
 import { fail } from '@/lib/action-result';
@@ -21,6 +21,8 @@ const FOREIGN_ACCOUNT = '00000000-0000-4000-8000-000000000001';
 const VIDEO = 'dQw4w9WgXcQ';
 const ROW = 'c0000000-0000-4000-8000-000000000001';
 const FOREIGN_ROW = 'c0000000-0000-4000-8000-000000000002';
+const SOURCE = '44444444-4444-4444-8444-444444444444';
+const UPLOADS = `UU${'3'.repeat(22)}`;
 
 const channelIdOf = (accountId: string): string => `UC${accountId.slice(0, 1).repeat(22)}`;
 
@@ -68,6 +70,8 @@ function youtube(call: PlatformCall): Response {
   const account = (call.headers?.authorization ?? '').replace('Bearer token-', '');
   state.calls.push({ url, method: call.method, account });
   const refused = state.refused[account];
+  // the channel's list names nothing new: what is kept of it is in the database
+  if (!url.pathname.endsWith('/videos')) return json({ items: [] });
   if (refused) return json({ error: { code: refused.status, message: refused.reason, errors: [{ reason: refused.reason }] } }, refused.status);
   const seen = state.shown[account];
   if (!seen) return json({ items: [] });
@@ -112,7 +116,7 @@ beforeEach(() => {
   state.told = [];
 });
 
-const read = () => readLinkedVideo(ORG, VIDEO);
+const read = (fromGoogle = false) => readLinkedVideo(ORG, VIDEO, fromGoogle);
 
 describe('a link to a video of a connected channel', () => {
   it('is that video, with its length and the picture the organisation’s own list keeps', async () => {
@@ -236,5 +240,74 @@ describe('a link nobody could judge', () => {
     state.db.tables.publishing_accounts = [account(ACCOUNT_A, { status: 'error' }), account(ACCOUNT_B)];
     state.shown = { [ACCOUNT_B]: { channel: channelIdOf(ACCOUNT_A) } };
     expect(await read()).toEqual(fail('pub.err.expired'));
+  });
+});
+
+describe('a link where Google may hand the file over (ADR-253)', () => {
+  beforeEach(() => vi.stubEnv('DOOR_TRIALS', `automatic:${ORG}`));
+  afterEach(() => vi.unstubAllEnvs());
+
+  /** The list of account A's channel, looked at just now and read to its end. */
+  const list = (overrides: Row = {}): Row => ({
+    id: SOURCE,
+    org_id: ORG,
+    account_id: ACCOUNT_A,
+    channel_id: channelIdOf(ACCOUNT_A),
+    uploads_playlist: UPLOADS,
+    next_page_token: null,
+    list_complete: true,
+    first_page_at: new Date().toISOString(),
+    reading_until: null,
+    updated_at: '2026-12-01T00:00:00.000Z',
+    ...overrides,
+  });
+
+  it('answers with the row its video stands in on its own channel’s list, by which the file is asked for', async () => {
+    state.db.tables.source_channels = [list()];
+    state.db.tables.channel_videos = [
+      { id: FOREIGN_ROW, org_id: OTHER_ORG, source_id: SOURCE, video_id: VIDEO },
+      { id: ROW, org_id: ORG, source_id: SOURCE, video_id: VIDEO },
+    ];
+    expect(await read(true)).toEqual({
+      state: 'yours',
+      video: { videoId: VIDEO, accountId: ACCOUNT_A, title: 'Opening day', picture: `/api/channel-videos/${ROW}/picture`, seconds: 1200, rowId: ROW },
+    });
+    expect(state.calls).toHaveLength(1);
+  });
+
+  it('is named without one when its list has none to give, and the file is then added by hand', async () => {
+    state.db.tables.source_channels = [list()];
+    state.db.tables.channel_videos = [];
+    const answer = await read(true);
+    expect(answer).toEqual({ state: 'yours', video: { videoId: VIDEO, accountId: ACCOUNT_A, title: 'Opening day', picture: null, seconds: 1200 } });
+    expect(answer).not.toHaveProperty('video.rowId');
+  });
+
+  it('reads no list for a video that is not theirs, or that cannot be made', async () => {
+    state.db.tables.source_channels = [list()];
+    state.shown = { [ACCOUNT_A]: { channel: channelIdOf(FOREIGN_ACCOUNT) } };
+    expect(await read(true)).toEqual({ state: 'refused', why: 'not-yours' });
+    state.shown = { [ACCOUNT_A]: { privacy: 'private' } };
+    expect(await read(true)).toEqual({ state: 'refused', why: 'not-public' });
+    expect(state.db.queries.map(({ table, op }) => `${op} ${table}`)).toEqual(['select publishing_accounts', 'select publishing_accounts']);
+  });
+
+  it('is only for a person the page offers that way: anyone else’s video waits for its file, and no list is read', async () => {
+    state.db.tables.source_channels = [];
+    const answer = await read(false);
+    expect(answer).toMatchObject({ state: 'yours', video: { picture: `/api/channel-videos/${ROW}/picture` } });
+    expect(answer).not.toHaveProperty('video.rowId');
+    expect(state.db.queries.map(({ table, op }) => `${op} ${table}`)).toEqual(['select publishing_accounts', 'select channel_videos']);
+    expect(state.calls).toHaveLength(1);
+  });
+
+  it('is only for the workspace that is named: any other reads what is kept, and asks YouTube for no list', async () => {
+    vi.stubEnv('DOOR_TRIALS', `automatic:${OTHER_ORG}`);
+    state.db.tables.source_channels = [];
+    const answer = await read(true);
+    expect(answer).toMatchObject({ state: 'yours', video: { picture: `/api/channel-videos/${ROW}/picture` } });
+    expect(answer).not.toHaveProperty('video.rowId');
+    expect(state.db.queries.map(({ table, op }) => `${op} ${table}`)).toEqual(['select publishing_accounts', 'select channel_videos']);
+    expect(state.calls).toHaveLength(1);
   });
 });

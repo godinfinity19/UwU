@@ -34,7 +34,9 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
                            find-actions.ts, lib/automation/find-video.ts and lib/youtube/match.ts; a video
                            named first, by its link or on the channel's list, in named-video.ts and
                            lib/automation/linked-video.ts, its file held to it by
-                           lib/templates/content-repost/proven-video.ts (ADR-239); the Customise
+                           lib/templates/content-repost/proven-video.ts (ADR-239), or none needed
+                           where Google hands it over by its row (lib/automation/row-on-list.ts,
+                           locked, ADR-253); the Customise
                            window in customise-window.tsx over customise-model.ts; the last screen in
                            last-screen.tsx and started.tsx; a ready sample in sample-actions.ts and
                            lib/templates/content-repost/sample.ts; the upload held by the dashboard shell in

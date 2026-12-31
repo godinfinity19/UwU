@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { reportTrouble } from '@/lib/observability/client';
-import type { ChosenVideo } from '@/lib/templates/content-repost/find';
+import type { NamedVideo } from '@/lib/templates/content-repost/find';
 
 import { holdTo, nameByLink, type CheckFile, type ReadLink } from './named-video';
 import {
@@ -37,7 +37,7 @@ export type FieldAsks = {
  * ── The one field's state (`source-field.tsx`) ──────────────────────────────
  *
  * What it holds, the text typed in it, and the one ask under way: a link being read, or a file being looked for on the
- * channel or held to the chosen video. Another ask, or letting go, ends the one before it, whose answer then changes
+ * channel or held to the named video. Another ask, or letting go, ends the one before it, whose answer then changes
  * nothing. A file that comes while a link is being read is no other ask: it waits for the video that link names. Its
  * rules are `source-field-model.ts` and `named-video.ts`.
  */
@@ -77,16 +77,17 @@ export function useField({ hasSample, initial, ...asks }: FieldAsks & { hasSampl
     });
   };
 
-  const checking = (chosen: ChosenVideo, file: File): FieldState => ({ kind: 'looking', name: file.name, chosen });
-  const check = (chosen: ChosenVideo, file: File, signal: AbortSignal): Promise<FieldState | null> =>
+  const checking = (chosen: NamedVideo, file: File): FieldState => ({ kind: 'looking', name: file.name, chosen });
+  const check = (chosen: NamedVideo, file: File, signal: AbortSignal): Promise<FieldState | null> =>
     holdTo(chosen, file, asks.checkFile, { signal, troubled: (error) => reportTrouble('source.check', error, { online: navigator.onLine }) });
   const read = async (link: string, signal: AbortSignal): Promise<FieldState | null> => {
     const named = await nameByLink(link, asks.readLink, { signal, troubled: (error) => reportTrouble('source.link', error, { online: navigator.onLine }) });
     const file = waiting.current;
-    if (named?.kind !== 'chosen' || !file) return named;
-    setState(checking(named.video, file));
+    const video = named && chosenOf(named);
+    if (!video || !file) return named;
+    setState(checking(video, file));
     setDraft('');
-    return check(named.video, file, signal);
+    return check(video, file, signal);
   };
 
   return {

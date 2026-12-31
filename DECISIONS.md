@@ -5971,7 +5971,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 ## ADR-239: a video may be named before its file, by its link or from the channel's list, and a link is never a source
 
 - Date: 2026-12-26. Status: accepted: the owner approved it as previewed at 19:41 Cairo, with the privacy sentence in both
-  languages. It replaces two earlier wishes of theirs, "never paste a link" and "never show the channel's videos to pick
+  languages. Amended by ADR-253: inside the 29 countries the video it names may need no file brought. It replaces two earlier wishes of theirs, "never paste a link" and "never show the channel's videos to pick
   and then ask for the file", and amends ADR-211 ("no link, no channel choice"). ADR-173 stands whole.
 - Context: the one field took a file and looked for its video over the whole channel. Whoever knows the video first, by
   its link or from the "Channel videos" tab, had no way to say so: the tab showed fifty videos and offered nothing on the
@@ -6415,3 +6415,36 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   `supabaseConfigured`, `databasePhase` or `ownDatabaseAnswers` finds them gone: nothing of ours did outside this repository.
   `DATABASE_PHASE` on the Worker and in our server's `settings.env` has no reader after the release, and neither do the
   three old names of the Worker's secrets.
+
+## ADR-253: inside the 29 countries a link leads where a pick from the list does, and Google hands the file over
+
+- Date: 2026-12-31. Status: accepted (the owner's word, 31 December: a link is one way of naming a video, and inside the 29 its
+  person chooses freely between a link, a file of their own and a pick from their channel). Built behind the lock of ADR-215: no
+  workspace is named in `DOOR_TRIALS`, so nothing a customer sees changes. It amends ADR-239, whose link always waited for a
+  file, and joins the link to ADR-215's way. ADR-173 stands: nothing is fetched from a link, inside the 29 or outside them.
+- Context: Google hands a file over for a video by its row on the channel's kept list (`channel_videos`), and a link names a
+  video by its id. So a person inside the 29 who pasted a link was asked for a file that Google could have handed over, while
+  the same video pressed in the list was not.
+- Decision:
+  1. **One rule for a named video, however it was named** (`whenNamed`). One with a row can start with no file; one without waits
+     for its file. The link, the list and the way back from Google's consent all go through it.
+  2. **The page says whether it offers its person the file from Google** (`useFromGoogle`: inside the 29, and that way open), and
+     sends that with the link; the server asks its own lock again (`isDoorOpenFor`). The list's button reads the same word. A
+     person outside the 29 is therefore asked for the file on both, also on the day the way opens for everyone, and no list is
+     read for them. The country itself stays on the page's own request, as ADR-211 has it.
+  3. **The list is read on until it holds the video, and no row is written out of its turn** (`lib/automation/row-on-list.ts`). A
+     look at the newest page stops at the first row it knows, so one row put in early would hide every upload between it and the
+     top for good. Each page is kept, so none is asked for twice.
+  4. **Twenty seconds bound the reading, not a count of pages:** a person waits on the answer and their page gives it a minute.
+     When the time is up, or the list has no such video, the video waits for its file, and the next ask reads on from there.
+  5. **A kept row is told what YouTube has just said** before anything goes by it. The day a video was made public decides which
+     export may hold it, and a row read weeks ago may not know that day.
+  6. **A file of their own stays possible** for a video Google may hand over: the field keeps its button and holds the file to
+     that video (`provenVideo`). A file that is not it says why, and the start from Google stays open.
+- Rejected:
+  - **Asking Google for the file by the link's id, with no row:** the start, its job and the export's matching all go by the row,
+    so a second road through them would be needed for the same video.
+  - **Writing the one row the link names:** decision 3.
+  - **Deciding by the country on the server's route:** the privacy page says one page uses it, and a test holds that.
+- Consequences: a link inside the 29 may cost a few units of YouTube's quota more, two for each page of the list not read yet, once
+  for a channel. Nothing here has met a real channel or a real export (`PRD-69`).

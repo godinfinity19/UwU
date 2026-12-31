@@ -41,6 +41,7 @@ export function useOneVideo({
   chosen,
   mode,
   first,
+  fromGoogle,
   onWaiting,
 }: {
   connections: readonly EngineConnection[];
@@ -48,6 +49,8 @@ export function useOneVideo({
   mode: RunFormat;
   /** a video the page opens with: the one the person came back from Google for; null otherwise */
   first: KeptState | null;
+  /** whether its person is offered a video's file from Google (`useFromGoogle`) */
+  fromGoogle: boolean;
   /** a picked video was taken: it waits for Google, and its run starts by itself */
   onWaiting: () => void;
 }) {
@@ -185,7 +188,7 @@ export function useOneVideo({
     accounts,
     noChannel: hasNoChannel(accounts),
     find: source.find,
-    readLink: source.readLink,
+    readLink: (link: string) => source.readLink(link, fromGoogle),
     checkFile: source.checkFile,
     draft,
     change,

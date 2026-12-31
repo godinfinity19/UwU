@@ -96,8 +96,8 @@ export type ClipsSource = {
   readonly start: (installId: string, video: StartVideo, choices: VideoChoices) => Promise<ActionResult<{ runId: string }>>;
   /** which video of a connected channel a file is, a request at a time (`findOverHttp`) */
   readonly find: Find;
-  /** whose video a pasted link names (`linkOverHttp`); nothing is read from the link itself */
-  readonly readLink: ReadLink;
+  /** whose video a pasted link names, and whether Google may hand its file over (`linkOverHttp`); nothing is read from the link itself */
+  readonly readLink: (link: string, fromGoogle: boolean) => ReturnType<ReadLink>;
   /** whether a file is the one video already chosen (`checkOverHttp`) */
   readonly checkFile: CheckFile;
   /** what the Google Takeout way asks of the server */

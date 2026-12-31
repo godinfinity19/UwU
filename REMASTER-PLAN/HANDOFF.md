@@ -33,6 +33,9 @@
 >   Switch workflow, the quick way back of the API, runs on the same machines and has not been tried since 26 December.
 > - **Who writes:** since 29 December, 17:57 Cairo, the owner has the work in one place again, and that seat pushes, merges and
 >   deploys. The Deploy another chat had set for 1 January is no longer wanted.
+> - **On a branch, not merged:** `claude/link-inside-the-29` (ADR-253): inside the 29 countries a pasted link leads to Google's
+>   hand-over as a pick from the list does, behind the same lock. The link field itself stays as it is live, by the owner's word of
+>   31 December, so `claude/link-field-off` is not to be merged; its ids `ADR-252` and `CL-367` are not to be used again.
 > - **Finished and not live:** the program that alone holds the hosting provider's keys (ADR-249, migration `0061`), code only.
 > - **Goal (the owner's order, 24 December; carried out, live since 12:01 Cairo on 26 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
 >   anything is filmed or sent to Google. Never say the plan is applied for what is only built, and never ask them to

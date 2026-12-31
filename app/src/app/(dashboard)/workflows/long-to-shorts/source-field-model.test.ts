@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { fail, ok } from '@/lib/action-result';
-import { REFUSAL_WORDS, type ChosenVideo, type FindAnswer, type FindCursor, type FindRefusal, type FoundVideo } from '@/lib/templates/content-repost/find';
+import { REFUSAL_WORDS, type ChosenVideo, type FindAnswer, type FindCursor, type FindRefusal, type FoundVideo, type PickedVideo } from '@/lib/templates/content-repost/find';
 
 import {
   FIRST_CURSOR,
@@ -19,6 +19,7 @@ import {
   takenFromList,
   takesFile,
   wayOf,
+  whenNamed,
   type FieldState,
   type Find,
   type SearchControl,
@@ -191,7 +192,12 @@ describe('searchFor', () => {
 });
 
 const foundState: FieldState = { kind: 'found', file, facts, video };
-const pickedState: FieldState = { kind: 'picked', video: { ...video, rowId: 'row-1', seconds: 60 } };
+/** A video whose file Google may hand over, named by its link or on the channel's list. */
+const handedOver: PickedVideo = { ...video, rowId: 'row-1', seconds: 60 };
+const pickedState: FieldState = { kind: 'picked', video: handedOver, failure: null };
+const pickedWrongFile: FieldState = { kind: 'picked', video: handedOver, failure: fail('clips.err.fileMismatch') };
+const pickedChecking: FieldState = { kind: 'looking', name: 'my video.mp4', chosen: handedOver };
+const pickedProven: FieldState = { kind: 'found', file, facts, video, chosen: handedOver };
 const refusedState: FieldState = { kind: 'refused', failure: fail('lts.refuse.none') };
 const lookingState: FieldState = { kind: 'looking', name: 'my video.mp4' };
 
@@ -203,6 +209,13 @@ const checkingState: FieldState = { kind: 'looking', name: 'my video.mp4', chose
 const provenState: FieldState = { kind: 'found', file, facts, video, chosen: named };
 const readingState: FieldState = { kind: 'reading', link: 'https://youtu.be/abc123def45' };
 
+describe('a video named by its link', () => {
+  it('waits for its file, unless it stands on a list Google hands files over from', () => {
+    expect(whenNamed(named)).toEqual(chosenState);
+    expect(whenNamed(handedOver)).toEqual(pickedState);
+  });
+});
+
 describe('a video taken from the channel’s list', () => {
   const listed = { rowId: 'row-1', videoId: 'dQw4w9WgXcQ', accountId: 'account-1', title: 'A day by the sea', picture: null, seconds: 2776 };
 
@@ -212,7 +225,28 @@ describe('a video taken from the channel’s list', () => {
   });
 
   it('needs none where Google hands it over', () => {
-    expect(takenFromList(listed, true)).toEqual({ kind: 'picked', video: listed });
+    expect(takenFromList(listed, true)).toEqual({ kind: 'picked', video: listed, failure: null });
+  });
+});
+
+describe('a video whose file Google may hand over', () => {
+  const base = { failure: null, inside: true, noChannel: false, made: { format: 'clips', count: 5 } } as const;
+
+  it('takes its person’s own file too, held to that one video', () => {
+    for (const state of [pickedState, pickedWrongFile, pickedChecking, pickedProven]) expect(chosenOf(state), state.kind).toBe(handedOver);
+    expect(readyOf(pickedProven)).toEqual({ kind: 'file', file, facts, video });
+  });
+
+  it('can still start once a file was not it, says why the file was not, and then why a start since was refused', () => {
+    expect(readyOf(pickedWrongFile)).toMatchObject({ kind: 'picked', video: handedOver });
+    expect(sentenceOf({ ...base, state: pickedWrongFile })).toEqual({ key: 'clips.err.fileMismatch', failed: true });
+    expect(sentenceOf({ ...base, state: pickedWrongFile, failure: fail('clips.err.engine') }).key).toBe('clips.err.engine');
+  });
+
+  it('is what is left when its file is put down or the field comes back, with nothing said against it', () => {
+    for (const state of [pickedChecking, pickedProven]) expect(letGo(state), state.kind).toEqual(pickedState);
+    for (const state of [pickedState, pickedWrongFile]) expect(letGo(state)).toBe(IDLE);
+    for (const state of [pickedState, pickedWrongFile, pickedChecking, pickedProven]) expect(keptOf(state), state.kind).toEqual(pickedState);
   });
 });
 
@@ -228,7 +262,7 @@ describe('a video chosen before its file', () => {
 
   it('is the video a file is held to, for as long as it is chosen', () => {
     for (const state of [chosenState, wrongFile, checkingState, provenState]) expect(chosenOf(state), state.kind).toBe(named);
-    for (const state of [IDLE, readingState, lookingState, foundState, pickedState, refusedState, SAMPLE_STATE]) expect(chosenOf(state), state.kind).toBeNull();
+    for (const state of [IDLE, readingState, lookingState, foundState, refusedState, SAMPLE_STATE]) expect(chosenOf(state), state.kind).toBeNull();
   });
 
   it('is asked for its file, and says why the last one was not it', () => {
@@ -246,7 +280,6 @@ describe('a video chosen before its file', () => {
 
   it('is kept by the page while the field is away, and a file never is', () => {
     for (const state of [chosenState, wrongFile, checkingState, provenState]) expect(keptOf(state), state.kind).toEqual(chosenState);
-    expect(keptOf(pickedState)).toBe(pickedState);
     for (const state of [IDLE, readingState, lookingState, foundState, refusedState, SAMPLE_STATE]) expect(keptOf(state), state.kind).toBeNull();
   });
 
@@ -274,7 +307,7 @@ describe('what the field reports and takes', () => {
   it('is ready with a found file or the sample, and with nothing else', () => {
     expect(readyOf(foundState)).toEqual({ kind: 'file', file, facts, video });
     expect(readyOf(SAMPLE_STATE)).toEqual({ kind: 'sample' });
-    expect(readyOf(pickedState)).toBe(pickedState);
+    expect(readyOf(pickedState)).toEqual({ kind: 'picked', video: handedOver });
     for (const state of [IDLE, lookingState, refusedState]) expect(readyOf(state), state.kind).toBeNull();
   });
 
@@ -292,8 +325,12 @@ describe('what the field reports and takes', () => {
   });
 
   it('takes a file by a built way only, and never by the channel way', () => {
-    expect(takesFile('upload')).toBe(true);
-    for (const way of ['automatic', 'cloud-folder', 'takeout'] as const) expect(takesFile(way), way).toBe(false);
+    expect(takesFile(IDLE, 'upload')).toBe(true);
+    for (const way of ['automatic', 'cloud-folder', 'takeout'] as const) expect(takesFile(IDLE, way), way).toBe(false);
+  });
+
+  it('takes the file of a video that is named, by whichever way it was', () => {
+    for (const state of [pickedState, pickedWrongFile]) expect(takesFile(state, 'automatic')).toBe(true);
   });
 });
 

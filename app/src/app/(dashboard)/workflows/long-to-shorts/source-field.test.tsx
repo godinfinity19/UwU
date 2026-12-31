@@ -11,7 +11,7 @@ import { PlatformTheme } from '@/components/platforms/PlatformTheme';
 
 import { SourceField, type SourceFieldProps } from './source-field';
 import { WayFace, type OwnRow } from './source-field-faces';
-import { waitingForFile, type FieldState } from './source-field-model';
+import { whenNamed, type FieldState } from './source-field-model';
 
 type Locale = 'en' | 'ar';
 const LOCALES = ['en', 'ar'] as const;
@@ -49,7 +49,8 @@ const LOOKING: FieldState = { kind: 'looking', name: 'holiday.mp4' };
 const REFUSED: FieldState = { kind: 'refused', failure: fail('lts.refuse.many') };
 const LINK = 'https://www.youtube.com/watch?v=abc123def45';
 const VIDEO = { videoId: 'abc123def45', accountId: 'account-1', title: 'A day by the sea', picture: '/brand/sea.webp', seconds: 2776 };
-const CHOSEN: FieldState = waitingForFile(VIDEO);
+const CHOSEN: FieldState = whenNamed(VIDEO);
+const HANDED_OVER = { ...VIDEO, rowId: 'row-1' };
 const READING: FieldState = { kind: 'reading', link: LINK };
 const NOT_THEIRS: FieldState = { kind: 'refused', failure: fail('lts.link.notYours'), link: LINK };
 const SAMPLE = { title: 'The sample talk', picture: null, fileName: 'sample.mp4' };
@@ -69,11 +70,9 @@ function render(node: ReactNode, locale: Locale): string {
 
 const markup = (props: Partial<SourceFieldProps> = {}, locale: Locale = 'en'): string => render(<SourceField {...PROPS} {...props} />, locale);
 
-/** The opening tag of the Process button. */
-const processButton = (html: string, locale: Locale = 'en'): string => {
-  const at = html.lastIndexOf(MESSAGES[locale]['lts.manual.go']);
-  return html.slice(html.lastIndexOf('<button', at)).split('>')[0] ?? '';
-};
+/** The opening tag of the last button that says `words`. */
+const buttonSaying = (html: string, words: string): string => html.slice(html.lastIndexOf('<button', html.lastIndexOf(words))).split('>')[0] ?? '';
+const processButton = (html: string, locale: Locale = 'en'): string => buttonSaying(html, MESSAGES[locale]['lts.manual.go']);
 const rowOf = (html: string, id: DoorId): string => html.match(new RegExp(`<li[^>]*data-way="${id}".*?</li>`))?.[0] ?? '';
 
 const STATES: readonly { readonly name: string; readonly props: Partial<SourceFieldProps> }[] = [
@@ -158,13 +157,32 @@ describe('the one field', () => {
   });
 
   it('holds a video picked from the channel: its title, its length, where it is from, ready', () => {
-    const picked: FieldState = { kind: 'picked', video: { rowId: 'row-1', videoId: 'abc123def45', accountId: 'account-1', title: 'A day by the sea', picture: null, seconds: 2776 } };
+    const picked = whenNamed(HANDED_OVER);
     for (const locale of LOCALES) {
       const html = render(<SourceField {...PROPS} inside initial={picked} />, locale);
       for (const words of ['A day by the sea', '46:16', MESSAGES[locale]['lts.field.picked'], MESSAGES[locale]['lts.field.removePicked']]) expect(html).toContain(words);
       expect(html).not.toContain(MESSAGES[locale]['lts.field.found']);
       expect(html).toContain('data-way-face="automatic"');
+      expect(processButton(html, locale)).not.toContain('aria-disabled="');
     }
+  });
+
+  it('offers a video Google may hand over its person’s own file too, and never asks for one', () => {
+    for (const locale of LOCALES) {
+      const html = markup({ inside: true, initial: whenNamed(HANDED_OVER) }, locale);
+      expect(html).toContain(MESSAGES[locale]['lts.field.file']);
+      expect(buttonSaying(html, MESSAGES[locale]['lts.field.file'])).not.toContain('aria-disabled="');
+      expect(html).not.toContain(MESSAGES[locale]['lts.field.needsFile']);
+      // the focus is not led to a button nothing waits on
+      expect(html).not.toContain('data-field-button="file"');
+    }
+  });
+
+  it('says why a file was not that video’s, leads to another, and can still start', () => {
+    const html = markup({ inside: true, initial: whenNamed(HANDED_OVER, fail('clips.err.fileMismatch')) });
+    expect(html).toContain(EN['clips.err.fileMismatch']);
+    expect(html).toContain('data-field-button="file"');
+    expect(processButton(html)).not.toContain('aria-disabled="');
   });
 
   it('waits to be pressed while a start is under way', () => {
@@ -321,14 +339,14 @@ describe('a video named before its file', () => {
     expect(checking).toContain(EN['lts.field.checking']);
     expect(checking).not.toContain('holiday.mp4');
 
-    const refused = markup({ initial: waitingForFile(VIDEO, fail('clips.err.fileMismatch')) });
+    const refused = markup({ initial: whenNamed(VIDEO, fail('clips.err.fileMismatch')) });
     expect(refused).toContain('A day by the sea');
     expect(refused).toContain(EN['clips.err.fileMismatch']);
     expect(refused).toContain('data-field-button="file"');
   });
 
   it('names a video without a title, and prints no length where none is known', () => {
-    const html = markup({ initial: waitingForFile({ ...VIDEO, title: '', seconds: null }) });
+    const html = markup({ initial: whenNamed({ ...VIDEO, title: '', seconds: null }) });
 
     expect(html).toContain(EN['lts.channel.untitled']);
     expect(html).not.toContain('0:00');

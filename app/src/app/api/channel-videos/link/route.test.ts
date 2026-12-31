@@ -18,9 +18,9 @@ const REFUSED = ok({ state: 'refused', why: 'not-yours' })
 describe('whose video a link names, over HTTP', () => {
   beforeEach(() => doors.readVideoLink.mockReset().mockResolvedValue(REFUSED))
 
-  it('hands the link on, and answers what is said of it, kept by no cache', async () => {
-    const res = await ask(JSON.stringify({ link: LINK }))
-    expect(doors.readVideoLink).toHaveBeenCalledExactlyOnceWith(LINK)
+  it('hands the link on with what the page offers, and answers what is said of it, kept by no cache', async () => {
+    const res = await ask(JSON.stringify({ link: LINK, fromGoogle: true }))
+    expect(doors.readVideoLink).toHaveBeenCalledExactlyOnceWith(LINK, true)
     expect([res.status, res.headers.get('cache-control')]).toEqual([200, 'private, no-store'])
     expect(await res.json()).toEqual(REFUSED)
   })

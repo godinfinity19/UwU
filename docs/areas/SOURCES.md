@@ -23,9 +23,13 @@ its access rather than one feature.
 
 ## Its rules
 
-- **The owner brings the file. A pasted link is never fetched** (ADR-173, ADR-239). A link, or a press in the channel's
-  list, only names a video: whose it is gets read, and it then waits in the field for its own file, held to that one
-  video. Nothing is kept or logged of a video that is not theirs, and the privacy page promises it.
+- **The owner brings the file, or Google hands it over at their word. A pasted link is never fetched** (ADR-173, ADR-239,
+  ADR-253). A link, or a press in the channel's list, only names a video: whose it is gets read, and it then waits in the
+  field for its own file, held to that one video. Where the page offers the file from Google (inside the 29, the way
+  open), both lead there, and a file of their own stays possible. Nothing is kept or logged of a video that is not
+  theirs, and the privacy page promises it.
+- **A row enters a channel's list in its turn or not at all** (ADR-253). The list is read on, from the top or from where it
+  stopped, until it holds a video; one row put in early hides every upload above it (`readNewestPages`).
 - **One rule says why a video cannot be made** (`app/src/lib/templates/content-repost/not-made.ts`), for the link and
   for the list, so neither offers what the other refuses. The way by a file keeps its own rule.
 - **YouTube says whose video it is,** and is asked again at every start (`startFromVideo`). The search on the page and
@@ -56,7 +60,7 @@ its access rather than one feature.
 | `app/src/lib/google-portability`, `app/src/lib/portability`, `app/src/lib/google-way` | Google's export: speaking to Google, the grant and its exports, the way as a page asks for it |
 | `app/src/lib/automation/sources.ts`, `app/src/lib/automation/watch.ts`, `app/src/lib/automation/channel-page.ts` | A channel kept as a source, its minute's look, its page of videos |
 | `app/src/lib/automation/find-video.ts`, `app/src/lib/automation/from-google.ts`, `app/src/lib/automation/kept-facts.ts` | Finding the file's video, a start from Google, the 30 days |
-| `app/src/lib/automation/linked-video.ts`, `app/src/lib/automation/channels.ts` | Whose video a link names, and the channels that can be asked |
+| `app/src/lib/automation/linked-video.ts`, `app/src/lib/automation/row-on-list.ts`, `app/src/lib/automation/channels.ts` | Whose video a link names, its row on its channel's list, and the channels that can be asked |
 | `app/src/lib/templates/content-repost/doors.ts`, `app/src/lib/templates/content-repost/door-trials.ts`, `app/src/lib/templates/content-repost/open-doors.tsx` | The ways and who may try one |
 | `app/src/lib/templates/content-repost/sources.ts`, `app/src/lib/templates/content-repost/source-door.ts`, `app/src/lib/templates/content-repost/source-file.ts` | Where a video may come from, and the file's passage to the engine |
 | `app/src/lib/templates/content-repost/find.ts`, `app/src/lib/templates/content-repost/ownership.ts`, `app/src/lib/templates/content-repost/sample.ts` | The search, the ownership record, the ready sample |

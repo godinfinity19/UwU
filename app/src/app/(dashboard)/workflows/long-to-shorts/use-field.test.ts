@@ -4,7 +4,7 @@ import type * as ReactModule from 'react';
 import { fail, ok, type ActionResult } from '@/lib/action-result';
 import type { ChosenVideo } from '@/lib/templates/content-repost/find';
 
-import { SAMPLE_STATE, waitingForFile, type FieldState } from './source-field-model';
+import { SAMPLE_STATE, whenNamed, type FieldState } from './source-field-model';
 import { useField } from './use-field';
 
 /**
@@ -85,8 +85,8 @@ describe('a link given to the field', () => {
 
     const after = render();
     expect(ask.readLink).toHaveBeenCalledExactlyOnceWith(LINK);
-    expect(after).toMatchObject({ view: waitingForFile(VIDEO), draft: '' });
-    expect(ask.onKept).toHaveBeenLastCalledWith(waitingForFile(VIDEO));
+    expect(after).toMatchObject({ view: whenNamed(VIDEO), draft: '' });
+    expect(ask.onKept).toHaveBeenLastCalledWith(whenNamed(VIDEO));
     expect(ask.onReady).toHaveBeenLastCalledWith(null);
   });
 
@@ -114,7 +114,7 @@ describe('a link given to the field', () => {
     await settle();
 
     expect(ask.readLink).toHaveBeenCalledOnce();
-    expect(render().view).toEqual(waitingForFile(VIDEO));
+    expect(render().view).toEqual(whenNamed(VIDEO));
   });
 
   it('asks nothing for an empty text', () => {
@@ -147,7 +147,7 @@ describe('a file given to the field', () => {
   });
 
   it('is held to the chosen video alone, and never looked for over the channel', async () => {
-    render(waitingForFile(VIDEO)).giveFile(FILE);
+    render(whenNamed(VIDEO)).giveFile(FILE);
     expect(render().view).toMatchObject({ kind: 'looking', chosen: VIDEO });
     await settle();
 
@@ -159,9 +159,9 @@ describe('a file given to the field', () => {
 
   it('leaves the chosen video, with the reason, when it is another video’s, and the next file is held to it too', async () => {
     ask.checkFile.mockResolvedValueOnce(fail('clips.err.fileMismatch'));
-    render(waitingForFile(VIDEO)).giveFile(FILE);
+    render(whenNamed(VIDEO)).giveFile(FILE);
     await settle();
-    expect(render().view).toEqual(waitingForFile(VIDEO, fail('clips.err.fileMismatch')));
+    expect(render().view).toEqual(whenNamed(VIDEO, fail('clips.err.fileMismatch')));
 
     render().giveFile(FILE);
     await settle();
@@ -188,6 +188,20 @@ describe('a file given to the field', () => {
     expect(render().view).toMatchObject({ kind: 'found', file: FILE, chosen: VIDEO });
   });
 
+  it('is held to the video the link names where that one needs no file too', async () => {
+    const picked = { ...VIDEO, rowId: 'row-1' };
+    ask.readLink.mockResolvedValue(ok({ state: 'yours', video: picked }));
+    render().giveLink(LINK);
+    render().giveFile(FILE);
+    await settle();
+
+    expect(ask.checkFile).toHaveBeenCalledExactlyOnceWith(picked, { name: 'sea.mp4', sizeBytes: 5, durationMs: null });
+    expect(render().view).toMatchObject({ kind: 'found', file: FILE, chosen: picked });
+    render().putDown();
+    expect(render().view).toEqual(whenNamed(picked));
+    expect(ask.onReady).toHaveBeenLastCalledWith({ kind: 'picked', video: picked });
+  });
+
   it('starts nothing once the link it waited for is refused, or another took that link’s place', async () => {
     ask.readLink.mockResolvedValueOnce(ok({ state: 'refused', why: 'not-yours' }));
     render().giveLink(LINK);
@@ -199,17 +213,17 @@ describe('a file given to the field', () => {
     render().giveFile(FILE);
     render().giveLink(OTHER_LINK);
     await settle();
-    expect(render().view).toEqual(waitingForFile(VIDEO));
+    expect(render().view).toEqual(whenNamed(VIDEO));
     expect(ask.checkFile).not.toHaveBeenCalled();
     expect(ask.find).not.toHaveBeenCalled();
   });
 
   it('is put down before the video it was held to, and the video after it', async () => {
-    render(waitingForFile(VIDEO)).giveFile(FILE);
+    render(whenNamed(VIDEO)).giveFile(FILE);
     await settle();
 
     render().putDown();
-    expect(render().view).toEqual(waitingForFile(VIDEO));
+    expect(render().view).toEqual(whenNamed(VIDEO));
     render().putDown();
     expect(render().view.kind).toBe('idle');
     expect(ask.onKept).toHaveBeenLastCalledWith(null);
@@ -222,7 +236,7 @@ describe('the sample', () => {
     expect(render(undefined, false).view.kind).toBe('idle');
 
     Object.assign(host, { slots: [], deps: [], due: [] });
-    render(waitingForFile(VIDEO));
-    expect(render(waitingForFile(VIDEO), true).view.kind).toBe('chosen');
+    render(whenNamed(VIDEO));
+    expect(render(whenNamed(VIDEO), true).view.kind).toBe('chosen');
   });
 });

@@ -11,7 +11,7 @@ import { useT } from '@/lib/prefs';
 import type { PublishedByRun } from '@/lib/publishing/published';
 import { useSteadyId, useTakenOver } from '@/lib/steady-id';
 import type { PickedVideo } from '@/lib/templates/content-repost/find';
-import { useDoorOpen } from '@/lib/templates/content-repost/open-doors';
+import { useFromGoogle } from '@/lib/templates/content-repost/open-doors';
 import type { RunFormat } from '@/lib/templates/content-repost/stories';
 import { useWorkspace } from '@/lib/workspace/provider';
 import type { EngineConnection, WorkflowRun } from '@/lib/workspace/types';
@@ -41,7 +41,7 @@ import { AutomationTab, SettingsTab } from './other-tabs';
 import type { AccountsState } from './setup-parts';
 import { Slogan } from './slogan';
 import { focusField, type SourceFieldProps } from './source-field';
-import { takenFromList, type FieldState } from './source-field-model';
+import { takenFromList, whenNamed, type FieldState } from './source-field-model';
 import { TakeoutWindow } from './takeout/takeout-window';
 import { useGoogleWay } from './use-google-way';
 import { useOneVideo } from './use-one-video';
@@ -147,14 +147,15 @@ export function LongToShortsView({
   const [chosen, setChosen] = useState<string>(connections[0]?.id ?? '');
   const [mode, setMode] = useState<RunFormat>('clips');
   const [said, setSaid] = useState<ConsentOutcome | null>(back?.outcome ?? null);
-  const isOpen = useDoorOpen();
+  const fromGoogle = useFromGoogle(inside);
   const mayStart = can(useRole(), 'workflows.manage');
   const googleWay = useGoogleWay(library.length);
   const video = useOneVideo({
     connections,
     chosen,
     mode,
-    first: back?.picked ? { kind: 'picked', video: back.picked } : null,
+    first: back?.picked ? whenNamed(back.picked) : null,
+    fromGoogle,
     onWaiting: () => {
       setSaid(null);
       googleWay.refresh();
@@ -224,7 +225,7 @@ export function LongToShortsView({
   };
 
   const takeListed = (listed: PickedVideo) => {
-    video.keep(takenFromList(listed, isOpen('automatic')));
+    video.keep(takenFromList(listed, fromGoogle));
     setTab('add');
     // the field is there once its tab is drawn
     requestAnimationFrame(() => requestAnimationFrame(focusField));

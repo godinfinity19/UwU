@@ -26,16 +26,17 @@ import { WayButton, WayList } from './way-list';
  * Its start is the chooser: the icon of the way shown and a small arrow under it. Until it is used, the icon and the
  * words roll through the ways on the page's own clock. The rest of it takes a video's link or its file, pasted, typed,
  * dropped or chosen. A link only says which video: it is asked about, never fetched, and its video then waits for its
- * file (`named-video.ts`). A file is looked for on the owner's channel as soon as it arrives. Choosing another way
- * changes what the field holds: the cloud services, an archive button. The frame keeps its place and its height, and
- * the sentence above it sits in a slot of its own, so nothing below moves. It sizes by its own width, not the window's.
- * `data-way-face` names the way the face shows, for the browser gate.
+ * file (`named-video.ts`), or needs none where Google hands files over (ADR-253). A file is looked for on the owner's
+ * channel as soon as it arrives. Choosing another way changes what the field holds: the cloud services, an archive
+ * button. The frame keeps its place and its height, and the sentence above it sits in a slot of its own, so nothing
+ * below moves. It sizes by its own width, not the window's. `data-way-face` names the way the face shows, for the
+ * browser gate.
  */
 
 /** Where the tour finds the field and its button. */
 export const FIELD_PARTS = { field: 'lts-field', go: 'lts-go' } as const;
 
-/** Hands the field to the keyboard: the button a chosen video waits for, else its chooser, which it always holds. */
+/** Hands the field to the keyboard: the button of a file it waits for, else its chooser, which it always holds. */
 export function focusField(): void {
   const field = document.querySelector<HTMLElement>(`[data-tour="${FIELD_PARTS.field}"]`);
   const next = field?.querySelector<HTMLElement>('[data-field-button="file"]') ?? field?.querySelector<HTMLElement>('[role="combobox"]');
@@ -96,7 +97,7 @@ export function SourceField(props: SourceFieldProps) {
   const holds = heldBy(view, chooser.choice);
   const takeout = isOpen('takeout');
   const archive = holds === 'takeout' && takeout;
-  const takes = !noChannel && (holds === 'link' || archive || takesFile(chooser.resting));
+  const takes = !noChannel && (holds === 'link' || archive || takesFile(view, chooser.resting));
   useAnswerFocus(view, field, text);
 
   const pick = (picked: DoorId): void => {
@@ -240,7 +241,7 @@ export function SourceField(props: SourceFieldProps) {
 }
 
 /**
- * Where the focus goes once an ask is answered: to the button a chosen video waits for, or back to a link that was
+ * Where the focus goes once an ask is answered: to what a named video leads to (`focusField`), or back to a link that was
  * refused, whole, so the next one takes its place however a keyboard puts it in. Only a focus still in the field, or
  * lost with the control it was on, is moved.
  */
@@ -252,7 +253,7 @@ function useAnswerFocus(view: FieldState, field: RefObject<HTMLElement | null>, 
     if (from === view) return;
     const at = document.activeElement;
     if (at !== document.body && !field.current?.contains(at)) return;
-    if (view.kind === 'chosen') focusField();
+    if (view.kind === 'chosen' || view.kind === 'picked') focusField();
     else if (view.kind === 'refused' && view.link !== undefined) {
       text.current?.focus();
       text.current?.select();

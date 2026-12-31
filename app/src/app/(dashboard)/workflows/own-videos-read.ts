@@ -32,11 +32,11 @@ export const walkOverHttp =
 /** A video as a check names it: by its id and the account it is said to be on, whatever else is known of it. */
 export type NamedOnChannel = Pick<Extract<StartVideo, { from: 'file' }>, 'videoId' | 'accountId'>;
 
-/** Whose video a link names, asked through `fetcher`. */
+/** Whose video a link names, asked through `fetcher`; `fromGoogle` when the page offers its person the file from Google. */
 export const linkOverHttp =
   (fetcher: typeof fetch) =>
-  (link: string): Promise<ActionResult<LinkAnswer>> =>
-    step(fetcher, 'link', { link }, isLinkAnswer);
+  (link: string, fromGoogle: boolean): Promise<ActionResult<LinkAnswer>> =>
+    step(fetcher, 'link', { link, fromGoogle }, isLinkAnswer);
 
 /** Whether a file is the one video named, asked through `fetcher`. */
 export const checkOverHttp =
