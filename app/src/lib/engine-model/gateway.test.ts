@@ -118,6 +118,30 @@ describe('the model\'s gateway for an engine\'s workflow (ADR-166)', () => {
     expect(bodyOf(answer)).toMatchObject({ n: 2, hook: '', destination: 'الحلقة كاملة بالقناة', held: 'promise' });
   });
 
+  it('puts a clip\'s misspelt caption words right from its sound and its lines, and answers the changed lines alone (ADR-247)', async () => {
+    const heard = { ...LINES, lines: [{ i: 1, from: 0, to: 2.5, text: 'هنبدأ النهارده بالكراءة' }, { i: 2, from: 2.5, to: 6, text: 'وكل واحد يسمع بنفسه' }] };
+    state.model = scripted([{ corrections: [{ line: 1, heard: 'بالكراءة', right: 'بالقراءة' }, { line: 2, heard: 'يسمع', right: 'يقرا' }] }]);
+    expect(await answerModelAsk(form({ shape: 'spelling', lines: JSON.stringify(heard) }), NOW)).toEqual({
+      status: 200,
+      body: { n: 2, lines: [{ i: 1, text: 'هنبدأ النهارده بالقراءة' }], corrected: 1, refused: 1 },
+    });
+    expect(state.model?.asks[0]?.parts[0]).toEqual({ kind: 'sound', bytes: OGG, type: 'audio/ogg' });
+  });
+
+  it('refuses a correction\'s sound or lines it cannot read, an empty seat, and a model that did not answer, and logs no word', async () => {
+    const lines = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const ask = (fields: Parameters<typeof form>[0]) => answerModelAsk(form({ shape: 'spelling', ...fields }), NOW);
+    expect(await ask({ sound: 'no file' })).toEqual({ status: 400, body: { refused: 'sound' } });
+    expect(await ask({ lines: '{"n":1}' })).toEqual({ status: 400, body: { refused: 'lines' } });
+    state.model = scripted([{ kind: 'unavailable', detail: 'overloaded' }]);
+    expect(await ask({})).toEqual({ status: 502, body: { refused: 'model' } });
+    state.model = scripted([{ corrections: [{ line: 2, heard: 'الشغل', right: 'البيت' }] }]);
+    expect((await ask({})).status).toBe(200);
+    state.model = null;
+    expect(await ask({})).toEqual({ status: 503, body: { refused: 'seat' } });
+    expect(JSON.stringify(lines.mock.calls)).not.toMatch(/الشغل|البيت/);
+  });
+
   it('refuses a request without a pass, with one it cannot open, and with one that ran out, and asks the model nothing', async () => {
     for (const sealed of ['', 'v2.k.iv.tag.data', sealPass(ORG, CONN, NOW - 4 * 60 * 60 * 1000)]) {
       expect(await answerModelAsk(form({ pass: sealed }), NOW)).toEqual({ status: 401, body: { refused: 'pass' } });
@@ -229,5 +253,18 @@ describe('the model\'s gateway for an engine\'s workflow (ADR-166)', () => {
     for (let ask = 0; ask < 80; ask += 1) expect(await answerModelAsk(chunk(sealed), NOW)).toEqual({ status: 503, body: { refused: 'listener' } });
     expect(await answerModelAsk(chunk(sealed), NOW)).toEqual({ status: 429, body: { refused: 'allowance' } });
     expect((await answerModelAsk(form(), NOW)).status).toBe(200);
+  });
+
+  it('counts a clip\'s spelling apart, so that corrections never take a hook\'s place (ADR-247)', async () => {
+    state.model = null;
+    const runs = [1, 2, 3, 4].map(() => sealPass(ORG, CONN, NOW));
+    for (const sealed of runs.slice(0, 3)) {
+      for (let ask = 0; ask < 20; ask += 1) expect((await answerModelAsk(form({ pass: sealed, shape: 'spelling' }), NOW)).status).toBe(503);
+      // a run's own twenty, while its organisation still has asks left
+      if (sealed === runs[0]) expect((await answerModelAsk(form({ pass: sealed, shape: 'spelling' }), NOW)).status).toBe(429);
+    }
+    expect(await answerModelAsk(form({ pass: runs[0] ?? '', shape: 'spelling' }), NOW)).toEqual({ status: 429, body: { refused: 'allowance' } });
+    expect((await answerModelAsk(form({ pass: runs[3] ?? '', shape: 'spelling' }), NOW)).status).toBe(429);
+    expect((await answerModelAsk(form({ pass: runs[0] ?? '' }), NOW)).status).toBe(503);
   });
 });

@@ -175,5 +175,27 @@ class BuildAssTest(unittest.TestCase):
         self.assertEqual(dialogues(captions.build_ass([], tag='', length=61.5), 'TAG'), [])
 
 
+
+class WhatAClipSaysTest(unittest.TestCase):
+    """The lines a clip's model reads, and the same lines with their spelling put right."""
+
+    EVENTS = [{'start': 0.0, 'end': 1.4, 'ar': 'يا جماعه', 'en': ''}, {'start': 1.4, 'end': 3.0, 'ar': '', 'en': 'three plain words'}]
+
+    def test_a_clips_lines_are_numbered_from_one_each_with_its_own_times(self) -> None:
+        self.assertEqual(captions.spoken(2, 68.44, self.EVENTS), {
+            'n': 2, 'seconds': 68.4,
+            'lines': [{'i': 1, 'from': 0.0, 'to': 1.4, 'text': 'يا جماعه'}, {'i': 2, 'from': 1.4, 'to': 3.0, 'text': 'three plain words'}],
+        })
+
+    def test_a_line_put_right_changes_its_words_and_never_its_times(self) -> None:
+        events = captions.put_right(self.EVENTS, {1: 'يا جماعة'})
+        self.assertEqual(events, [{'start': 0.0, 'end': 1.4, 'ar': 'يا جماعة', 'en': ''}, self.EVENTS[1]])
+        self.assertEqual(self.EVENTS[0]['ar'], 'يا جماعه', 'the lines as they were heard are left alone')
+
+    def test_a_line_shown_in_english_is_put_right_in_english(self) -> None:
+        self.assertEqual(captions.put_right(self.EVENTS, {2: 'three plane words'})[1],
+                         {'start': 1.4, 'end': 3.0, 'ar': '', 'en': 'three plane words'})
+
+
 if __name__ == '__main__':
     unittest.main()

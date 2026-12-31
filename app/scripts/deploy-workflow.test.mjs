@@ -161,7 +161,8 @@ test('each job holds the secrets and the rights it needs, and only the deploy ho
   assert.deepEqual(secretsIn(shared), [])
   const held = Object.fromEntries(Object.entries(jobs).map(([name, job]) => [name, secretsIn(job)]).filter(([, names]) => names.length > 0))
   assert.deepEqual(held, {
-    [build.name]: ['NEXT_PUBLIC_SUPABASE_ANON_KEY', 'NEXT_PUBLIC_SUPABASE_URL', 'SENTRY_AUTH_TOKEN'],
+    // the error tracker's alone: where the database lives is a setting of the running site, never of a build
+    [build.name]: ['SENTRY_AUTH_TOKEN'],
     [deploy.name]: ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'],
   })
 

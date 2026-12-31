@@ -65,6 +65,14 @@ export function RunOutcome({
   const t = useT();
   const { view, failure } = known;
   const refused = failure ? <ReadFailure failure={failure} reading={reading} onAgain={onAgain} onSetUp={onSetUp} /> : null;
+  // a run a person stopped has nothing to show and nothing to read again: no bar, and no alarm
+  if (status === 'cancelled' || view?.status === 'cancelled') {
+    return (
+      <p role="status" className="text-body text-ink-700">
+        {t('clips.run.cancelled')}
+      </p>
+    );
+  }
   if (!view) {
     if (refused) return refused;
     if (progress && progressViewOf(status) === 'bar') return <RunProgressBar progress={progress} name={name} waitingFile={waitingFile} />;

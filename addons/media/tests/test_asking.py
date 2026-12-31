@@ -258,7 +258,7 @@ class AskingTest(unittest.TestCase):
             now[0] = 0.0  # all of them are asked at the same moment
             sleep = lambda seconds: now.__setitem__(0, now[0] + seconds)
             with mock.patch('uwu_media.asking.time', SimpleNamespace(monotonic=lambda: now[0], sleep=sleep)):
-                statuses.append(asking._sent(gateway, f'{GATEWAY}/{n}', (b'x', 'y'), 'run', True).status)
+                statuses.append(asking.send_ask(gateway, f'{GATEWAY}/{n}', (b'x', 'y'), 'run', True).status)
         self.assertEqual(statuses, [200] * TWO_LONG_VIDEOS)
         self.assertEqual(set(heard.values()), {2})
 

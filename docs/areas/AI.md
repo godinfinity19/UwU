@@ -32,6 +32,8 @@ name.
   sent is written with the code that sends it.
 - **No model is trusted with a rule.** Lengths, forbidden words and what fits a platform are checked in code after the
   answer (`guard.ts`, `lexicon.ts`). Words nobody read a second time stay in the room (ADR-137).
+- **A caption is put right in its letters alone.** The one answer no second model reads, because code bounds it: a few
+  letters of a word that was heard, or the word stays (`spelling-fit.ts`, ADR-247).
 - **A painted cover is compared with its frame by a reader that painted nothing.** In doubt, there is no cover
   (ADR-151).
 - **A letter on a picture is set by our typesetter,** never painted (ADR-161).
@@ -49,7 +51,7 @@ name.
 | Path | What |
 | --- | --- |
 | `app/src/lib/editor` | The room: its principles, each job, the checks, and in `gemini` the adapter |
-| `app/src/lib/engine-model` | The gateway a run's workflow asks: hook, thumbnail, words |
+| `app/src/lib/engine-model` | The gateway a run's workflow and its media service ask: hook, thumbnail, words, file, spelling |
 | `app/src/lib/transcription` | The recogniser that hears a video's own file |
 | `app/src/app/api/engine-model`, `app/src/app/api/clips/[run]/editor` | The gateway's door, and a page's asks |
 | `app/src/app/(dashboard)/workflows/editor-actions.ts`, `app/src/app/(dashboard)/workflows/editor-over-http.ts`, `app/src/app/(dashboard)/workflows/editor-refusals.ts`, `app/src/app/(dashboard)/workflows/hooks-actions.ts`, `app/src/app/(dashboard)/workflows/hooks-model.ts`, `app/src/app/(dashboard)/workflows/writer-card.tsx` | What the page asks of the writer |

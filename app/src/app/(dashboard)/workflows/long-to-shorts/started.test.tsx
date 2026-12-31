@@ -17,7 +17,7 @@ import { Topbar } from '@/components/shell/Topbar';
 import { OverviewView } from '@/app/(dashboard)/overview/overview-view';
 import { RunsView } from '@/app/(dashboard)/runs/runs-view';
 
-import { UNREAD } from '../clips-model';
+import { UNREAD, type ClipsRead } from '../clips-model';
 import { RunOutcome } from '../clips-run';
 import type { Upload } from '@/lib/uploads/upload-model';
 import { UploadProvider, useUploads, type Uploads, type UploadsInitial } from '@/components/uploads/upload-provider';
@@ -31,6 +31,12 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined
 // a window is a portal, which static markup leaves out: the page's test asks only which run it is drawn for
 vi.mock('./last-screen', () => ({ LastScreen: ({ runId, count }: { runId: string; count: number }) => `last screen ${runId} ${count}` }));
 // what the page handed the hook and the window, so that the window's buttons can be held to the hook's own answers
+const followed = vi.hoisted(() => ({ heard: new Map<string, ClipsRead>() }));
+vi.mock('../use-followed-runs', async (original) => ({
+  ...(await original<typeof import('../use-followed-runs')>()),
+  useFollowedRuns: () => followed.heard,
+}));
+
 const wired = vi.hoisted(() => ({ hook: null as Ways | null, window: null as { onStart: unknown; onClose: unknown } | null }));
 type Ways = { startAnyway: unknown; dismissAlreadyRunning: unknown };
 vi.mock('./already-running', () => ({
@@ -458,5 +464,101 @@ describe('start', () => {
     uploads.start(RUN, new File(['12345'], 'talk.mp4'), 5);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(uploads.holds(RUN)).toBe(true);
+  });
+});
+
+describe('a run a person can cancel (PRD-71)', () => {
+  const PRESS = 'data-opens="cancel-run"';
+  const FACES: readonly { readonly where: string; readonly html: (screen?: Screen) => string }[] = [
+    { where: 'the last screen', html: (screen) => started(screen) },
+    { where: 'Processing', html: (screen) => render(<RunsView />, screen) },
+  ];
+
+  it('is offered where the run is followed, while it waits and while it works, in both languages', () => {
+    for (const { where, html } of FACES) {
+      for (const status of ['queued', 'running'] as const) {
+        for (const locale of LOCALES) {
+          const drawn = html({ runs: [waiting({ status })], initial: asked('whole'), locale });
+          expect(drawn, `${where}, ${status}, ${locale}`).toContain(PRESS);
+          expect(drawn).toContain(MESSAGES[locale]['clips.cancel.press']);
+        }
+      }
+    }
+  });
+
+  it('is offered while its file is still on its way, or stopped: a run started by mistake need not be sent its video', () => {
+    for (const state of ['sending', 'stopped'] as const) {
+      const initial = initialOf({ uploads: [upload({ state, stop: state === 'stopped' ? 'stopped' : null })] });
+      for (const { where, html } of FACES) expect(html({ initial }), `${where}, ${state}`).toContain(PRESS);
+    }
+  });
+
+  it('is offered to no one once the run is over, nor to a viewer', () => {
+    for (const { where, html } of FACES) {
+      for (const status of ['succeeded', 'failed', 'cancelled'] as const) {
+        expect(html({ runs: [waiting({ status, finishedAt: AT })] }), `${where}, ${status}`).not.toContain(PRESS);
+      }
+      expect(html({ role: 'viewer' }), where).not.toContain(PRESS);
+    }
+  });
+
+  it('is offered for a video’s clips alone: a burn of hook lines and a check of the server have no door that stops them', () => {
+    const burn = waiting({ request: null, installId: null });
+    expect(render(<RunsView />, { runs: [burn] })).not.toContain(PRESS);
+  });
+
+  it('names the video beside the press where several runs are listed, for a screen reader', () => {
+    expect(render(<RunsView />)).toContain(`<span class="sr-only"> — A talk</span>`);
+  });
+
+  it('says a run being stopped is being stopped, asks for no file and offers none, in both languages', () => {
+    const view: ClipsRead['view'] = { status: 'running', stopping: true, progress: null, error: null, clips: [], dropped: [], format: 'clips', madeAsAsked: true, hooks: null };
+    followed.heard = new Map([[RUN, { view, progress: null, failure: null }]]);
+    // the server still says the file is missing, and an upload may stand stopped in this tab
+    const screens = [asked('missing'), asked('unreachable'), initialOf({ uploads: [upload({ state: 'stopped', stop: 'stopped' })] })];
+    try {
+      for (const locale of LOCALES) {
+        const words = MESSAGES[locale];
+        for (const initial of screens) {
+          const last = started({ initial, locale });
+          expect(last).toContain(words['runsetup.stopping.title']);
+          expect(last).toContain(words['clips.cancel.body']);
+          for (const html of [last, render(<RunsView />, { initial, locale })]) {
+            expect(html).toContain(words['clips.cancel.stopping']);
+            expect(html).toContain(words['runs.status.stopping']);
+            for (const word of ['runs.status.waitingFile', 'upload.title.stopped', 'source.add', 'source.again'] as const) expect(html).not.toContain(words[word]);
+            expect(hasFileInput(html)).toBe(false);
+          }
+        }
+      }
+    } finally {
+      followed.heard = new Map();
+    }
+  });
+
+  it('says a cancelled run was cancelled, never that it is being made, and asks for no file', () => {
+    for (const locale of LOCALES) {
+      const words = MESSAGES[locale];
+      const cancelled = waiting({ status: 'cancelled', finishedAt: AT });
+      // the upload the cancel stopped is still known to the page
+      const html = started({ runs: [cancelled], initial: initialOf({ uploads: [upload({ state: 'stopped', stop: 'stopped' })] }), locale });
+      expect(html).toContain(words['runsetup.cancelled.title']);
+      expect(html).toContain(words['clips.run.cancelled']);
+      for (const word of ['runsetup.started.title', 'upload.title.stopped', 'source.add'] as const) expect(html).not.toContain(words[word]);
+      expect(hasFileInput(html)).toBe(false);
+    }
+  });
+
+  it('draws no moving bar and no alarm for a cancelled run in the video’s details', () => {
+    const run = waiting({ status: 'cancelled', finishedAt: AT });
+    const view = { status: 'cancelled' as const, progress: null, error: null, clips: [], dropped: [], format: 'clips' as const, madeAsAsked: true, hooks: null };
+    for (const known of [{ view, progress: run.progress, failure: null }, { ...UNREAD, progress: run.progress }]) {
+      const html = render(
+        <RunOutcome runId={RUN} name="A talk" status="cancelled" known={known} progress={run.progress} reading={false} onAgain={() => undefined} onSetUp={() => undefined} />,
+      );
+      expect(html).toContain(EN['clips.run.cancelled']);
+      expect(html).not.toContain('role="progressbar"');
+      expect(html).not.toContain('text-critical-ink');
+    }
   });
 });

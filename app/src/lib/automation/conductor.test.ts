@@ -329,6 +329,15 @@ describe('advanceJob: make, write and burn', () => {
     expect(await advanceJob(ORG, JOB, NOW)).toBe('schedule');
   });
 
+  it('stops when a person cancelled the run: it is not tried again, and nobody is told of a failure', async () => {
+    db.current.tables.automation_jobs = [job({ step: 'make', run_id: RUN })];
+    state.view.mockResolvedValue(view({ status: 'cancelled', clips: [] }));
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('failed');
+    expect(theJob()).toMatchObject({ step: 'failed', attempts: 0, last_error: 'auto.why.runCancelled' });
+    expect(db.current.tables.workflow_runs?.[0]).toMatchObject({ status: 'cancelled' });
+    expect(state.told).not.toHaveBeenCalled();
+  });
+
   it('stops when the run failed, or when a server older than stories made clips of it', async () => {
     db.current.tables.automation_jobs = [job({ step: 'make', run_id: RUN })];
     state.view.mockResolvedValue(view({ status: 'failed', error: 'render: ffmpeg-stopped', clips: [] }));
@@ -407,13 +416,17 @@ describe('advanceJob: make, write and burn', () => {
     expect(state.burn).not.toHaveBeenCalled();
   });
 
-  it('waits for the burn, then sets the stories on the timeline; a failed burn sends them without their lines', async () => {
+  it('waits for the burn, then sets the stories on the timeline; a burn that failed or was cancelled sends them without their lines', async () => {
     db.current.tables.workflow_runs?.push({ id: BURN, org_id: ORG, connection_id: CONN, engine_run_id: '43', status: 'running' });
     db.current.tables.automation_jobs = [job({ step: 'burn', run_id: RUN, burn_run_id: BURN })];
     state.view.mockResolvedValue(view({ status: 'running', clips: [] }));
     expect(await advanceJob(ORG, JOB, NOW)).toBe('burn');
     state.view.mockResolvedValue(view({ status: 'failed', clips: [] }));
     expect(await advanceJob(ORG, JOB, NOW + WAIT_BURN_MS)).toBe('schedule');
+    expect(theJob()).toMatchObject({ step: 'schedule', last_error: 'auto.why.burnFailed' });
+    db.current.tables.automation_jobs = [job({ step: 'burn', run_id: RUN, burn_run_id: BURN })];
+    state.view.mockResolvedValue(view({ status: 'cancelled', clips: [] }));
+    expect(await advanceJob(ORG, JOB, NOW)).toBe('schedule');
     expect(theJob()).toMatchObject({ step: 'schedule', last_error: 'auto.why.burnFailed' });
   });
 });

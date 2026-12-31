@@ -110,6 +110,9 @@ POST /v1/runs/<id>/steps/<stage>  { "resumeUrl", "try": 1-6, "last": true | fals
                                                             a stepped run's next stage, asked for: 202 { "runId", "step", "status" },
                                                             200 when that try was asked for before (n8n's retries start nothing twice)
 POST /v1/runs/<id>/abandon        {}                        a stepped run let go: it fails at its next gate and wakes nobody
+POST /v1/runs/<id>/cancel         {}                        a run stopped at a person's word: 200 { "runId", "status" } once it has ended,
+                                                            202 { "runId", "status": "stopping" } while its work comes to a stop;
+                                                            404 `not-found`, 409 `ended` for one that had ended before
 GET  /v1/runs/<id>                                          where the run is; once ended, its result (after a restart too).
                                                             <id> is the run's id, or the key it was started under
 GET  /v1/files/<id>/<name>                                  a file an ended run made: clip-<n>.mp4, its poster clip-<n>.jpg,
@@ -152,6 +155,15 @@ since their workflow asks a model for something first: the `pick` of an owner's 
 (724 s). The one longer wait is for an owner's file (below). A stepped run keeps its turn while it waits at a gate, so runs
 are still worked one at a time and whole.
 
+**A run stopped at a person's word (since 0.22.0, ADR-248).** `/cancel` ends a run that is still in the line at once, and
+one under way at the next thing it does: its next gate, its next word on how far it is, or the wait it is in. An encode
+is stopped where it is; a clip whose words are being read, or whose presenter is looked for, is finished first and no
+other is begun. The run says `"stopping": true` until it has ended. It ends
+`cancelled`, never `failed`, with no error and an empty result, and everything it made is removed: its clips, its scratch,
+its owner's file. A clip kept before the stop is not handed out after it. The workflow's last wait is woken with
+`"outcome": "cancelled", "ended": true`, and a stage asked for afterwards is refused `ended`. The word is kept with the
+run, so a restart in between ends it `cancelled` too. Asking twice is one stop.
+
 **Waiting for an owner's file (since 0.15.0).** The workflow of an `owner-file` run registers its waiting address at
 `POST /v1/intake/<id>/wait` and waits at `File sent` while the file's stretches arrive at `POST /v1/intake/<id>`. With a
 wait registered and the file not whole, the gate of `receive` allows 7200 s in all from the first wait
@@ -192,6 +204,16 @@ what a start held: the archive's signed address is asked for, held in memory and
 run is answered `409 conflict`. A fetch is given up after 6600 s (`FETCH_SECONDS`), ten minutes before its workflow stops
 waiting. One that fails wakes `File sent` with `failed` and its word, and the run ends as `receive: <word>`. A restart starts
 no fetch again: its run is over, as every run a restart cut short is.
+
+**Captions spelled right (since 0.22.0, ADR-247).** The recogniser hears a word and writes it wrong. A workflow that hands
+the words stage `"spell": { "url", "pass" }` has the service ask that https address, the control plane's gateway, about each
+clip while its picture is still being worked on (a form of `pass`, `shape=spelling`, the clip's `sound` and its `lines`;
+`spelling.py`). The answer says which lines changed; which words may change, and into what, is held by the gateway's own
+code, and here a changed line takes the place of the heard one at the very times it was heard, or is left out when it is
+not one line of text. Three clips are asked about at a time, and a clip's render waits for its own answer until 120 s after
+its ask (`ASK_SECONDS`). A refusal, silence or an answer that cannot be read leaves the clip its captions as they were heard:
+nothing here fails a run or drops a clip. `clips.json` says how many words were put right in each clip and how many
+were left as heard, and the log says the same: never the words. A run handed no `spell` asks nobody.
 
 **A ready sample (since 0.16.0).** A start whose input names one (`"ready": "<video id>"`, beside `"source": "owner-file"`)
 needs no upload: the run is given the sample as its whole file before it is taken, by a hard link, so nothing is copied and

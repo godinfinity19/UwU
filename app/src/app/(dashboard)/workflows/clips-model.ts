@@ -329,7 +329,11 @@ export type RunStep = { readonly id: string; readonly state: StageState };
  * without naming a known stage shows none begun.
  */
 export function runSteps(status: WorkflowRun['status'], progress: RunProgress | null, error: string | null): RunStep[] {
-  if (progress && progress.stages.length > 0) return progress.stages.map((stage) => ({ id: stage.id, state: stage.state }));
+  if (progress && progress.stages.length > 0) {
+    // a stage a person's cancel stopped neither failed nor works any more: it is only not done
+    const isStopped = status === 'cancelled';
+    return progress.stages.map(({ id, state }) => ({ id, state: isStopped && (state === 'running' || state === 'failed') ? 'pending' : state }));
+  }
   if (status === 'succeeded') return CLIPS_STAGES.map((id) => ({ id, state: 'done' }));
   const stopped = status === 'failed' ? failureOf(error).stage : null;
   const at = stopped === null ? -1 : CLIPS_STAGES.findIndex((id) => id === stopped);

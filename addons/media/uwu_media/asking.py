@@ -55,7 +55,8 @@ def _lent(runs: Runs, run_id: str, name: object, suffixes: tuple[str, ...]) -> t
         raise Refused('not-found') from None  # the run ended meanwhile, and what it lent with it
 
 
-def _form(fields: Mapping[str, str], file: tuple[str, bytes]) -> tuple[bytes, str]:
+def form_of(fields: Mapping[str, str], file: tuple[str, bytes]) -> tuple[bytes, str]:
+    """The form an ask is sent as, and its type: its fields, and the file as the part `SENT` names for its ending."""
     boundary = f'uwu-{secrets.token_hex(16)}'
     name, data = file
     part, mime = SENT[name[name.rindex('.'):]]
@@ -66,7 +67,8 @@ def _form(fields: Mapping[str, str], file: tuple[str, bytes]) -> tuple[bytes, st
     return body + f'--{boundary}--\r\n'.encode('ascii'), f'multipart/form-data; boundary={boundary}'
 
 
-def _object(data: bytes) -> dict[str, object] | None:
+def object_of(data: bytes) -> dict[str, object] | None:
+    """The JSON object an answer holds, or None for anything else."""
     try:
         said = json.loads(data)
     except ValueError:
@@ -75,7 +77,7 @@ def _object(data: bytes) -> dict[str, object] | None:
 
 
 def _heard(data: bytes) -> dict[str, object] | None:
-    said = _object(data)
+    said = object_of(data)
     if said is None:
         return None
     words = said.get('words')
@@ -108,7 +110,7 @@ def _never_taken(answer: Answer) -> bool:
         return not answer.reached
     if answer.status not in (429, 503):
         return False
-    return (_object(answer.body) or {}).get('refused') in (None, 'knocks')
+    return (object_of(answer.body) or {}).get('refused') in (None, 'knocks')
 
 
 def _may_be_heard(answer: Answer) -> bool:
@@ -116,15 +118,17 @@ def _may_be_heard(answer: Answer) -> bool:
     answer was cut on the way. What the gateway refuses in its own word, it has already asked the model again for."""
     if answer.status == 0:
         return answer.reached and answer.cause not in NOT_AGAIN
-    return answer.status >= 500 and not (_object(answer.body) or {}).get('refused')
+    return answer.status >= 500 and not (object_of(answer.body) or {}).get('refused')
 
 
-def _sent(send: Send, url: str, form: tuple[bytes, str], who: str, again: bool) -> Answer:
-    """The ask, sent once, or where `again` allows for as long as it is worth it within the ask's one time: a chunk
-    never taken after each of `AGAIN_AFTER`, one that may have been heard once more. Why nothing answered and every
-    new try are logged, never the address: the pass is in it."""
+def send_ask(send: Send, url: str, form: tuple[bytes, str], who: str, again: bool, *, seconds: float = ASK_SECONDS,
+             pause: Callable[[float], object] | None = None) -> Answer:
+    """The ask, sent once, or where `again` allows for as long as it is worth it within the ask's one time, `seconds`:
+    what was never taken after each of `AGAIN_AFTER`, what may have been heard once more. `pause` is how the wait
+    between two tries is spent, and a true answer from it ends them: whoever asked is gone. Why nothing answered and
+    every new try are logged, never the address: the pass is in it."""
     began = time.monotonic()
-    answer = send(url, *form, ASK_SECONDS)
+    answer = send(url, *form, seconds)
     waits, heard_again = list(AGAIN_AFTER), False
     while True:
         if answer.status == 0:
@@ -137,11 +141,12 @@ def _sent(send: Send, url: str, form: tuple[bytes, str], who: str, again: bool) 
             wait = max(AGAIN_AFTER[0], answer.retry_after)
         else:
             return answer
-        left = ASK_SECONDS - (time.monotonic() - began) - wait
+        left = seconds - (time.monotonic() - began) - wait
         if left <= 0:
             return answer
         print(f'{who}: asked again in {wait:.0f} s, after {answer.status or answer.cause}', flush=True)
-        time.sleep(wait)
+        if (pause or time.sleep)(wait):
+            return answer
         answer = send(url, *form, left)
 
 
@@ -159,7 +164,7 @@ def ask(runs: Runs, run_id: str, said: object, send: Send) -> tuple[int, dict[st
         fields['lines'] = _lent(runs, run_id, asked.get('lines'), ('.json',))[1].decode('utf-8')
     shape = fields.get('shape', '')
     who = f'run {run_id}: the ask for {shape if shape.isalpha() else "another kind"}'
-    answer = _sent(send, url, _form(fields, file), who, again=told_of is _heard)
+    answer = send_ask(send, url, form_of(fields, file), who, again=told_of is _heard)
     status, data = answer.status, answer.body
     if status == 0:
         return 502, {'error': 'unreachable', 'cause': answer.cause}
@@ -169,7 +174,7 @@ def ask(runs: Runs, run_id: str, said: object, send: Send) -> tuple[int, dict[st
             return 502, {'error': 'bad-answer'}
         runs.hand(run_id, keep, data)
         return 200, {'kept': keep, **told}
-    said_back = _object(data)
+    said_back = object_of(data)
     if said_back is None:
         return status if status >= 400 else 502, {'error': 'bad-answer'}
     return status, said_back

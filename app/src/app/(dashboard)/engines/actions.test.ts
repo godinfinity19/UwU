@@ -294,6 +294,17 @@ describe('syncEngineRuns', () => {
     expect(rows.map((r) => [r.engine_run_id, r.status, r.finished_at])).toEqual([['reporting', 'failed', '2026-10-23T08:00:03.000Z']])
   })
 
+  // n8n ends a cancelled run's execution as an error (the workflow stops there), so its list calls it failed
+  it('never calls a run failed that was cancelled here, and still takes every other end', async () => {
+    const kept = (id: string, orgId: string, status: string) => ({ org_id: orgId, connection_id: CONN, engine_run_id: id, status, finished_at: '2026-10-23T08:00:09.000Z', progress: { seq: 4 } })
+    state.db.tables.workflow_runs = [kept('stopped', ORG, 'cancelled'), kept('broken', ORG, 'failed'), kept('theirs', OTHER_ORG, 'cancelled')]
+    const failed = (id: string) => ({ ...run(id, 'wf-1'), status: 'failed' })
+    state.adapter.listRuns.mockResolvedValue({ ok: true, value: [failed('stopped'), failed('broken'), failed('theirs')] })
+
+    expect(await syncEngineRuns(CONN)).toEqual({ ok: true, key: 'runs.synced', params: { n: 3 } })
+    expect((writes()[0]?.values as Row[]).map((r) => r.engine_run_id)).toEqual(['broken', 'theirs'])
+  })
+
   // n8n's list gives no reason for a failure: one kept from the run's own report must survive a press of Sync
   it('never replaces a stored reason by nothing, and clears it for a run that succeeded', async () => {
     const failed = (id: string) => ({ org_id: ORG, connection_id: CONN, engine_run_id: id, status: 'failed', finished_at: '2026-10-23T08:00:09.000Z', error: 'pick: no-moments', progress: { seq: 9 } })

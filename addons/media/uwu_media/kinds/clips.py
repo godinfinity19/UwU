@@ -23,6 +23,8 @@ A workflow with model nodes of its own works with the run between its stages (AD
 stage lends each clip's sound and its caption lines while the run is worked (`_lend`): what the workflow's model
 hears, and the lines' own times to name a moment by. The `render` stage draws the hook lines its ask hands it in
 the clip's one encode (`_handed_lines`). A clip nothing was lent for, or handed no line, is made as it always was.
+Handed the model's gateway, the `words` stage also has each clip's captions looked over for misspelt words
+(`spelling`), beside the stages that follow, and its render burns what was put right.
 
 A run can make stories instead (the owner's order of 2026-11-27): the same stages, with the moments chosen in
 the style the run names (`pick.pick_highlights`, `pick.pick_passage`), and each story kept to the span it was
@@ -38,13 +40,17 @@ import shutil
 import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
-from dataclasses import dataclass, field
+from contextlib import contextmanager
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Callable, Mapping
+from typing import Callable, Iterator, Mapping
 
-from ..clips import clock, edl, framing, hook, inspect, media, pick, poster, render, thumb, timeline, voice, youtube
+from ..asking import Send
+from ..clips import captions, clock, edl, framing, hook, inspect, media, pick, poster, render, thumb, timeline, voice, youtube
 from ..progress import Stage
 from ..runs import OUT, WORK, Failed, Findings, Work
+from ..sending import send_form
+from ..spelling import Corrections, Gateway, gateway_of
 from . import owner_file
 
 DEFAULT_COUNT, MOST_CLIPS = 3, 5
@@ -149,6 +155,9 @@ class Clip:
     hook: str | None = None
     """`drawn` once its render drew the hook line it was handed, `unread` when it was handed one that is no line;
     None for a clip handed none."""
+    spelling: dict | None = None
+    """How many corrections of its captions' spelling were made, and how many the gateway refused; None for a clip whose
+    captions are burned as they were heard."""
     facts: dict = field(default_factory=dict)
     plan: timeline.Timeline | None = None
     framing: dict = field(default_factory=dict)
@@ -255,9 +264,20 @@ def _in_turn(work: Work, stage_id: str, alive: list[Clip], step: Step) -> None:
         progress(1.0)
 
 
+@contextmanager
+def _lanes(count: int, name: str) -> Iterator[ThreadPoolExecutor]:
+    """`count` pieces of work at a time. Left by a stop, what is under way is finished and nothing in line is begun."""
+    with ThreadPoolExecutor(max_workers=count, thread_name_prefix=name) as pool:
+        try:
+            yield pool
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
+
+
 def _side_by_side(work: Work, stage_id: str, alive: list[Clip], step: Step, at_once: int) -> None:
     """`at_once` clips at a time. The stage's share is the clips that have finished: a step is not asked how far it is."""
-    with ThreadPoolExecutor(max_workers=at_once, thread_name_prefix=f'clip-{stage_id}') as pool:
+    with _lanes(at_once, f'clip-{stage_id}') as pool:
         asked = {pool.submit(step, clip, lambda fraction: None): clip for clip in alive}
         for done, future in enumerate(as_completed(asked), start=1):
             try:
@@ -283,9 +303,10 @@ def _each(work: Work, stage_id: str, clips: list[Clip], step: Step, at_once: int
 class Clips:
     """The clips kind, made with the address this server reaches YouTube through and the cleaner it shares a folder with."""
 
-    def __init__(self, proxy: str, jobs: voice.Jobs | None = None, files: owner_file.Files | None = None) -> None:
+    def __init__(self, proxy: str, jobs: voice.Jobs | None = None, files: owner_file.Files | None = None,
+                 send: Send = send_form) -> None:
         """`files` keeps the files owners send (`intake.Intake`); a service without it fails an owner's run at once."""
-        self._proxy, self._files = proxy, files
+        self._proxy, self._files, self._send = proxy, files, send
         self._jobs = jobs if jobs is not None else voice.Jobs()
 
     def plan(self, given: Mapping[str, object], measured: Mapping[str, object]) -> list[Stage]:
@@ -304,6 +325,7 @@ class Clips:
         run_id, jobs, quality = work.folder.name, self._jobs, _quality(work.given)
         ended = threading.Event()
         sounds = ThreadPoolExecutor(max_workers=1, thread_name_prefix='clip-sound')
+        spellings = Corrections(run_id, self._send)
         # What each stage found is asked for once the stage is done, and only by a stepped run (ADR-163): the
         # names it reads are set inside the stage.
         found = lambda: {'clips': _facts_of(clips, quality)}  # noqa: E731
@@ -333,8 +355,12 @@ class Clips:
                 self._fetch(work, video, clips, facts.duration, youtube.facts_file(scratch), QUALITY_LINES[quality], found)
             else:
                 owner.cut_sections(clips, SECTION_LEAD_SECONDS, SECTION_TAIL_SECONDS, SMALL, found)
-            _each(work, 'words', clips, lambda clip, at: _words(clip, facts.words, log, jobs, run_id, floor, _lending(work)),
-                  LIGHT_AT_ONCE, found)
+
+            def words(clip: Clip, _: Progress) -> None:
+                _words(clip, facts.words, log, jobs, run_id, floor, _lending(work))
+                _ask_for_spelling(clip, spellings, gateway_of(work.handed('words')), _lending(work), log)
+
+            _each(work, 'words', clips, words, LIGHT_AT_ONCE, found)
             # From here each clip's sound is mastered, one after another, beside the stages that do not need it
             # yet: a clip's render asks for its sound and waits only if it is not ready.
             wait = voice.wait_for(sum(float(clip.facts.get('duration') or 0.0) for clip in clips if clip.voice_job))
@@ -343,8 +369,12 @@ class Clips:
             for clip in clips:
                 if clip.failure is not None and clip.n in ready:
                     ready[clip.n].cancel()  # no render will ask for it
-            _each(work, 'render', clips, lambda clip, at: _render(clip, at, log, ready[clip.n], work.handed('render')),
-                  findings=found)
+
+            def rendered(clip: Clip, at: Progress) -> None:
+                _spell(clip, spellings)
+                _render(clip, at, log, ready[clip.n], work.handed('render'))
+
+            _each(work, 'render', clips, rendered, findings=found)
             _each(work, 'inspect', clips, lambda clip, at: _inspect(clip, out, log, _lending(work)), LIGHT_AT_ONCE, found)
             with work.stage('store', gates=LONG_GATES):
                 _dress(work, clips, out, log)
@@ -352,6 +382,7 @@ class Clips:
         finally:
             ended.set()  # a voice still waited for is given up, and no sound is mastered for a run that has ended
             sounds.shutdown(wait=True, cancel_futures=True)
+            spellings.close()
             for clip in clips:
                 if clip.voice_job is not None:
                     jobs.forget(clip.voice_job)
@@ -374,7 +405,7 @@ class Clips:
                 clip.fetch_tries = 1
             wanted = [(clip, False, clip.folder / 'section.mkv', youtube.section_picture(lines)) for clip in clips]
             wanted += [(clip, True, clip.folder / SMALL / 'section.mkv', youtube.SMALL_PICTURE) for clip in clips]
-            with ThreadPoolExecutor(max_workers=FETCHED_AT_ONCE) as pool:
+            with _lanes(FETCHED_AT_ONCE, 'fetch') as pool:
                 asked = {}
                 for clip, small, target, picture in wanted:
                     asked[pool.submit(youtube.fetch_section, video, clip.file_start, clip.file_end, target, self._proxy,
@@ -464,6 +495,7 @@ def _facts_of(clips: list[Clip], quality: str) -> list[dict[str, object]]:
         'framed_on': clip.framed_on,
         'voice': None if clip.cleaned is None else 'cleaned' if clip.cleaned else 'as-recorded',
         'hook': clip.hook,
+        'spelling': clip.spelling,
         'checks': clip.checks,
         'poster': {'at': clip.chosen.at, 'why': clip.chosen.why} if clip.chosen else None,
         'thumb': clip.thumb is not None,
@@ -505,10 +537,41 @@ def _lend(clip: Clip, lent: Path, log: Path) -> None:
         render.heard(clip.folder / 'src.mkv', lent / f'clip-{clip.n}-sound.ogg', clip.plan.intervals, log=log)
     except Failed:
         return
-    lines = [{'i': i, 'from': event['start'], 'to': event['end'], 'text': event.get('ar') or event.get('en') or ''}
-             for i, event in enumerate(clip.plan.events, start=1)]
-    said = {'n': clip.n, 'seconds': round(float(clip.plan.output_length), 1), 'lines': lines}
+    said = captions.spoken(clip.n, clip.plan.output_length, clip.plan.events)
     (lent / f'clip-{clip.n}-words.json').write_text(json.dumps(said, ensure_ascii=False), encoding='utf-8')
+
+
+def _ask_for_spelling(clip: Clip, spellings: Corrections, gateway: Gateway | None, lent: Path | None, log: Path) -> None:
+    """Have the clip's captions looked over for misspelt words, from the sound it will be heard with: the one lent to
+    the workflow, or one cut for this. The answer is read at the clip's render, minutes from now (`_spell`). A sound
+    that cannot be cut costs the clip its correction and nothing else."""
+    if gateway is None:
+        return
+    assert clip.plan is not None
+    name = f'clip-{clip.n}-sound.ogg'
+    heard = lent / name if lent is not None else clip.folder / name
+    try:
+        if lent is None:
+            render.heard(clip.folder / 'src.mkv', heard, clip.plan.intervals, log=log)
+        sound = heard.read_bytes()
+    except (Failed, OSError):
+        return
+    spellings.ask(clip.n, gateway, sound, captions.spoken(clip.n, clip.plan.output_length, clip.plan.events))
+
+
+def _spell(clip: Clip, spellings: Corrections) -> None:
+    """Put the clip's captions right before they are burned, when its correction came back in time: the lines that
+    changed keep the times and the place they were heard at."""
+    right = spellings.of(clip.n)
+    if right is None:
+        return
+    clip.spelling = {'corrected': right.corrected, 'refused': right.refused}
+    if not right.texts:
+        return
+    assert clip.plan is not None
+    events = captions.put_right(clip.plan.events, right.texts)
+    clip.plan = replace(clip.plan, events=events, ass=captions.build_ass(events, length=clip.plan.output_length))
+    (clip.folder / 'captions.ass').write_text(clip.plan.ass, encoding='utf-8')
 
 
 def _handed_lines(handed: Mapping[str, object]) -> tuple[dict[int, tuple[str, str]], set[int]]:

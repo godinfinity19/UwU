@@ -42,6 +42,8 @@ export type Uploads = {
   /** send `file` to its run; a file of another size than `expectedBytes` is said to be another, and nothing is sent */
   readonly start: (runId: string, file: UploadFile, expectedBytes?: number) => Promise<UploadEnd>;
   readonly stop: (runId: string) => void;
+  /** the run takes no file any more: what is still being sent stops, and the tab forgets the file */
+  readonly letGo: (runId: string) => void;
   readonly resume: (runId: string) => void;
   /** whether this tab has the run's file, so it can go on without the person choosing it again */
   readonly holds: (runId: string) => boolean;
@@ -57,6 +59,7 @@ const INERT: Uploads = {
   show: nothing,
   start: () => Promise.resolve({ ok: false, stop: 'refused' }),
   stop: nothing,
+  letGo: nothing,
   resume: nothing,
   holds: () => false,
   uploadOf: () => undefined,
@@ -119,6 +122,15 @@ export function UploadProvider({ children, initial, scope }: { children: ReactNo
     [isPreview],
   );
 
+  const letGo = useCallback((runId: string) => {
+    const stopper = stoppers.current.get(runId);
+    // forgotten before it is stopped, so the sender's own end is not listed as an upload that can go on
+    stoppers.current.delete(runId);
+    files.current.delete(runId);
+    stopper?.abort();
+    dispatch({ type: 'dismissed', runId });
+  }, []);
+
   const resume = useCallback(
     (runId: string) => {
       const file = files.current.get(runId);
@@ -164,11 +176,12 @@ export function UploadProvider({ children, initial, scope }: { children: ReactNo
       show: setShown,
       start,
       stop,
+      letGo,
       resume,
       holds: (runId) => files.current.has(runId),
       uploadOf: (runId) => uploads.find((upload) => upload.runId === runId),
     }),
-    [uploads, shown, start, stop, resume],
+    [uploads, shown, start, stop, letGo, resume],
   );
 
   return (

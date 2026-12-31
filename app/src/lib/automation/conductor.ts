@@ -196,8 +196,8 @@ async function moveJob(orgId: string, jobId: string, hold: string, values: Value
 const at = (ms: number): string => new Date(ms).toISOString();
 const stop = (key: MessageKey): Values => ({ step: 'failed', last_error: key });
 
-/** Why a job stops that is no failure: what its owner turned off, and what the video is or needs. A run that failed is told as the run's own (`tellRunFailed`). */
-const EXPECTED_STOPS: ReadonlySet<string> = new Set<MessageKey>(['auto.why.off', 'auto.why.ownerFile', 'auto.why.notEligible', 'auto.why.runFailed']);
+/** Why a job stops that is no failure: what its owner turned off or cancelled, and what the video is or needs. A run that failed is told as the run's own (`tellRunFailed`). */
+const EXPECTED_STOPS: ReadonlySet<string> = new Set<MessageKey>(['auto.why.off', 'auto.why.ownerFile', 'auto.why.notEligible', 'auto.why.runFailed', 'auto.why.runCancelled']);
 /** Why a job stops through a fault of ours. */
 const OUR_FAULTS: ReadonlySet<string> = new Set<MessageKey>(['auto.why.unexpected', 'auto.why.settings', 'auto.why.runGone', 'auto.why.keep', 'clips.why.bad-format']);
 
@@ -348,6 +348,7 @@ async function makeStep({ job, install, plan }: Loaded, nowMs: number): Promise<
   await keepStatus(job.org_id, run, view.value);
   if (view.value.status === 'queued' || view.value.status === 'running') return { next_at: at(nowMs + WAIT_RUN_MS) };
   if (view.value.status === 'failed') return stop('auto.why.runFailed');
+  if (view.value.status === 'cancelled') return stop('auto.why.runCancelled');
   // a server older than stories makes clips of a stories run: they are never published as stories
   if (plan.format === 'stories' && view.value.format !== 'stories') return stop('clips.why.bad-format');
   if (plan.format === 'clips' && view.value.format === 'stories') return stop('clips.why.bad-format');
@@ -406,7 +407,7 @@ async function burnStep(loaded: Loaded, nowMs: number): Promise<Values> {
   if (!view.ok) return retryOrStop(job, nowMs, 'auto.why.engine', passes(view.error));
   await keepStatus(job.org_id, burn, view.value);
   if (view.value.status === 'queued' || view.value.status === 'running') return { next_at: at(nowMs + WAIT_BURN_MS) };
-  return { step: next, attempts: 0, next_at: at(nowMs), last_error: view.value.status === 'failed' ? 'auto.why.burnFailed' : null };
+  return { step: next, attempts: 0, next_at: at(nowMs), last_error: view.value.status === 'succeeded' ? null : 'auto.why.burnFailed' };
 }
 
 /** Set the stories on the automation's timeline, or leave them as drafts; a clips run's drafts go to the clips branch. */

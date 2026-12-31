@@ -12,6 +12,7 @@ import {
   askAboutRun,
   askForClip,
   askToBurn,
+  askToCancel,
   askToStart,
   clipTypeOf,
   hasRunWorkflow,
@@ -486,6 +487,16 @@ describe('askAboutRun', () => {
     expect(res).toEqual({ ok: true, value: { status: 'running', finishedAt: null, error: null, progress: REPORT, clips: [], dropped: [] } });
   });
 
+  it('reads that a run is being stopped, and says nothing of it for one that is not', async () => {
+    respond(() => json({ ...runningView, stopping: true }));
+    expect(await askAboutRun(door, '42')).toMatchObject({ ok: true, value: { status: 'running', stopping: true } });
+    for (const stopping of [false, 'yes', undefined]) {
+      respond(() => json({ ...runningView, stopping }));
+      const view = await askAboutRun(door, '42');
+      expect(view.ok && 'stopping' in view.value).toBe(false);
+    }
+  });
+
   it('keeps of a finished run only what the page shows: never a file name, a poster or where a clip was cut', async () => {
     respond(() => json(succeededView));
     const res = await askAboutRun(door, '42');
@@ -578,6 +589,39 @@ describe('askAboutRun', () => {
     expect(calls).toHaveLength(0);
 
     expect(await askAboutRun(door, '42')).toMatchObject({ ok: false, error: { kind: 'rejected', status: 404 } });
+  });
+});
+
+describe('askToCancel', () => {
+  it('asks the cancel door to stop the run, with a token that says what it is for', async () => {
+    respond(() => json({ runId: '42', status: 'stopping' }, 202));
+    expect(await askToCancel(door, '42')).toEqual({ ok: true, value: 'stopping' });
+    expect(calls[0]?.url).toBe(doorUrl('Cancel asked for'));
+    expect(bodyOf(calls[0])).toEqual({ runId: '42' });
+    expect(tokenOf(calls[0]).sub).toBe('cancel');
+    expectNoKey(calls[0]);
+  });
+
+  it.each([
+    ['a run that was still waiting is cancelled at once', 200, { runId: '42', status: 'cancelled' }, 'cancelled'],
+    ['a run that finished in the same moment has ended', 200, { runId: '42', status: 'succeeded' }, 'ended'],
+    ['a run that had ended before is not cancelled', 409, { error: 'ended' }, 'ended'],
+    ['a run the engine never held is unknown', 404, { error: 'not-found' }, 'unknown'],
+    ['an engine whose workflow has no such door needs its update', 404, { code: 404, message: 'The requested webhook "POST uwu/content-repost/cancel" is not registered.' }, 'no-door'],
+  ])('%s', async (_says, status, body, word) => {
+    respond(() => json(body, status));
+    expect(await askToCancel(door, '42')).toEqual({ ok: true, value: word });
+  });
+
+  it('keeps every other refusal as the engine gave it, so nobody is told that a run stopped', async () => {
+    respond(() => json({ error: 'unavailable' }, 503));
+    expect(await askToCancel(door, '42')).toMatchObject({ ok: false, error: { kind: 'rejected', status: 503 } });
+  });
+
+  it('asks nothing for an id the engine never gives', async () => {
+    respond(() => json({}));
+    expect(await askToCancel(door, '../42')).toMatchObject({ ok: false, error: { kind: 'malformed' } });
+    expect(calls).toHaveLength(0);
   });
 });
 
@@ -924,8 +968,8 @@ describe('the doors, as the one workflow document opens them', () => {
 
   it('are the paths the calls knock on, each opened only with the run key credential', () => {
     expect(doors.map((n) => (n.parameters as { path?: string }).path)).toEqual(['uwu/content-repost', 'uwu/content-repost/run', 'uwu/content-repost/clip',
-      'uwu/content-repost/source', 'uwu/content-repost/source/state']);
-    // the owner's file comes through the last two (`source-door.ts`)
+      'uwu/content-repost/source', 'uwu/content-repost/source/state', 'uwu/content-repost/cancel']);
+    // the owner's file comes through the two of its own (`source-door.ts`)
     const sourceDoor = fromRepo('app/src/lib/templates/content-repost/source-door.ts');
     for (const path of ["'/webhook/uwu/content-repost/source'", "'/webhook/uwu/content-repost/source/state'"]) expect(sourceDoor).toContain(path);
     for (const node of doors) {

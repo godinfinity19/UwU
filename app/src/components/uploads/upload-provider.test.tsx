@@ -146,4 +146,19 @@ describe('the uploads of a tab', () => {
     expect(other.holds('run-1')).toBe(false);
     expect(asksBeforeClosing()).toBe(false);
   });
+
+  it('let go of a run that takes no file any more: sent no further, not listed, not held, and no page kept open for it', () => {
+    render('org-1').start('run-1', FILE);
+    render('org-1').start('run-2', FILE);
+
+    render('org-1').letGo('run-1');
+
+    const after = render('org-1');
+    expect([signalOf(0)?.aborted, signalOf(1)?.aborted]).toEqual([true, false]);
+    expect(after.uploads.map(({ runId }) => runId)).toEqual(['run-2']);
+    expect(after.holds('run-1')).toBe(false);
+    after.letGo('run-2');
+    expect(render('org-1').uploads).toEqual([]);
+    expect(asksBeforeClosing()).toBe(false);
+  });
 });

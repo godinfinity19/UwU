@@ -10,7 +10,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
-> **What is live (2026-12-29, 21:35 UTC).** Both hosts run `73e7e6c6` (PR 174; Deploy `52614963870`, about 14 minutes, all twelve
+> **What is live (2026-12-30, 11:59 UTC).** Both hosts run `28a314ae` (PR 177; Deploy `52741671811`, all twelve jobs green):
+> the public site from Cloudflare, the dashboard and the API from our own server, swapped at 11:59 in 13 s (83 asks meanwhile, none
+> wrong). It adds one thing to the release under it, the dashboard's session kept to the dashboard's host (`CL-364`): the 11 sign-ins
+> open before it were ended, so everybody signs in once more. After it, in a browser: 48 looks at the pages open without a sign-in on
+> both hosts, both languages, wide and phone, no finding, and no production error at the tracker. Not checked: a sign-in with a real
+> account on it, and, as before, a signed-in page, a real link in the field, and a file sent through the page.
+>
+> **Before it (2026-12-29, 21:35 UTC).** Both hosts ran `73e7e6c6` (PR 174; Deploy `52614963870`, about 14 minutes, all twelve
 > jobs green): the public site since 21:27 from Cloudflare, the dashboard and the API since 21:31 from our own server, swapped in
 > 12 s with no wrong answer. It adds one thing to the release under it, the font kept in the tree (`CL-362`). After it, in a
 > browser: 48 looks at the pages open without a sign-in on both hosts, no finding, the public site's words drawn in Rubik from two
@@ -109,6 +116,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > `6637b48a` went on answering 200 to every read and write of its minute after them.
 
 ### Added
+- **A run can be cancelled (`PRD-71`, ADR-248, 2026-12-30; not live yet).** A button on the last screen of a start, in a video's
+  details and on the Processing page, for a run that waits or works. A window says what goes before anything is asked. The media
+  service (0.22.0) stops at the nearest place its work can stop, removes what it made and the video that was sent for it, and
+  the run ends as cancelled, never as failed. One new door in the one workflow: `Cancel asked for`, `Cancel the run`,
+  `Answer the cancel`.
+- **A clip's captions are put right in their letters (`W-373`, ADR-247, 2026-12-30; not live yet).** The model that hears a
+  clip says which words the recogniser misspelt; code takes a change of letters close to what was heard and refuses the rest.
+  The number of words may change only where a phrase was cut in the wrong places, and the lines keep their times. Late,
+  wrong or missing, the clip is burned as it was heard. Measured before it was built: about seven words in a hundred.
+  The privacy policy says it in both languages, for a clip and for a story, in the words approved on 2026-12-31.
 - **A video can be named before its file: by its YouTube link in the one field, or by a button on the channel's list
   (ADR-239, `PRD-58`, 2026-12-26).** Approved by the owner as previewed. A pasted link only names a video. YouTube is asked whose it is, with the sign-in of a channel the workspace
   connected, and one on no connected channel is refused with the reason. Each listed video that can be made has a button
@@ -124,11 +141,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   down with it instead of leaving them behind.
 
 ### Changed
+- **A run's file and a sign-out answer the dashboard's own page alone (ADR-169, ADR-250, 2026-12-30).** `/api/clips/{runId}/source`
+  asks where a request came from as the other routes a page reads do, and answers 403 to any other origin. `/api/auth/signout`
+  takes the dashboard's own pages and an address typed by hand.
 - **The dashboard's session belongs to the dashboard's host alone (`SEC-63` → `CL-364`, ADR-250, 2026-12-30).** The session and
   the open organisation are `__Host-uwu_session` and `__Host-uwu_org`: Secure, HttpOnly, Lax and without a `Domain`. The public
   site neither reads nor renews a session, and sends `/auth/callback`, `/api/auth/signout` and `/invite/…` on to the dashboard.
   The cookies' older names are taken back from every browser, and the sessions from before the release are ended, so everybody
   signs in once more. The cookie policy names the two as they are now, in both languages.
+- **A release's build names no database (`W-329`, 2026-12-30).** The Deploy asked for two names of the retired Supabase project that
+  nothing in the build reads any more. It needs Cloudflare's two secrets and no other.
 - **The privacy page says what a run that fails leaves on the engine (`PRD-77` → `CL-361`, 2026-12-29).** One sentence in both
   languages, approved by the owner on 27 December: its record for up to 14 days, with the error and the clips' short texts, and
   not the video, its sound, its transcript or a picture from it. True since media 0.21.0 is on both engines.
@@ -157,6 +179,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ### Fixed
 
+- **The tool that breaks each guard once judged nothing (`CL-363`, 2026-12-30).** Its copies of the project lacked `infra`,
+  which a test of the app reads.
 - **A build no longer asks Google for the font (`W-372` → `CL-362`, ADR-246, 2026-12-29; live since 21:27 UTC that day).** About three answers in a
   hundred stopped it. Rubik's two files are in the tree with their licence, and the pages look as they did.
 - **A test of the engines' copies passed on one machine and would have stopped the first Deploy (`ME-420`, 2026-12-29).** Ubuntu builds

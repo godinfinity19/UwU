@@ -9,7 +9,8 @@ It is the service's own runs, gates, doors and wake-ups (`uwu_media.runs`, `.api
 seconds each, and leaves one small file per clip; a hooks run has one stage. What a run is given steers it:
 `stage_seconds` a stage, `count` its clips, `fail_at` a stage that fails, `refuse_step` a stage whose ask is
 refused, `again` how many times its first stage may not be read yet (ADR-165). A clips run says back what it was
-given and how often its first stage was tried (`standIn`), for the test to read what the workflow sent.
+given, what its words stage was handed for the captions' spelling, and how often its first stage was tried (`standIn`),
+for the test to read what the workflow sent.
 It runs inside the media image, on the throwaway engine's network, as `uwu-media`. Never beside a real engine.
 """
 
@@ -147,7 +148,8 @@ class StandInClips:
                     for n in range(1, count + 1):
                         (out / f'clip-{n}.mp4').write_bytes(CLIP + str(n).encode())
         clips = [{'n': n, 'file': f'clip-{n}.mp4', 'bytes': len(CLIP) + len(str(n))} for n in range(1, count + 1)]
-        said = {'tries': tries, 'quality': work.given.get('quality'), 'seconds': work.given.get('seconds')}
+        said = {'tries': tries, 'quality': work.given.get('quality'), 'seconds': work.given.get('seconds'),
+                'spell': work.handed('words').get('spell')}
         return {'format': 'clips', 'clips': clips, 'dropped': [], 'standIn': said}
 
 

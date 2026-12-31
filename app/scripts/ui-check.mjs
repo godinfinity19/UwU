@@ -295,6 +295,10 @@ function pageUrls(locale) {
 const orgButton = (l) => ({ name: label(l, 'org.current').replace('{name}', PREVIEW_ORG), exact: true });
 /** The History tab of a workflow's page (ADR-114): its videos, and the windows they open, live there. */
 const historyTab = () => ({ css: '[role="tab"][id$="-history"]' });
+/** The tab of History that lists the videos still waiting or being worked on. */
+const queueTab = () => ({ css: '[role="tab"][id$="-queue"]' });
+/** The control that cancels a run while it waits or works (ADR-248). */
+const cancelRun = () => ({ css: 'button[data-opens="cancel-run"]' });
 /** The top bar's control of an upload whose window is closed: the one there that shows a figure. */
 const uploadChip = () => ({ css: 'header button:has(> span.ltr-num)' });
 /** An account's face in the publish window, a tab named `<platform> · <account> · On|Off`, the brand the same in both languages. */
@@ -447,6 +451,7 @@ const DIALOGS = [
   },
   { name: 'workflow steps, from an install', page: 'workflows', trigger: (l) => ({ name: label(l, 'wf.view.open') }) },
   { name: 'workflow steps, from a run', page: 'runs', trigger: () => ({ css: 'button[data-opens="steps"]' }) },
+  { name: 'cancel a run, from Processing', page: 'runs', trigger: cancelRun },
   // the preview's automations are both on while the automatic way is shut, so they read as paused (ADR-173)
   { name: 'the settings of a paused automation', page: 'automation', trigger: () => ({ css: '[data-automation-source]' }) },
   { name: 'the tour of a workflow’s page', page: 'clips', trigger: (l) => ({ name: label(l, 'lts.how.tour') }) },
@@ -468,6 +473,15 @@ const DIALOGS = [
   })),
   { name: 'a video’s details', page: 'clips', tab: historyTab, trigger: (l) => ({ name: label(l, 'clips.lib.view') }) },
   { name: 'a video’s details, a run that stopped', page: 'clips', tab: historyTab, trigger: (l) => ({ name: label(l, 'clips.lib.details') }) },
+  { name: 'cancel a run, from the last screen', page: 'clips', query: '&last=uploading', over: true, before: uploadChip, trigger: cancelRun },
+  {
+    name: 'cancel a run, from its video’s details',
+    page: 'clips',
+    tab: historyTab,
+    over: true,
+    before: (l) => [queueTab(), { name: label(l, 'clips.lib.details') }],
+    trigger: cancelRun,
+  },
   // a clip's player and the publish window open over a video's details, and close alone (`lib/dialog-stack.ts`)
   { name: 'watch a clip', page: 'clips', tab: historyTab, over: true, before: (l) => ({ name: label(l, 'clips.lib.view') }), trigger: playClip },
   { name: 'publish a clip', page: 'clips', tab: historyTab, over: true, before: (l) => ({ name: label(l, 'clips.lib.view') }), trigger: publishClip },

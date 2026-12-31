@@ -87,22 +87,24 @@ describe('sign-out in production', () => {
     expect(response.headers.get('location')).toBe('https://dashboard.uwumat9.com/login')
   })
 
-  it('signs out from our own pages, on either host', async () => {
-    for (const site of ['same-origin', 'same-site', 'none']) {
+  it('signs out from the dashboard’s own pages and from a typed address', async () => {
+    for (const site of ['same-origin', 'none']) {
       const response = await GET(request('https://dashboard.uwumat9.com/api/auth/signout', 'GET', site))
       expect(response.headers.get('location'), site).toBe('https://dashboard.uwumat9.com/login')
       expectCleared(response)
     }
-    expect(auth.signOuts).toBe(3)
+    expect(auth.signOuts).toBe(2)
   })
 
-  it('signs nobody out when a link or a form on another site sends the browser here', async () => {
-    const link = await GET(request('https://dashboard.uwumat9.com/api/auth/signout', 'GET', 'cross-site'))
-    expect(link.headers.get('location')).toBe('https://dashboard.uwumat9.com/overview')
-    expect(link.headers.getSetCookie()).toEqual([])
-    const form = await POST(request('https://dashboard.uwumat9.com/api/auth/signout', 'POST', 'cross-site'))
-    expect(form.status).toBe(403)
-    expect(form.headers.getSetCookie()).toEqual([])
+  it('signs nobody out when a page of any other origin sends the browser here', async () => {
+    for (const site of ['same-site', 'cross-site']) {
+      const link = await GET(request('https://dashboard.uwumat9.com/api/auth/signout', 'GET', site))
+      expect(link.headers.get('location'), site).toBe('https://dashboard.uwumat9.com/overview')
+      expect(link.headers.getSetCookie(), site).toEqual([])
+      const form = await POST(request('https://dashboard.uwumat9.com/api/auth/signout', 'POST', site))
+      expect(form.status, site).toBe(403)
+      expect(form.headers.getSetCookie(), site).toEqual([])
+    }
     expect(auth.signOuts).toBe(0)
   })
 })

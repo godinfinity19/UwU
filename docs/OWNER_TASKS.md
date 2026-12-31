@@ -409,11 +409,9 @@ git push origin archive/reels-factory-2026-10-23
 **الخطوات:**
 1. Cloudflare → أيقونة البروفايل → **My Profile → API Tokens → Create Token** → قالب **«Edit Cloudflare Workers»** → Continue → Create → انسخ التوكن (بيظهر مرة واحدة).
 2. Cloudflare → Workers & Pages → في اليمين **Account ID** → انسخه.
-3. GitHub → المستودع → **Settings → Secrets and variables → Actions → New repository secret**، وضيف الأربعة:
+3. GitHub → المستودع → **Settings → Secrets and variables → Actions → New repository secret**، وضيف الاتنين دول (كانوا أربعة؛ من 2026-12-30 بناء الموقع مبقاش بيقرا اسم قاعدة بيانات، فسطرين `NEXT_PUBLIC_SUPABASE_*` اتشالوا من هنا):
    - `CLOUDFLARE_API_TOKEN` = التوكن من (١)
    - `CLOUDFLARE_ACCOUNT_ID` = من (٢)
-   - `NEXT_PUBLIC_SUPABASE_URL` = نفس القيمة اللي في `app/.dev.vars` عندك (`https://….supabase.co`)
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` = نفس القيمة اللي في `app/.dev.vars` (مفتاح anon — عام بطبيعته)
 4. قولّي «تمام» وأنا أشغّل النشر وأتأكد إن الموقعين بيردّوا.
 
 **النشر من جهازك ممنوع (`ADR-095`):** بيشحن اللي على الديسك بالظبط حتى لو مش متعمول له commit، وOpenNext بيحطّ ملفات `.env*` اللي على جهازك جوّه كود الـWorker (`SEC-48`). النشر من «Deploy» على GitHub بس.
@@ -555,6 +553,9 @@ git push origin archive/reels-factory-2026-10-23
 
 > **2026-11-05: الشركة بقت ريسيلر موثّق عند Contabo.** الخطوة ١ خلصت. الباقي الخطوة ٢ (قيم
 > الـAPI) والخطوة ٣ على **حساب Support@**، لأن الـWorker `uwumat9-app` بقى هناك (`ADR-095`).
+
+> **2026-12-30: الخطوتين ٢ و٣ مستنيين.** طريقة طلب السيرفرات من المنصة بتتصمّم من جديد، ومكان القيم
+> الأربعة هيتحدد معاها. ماتحطّش أي قيمة منهم في أي مكان لحد ما الخطوات الجديدة تتكتب هنا.
 
 **ليه؟** اتفقنا على Contabo كأول مزوّد (`ADR-081`): Cloud VPS 4 ‏(4 vCPU · 8 GB · 100 GB)، **شهر بشهر**، منطقة **EU** (من غير رسوم زيادة). Contabo **مالهاش برنامج ريسيلر تقدّم عليه** — مركز المساعدة بتاعهم بيقول إن إعادة بيع منتجاتهم مسموحة من غير موافقة. يعني «قفل المنطقة» = حساب الشركة + الواجهة البرمجية + المنصة تقدر تدخل بيها. الكود جاهز (`lib/contabo/`) ومستني القيم الأربع بس.
 

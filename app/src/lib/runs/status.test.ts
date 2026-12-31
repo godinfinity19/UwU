@@ -5,7 +5,7 @@ import type { RunProgress } from '@/lib/progress/model';
 import type { RunRequest } from '@/lib/templates/content-repost/request';
 import type { WorkflowRun } from '@/lib/workspace/types';
 
-import { mayNeedFile, statusKey, waitsForFile } from './status';
+import { lacksItsFile, mayNeedFile, statusKey, waitsForFile } from './status';
 
 const en = translatorFor('en');
 const ar = translatorFor('ar');
@@ -118,5 +118,31 @@ describe('a run that works on nothing yet, its file not in', () => {
     expect(waitsForFile(fileRun('running', askedOf({ ready: true }), 'pending'))).toBe(false);
     expect(waitsForFile(fileRun('queued', askedOf()))).toBe(false);
     expect(waitsForFile(fileRun('failed', askedOf()), 'sending')).toBe(false);
+  });
+});
+
+describe('a run its server was asked to stop', () => {
+  const stopping = (status: WorkflowRun['status']) => ({ ...fileRun(status, askedOf(), 'pending'), isStopping: true });
+
+  it('is said to be stopping while it waits or works, whatever its file does, in both languages', () => {
+    for (const status of ['queued', 'running'] as const) {
+      for (const upload of [undefined, 'sending', 'stopped', 'done'] as const) {
+        expect(statusKey(stopping(status), upload), `${status}, ${upload}`).toBe('runs.status.stopping');
+      }
+    }
+    expect(en('runs.status.stopping')).toBe('Stopping');
+    expect(ar('runs.status.stopping')).toBe('جارٍ الإيقاف');
+  });
+
+  it('waits for no file and needs none any more', () => {
+    for (const status of ['queued', 'running'] as const) {
+      expect(waitsForFile(stopping(status), 'sending')).toBe(false);
+      expect(lacksItsFile(stopping(status), 'sending')).toBe(false);
+      expect(mayNeedFile(stopping(status))).toBe(false);
+    }
+  });
+
+  it('keeps the word of its end once it ended', () => {
+    for (const status of ['succeeded', 'failed', 'cancelled'] as const) expect(statusKey(stopping(status))).toBe(`runs.status.${status}`);
   });
 });

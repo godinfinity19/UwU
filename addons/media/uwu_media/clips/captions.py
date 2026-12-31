@@ -13,6 +13,7 @@ row leaves no gap.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Mapping
 
 LINE_MAX_CHARS = 26
 LINE_MAX_WORDS = 5
@@ -249,6 +250,20 @@ def _arabic_rows(text: str, start: str, end: str, bottom: int, look: Look) -> li
         events.append(f'Dialogue: 0,{start},{end},AR,,0,0,0,,{{{place}{look.halo}}}{row}')
         events.append(f'Dialogue: 2,{start},{end},AR,,0,0,0,,{{{place}}}{row}')
     return events
+
+
+def spoken(n: int, seconds: float, events: list[dict]) -> dict[str, object]:
+    """Clip `n`'s caption lines as a model is given them beside its sound: how long it is, and each line's number,
+    from one, its own times in the clip, and its text."""
+    lines = [{'i': i, 'from': event['start'], 'to': event['end'], 'text': event.get('ar') or event.get('en') or ''}
+             for i, event in enumerate(events, start=1)]
+    return {'n': n, 'seconds': round(float(seconds), 1), 'lines': lines}
+
+
+def put_right(events: list[dict], texts: Mapping[int, str]) -> list[dict]:
+    """The same events, with the text of each line `texts` names by its number (`spoken`). Its times stay its own."""
+    return [{**event, 'ar' if event.get('ar') else 'en': texts[i]} if i in texts else event
+            for i, event in enumerate(events, start=1)]
 
 
 def build_ass(events: list[dict], *, tag: str = '', length: float = 0.0, look: Look = LOOK) -> str:

@@ -41,8 +41,9 @@ import { cn } from '@/lib/cn';
 
 import { syncEngineRuns } from '@/app/(dashboard)/engines/actions';
 import { useWorkflowViewer } from '@/app/(dashboard)/engines/use-workflow-viewer';
+import { CancelRun, useCancelling } from '@/app/(dashboard)/workflows/clips-cancel';
 import { clipsInstallIds, newerProgress, plainWords, shownStatus, type ClipsRead } from '@/app/(dashboard)/workflows/clips-model';
-import { statusKey, waitsForFile } from '@/lib/runs/status';
+import { statusKey, waitsForFile, type SeenRun } from '@/lib/runs/status';
 import { useUploads } from '@/components/uploads/upload-provider';
 import { useFollowedRuns } from '@/app/(dashboard)/workflows/use-followed-runs';
 
@@ -58,8 +59,9 @@ const KIND_ICON: Record<RunKind, IconName> = { clips: 'scissors', hooks: 'scisso
  * Processing (ADR-113, the owner's Miro board, frame 02): every run of the organisation as one list, the ones
  * working now first. Five counts, then a filter row (status, engine, order, a search), then open rows split by
  * hairlines: what ran and where, the stage it is in above one thin track, how long it took, its status and its
- * share. A row offers only what exists: the workflow's steps, read-only (ADR-075), and a clips run's clips.
- * Nothing pauses, resumes, retries or cancels a run: no engine call for it is written.
+ * share. A row offers only what exists: the workflow's steps, read-only (ADR-075), a clips run's clips, and its
+ * cancelling while it waits or works (ADR-248). Nothing pauses, resumes or retries a run: no engine call for it is
+ * written.
  *
  * A clips run that waits or works is followed from here (`useFollowedRuns`), so a run started on the clips
  * page moves on this one too, for every role; every other run moves as its reports and syncs arrive (ADR-091).
@@ -208,8 +210,13 @@ export function RunsView({ publishing = null }: { /** the organisation's publish
 }
 
 /** A run as the page shows it: what its server last said, where that is newer than the workspace's row. */
-function asShown(run: WorkflowRun, heard: ClipsRead | undefined): WorkflowRun {
-  return { ...run, status: shownStatus(heard?.view?.status, run.status) ?? run.status, progress: newerProgress(heard?.progress ?? null, run.progress) };
+function asShown(run: WorkflowRun, heard: ClipsRead | undefined): SeenRun {
+  return {
+    ...run,
+    status: shownStatus(heard?.view?.status, run.status) ?? run.status,
+    progress: newerProgress(heard?.progress ?? null, run.progress),
+    isStopping: heard?.view?.stopping,
+  };
 }
 
 /** One of the five counts: a glyph, what it counts, and the figure. */
@@ -326,8 +333,10 @@ function RunRow({
   onSteps: (connection: EngineConnection) => void;
 }) {
   const t = useT();
-  const shown = asShown(run, heard);
-  const { status, progress } = shown;
+  const said = asShown(run, heard);
+  const { status, progress } = said;
+  const cancelling = useCancelling(run.id, status, said.isStopping);
+  const shown: SeenRun = { ...said, isStopping: cancelling.isStopping };
   const moment = useRunMoment(status, progress);
   const name = run.workflowName ?? t('runs.unnamed');
   const elapsed = elapsedSeconds(shown, moment.now);
@@ -383,6 +392,9 @@ function RunRow({
       <div className="min-w-0 flex-1 basis-[16rem]">
         <RunTrack status={status} picture={moment.picture} name={name} elapsed={elapsed} waitingFile={waitsForFile(shown, upload)} />
         {status === 'failed' && error ? <RunError error={error} kind={kind} /> : null}
+        {kind === 'clips' ? (
+          <CancelRun runId={run.id} name={video ?? name} status={status} cancelling={cancelling} request={run.request} isListed className="-ms-2 mt-1" />
+        ) : null}
       </div>
 
       {/* fixed widths from `lg`, so every row's status, share and action sit in one column */}

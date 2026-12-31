@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
 
@@ -43,6 +43,14 @@ test('each guard is broken alone, in a copy, and named with what its tests said'
   assert.deepEqual(asked.map(({ text }) => text).sort(), [SOURCE, '\nif (late) return no\n', 'if (!mine) return no\n\n'].sort())
   assert.equal(readFileSync(join(root, 'app/door.ts'), 'utf8'), SOURCE)
   assert.ok(asked.every(({ copy }) => copy !== root))
+})
+
+test('a copy holds the server scripts a test of the app reads', async () => {
+  const COPIES = 'infra/database/stack/copies.py'
+  repo.commit('feat: the copies', { [COPIES]: 'KEPT = 5\n' })
+  const seen = []
+  await breakGuards([FIRST], { root, lanes: 1, runTests: async (copy) => (seen.push(existsSync(join(copy, COPIES))), { exit: 0, failed: 0, total: 1 }) })
+  assert.deepEqual([...new Set(seen)], [true])
 })
 
 test('a guard whose tests stay green is told', async () => {

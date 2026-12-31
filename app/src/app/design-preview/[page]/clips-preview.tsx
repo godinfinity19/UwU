@@ -62,6 +62,8 @@ const MADE = fixtureRunId(13);
 const STOPPED = fixtureRunId(14);
 const KEY_CHANGED = fixtureRunId(15);
 const STORIES = fixtureRunId(16);
+/** The run the last screen draws (`?last=`). */
+const LAST = fixtureRunId(17);
 
 /** A passage's eight parts (StoryX): each ends at its last pause past its twentieth second, never past its thirtieth. */
 const PASSAGE_SECONDS = [27.4, 29.1, 24.8, 30, 26.2, 28.7, 22.9, 29.6];
@@ -120,6 +122,9 @@ function answerFor(runId: string, read: number): ClipsAnswer {
       );
     case STOPPED:
       return ok(view('failed', { seq: CLIPS_FAILED.seq, stages: CLIPS_FAILED.stages }, { error: 'fetch-info: video-unavailable' }));
+    case LAST:
+      // its stages stand on its row: a server that says only that it works keeps the run followed
+      return ok(view('running', null));
     case KEY_CHANGED:
       return fail('clips.err.notSetUp');
     default:
@@ -601,6 +606,8 @@ function previewSource(writerReady = true): ClipsSource {
   let reads = 0;
   const soon = <T,>(value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), SEND_MS));
   const burned = new Set<string>();
+  // a run cancelled here stops a read later, as a server does between two of its steps
+  const cancelled = new Map<string, number>();
   return {
     automation: previewAutomation(),
     clipsAutomation: previewClipsAutomation(),
@@ -612,8 +619,17 @@ function previewSource(writerReady = true): ClipsSource {
     read: async (runId) => {
       reads += 1;
       const answer = answerFor(runId, reads);
+      const asks = cancelled.get(runId);
+      if (asks !== undefined && answer.ok) {
+        cancelled.set(runId, asks + 1);
+        return ok(asks === 0 ? { ...answer.value, stopping: true as const } : { ...answer.value, status: 'cancelled' as const, progress: null });
+      }
       if (!burned.has(runId) || !answer.ok) return answer;
       return ok({ ...answer.value, hooks: { status: 'succeeded' as const, progress: null, error: null, shown: 'b0000000-0000-4000-8000-000000000016' } });
+    },
+    cancel: async (runId) => {
+      cancelled.set(runId, 0);
+      return soon(ok({ word: 'stopping' as const }));
     },
     files: (runId, n, version) => ({ ...clipFiles(runId, n, version), poster: STILL, preview: MOVING }),
     publishing: {

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { askFor, HEARD_SHAPE, heardAnswer, saidPart, sourceOf, Tally, type ClipToRead, type Heard } from './ask';
+import { linesPart, type ClipLine } from './clip-lines';
 import { CONSTITUTION } from './constitution';
 import { fitHook, HOOK, lineLanguageOf, type HookHolding, type HookLanguage } from './hook-fit';
 import { editorFail, editorOk, type EditorModel, type EditorPart, type EditorResult, type EditorUsage, type JsonSchema } from './port';
@@ -40,9 +41,6 @@ export type StoryPlace = { readonly kind: 'part'; readonly n: number; readonly o
 
 /** Where a hook's clip stands: a story's place, or a clip of a clips run, each a moment of its own (ADR-152). */
 export type HookPlace = StoryPlace | { readonly kind: 'clip' };
-
-/** One caption line of a clip, numbered from one, with its seconds on the clip's own clock (ADR-166). */
-export type ClipLine = { readonly i: number; readonly from: number; readonly to: number; readonly text: string };
 
 /** A clip's strongest moment, named by the numbers of its first and last caption lines. */
 export type Peak = { readonly from: number; readonly to: number };
@@ -135,14 +133,6 @@ function draftShape(noun: Noun, peak: boolean): JsonSchema {
     properties: peak ? { heard: HEARD_SHAPE, peak: PEAK_SHAPE, hook } : { heard: HEARD_SHAPE, hook },
     required: peak ? ['heard', 'peak', 'hook'] : ['heard', 'hook'],
   };
-}
-
-const tenths = (value: number): string => value.toFixed(1);
-
-/** The clip's caption lines as the writer reads them: each with its number and its seconds on the clip's clock. */
-function linesPart(lines: readonly ClipLine[]): EditorPart {
-  const listed = lines.map((line) => `${line.i}. [${tenths(line.from)} to ${tenths(line.to)}] ${line.text}`).join('\n');
-  return { kind: 'text', text: `THE CLIP'S CAPTION LINES, numbered, each with its seconds on the clip's own clock:\n${listed}` };
 }
 
 /** What the writer is handed: the clip or its sound when it hears, and its numbered lines when there are any. */

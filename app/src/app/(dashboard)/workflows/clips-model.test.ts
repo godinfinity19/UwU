@@ -194,6 +194,8 @@ describe('the stages of one run, as its details draw them', () => {
 
   it('say nothing it does not know: a run that waits, works or failed without a stage named has none begun', () => {
     for (const status of ['queued', 'running', 'cancelled'] as const) expect(states(runSteps(status, null, null))).toEqual(Array(8).fill('pending'));
+    // a stage a person stopped did not fail, and does not run any more: it is only not done
+    expect(states(runSteps('cancelled', report(['done', 'running', 'failed']), null))).toEqual(['done', 'pending', 'pending', 'pending', 'pending', 'pending', 'pending', 'pending']);
     expect(states(runSteps('failed', null, 'download-failed'))).toEqual(Array(8).fill('pending'));
     expect(states(runSteps('failed', null, 'nowhere: download-failed'))).toEqual(Array(8).fill('pending'));
   });
