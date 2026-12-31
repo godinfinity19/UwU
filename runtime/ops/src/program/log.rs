@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 use crate::clock::{At, OnController};
 use crate::command::Skew;
 use crate::journal::{Holder, JournalFault, Reservation, Unanswered};
-use crate::plan::{Decision, ReviewReason};
+use crate::plan::Decision;
 use crate::provider::Answer;
 use crate::reconcile::{Step, Written};
 use crate::runner::{Stepped, Stop, Tick};
@@ -128,6 +128,10 @@ fn step_fields(step: &Step) -> Vec<(&'static str, Value)> {
             fields.extend(intent_fields(intent));
             fields.push(("outcome", outcome_word(*outcome).into()));
         }
+        Step::GivenBack { intent } => {
+            fields.push(("step", "given_back".into()));
+            fields.extend(intent_fields(intent));
+        }
         Step::Planned(decision) => {
             fields.push(("step", "planned".into()));
             fields.extend(decision_fields(decision));
@@ -152,6 +156,10 @@ fn step_fields(step: &Step) -> Vec<(&'static str, Value)> {
                     ]);
                 }
                 Answer::Refused => fields.push(("answer", "refused".into())),
+                Answer::TurnedDown(why) => fields.extend([
+                    ("answer", "turned_down".into()),
+                    ("turned_down_for", why.as_str().into()),
+                ]),
                 Answer::Lost => fields.push(("answer", "lost".into())),
             }
             let (word, fault) = match written {
@@ -246,16 +254,7 @@ fn decision_fields(decision: &Decision) -> Vec<(&'static str, Value)> {
         Decision::WaitUntil { at } => vec![("decision", "wait".into()), ("until", at.ms().into())],
         Decision::StaleGeneration { current } => vec![("decision", "stale".into()), ("current", current.0.into())],
         Decision::NeedsReview(reason) => {
-            let (review, kind) = match reason {
-                ReviewReason::UnknownOutcome(kind) => ("unknown_outcome", Some(kind)),
-                ReviewReason::AttemptsSpent(kind) => ("attempts_spent", Some(kind)),
-                ReviewReason::OrderNotSeen => ("order_not_seen", None),
-                ReviewReason::ProviderNeedsAction => ("provider_needs_action", None),
-                ReviewReason::ProviderFailed => ("provider_failed", None),
-                ReviewReason::ServerStopped => ("server_stopped", None),
-                ReviewReason::ServerEnding => ("server_ending", None),
-                ReviewReason::SeveralServers => ("several_servers", None),
-            };
+            let (review, kind) = reason.word();
             let mut fields = vec![("decision", "review".into()), ("review", review.into())];
             if let Some(kind) = kind {
                 fields.push(("kind", kind.as_str().into()));
@@ -329,7 +328,7 @@ mod tests {
     fn names_every_step_in_the_journals_and_the_doors_words() {
         let create = intent(CommandKind::Create, 1);
         let cancel = intent(CommandKind::Cancel, 2);
-        let cases: [(Step, Value); 23] = [
+        let cases: [(Step, Value); 26] = [
             (Step::Unadopted, json!({"step": "unadopted", "fault": null})),
             (
                 Step::JournalDown(JournalFault::Unavailable(Unanswered::LockLimit)),
@@ -389,6 +388,10 @@ mod tests {
                 json!({"review": "order_not_seen", "kind": null}),
             ),
             (
+                Step::Planned(Decision::NeedsReview(ReviewReason::EndNotSeen)),
+                json!({"review": "end_not_seen"}),
+            ),
+            (
                 Step::Planned(Decision::NeedsReview(ReviewReason::ProviderNeedsAction)),
                 json!({"review": "provider_needs_action"}),
             ),
@@ -422,6 +425,18 @@ mod tests {
                     written: Written::Fenced,
                 },
                 json!({"step": "sent", "answer": "accepted", "reference": "ovh-order-1", "written": "fenced"}),
+            ),
+            (
+                Step::GivenBack { intent: cancel.clone() },
+                json!({"step": "given_back", "intent": "a-1:3:cancel#2", "kind": "cancel", "attempt": 2}),
+            ),
+            (
+                Step::Sent {
+                    intent: create.clone(),
+                    answer: Answer::TurnedDown("ceiling".into()),
+                    written: Written::Yes,
+                },
+                json!({"step": "sent", "answer": "turned_down", "turned_down_for": "ceiling", "written": "yes"}),
             ),
             (
                 Step::Sent {

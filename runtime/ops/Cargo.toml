@@ -13,31 +13,47 @@ workspace = true
 # The Postgres journal (ADR-188) is a feature, off by default: the planner, the simulation and the dry run build
 # without an async runtime, and only a build that talks to the database carries one.
 [features]
-postgres = ["dep:tokio", "dep:tokio-postgres", "dep:postgres-native-tls", "dep:native-tls"]
+postgres = ["uwu-database/client"]
 # The provider behind the product's private hosting command (ADR-190): one blocking HTTPS request per command, signed
 # with Rust Ops' key, its JSON parsed by serde. Off by default, like the journal. With it what the program signs besides:
 # a release, spelled by the agent's own code so a host reads what was signed (W-221).
 command = [
     "dep:serde", "dep:serde_json", "dep:uwu-protocol", "uwu-protocol/client", "dep:uwu-agent", "dep:ed25519-dalek",
+    "dep:uwu-settings",
 ]
+# The tests that need the Postgres `scripts/sql-race/ops-journal.sh` boots, and nothing but tests. A feature of their
+# own: `postgres` is on in a run over the whole workspace, since the gateway's tests ask for it (ADR-249).
+race = ["postgres"]
 
 # Rust Ops' runner as a service (ADR-192): it needs the journal and the door, so it is built only with both.
 [[bin]]
 name = "uwu-ops"
 required-features = ["postgres", "command"]
 
+[[test]]
+name = "postgres_journal"
+required-features = ["race"]
+
+[[test]]
+name = "postgres_faults"
+required-features = ["race"]
+
+[[test]]
+name = "program_e2e"
+required-features = ["race", "command"]
+
 # Each crate is the owner's word (2026-12-20, ADR-186), on a line RustSec lists no advisory against and at least two
-# weeks old (ADR-187). tokio runs inside the Postgres journal only, on one thread; the controller stays synchronous.
+# weeks old (ADR-187). The async runtime lives inside `uwu-database` only; the controller stays synchronous.
 [dependencies]
+uwu-database = { path = "../database" }
 uwu-protocol = { path = "../protocol", optional = true }
+uwu-settings = { path = "../settings", optional = true }
 uwu-agent = { path = "../agent", optional = true }
 ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"], optional = true }
-tokio = { version = "1", default-features = false, features = ["rt", "net", "time"], optional = true }
-tokio-postgres = { version = "0.7", default-features = false, features = ["runtime"], optional = true }
-# The owner's word of 2026-12-20 (the night report's question 5): TLS to the journal with the server's certificate
-# checked against the one root it is given. `native-tls` is the crate `postgres-native-tls` is built on, named here
-# only to build that check.
-postgres-native-tls = { version = "0.5", optional = true }
-native-tls = { version = "0.2", optional = true }
 serde = { version = "1", default-features = false, features = ["std", "derive"], optional = true }
 serde_json = { version = "1", default-features = false, features = ["std"], optional = true }
+
+# The tests on a real Postgres hold the database from beside the journal, as its owner.
+[dev-dependencies]
+tokio = { version = "1", default-features = false, features = ["rt", "net", "time"] }
+tokio-postgres = { version = "0.7", default-features = false, features = ["runtime"] }

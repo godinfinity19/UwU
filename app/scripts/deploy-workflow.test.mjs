@@ -12,7 +12,7 @@ import { runInNewContext } from 'node:vm'
 // not a dependency of ours: OpenNext, which builds the Worker, brings it, and the lockfile holds its version
 import { parse } from 'yaml'
 
-import { SYSTEM_IMAGE } from '../src/lib/contabo/products.ts'
+import { HOST_SYSTEM } from './agent-programs.mjs'
 import { withoutGit } from './git-env.mjs'
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
@@ -204,7 +204,7 @@ test('the build carries the agent’s program, compiled on the system its server
   assert.equal(program.step['working-directory'], 'app')
   assert.equal(program.step.if, undefined)
   // a program asks for the C library it was built against, and GitHub moves `ubuntu-latest` to a newer one by itself
-  assert.equal(jobs[build.name]['runs-on'], SYSTEM_IMAGE)
+  assert.equal(jobs[build.name]['runs-on'], HOST_SYSTEM)
 })
 
 test('no suite of the repository is run by nobody', () => {

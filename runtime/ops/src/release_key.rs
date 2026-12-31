@@ -7,8 +7,8 @@ use uwu_protocol::base64url;
 
 use crate::issue::{Signer, Unsigned};
 
-/// The Ed25519 key whose public half every managed host is prepared with (`OPS_RELEASE_KEY`). Its `Debug` shows that half
-/// only, and the seed is wiped when the key is dropped.
+/// The Ed25519 key whose public half every managed host is prepared with (`agent.signer` of the gateway's limits). Its
+/// `Debug` shows that half only, and the seed is wiped when the key is dropped.
 pub struct ReleaseKey(SigningKey);
 
 impl ReleaseKey {

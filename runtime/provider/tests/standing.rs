@@ -1,0 +1,327 @@
+//! What a new record begins with, and what the daily look finds that a record does not explain.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod world;
+
+use std::path::PathBuf;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use uwu_provider::ledger::{Entry, Ledger};
+use uwu_provider::limits::{Limits, Terms};
+use uwu_provider::servers::{Named, NewServer, Ordered, Provider, Server, Trouble, Wipe};
+use uwu_provider::standing::{compare, opening, Difference, Unfinished, Unpriced};
+use uwu_provider::wire::{Allocation, Kind, Order, Status};
+use uwu_provider::Day;
+
+const FIRST: &str = "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13";
+const SECOND: &str = "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f14";
+/// 2026-12-21, in milliseconds since 1970.
+const NOW: u64 = 1_766_300_000_000 + 365 * 86_400_000;
+
+fn limits() -> Limits {
+    Limits::parse(world::limits(|_| {}).as_bytes()).unwrap()
+}
+
+fn allocation(text: &str) -> Allocation {
+    Allocation::parse(text).unwrap()
+}
+
+fn day(text: &str) -> Day {
+    Day::parse(text).unwrap()
+}
+
+fn terms() -> Terms {
+    Terms {
+        product: "V153".to_owned(),
+        region: "EU".to_owned(),
+        monthly_cents: 550,
+    }
+}
+
+fn server(id: &str, name: &str) -> Server {
+    Server {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        status: Status::Running,
+        ipv4: None,
+        ends_on: None,
+        product: Some("V153".to_owned()),
+        region: Some("EU".to_owned()),
+        has_add_ons: false,
+    }
+}
+
+fn ours(id: &str, of: &str) -> Server {
+    server(id, &format!("uwu-prod-{of}"))
+}
+
+fn found(id: &str, of: &str) -> Entry {
+    Entry::Found {
+        allocation: allocation(of),
+        server: id.to_owned(),
+        terms: terms(),
+        as_asked: true,
+    }
+}
+
+fn ends(id: &str, on: &str) -> Entry {
+    Entry::Ends {
+        server: id.to_owned(),
+        on: day(on),
+    }
+}
+
+/// A provider that is only read.
+#[derive(Default)]
+struct List {
+    servers: Vec<Server>,
+    /// Shown by their id alone: a list may be behind.
+    unlisted: Vec<Server>,
+    is_down: bool,
+}
+
+impl Provider for List {
+    fn servers(&self) -> Result<Vec<Server>, Trouble> {
+        match self.is_down {
+            true => Err(Trouble::Lost("down".to_owned())),
+            false => Ok(self.servers.clone()),
+        }
+    }
+
+    fn server(&self, id: &str) -> Result<Option<Server>, Trouble> {
+        let mut all = self.servers.iter().chain(&self.unlisted);
+        Ok(all.find(|server| server.id == id).cloned())
+    }
+
+    fn named(&self, _: &str) -> Result<Named, Trouble> {
+        unreachable!()
+    }
+
+    fn order(&self, _: &NewServer<'_>) -> Result<Ordered, Trouble> {
+        unreachable!()
+    }
+
+    fn cancel(&self, _: &str) -> Result<Day, Trouble> {
+        unreachable!()
+    }
+
+    fn wipe(&self, _: &Wipe<'_>) -> Result<(), Trouble> {
+        unreachable!()
+    }
+
+    fn was_wiped(&self, _: &str, _: &str) -> Result<bool, Trouble> {
+        unreachable!()
+    }
+}
+
+struct Record(PathBuf);
+
+impl Record {
+    fn of(name: &str, stands: Vec<Entry>) -> Self {
+        let path = std::env::temp_dir().join(format!("uwu-standing-{}-{name}", std::process::id()));
+        drop(Ledger::create(&path, NOW, stands).unwrap());
+        Record(path)
+    }
+
+    fn holds(&self, servers: Vec<Server>) -> Vec<Difference> {
+        let list = List {
+            servers,
+            ..List::default()
+        };
+        self.against(&list)
+    }
+
+    fn against(&self, list: &List) -> Vec<Difference> {
+        compare(&limits(), list, &self.0, at(NOW)).unwrap()
+    }
+}
+
+impl Drop for Record {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn at(ms: u64) -> SystemTime {
+    UNIX_EPOCH + Duration::from_millis(ms)
+}
+
+fn opens_with(servers: &[Server]) -> Result<Vec<Entry>, Unpriced> {
+    opening(&limits(), servers, &day("2026-12-21"))
+}
+
+#[test]
+fn a_new_record_begins_with_every_server_of_this_environment_that_has_not_ended() {
+    let mut ending = ours("43", SECOND);
+    ending.ends_on = Some(day("2026-12-21"));
+    let mut ended = ours("44", FIRST);
+    ended.ends_on = Some(day("2026-12-20"));
+    let of_another = server("45", &format!("uwu-dev-{FIRST}"));
+    let servers = [ours("42", FIRST), ending, ended, of_another, server("46", "mail")];
+    let begins = [found("42", FIRST), found("43", SECOND), ends("43", "2026-12-21")];
+    assert_eq!(opens_with(&servers), Ok(begins.to_vec()));
+    assert_eq!(opens_with(&[]), Ok(vec![]));
+}
+
+#[test]
+fn a_record_is_not_opened_on_a_server_whose_cost_the_limits_do_not_tell() {
+    let changes: [fn(&mut Server); 5] = [
+        |server| server.product = Some("V158".to_owned()),
+        |server| server.product = None,
+        |server| server.region = Some("US-east".to_owned()),
+        |server| server.region = None,
+        |server| server.has_add_ons = true,
+    ];
+    for change in changes {
+        let mut unpriced = ours("42", FIRST);
+        change(&mut unpriced);
+        assert_eq!(opens_with(&[unpriced]), Err(Unpriced("42".to_owned())));
+    }
+}
+
+#[test]
+fn finds_nothing_where_the_provider_has_what_the_record_holds() {
+    let record = Record::of("same", vec![found("42", FIRST), ends("42", "2027-01-20")]);
+    let mut ending = ours("42", FIRST);
+    ending.ends_on = Some(day("2027-01-20"));
+    // 777 is one the limits say to leave alone
+    assert_eq!(record.holds(vec![ending, server("777", "our own")]), []);
+}
+
+#[test]
+fn finds_a_server_nobody_ordered_here_under_any_name() {
+    let record = Record::of("strangers", vec![found("42", FIRST)]);
+    let names = [
+        "miner".to_owned(),
+        format!("uwu-prod-{FIRST}"),
+        format!("uwu-dev-{SECOND}"),
+    ];
+    for name in names {
+        let stranger = Difference::Stranger {
+            server: "99".to_owned(),
+            name: name.clone(),
+        };
+        assert_eq!(record.holds(vec![ours("42", FIRST), server("99", &name)]), [stranger]);
+    }
+}
+
+#[test]
+fn takes_the_server_of_an_order_on_its_way_for_no_stranger() {
+    let order = Order {
+        kind: Kind::Create,
+        allocation: allocation(FIRST),
+        generation: 1,
+        attempt: 1,
+    };
+    let sent = Entry::Sent {
+        order,
+        server: None,
+        terms: Some(terms()),
+    };
+    let record = Record::of("on-its-way", vec![sent]);
+    assert_eq!(record.holds(vec![ours("42", FIRST)]), []);
+    assert_eq!(record.holds(vec![ours("42", SECOND)]).len(), 1);
+    // nor does it miss a server that was never answered
+    assert_eq!(record.holds(vec![]), []);
+}
+
+#[test]
+fn finds_a_server_that_is_not_what_the_record_counts() {
+    let record = Record::of("altered", vec![found("42", FIRST)]);
+    let changes: [fn(&mut Server); 3] = [
+        |server| server.product = Some("V158".to_owned()),
+        |server| server.region = Some("US-east".to_owned()),
+        |server| server.has_add_ons = true,
+    ];
+    for change in changes {
+        let mut altered = ours("42", FIRST);
+        change(&mut altered);
+        let server = "42".to_owned();
+        assert_eq!(record.holds(vec![altered]), [Difference::Altered { server }]);
+    }
+}
+
+#[test]
+fn finds_an_end_that_nobody_asked_for_here_and_one_that_was_taken_back() {
+    let on = |text: &str| Some(day(text));
+    let cases = [
+        (None, on("2027-01-20")),
+        (on("2027-01-20"), None),
+        (on("2027-01-20"), on("2027-02-20")),
+    ];
+    for (nth, (recorded, shown)) in cases.into_iter().enumerate() {
+        let mut stands = vec![found("42", FIRST)];
+        stands.extend(recorded.as_ref().map(|on| ends("42", on.as_str())));
+        let record = Record::of(&format!("ends-{nth}"), stands);
+        let mut ending = ours("42", FIRST);
+        ending.ends_on = shown.clone();
+        let server = "42".to_owned();
+        let ends = Difference::Ends {
+            server,
+            recorded,
+            shown,
+        };
+        assert_eq!(record.holds(vec![ending]), [ends]);
+    }
+}
+
+#[test]
+fn finds_a_server_that_still_stands_well_after_its_last_day() {
+    for (last, is_overdue) in [("2026-12-17", true), ("2026-12-18", false), ("2026-12-20", false)] {
+        let record = Record::of(last, vec![found("42", FIRST), ends("42", last)]);
+        let mut ended = ours("42", FIRST);
+        ended.ends_on = Some(day(last));
+        let overdue = Difference::Overdue {
+            server: "42".to_owned(),
+            on: day(last),
+        };
+        assert_eq!(
+            record.holds(vec![ended]),
+            if is_overdue { vec![overdue] } else { vec![] }
+        );
+    }
+}
+
+#[test]
+fn finds_a_server_that_is_gone_once_the_provider_says_so_of_it() {
+    let record = Record::of("missing", vec![found("42", FIRST)]);
+    let server = "42".to_owned();
+    assert_eq!(record.holds(vec![]), [Difference::Missing { server }]);
+    let behind = List {
+        unlisted: vec![ours("42", FIRST)],
+        ..List::default()
+    };
+    assert_eq!(record.against(&behind), []);
+    // on its last day it may be gone already, and after it is nobody's
+    for on in ["2026-12-21", "2026-12-20"] {
+        let past = Record::of("past", vec![found("42", FIRST), ends("42", on)]);
+        assert_eq!(past.holds(vec![]), []);
+    }
+    let early = Record::of("early", vec![found("42", FIRST), ends("42", "2026-12-22")]);
+    let server = "42".to_owned();
+    assert_eq!(early.holds(vec![]), [Difference::Missing { server }]);
+}
+
+#[test]
+fn a_look_that_could_not_be_finished_finds_nothing_and_says_so() {
+    let record = Record::of("down", vec![]);
+    let down = List {
+        is_down: true,
+        ..List::default()
+    };
+    let looked = compare(&limits(), &down, &record.0, at(NOW));
+    assert!(matches!(looked, Err(Unfinished::Provider(_))));
+    let nowhere = compare(&limits(), &List::default(), &record.0.with_extension("none"), at(NOW));
+    assert!(matches!(nowhere, Err(Unfinished::Record(_))));
+}
+
+#[test]
+fn looks_at_a_record_without_touching_a_line_that_is_being_written() {
+    let record = Record::of("being-written", vec![found("42", FIRST)]);
+    let mut bytes = std::fs::read(&record.0).unwrap();
+    bytes.extend_from_slice(b"{\"n\":3,\"at\":17");
+    std::fs::write(&record.0, &bytes).unwrap();
+    assert_eq!(record.holds(vec![ours("42", FIRST)]), []);
+    assert_eq!(std::fs::read(&record.0).unwrap(), bytes);
+}

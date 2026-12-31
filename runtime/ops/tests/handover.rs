@@ -290,7 +290,12 @@ fn waits_for_its_own_command_in_flight_and_seals_once_it_settles() {
         Conducted::Asked(drained_event(0, Export::Waived), AuthorityMoved::Unsettled)
     );
     assert_eq!(handover.authority().stage, Stage::Draining);
-    assert_eq!(handover.journal.settle(ticket, Settle::Accepted(None)), Ok(true));
+    assert_eq!(
+        handover
+            .journal
+            .settle(ticket, Settle::Accepted(ProviderRef("9002".into()))),
+        Ok(true)
+    );
     let Conducted::Asked(_, AuthorityMoved::Moved(after)) = handover.conduct() else {
         panic!("the seal did not move once the command settled");
     };
@@ -636,22 +641,26 @@ impl Simulation {
         }
     }
 
-    /// A command settles: refused, or left unknown until a lookup says how it ended.
+    /// A command settles: taken, refused, given back as never sent, or left unknown until a lookup says how it ended.
     fn settle(&mut self) {
         if self.open.is_empty() {
             return;
         }
         let index = self.pick(self.open.len());
         let open = &self.open[index];
-        let outcome = match self.rng.below(3) {
+        let outcome = match self.rng.below(4) {
             0 if !open.unknown => Settle::Unknown,
-            1 if open.kind == CommandKind::Create => Settle::Accepted(Some(ProviderRef("order-sim".into()))),
-            1 => Settle::Accepted(None),
+            1 => Settle::Accepted(ProviderRef("order-sim".into())),
+            2 => Settle::TurnedDown,
             _ => Settle::Refused,
         };
         let unknown = outcome == Settle::Unknown;
         if matches!(outcome, Settle::Accepted(_)) {
             self.accepted.push(open.kind);
+        }
+        if outcome == Settle::TurnedDown {
+            // its number is free again, and it was the last one reserved
+            self.reserved.pop();
         }
         assert_eq!(
             self.handover.journal.settle(open.ticket, outcome),

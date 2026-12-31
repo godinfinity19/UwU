@@ -62,10 +62,12 @@ owner's own accounts and computer; a state-level attacker. If one of these falls
 | Product to an engine | always | A signed token of about a minute to start a run, a pass of three hours to ask for words (ADR-166) |
 | The Worker to our server | `API_HOME=ovh` | A passage signed for one method and address, held to a minute; the app refuses what has none (`app/src/lib/origin/`, ADR-233) |
 | Our server to the Worker and outward | `API_HOME=ovh` | A few signed, bounded asks (`app/src/lib/edge/contract.ts`); every connection the app opens is judged by its address, inside ones only for the hosts the installation names (`app/origin/outbound.ts`); the front bounds what comes in |
-| Rust Ops to the product | it holds the command key, and `OPS_COMMAND_KEY` its other half | An account of its own, with the journal's functions and nothing else; commands signed with Ed25519, one receipt each (ADR-190) |
+| Rust Ops to the provider's gateway | the gateway runs, and holds the public half of Rust Ops' key | On one machine, over 127.0.0.1; commands signed with Ed25519 within a minute, one receipt each (ADR-190, ADR-249) |
+| The gateway to the hosting provider | its keys are on the machine | Three users of the provider's API, each for its own work; two hosts by name, through a program that holds no key; the limits counted in the database and again in the gateway (ADR-249) |
+| Rust Ops and the gateway to our database | always | An account each, with the journal's functions it needs and nothing else |
 | Rust Agent to the product | `OPS_AGENT_DOOR=1` | One admission by a key the host made itself (ADR-206); releases signed for one server (ADR-227) |
 | A customer's flow to a Vault function | `VAULT_CALL_DOOR=1` | A secret of the consumer's own, never a server's management key; each call reserved, run and settled once (ADR-225, ADR-234) |
-| Handing Root to a customer | planned; its freeze, drain and wipe wait for `OPS_START_FENCE` and `OPS_REINSTALL` | Company data and authority leave the host before the customer gets it, and it is wiped before it returns (ADR-209) |
+| Handing Root to a customer | planned; its freeze, drain and wipe wait for `OPS_START_FENCE` and for a wipe a day in the gateway's two limits (ADR-249) | Company data and authority leave the host before the customer gets it, and it is wiped before it returns (ADR-209) |
 
 ## What always holds
 

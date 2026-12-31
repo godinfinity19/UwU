@@ -1047,18 +1047,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "uwu-database"
+version = "0.1.0"
+dependencies = [
+ "native-tls",
+ "postgres-native-tls",
+ "tokio",
+ "tokio-postgres",
+]
+
+[[package]]
+name = "uwu-listener"
+version = "0.1.0"
+
+[[package]]
 name = "uwu-ops"
 version = "0.1.0"
 dependencies = [
  "ed25519-dalek",
- "native-tls",
- "postgres-native-tls",
  "serde",
  "serde_json",
  "tokio",
  "tokio-postgres",
  "uwu-agent",
+ "uwu-database",
  "uwu-protocol",
+ "uwu-settings",
 ]
 
 [[package]]
@@ -1066,7 +1080,32 @@ name = "uwu-protocol"
 version = "0.1.0"
 dependencies = [
  "ed25519-dalek",
+ "serde_json",
  "ureq",
+]
+
+[[package]]
+name = "uwu-provider"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tokio-postgres",
+ "ureq",
+ "uwu-database",
+ "uwu-listener",
+ "uwu-ops",
+ "uwu-protocol",
+ "uwu-settings",
+]
+
+[[package]]
+name = "uwu-settings"
+version = "0.1.0"
+dependencies = [
+ "uwu-database",
 ]
 
 [[package]]
@@ -1077,6 +1116,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "ureq",
+ "uwu-listener",
  "uwu-protocol",
 ]
 

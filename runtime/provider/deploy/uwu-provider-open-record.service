@@ -1,0 +1,22 @@
+# Begins the gateway's record with what stands at the provider. A person starts it, with the gateway stopped and no
+# record in /var/lib/uwu-provider (README.md); nothing else does.
+
+[Unit]
+Description=UwUMat9 provider gateway: open its record
+Wants=uwu-provider-exit.service
+After=uwu-provider-exit.service
+AssertPathExists=/etc/systemd/system/uwu-provider-.service.d/sandbox.conf
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/uwu-provider open-record
+User=uwu-provider
+StateDirectory=uwu-provider
+StateDirectoryMode=0700
+EnvironmentFile=/etc/uwu-provider/uwu-provider.env
+LoadCredentialEncrypted=contabo-reader
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+TasksMax=16
+TimeoutStartSec=5min

@@ -14,9 +14,10 @@ use std::thread;
 use std::time::{Duration, SystemTime};
 
 use serde_json::{json, Value};
+use uwu_listener::read_request;
 use uwu_protocol::Endpoint;
 use uwu_vault::company::{Clock, Company, Door, HttpDoor};
-use uwu_vault::http::{read_request, Request};
+use uwu_vault::http::{Request, MOST_BODY};
 use uwu_vault::log::Log;
 use uwu_vault::secret::{InnerKey, TokenFile};
 use uwu_vault::service::{Service, KEY_HEADER};
@@ -69,7 +70,7 @@ impl StandIn {
         thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(mut stream) = stream else { continue };
-                let Ok(request) = read_request(&mut stream, &|| false) else {
+                let Ok(request) = read_request(&mut stream, MOST_BODY, &|| false) else {
                     continue;
                 };
                 assert_eq!(

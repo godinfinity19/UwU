@@ -54,7 +54,6 @@ const ADDRESSES: readonly [string, string, Ask, (typeof MOVE)[number]][] = [
   ['a route under api named like a picture', `${DASHBOARD}/api/clips/x/poster.jpg`, {}, 'own'],
   ['an engine’s word of a run', `${DASHBOARD}/api/hooks/runs/c`, { method: 'POST' }, 'own'],
   ['an agent’s ask', `${DASHBOARD}/api/ops/agent`, { method: 'POST' }, 'own'],
-  ['a command of the operator', `${DASHBOARD}/api/ops/hosting`, { method: 'POST' }, 'own'],
   ['a Vault consumer’s call', `${DASHBOARD}/api/vault/calls`, { method: 'POST' }, 'own'],
   ['the live socket', `${DASHBOARD}${LIVE_SOCKET_PATH}`, { headers: { upgrade: 'websocket' } }, 'own'],
   ['the sign-out route', `${APEX}/api/auth/signout`, { method: 'POST' }, 'own'],

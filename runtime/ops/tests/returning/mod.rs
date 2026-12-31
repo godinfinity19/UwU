@@ -7,7 +7,7 @@
 
 use uwu_ops::{
     AllocationId, Authority, AuthorityMoved, CommandKind, Event, Export, Fact, Holder, Intent, Journal, MemoryJournal,
-    ReportWritten, Reservation, Settle,
+    ProviderRef, ReportWritten, Reservation, Settle,
 };
 
 use crate::persons::Persons;
@@ -52,7 +52,10 @@ pub fn rebuild_begun(journal: &mut MemoryJournal, server: &AllocationId) -> Auth
         Ok(Reservation::Reserved(ticket)) => ticket,
         other => panic!("{reinstall:?}: {other:?}"),
     };
-    assert_eq!(journal.settle(ticket, Settle::Accepted(None)), Ok(true));
+    assert_eq!(
+        journal.settle(ticket, Settle::Accepted(ProviderRef("9002".into()))),
+        Ok(true)
+    );
     moved(journal, server, Event::ReinstallSubmitted)
 }
 

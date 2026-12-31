@@ -30,6 +30,9 @@ pub trait AuthoritiesBench {
     /// A host brings the product's server the token its reinstall carried, opened under the server's generation: what
     /// it is told, heard or let in.
     fn host_asks(&mut self, allocation: &AllocationId) -> HostSeen;
+    /// The provider answered the command: it took it under a reference, or refused it. Whoever sent it writes so on its
+    /// receipt.
+    fn answered(&mut self, ticket: Ticket, taken_as: Option<&ProviderRef>);
 }
 
 /// Runs every rule below on the bench the expression builds, one test each.
@@ -240,7 +243,7 @@ fn reserved<B: AuthoritiesBench>(
 /// A server whose return its owner approved, reinstalled by its provider, its new host let in; it waits for its owner.
 fn restored<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId, approved: Authority) -> Authority {
     let ticket = reserved(bench, allocation, approved.generation, CommandKind::Reinstall);
-    settled(bench, ticket, Settle::Accepted(Some(ProviderRef("9002".into()))));
+    settled(bench, ticket, Settle::Accepted(ProviderRef("9002".into())));
     walked_from(
         bench,
         allocation,
@@ -257,6 +260,11 @@ fn came_back<B: AuthoritiesBench>(bench: &mut B, allocation: &AllocationId, appr
 
 /// How the command ended, written with its ticket.
 fn settled<B: AuthoritiesBench>(bench: &mut B, ticket: Ticket, outcome: Settle) {
+    match &outcome {
+        Settle::Accepted(reference) => bench.answered(ticket, Some(reference)),
+        Settle::Refused => bench.answered(ticket, None),
+        Settle::TurnedDown | Settle::Unknown => {}
+    }
     let written = bench
         .store()
         .settle(ticket, outcome.clone())
@@ -595,7 +603,7 @@ pub fn gives_one_accepted_reinstall_in_a_generation_and_another_when_the_server_
     let server = bench.adopt();
     let approved = walked(&mut bench, &server, &TO_APPROVED);
     let ticket = reserved(&mut bench, &server, approved.generation, CommandKind::Reinstall);
-    settled(&mut bench, ticket, Settle::Accepted(Some(ProviderRef("9002".into()))));
+    settled(&mut bench, ticket, Settle::Accepted(ProviderRef("9002".into())));
     assert_eq!(
         reservation_for(&mut bench, &server, approved.generation, CommandKind::Reinstall, 2),
         Reservation::Done
@@ -643,7 +651,7 @@ pub fn leaves_a_server_its_customers_only_while_no_reinstall_may_have_been_sent<
     let wiped = bench.adopt();
     let approved = walked(&mut bench, &wiped, &TO_APPROVED);
     let ticket = reserved(&mut bench, &wiped, approved.generation, CommandKind::Reinstall);
-    settled(&mut bench, ticket, Settle::Accepted(Some(ProviderRef("9002".into()))));
+    settled(&mut bench, ticket, Settle::Accepted(ProviderRef("9002".into())));
     assert_eq!(
         moved(&mut bench, &wiped, approved.revision, Event::Cancel),
         AuthorityMoved::ReinstallSent
@@ -688,7 +696,7 @@ pub fn begins_a_rebuild_only_once_the_provider_took_a_reinstall<B: AuthoritiesBe
     let beside = bench.adopt();
     let beside_approved = walked(&mut bench, &beside, &TO_APPROVED);
     let ticket = reserved(&mut bench, &beside, beside_approved.generation, CommandKind::Reinstall);
-    settled(&mut bench, ticket, Settle::Accepted(Some(ProviderRef("9002".into()))));
+    settled(&mut bench, ticket, Settle::Accepted(ProviderRef("9002".into())));
     assert_eq!(submitted(&mut bench), AuthorityMoved::ReinstallUnsent);
     assert_eq!(authority_of(&mut bench, &server), Some(approved));
 
@@ -696,7 +704,7 @@ pub fn begins_a_rebuild_only_once_the_provider_took_a_reinstall<B: AuthoritiesBe
         Reservation::Reserved(ticket) => ticket,
         other => panic!("a second attempt: {other:?}"),
     };
-    settled(&mut bench, second, Settle::Accepted(Some(ProviderRef("9003".into()))));
+    settled(&mut bench, second, Settle::Accepted(ProviderRef("9003".into())));
     let rebuilding = Authority {
         stage: Stage::Rebuilding,
         generation: approved.generation,
@@ -720,7 +728,7 @@ pub fn rebuilding<B: AuthoritiesBench>(bench: &mut B) -> (AllocationId, Authorit
 pub fn rebuild_begun<B: AuthoritiesBench>(bench: &mut B, server: &AllocationId) -> Authority {
     let approved = walked(bench, server, &TO_APPROVED);
     let ticket = reserved(bench, server, approved.generation, CommandKind::Reinstall);
-    settled(bench, ticket, Settle::Accepted(Some(ProviderRef("9002".into()))));
+    settled(bench, ticket, Settle::Accepted(ProviderRef("9002".into())));
     walked_from(bench, server, approved, &[Event::ReinstallSubmitted])
 }
 

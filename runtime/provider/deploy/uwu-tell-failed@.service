@@ -1,0 +1,13 @@
+# Mails the last words of a unit that failed. The unit names it: OnFailure=uwu-tell-failed@%n.service
+
+[Unit]
+Description=Tell that %i failed
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/uwu/provider/tell.py failed %i
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+TimeoutStartSec=3min

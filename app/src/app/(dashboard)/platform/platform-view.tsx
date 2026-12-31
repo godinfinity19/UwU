@@ -3,7 +3,7 @@ import type { JSX } from 'react'
 import type { PlatformCopy } from '@/lib/platform/copy'
 import { PageHeader } from '@/components/shell/PageHeader'
 
-import { checkHostingProviderAction, rotateEncryptionKeyAction } from './actions'
+import { rotateEncryptionKeyAction } from './actions'
 import type { ErasurePlanView } from './erasure-plan'
 import { ErasureTool, type ErasureWords } from './erasure-tool'
 import { PlatformTool, type ToolWords } from './platform-tool'
@@ -47,7 +47,6 @@ export function PlatformView({
       {stops ? <StopTool words={stopWords(copy.stops)} stops={stops} /> : null}
       {vault ? <VaultWaiting words={waitingWords(copy.vault)} calls={vault.waiting} /> : null}
       <PlatformTool words={wordsOf(copy.rotate)} action={rotateEncryptionKeyAction} />
-      <PlatformTool words={wordsOf(copy.hosting)} action={checkHostingProviderAction} />
       {vault ? <VaultTool words={vaultWords(copy.vault)} functions={vault.functions} initial={vault.start} /> : null}
       <ErasureTool words={erasureWords(copy.erasure)} initial={erasure ? { kind: 'plan', view: erasure } : null} />
     </>
@@ -73,7 +72,7 @@ function stopWords(tool: PlatformCopy['stops']): StopWords {
 }
 
 /** Only what the card shows crosses to the browser; the answers stay with the actions. */
-function wordsOf(tool: PlatformCopy['rotate'] | PlatformCopy['hosting']): ToolWords {
+function wordsOf(tool: PlatformCopy['rotate']): ToolWords {
   const { eyebrow, title, body, submit, working } = tool
   return { eyebrow, title, body, submit, working }
 }

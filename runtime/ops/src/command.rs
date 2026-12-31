@@ -1,42 +1,37 @@
-//! The provider behind the product's private hosting command (ADR-190): Rust Ops asks the product's hosting port,
-//! which holds the provider's credentials, through one signed HTTPS request per command.
+//! The provider behind its gateway's one command (ADR-190, ADR-249): Rust Ops asks `uwu-provider`, which alone holds the
+//! provider's keys, through one signed request per command.
 //!
 //! A command is a version 1 JSON body, signed with Ed25519 over its purpose, its moment and its bytes; the door reads
-//! the same fixtures this crate's tests send (`tests/contract/hosting`), so a word renamed on one side turns the
+//! the same fixtures this crate's tests send (`tests/contract/hosting`), so a word renamed in one program turns the
 //! other's tests red. Its answers are read as strictly as it reads commands: a field neither side names, a version
 //! other than 1 or an answer that is not exactly one of the door's makes the answer unread.
 //!
-//! How an order ends, in the port's words: a readable 200 is the door's own answer (its `unknown` is `Lost`); a
-//! redirect or a 4xx is `Refused`, since the door answers those before its receipt records the order and an edge in
-//! front of the Worker never reached it; a request that never connected, or whose TLS failed before a byte of it was
-//! written, is `Refused`; anything else (a 5xx, another status, an unread 200, a connection that broke after the
-//! request was sent, a timeout past the connect) is `Lost`, and the controller sends nothing again without a person.
-//! A lookup is `Unreachable` unless its answer is a readable 200. So is the ask about a reinstall whose answer was lost
-//! (ADR-209), answered in an order's words: its refusal is read only as `never-sent`, the one reason that says the
-//! reinstall never left the door: any other refusal read so could send a wipe a second time.
+//! How an order ends, in the port's words: a readable 200 is the door's own answer (its `unknown` is `Lost`), and
+//! `Refused` is only ever the provider's no, in it; a redirect or a 4xx is `TurnedDown`, since the door answers those
+//! before its receipt records the order and whatever stands in front of it never reached it; a request that never
+//! connected, or whose TLS failed before a byte of it was written, is `TurnedDown`; anything else (a 5xx, another
+//! status, an unread 200, a connection that broke after the request was sent, a timeout past the connect) is `Lost`,
+//! and the controller sends nothing again before it knows more. A lookup is `Unreachable` unless its answer is a
+//! readable 200. So is the ask about a command whose answer was lost, answered in an order's words: that it was turned
+//! down is read only from `never-sent`, the one reason that says the command never left the door: any other read so
+//! could send a wipe a second time.
 //!
 //! The request itself is `uwu_protocol::DoorClient`'s, the agent's too.
 
 use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize};
-use uwu_protocol::{DoorClient, Endpoint, Reply, RequestKey, SignedWire};
+use uwu_protocol::{DoorClient, Endpoint, Reply, RequestKey, HOSTING};
 
 use crate::clock::{At, OnController};
 use crate::http_date;
 use crate::provider::{Answer, Lookup, Provider, ProviderRef, Unreachable};
 use crate::state::{AllocationId, Intent, ServerStatus};
 
-/// Where a command goes on the product's dashboard host, what it is signed for and the headers it carries (the door's
-/// `HOSTING_WIRE`).
-const WIRE: SignedWire = SignedWire {
-    path: "/api/ops/hosting",
-    context: "uwu-ops-hosting/v1",
-    timestamp_header: "x-uwu-ops-timestamp",
-    signature_header: "x-uwu-ops-signature",
-};
 const USER_AGENT: &str = concat!("uwu-ops/", env!("CARGO_PKG_VERSION"));
-/// Half the door's minute (`MOMENT_WINDOW_MS`): clocks farther apart hold every command back.
+/// Why a command was not made when no door could be reached, beside the door's own words.
+const NOT_REACHED: &str = "not-reached";
+/// Half the door's minute (`uwu_protocol::MOMENT_WINDOW_MS`): clocks farther apart hold every command back.
 const SKEW_MAX_MS: u64 = 30_000;
 /// An answer slower than this says too little of when the door read its clock.
 const ROUND_TRIP_MAX_MS: u64 = 5_000;
@@ -44,12 +39,10 @@ const ROUND_TRIP_MAX_MS: u64 = 5_000;
 const SECOND_MS: u64 = 1_000;
 /// The longest provider's reference the journal keeps (`ops_intents.provider_ref`, migration `0033`).
 const REFERENCE_MAX: usize = 200;
-/// The door's word for a reinstall it holds no receipt for: it never reached the provider, and never will.
-const NEVER_SENT: &str = "never-sent";
 /// `2027-01-31`.
 const DAY_LENGTH: usize = 10;
 
-/// The hosting command's provider (the `Provider` port over the product's hosting door): one signed request per
+/// The hosting command's provider (the `Provider` port over the gateway's door): one signed request per
 /// command, on a connection of its own, its moment read from the clock it was given.
 pub struct CommandProvider {
     door: DoorClient,
@@ -73,7 +66,7 @@ impl CommandProvider {
     /// Commands signed at the moment `clock` reads: the simulation's clock, or a fixture's moment.
     pub fn with_clock(endpoint: Endpoint, key: RequestKey, clock: impl Fn() -> At<OnController> + 'static) -> Self {
         CommandProvider {
-            door: DoorClient::new(&endpoint, WIRE, key, USER_AGENT),
+            door: DoorClient::new(&endpoint, HOSTING, key, USER_AGENT),
             clock: Box::new(clock),
         }
     }
@@ -111,25 +104,25 @@ impl Provider for CommandProvider {
 
     fn send(&mut self, intent: &Intent) -> Answer {
         match self.exchange(&encode(&OrderCommand::of(intent.kind.as_str(), intent))) {
-            Reply::Unsent => Answer::Refused,
+            Reply::Unsent => Answer::TurnedDown(NOT_REACHED.into()),
             Reply::Read(answer) => read_order(&answer, is_why).unwrap_or(Answer::Lost),
-            // a redirect or a 4xx comes before the door's receipt records the order, or from an edge before the Worker
-            Reply::Status(status) if (300..500).contains(&status) => Answer::Refused,
+            // a redirect or a 4xx comes before the door's receipt records the order, or from whatever stands before it
+            Reply::Status(status) if (300..500).contains(&status) => Answer::TurnedDown(format!("http-{status}")),
             // the door answers every order it read with a 200: anything else may follow the provider's call
             Reply::Status(_) | Reply::Silent => Answer::Lost,
         }
     }
 
-    fn outcome(&mut self, reinstall: &Intent) -> Result<Answer, Unreachable> {
-        match self.exchange(&encode(&OrderCommand::of("outcome", reinstall))) {
-            Reply::Read(answer) => read_order(&answer, |why| why == NEVER_SENT).ok_or(Unreachable),
+    fn outcome(&mut self, command: &Intent) -> Result<Answer, Unreachable> {
+        match self.exchange(&encode(&OutcomeCommand::of(command))) {
+            Reply::Read(answer) => read_order(&answer, is_outcome).ok_or(Unreachable),
             Reply::Unsent | Reply::Status(_) | Reply::Silent => Err(Unreachable),
         }
     }
 }
 
 /// How far the door's clock is from this provider's, the door's less this one's: a command's moment must be within a
-/// minute of the door's (`MOMENT_WINDOW_MS`, `lib/ops/signature.ts`).
+/// minute of the door's (`uwu_protocol::MOMENT_WINDOW_MS`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Skew {
     /// Thirty seconds apart or less: a command signed now is well inside the door's minute.
@@ -168,6 +161,30 @@ impl<'a> OrderCommand<'a> {
     }
 }
 
+/// The question what became of a command, which it names by its kind.
+#[derive(Serialize)]
+struct OutcomeCommand<'a> {
+    v: u8,
+    command: &'static str,
+    kind: &'static str,
+    allocation: &'a str,
+    generation: u64,
+    attempt: u32,
+}
+
+impl<'a> OutcomeCommand<'a> {
+    fn of(intent: &'a Intent) -> Self {
+        OutcomeCommand {
+            v: 1,
+            command: "outcome",
+            kind: intent.kind.as_str(),
+            allocation: &intent.allocation.0,
+            generation: intent.generation.0,
+            attempt: intent.attempt,
+        }
+    }
+}
+
 /// A command's body: serde writes the fields in their declared order, which is the door's fixtures' order.
 fn encode(command: &impl Serialize) -> Vec<u8> {
     serde_json::to_vec(command).unwrap_or_default()
@@ -183,10 +200,11 @@ struct OrderAnswer {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 enum OrderWord {
     Accepted,
     Refused,
+    TurnedDown,
     Unknown,
 }
 
@@ -211,6 +229,7 @@ fn present<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Option<S
 #[serde(rename_all = "lowercase")]
 enum LookupWord {
     Nothing,
+    Gone,
     Server,
     Several,
 }
@@ -252,7 +271,7 @@ fn skew(sent: At<OnController>, answered: At<OnController>, door_second: u64) ->
 }
 
 /// An order's answer, its refusal one whose reason `refuses`, or None when the body is not exactly one of the door's.
-fn read_order(body: &[u8], refuses: impl FnOnce(&str) -> bool) -> Option<Answer> {
+fn read_order(body: &[u8], turns_down: impl FnOnce(&str) -> bool) -> Option<Answer> {
     let answer: OrderAnswer = serde_json::from_slice(body).ok()?;
     if answer.v != 1 {
         return None;
@@ -261,7 +280,8 @@ fn read_order(body: &[u8], refuses: impl FnOnce(&str) -> bool) -> Option<Answer>
         (OrderWord::Accepted, Some(reference), None) if is_reference(&reference) => {
             Some(Answer::Accepted(ProviderRef(reference)))
         }
-        (OrderWord::Refused, None, Some(why)) if refuses(&why) => Some(Answer::Refused),
+        (OrderWord::Refused, None, None) => Some(Answer::Refused),
+        (OrderWord::TurnedDown, None, Some(why)) if turns_down(&why) => Some(Answer::TurnedDown(why)),
         (OrderWord::Unknown, None, None) => Some(Answer::Lost),
         _ => None,
     }
@@ -275,6 +295,7 @@ fn read_lookup(body: &[u8]) -> Option<Lookup> {
     }
     match (answer.lookup, answer.reference, answer.status, answer.ends_on) {
         (LookupWord::Nothing, None, None, None) => Some(Lookup::Nothing),
+        (LookupWord::Gone, None, None, None) => Some(Lookup::Gone),
         (LookupWord::Server, Some(reference), Some(status), Some(ends_on))
             if is_reference(&reference) && ends_on.as_deref().is_none_or(is_day) =>
         {
@@ -315,8 +336,15 @@ fn is_day(text: &str) -> bool {
     (1..=12).contains(&month) && (1..=http_date::days_in(year, month)).contains(&day)
 }
 
-/// A refusal's reason in the door's words (`Refusal` in `lib/ops/command.ts`): lowercase words joined by hyphens. Rust
-/// Ops reads that it was refused and leaves why to the door's log, so a reason the door adds later reads the same.
+/// The one reason that says what became of a command: it never left and never will. Any other is of the question itself,
+/// which leaves the command as unknown as it was.
+fn is_outcome(why: &str) -> bool {
+    why == "never-sent"
+}
+
+/// Why the door turned a command down, in its own words (`Refusal` in `runtime/provider/src/wire.rs`): lowercase words
+/// joined by hyphens. Rust Ops treats every one alike and says it in its log, so a reason the door adds later reads the
+/// same.
 fn is_why(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_lowercase() || byte == b'-')
 }

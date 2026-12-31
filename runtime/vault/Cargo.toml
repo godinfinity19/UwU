@@ -12,6 +12,7 @@ workspace = true
 
 # Only what the program needs and the workspace's lock already holds: no new crate reaches a customer's server.
 [dependencies]
+uwu-listener = { path = "../listener" }
 uwu-protocol = { path = "../protocol", features = ["client"] }
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "1", default-features = false, features = ["std"] }

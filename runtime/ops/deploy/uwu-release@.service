@@ -15,7 +15,8 @@
 #
 # The release key is a key of its own: whoever holds it can run any image on every managed server. It is encrypted by
 # systemd-creds in /etc/credstore.encrypted/release-key and decrypted for this one-shot alone, never for the runner,
-# whose key signs commands. Its public half (`uwu-ops public-key`) is the product's OPS_RELEASE_KEY.
+# whose key signs commands. Its public half (`uwu-ops public-key`) is `agent.signer` in the provider gateway's limits
+# (`runtime/provider/deploy/README.md`).
 
 [Unit]
 Description=UwUMat9 Rust Ops issues a release for %i

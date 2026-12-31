@@ -63,13 +63,15 @@ cp -r /etc "$WORK/etc" 2>/dev/null || true
 mount --bind "$WORK/etc" /etc
 mkdir -p /etc/containerd /etc/polkit-1 /etc/sysusers.d /etc/uwu-agent
 printf '127.0.0.1 localhost %s\n' "$HOST" > /etc/hosts
+# what a provider may have given out by then: two passwords and an account that has none, beside two that are locked
+printf '%s:20000:0:99999:7:::\n' 'root:$y$j9T$x$y' 'daemon:*' 'ubuntu:!' 'admin:$6$x$y' 'guest:' > /etc/shadow
 
 # What the script finds: six programs as they are, and stand-ins that write down what they were asked, and whether the
 # host was said to be ready by then. Each fails as often as a case says, or is where the power goes. dpkg and apt take
 # what a cut left half done as Ubuntu's own do, which `rehearsal/packages.sh` asks: a package unpacked `ahead` of what it
 # needs waits until apt mends that, and one to come `again` until apt is told so by its name. dpkg says 1 for such a
 # package and 2 for a lock that another holds. apt keeps no list in an update that is told of no source.
-STAND_INS=(mount dpkg apt-get systemctl systemd-sysusers sync)
+STAND_INS=(mount dpkg apt-get systemctl systemd-sysusers passwd sync)
 mkdir "$WORK/bin"
 for name in curl install sed sha256sum touch; do ln -s "$(PATH=/usr/bin:/bin command -v "$name")" "$WORK/bin/$name"; done
 for name in "${STAND_INS[@]}"; do
@@ -139,11 +141,11 @@ fail() { cat "$WORK/said" >&2; echo "FAILED: $1" >&2; exit 1; }
 on_host() { env -i PATH="$WORK/bin" CURL_CA_BUNDLE="$WORK/cert" /bin/sh "$1" >> "$WORK/said" 2>&1; } 2>/dev/null
 
 # The host as a first boot that came to its end leaves it: Docker started, then the program and its files, and all of it
-# on the disk before anything says so, which is said before the agent starts.
+# on the disk before anything says so, which is said before the agent starts. By then no password works.
 is_ready() {
-  tail -n 6 "$WORK/asked" | diff - <(printf '%s\n' 'systemctl enable --now docker.service' \
+  tail -n 9 "$WORK/asked" | diff - <(printf '%s\n' 'systemctl enable --now docker.service' \
     'systemd-sysusers /etc/sysusers.d/uwu-agent.conf' 'systemctl daemon-reload' 'systemctl enable uwu-agent.service' \
-    'sync ' 'systemctl start uwu-agent.service, once ready') || fail "$1"
+    'passwd --lock root' 'passwd --lock admin' 'passwd --lock guest' 'sync ' 'systemctl start uwu-agent.service, once ready') || fail "$1"
   echo "$DIGEST  /usr/local/bin/uwu-agent" | sha256sum --check --quiet || fail "$1"
   for unit in uwu-agent.service uwu-install@.service uwu-component@.service; do
     diff "$HERE/../deploy/$unit" "/etc/systemd/system/$unit" || fail "$1"
@@ -175,11 +177,14 @@ is_ready_with_all_it_had() {
   if grep -qx 'apt-get clean' "$WORK/asked"; then fail "$1: so were its packages"; fi
 }
 
-# Every boot waits for the disk until the host is ready, and never after it.
-waits_for_the_disk_until_ready() {
+# Every boot waits for the disk and shuts SSH until the host is ready, and is asked nothing after it.
+waits_and_shuts_until_ready() {
   : > "$WORK/asked"
-  on_host "$WORK/bootcmd" || fail "$1: its command failed"
-  if [ -e "$READY" ]; then echo -n; else echo 'mount -o remount,sync /'; fi | diff - "$WORK/asked" || fail "$1"
+  # cloud-init goes on whatever it answers, and one case has every systemctl fail
+  on_host "$WORK/bootcmd" || true
+  if [ -e "$READY" ]; then echo -n; else
+    printf '%s\n' 'mount -o remount,sync /' 'systemctl mask --now ssh.socket ssh.service'
+  fi | diff - "$WORK/asked" || fail "$1"
 }
 
 # boot <what it shows> <is_ready|is_bare|is_ready_without_what_was_spoiled|is_ready_with_all_it_had> <tries>
@@ -196,7 +201,7 @@ boot() {
   # before the mounts, which may hide this machine's own python3
   serve "$served" "$product"
   for place in "${PLACES[@]}"; do mount -t tmpfs tmpfs "$place"; done
-  waits_for_the_disk_until_ready "$1"
+  waits_and_shuts_until_ready "$1"
   cp -r "$WORK/written/." /
   mkdir -p "$(dirname "$SPOILED")" && touch "$SPOILED"
   for told in "${@:4}"; do
@@ -211,7 +216,7 @@ boot() {
   "$2" "$1"
   # each try begins by letting go of the disk, and there were as many as were needed
   [ "$(grep -c '^mount -o remount,async /' "$WORK/asked")" = "$3" ] || fail "$1: not $3 tries"
-  waits_for_the_disk_until_ready "$1"
+  waits_and_shuts_until_ready "$1"
   umount "${PLACES[@]}"
   echo "ok  $1"
 }

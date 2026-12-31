@@ -45,7 +45,7 @@ export type EngineRequest = {
   readonly body?: unknown;
   /**
    * sent as `application/x-www-form-urlencoded` instead of `body` — the shape an
-   * OAuth token endpoint takes (the hosting provider's, `lib/contabo/adapter.ts`)
+   * OAuth token endpoint takes
    */
   readonly form?: Readonly<Record<string, string>>;
   /** sent as `application/octet-stream` instead of `body`: a stretch of a run's file (`content-repost/source-door.ts`) */

@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, readMigration, type TestUser } from './harness'
 import { moveServer, SOMEONE } from './ops-move'
+import { asProvider, settleAs, type Outcome } from './ops-orders'
 import { hostSeen, reportBehind } from './ops-report'
 
 /**
@@ -109,13 +110,12 @@ async function reserveReinstall(server: string, attemptNo = 1): Promise<Reserved
   if (!row) throw new Error('ops_reserve returned no row')
   return row
 }
-const settle = async ({ intent_id, claim_version }: Reserved, outcome: string): Promise<boolean | undefined> =>
-  (await ops(() => db.query<{ written: boolean }>(`select public.ops_settle($1, $2, $3, null) as written`, [intent_id, claim_version, outcome]))).rows[0]?.written
+const settle = (command: Reserved, outcome: Outcome): Promise<boolean> => settleAs(db, command, outcome)
 
 const newKey = (): string => randomBytes(32).toString('hex')
 async function tokenFor(server: string): Promise<string> {
   const { generation } = await authorityOf(server)
-  const row = (await asServiceRole(db, () => db.query<{ token: string }>(`select token from public.ops_agent_open($1, $2, 1440)`, [server, generation]))).rows[0]
+  const row = (await asProvider(db, () => db.query<{ token: string }>(`select token from public.ops_agent_open($1, $2, 1440)`, [server, generation]))).rows[0]
   if (!row?.token) throw new Error('no token was opened')
   return row.token
 }

@@ -37,13 +37,16 @@ const SETTLE_MS: u64 = 180_000;
 const RUNS_ON_MS: u64 = 30 * 24 * 3_600_000;
 const POLICY: Policy = Policy {
     max_attempts: 3,
+    max_orders: 2,
     first_wait_ms: 60_000,
     longest_wait_ms: 3_600_000,
-    order_shows_within_ms: 3_600_000,
+    shows_within_ms: 3_600_000,
 };
 const CHAOS: Faults = Faults {
     lost_before: 40,
+    silent: 100,
     lost_after: 40,
+    turned_down: 80,
     refused: 80,
     unreachable: 50,
     slow: 20,
@@ -153,6 +156,7 @@ impl Journal for Link {
 #[derive(Debug, Default)]
 struct Seen {
     lost: u32,
+    turned_down: u32,
     fenced: u32,
     settled: u32,
     deaths: u32,
@@ -288,6 +292,7 @@ impl World {
         match &step {
             Step::Sent { answer, written, .. } => {
                 seen.lost += u32::from(*answer == Answer::Lost);
+                seen.turned_down += u32::from(matches!(answer, Answer::TurnedDown(_)));
                 seen.fenced += u32::from(*written == Written::Fenced);
                 if matches!(written, Written::JournalDown(_)) {
                     // the process died before its write: a new one starts under a new name
@@ -366,7 +371,12 @@ fn assert_where_it_should_be(world: &mut World, seed: u64, seen: &mut Seen) {
             seen.converged += 1;
             continue;
         }
-        let last = world.step(0, a, seen);
+        let mut last = world.step(0, a, seen);
+        if matches!(last, Step::Occupied { .. }) {
+            // another controller asked about a command nobody can speak for, and holds it until its lease ends
+            world.clock.advance(*uwu_ops::LEASE_MS.end());
+            last = world.step(0, a, seen);
+        }
         let live = world.provider.borrow().live(&allocation(a));
         let unending = world.provider.borrow().unending(&allocation(a));
         match (&last, world.desired[a].state) {
@@ -395,6 +405,7 @@ fn never_orders_a_second_server_and_ends_where_it_should_or_with_a_person() {
     // the faults happened, so the run proved something: each kind was met many times
     for (what, count) in [
         ("lost answers", seen.lost),
+        ("commands turned down before they left", seen.turned_down),
         ("fenced writes", seen.fenced),
         ("lookups that settled", seen.settled),
         ("deaths", seen.deaths),

@@ -1,0 +1,10 @@
+[Unit]
+Description=Every day, the provider against the gateway's record
+
+[Timer]
+OnCalendar=*-*-* 06:20:00 UTC
+RandomizedDelaySec=10min
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

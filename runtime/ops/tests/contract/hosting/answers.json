@@ -8,11 +8,15 @@
       },
       {
         "name": "refused",
-        "body": "{\"v\":1,\"answer\":\"refused\",\"why\":\"stale\"}"
+        "body": "{\"v\":1,\"answer\":\"refused\"}"
       },
       {
-        "name": "refused-never-sent",
-        "body": "{\"v\":1,\"answer\":\"refused\",\"why\":\"never-sent\"}"
+        "name": "turned-down-never-sent",
+        "body": "{\"v\":1,\"answer\":\"turned-down\",\"why\":\"never-sent\"}"
+      },
+      {
+        "name": "turned-down",
+        "body": "{\"v\":1,\"answer\":\"turned-down\",\"why\":\"ceiling\"}"
       },
       {
         "name": "unknown",
@@ -49,12 +53,12 @@
         "body": "{\"v\":1,\"answer\":\"accepted\",\"reference\":\"90/02\"}"
       },
       {
-        "name": "refused-without-why",
-        "body": "{\"v\":1,\"answer\":\"refused\"}"
+        "name": "turned-down-without-why",
+        "body": "{\"v\":1,\"answer\":\"turned-down\"}"
       },
       {
         "name": "why-in-capitals",
-        "body": "{\"v\":1,\"answer\":\"refused\",\"why\":\"STALE\"}"
+        "body": "{\"v\":1,\"answer\":\"turned-down\",\"why\":\"STALE\"}"
       },
       {
         "name": "a-lookup",
@@ -78,7 +82,7 @@
       },
       {
         "name": "why-null",
-        "body": "{\"v\":1,\"answer\":\"refused\",\"why\":null}"
+        "body": "{\"v\":1,\"answer\":\"turned-down\",\"why\":null}"
       },
       {
         "name": "accepted-with-why",
@@ -97,12 +101,12 @@
         "body": "{\"v\":1,\"answer\":\"unknown\"} {}"
       },
       {
-        "name": "refused-with-reference",
-        "body": "{\"v\":1,\"answer\":\"refused\",\"reference\":\"9002\",\"why\":\"stale\"}"
+        "name": "turned-down-with-reference",
+        "body": "{\"v\":1,\"answer\":\"turned-down\",\"reference\":\"9002\",\"why\":\"stale\"}"
       },
       {
         "name": "empty-why",
-        "body": "{\"v\":1,\"answer\":\"refused\",\"why\":\"\"}"
+        "body": "{\"v\":1,\"answer\":\"turned-down\",\"why\":\"\"}"
       },
       {
         "name": "unknown-with-why",
@@ -115,6 +119,10 @@
       {
         "name": "accepted-with-another-field",
         "body": "{\"v\":1,\"answer\":\"accepted\",\"reference\":\"9002\",\"detail\":\"x\"}"
+      },
+      {
+        "name": "refused-with-why",
+        "body": "{\"v\":1,\"answer\":\"refused\",\"why\":\"ceiling\"}"
       }
     ]
   },
@@ -123,6 +131,10 @@
       {
         "name": "nothing",
         "body": "{\"v\":1,\"lookup\":\"nothing\"}"
+      },
+      {
+        "name": "gone",
+        "body": "{\"v\":1,\"lookup\":\"gone\"}"
       },
       {
         "name": "server-provisioning",
@@ -166,6 +178,14 @@
       }
     ],
     "refused": [
+      {
+        "name": "gone-with-a-reference",
+        "body": "{\"v\":1,\"lookup\":\"gone\",\"reference\":\"9002\"}"
+      },
+      {
+        "name": "gone-with-the-day-it-ended",
+        "body": "{\"v\":1,\"lookup\":\"gone\",\"endsOn\":\"2027-01-31\"}"
+      },
       {
         "name": "server-without-status",
         "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"endsOn\":null}"
@@ -260,7 +280,7 @@
       },
       {
         "name": "endsOn-ten-bytes-with-a-digit-of-another-script",
-        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\",\"endsOn\":\"2027-1-\u06631\"}"
+        "body": "{\"v\":1,\"lookup\":\"server\",\"reference\":\"9002\",\"status\":\"running\",\"endsOn\":\"2027-1-٣1\"}"
       },
       {
         "name": "endsOn-empty",

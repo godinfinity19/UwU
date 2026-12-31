@@ -1,6 +1,6 @@
 //! What a server is prepared with at its first boot: which server it is, the token that lets its host in, where the
-//! product answers (ADR-206), and whose releases it applies. The product writes it into the order of the server
-//! (`app/src/lib/ops/first-boot.ts`) and the provider's first boot leaves it in a file only Root reads.
+//! product answers (ADR-206), and whose releases it applies. The provider gateway writes it into the order of the
+//! server (`runtime/provider/src/first_boot.rs`) and the provider's first boot leaves it in a file only Root reads.
 //!
 //! The release signer's public key comes here and nowhere else: whoever answers the host later, with a release or
 //! anything, cannot also say whose signature makes it good.

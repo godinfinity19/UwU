@@ -6,11 +6,12 @@
 //! command from an older generation of the server is refused, so a controller that lost authority cannot act.
 //!
 //! `plan` decides and calls nothing; `reconcile` is one step through two ports, the `Journal` (migration `0033`,
-//! ADR-180) and the `Provider` (the product's hosting port, `lib/hosting/port.ts`). `PostgresJournal`, behind the
+//! ADR-180) and the `Provider` (what a hosting provider is to this crate). `PostgresJournal`, behind the
 //! `postgres` feature, is the journal itself (ADR-188), and `CommandProvider`, behind the `command` feature, is the
-//! provider: one signed command to the product's hosting door (ADR-190). `MemoryJournal` and `FakeProvider` are the dry
-//! run's adapters, and the ones the deterministic simulation drives. Every moment carries its clock in its type, the
-//! journal's or the controller's (`At`), and a snapshot's are moved from one to the other at the read.
+//! provider: one signed command to the gateway that holds the provider's keys (ADR-190, ADR-249). `MemoryJournal` and
+//! `FakeProvider` are the dry run's adapters, and the ones the deterministic simulation drives. Every moment carries
+//! its clock in its type, the journal's or the controller's (`At`), and a snapshot's are moved from one to the other at
+//! the read.
 //!
 //! `apply` is who holds a server, the company or its customer, as one state machine (`authority`), and the journal
 //! keeps where each server stands on it (`Authorities`, ADR-197), moved only once the machine allows the move.
@@ -30,7 +31,6 @@ mod http_date;
 mod issue;
 mod journal;
 mod memory;
-mod password;
 mod plan;
 #[cfg(feature = "postgres")]
 mod postgres;
@@ -56,11 +56,10 @@ pub use handover::{conduct, next, Awaited, Conducted, Conductor, HandoverStep, H
 pub use issue::{issue, NotIssued, Order, Signer, Unsigned};
 pub use journal::{
     Authorities, AuthorityMoved, DatabaseCode, DesireWritten, Desires, Handover, Handovers, Holder, HostSeen, Journal,
-    JournalFault, OpenIntent, Rebuild, Rebuilds, ReportWritten, Reports, Reservation, Settle, Snapshot, Ticket,
-    Unanswered, ATTEMPTS, LEASE_MS,
+    JournalFault, JournalPassword, OpenIntent, Rebuild, Rebuilds, ReportWritten, Reports, Reservation, Settle,
+    Snapshot, Ticket, Unanswered, ATTEMPTS, LEASE_MS,
 };
 pub use memory::{ManualClock, MemoryJournal};
-pub use password::JournalPassword;
 pub use plan::{plan, Decision, Policy, ReviewReason};
 #[cfg(feature = "postgres")]
 pub use postgres::PostgresJournal;

@@ -12,8 +12,8 @@ managed mode we install the engine and keep it closed; in self-managed mode the 
 access away (ADR-080). It has its own document because its mistakes cannot be taken back: a second order is money, a
 wipe is a customer's data, and a server has exactly one holder at any moment.
 
-Three programs share the work. The product decides and records, Rust Ops carries an order or a handover through, and
-Rust Agent sits on the server and installs what was signed for it.
+Four programs share the work. The product decides and records, Rust Ops carries an order or a handover through, the
+gateway alone speaks to the hosting provider, and Rust Agent sits on the server and installs what was signed for it.
 
 ## Its borders
 
@@ -27,12 +27,29 @@ Rust Agent sits on the server and installs what was signed for it.
 
 ## Its rules
 
-- **The database refuses a second order** (ADR-180). No program counts on its own memory for that. A server bought some
-  other way has no order there: while its record has an address and the provider holds nothing under the allocation's
-  name, the door refuses to buy one (`has-address`), until a person gives the server that name at the provider.
-- **One way to the hosting provider:** a signed command to the product's door, which answers from its journal (ADR-190).
-  Pages, Rust Ops and the agent never speak to a provider. Another provider is an adapter behind `HostingProvider`
-  (ADR-081).
+- **The database refuses a second order** (ADR-180). No program counts on its own memory for that. A server that is
+  there already is never ordered again: while its record has an address, a create is refused (`has-address`), and what
+  becomes of it is a person's to say.
+- **One way to the hosting provider:** a signed command to the gateway `uwu-provider`, on Rust Ops' own machine
+  (ADR-190, ADR-249). It alone holds the provider's keys, three of them, each for its own work. The site, its pages,
+  Rust Ops and the agent never speak to a provider. Another provider is an adapter behind `servers::Provider`
+  (`runtime/provider/src/servers.rs`).
+- **A limit is written twice and counted twice:** in `ops_limits`, from the receipts, and in the gateway's own file,
+  from its own record. An order, an end or a wipe passes both or is not sent, and a limit nobody wrote allows nothing
+  (ADR-249).
+- **A server is counted until the day it ends has passed,** in both. That the provider's list lacks one is no end of it:
+  while nobody ended it, every order waits for a person (`runtime/provider/src/gate/count.rs`, ADR-249).
+- **A try is spent only by a command that left for the provider, or may have.** Whatever is turned down before it left,
+  for a full limit or a door that did not answer, gives its attempt back and is asked for again, an hour apart at most,
+  until there is room or nobody wants it (ADR-249).
+- **What a person was told of the gateway's record stays in it.** The mark of how far it was mailed is Root's to write
+  (`runtime/provider/src/ledger/mark.rs`). A record that lacks a line of it is told whole again, and the gateway starts on
+  none but a newer one, which a person opens (ADR-249).
+- **Nobody signs in to a managed host.** Its first boot masks SSH before it listens and locks every password before it is
+  ready (`runtime/provider/src/first_boot/script.rs`). Nothing of ours may come to need a sign-in there: the agent asks
+  outward, Root's work is its units', and a person comes by the provider's rescue system (ADR-249).
+- **A wish names what it costs:** the product asks for a server on whole terms, and one that waits or was not met in its
+  hour is told to a person by the site's minute (`app/src/lib/ops/undone-wishes.ts`).
 - **What may have reached the provider is never sent again on a guess.** It is looked up, or a person settles it
   (ADR-190, ADR-209).
 - **Who holds a server is one row, moved through one database door,** from the revision its caller saw, along the
@@ -42,8 +59,8 @@ Rust Agent sits on the server and installs what was signed for it.
   not quiet (ADR-199, ADR-200).
 - **A person's move is made by that person:** an owner's in their own session, freshly signed in, an operator's on
   `/platform` under their name (ADR-221). What no program can settle becomes a card there (ADR-201).
-- **A returning server is wiped by one command,** under its owner's approval, once (ADR-209). The switch that lets it be
-  sent is the owner's.
+- **A returning server is wiped by one command,** under its owner's approval, once (ADR-209). Both limits stand at no
+  wipe a day until an approval of its own exists, and opening them is the owner's (ADR-249).
 - **An agent is let in once, by a key it made itself** (ADR-206), and it can install only a release signed for that one
   server (ADR-227). The key that signs releases stays off every managed host and is never the key that signs commands.
 - **An agent that waits for a person is heard by its silence alone.** The minute tells a person, once, of a host that
@@ -66,14 +83,14 @@ Rust Agent sits on the server and installs what was signed for it.
 
 | Path | What |
 | --- | --- |
-| `app/src/lib/ops` | The product's side: the two doors, the freeze, the drain, the lease, reviews and stops |
-| `app/src/lib/hosting`, `app/src/lib/contabo` | The hosting port and its first adapter |
+| `app/src/lib/ops` | The product's side: the agents' door, the watch over wishes and silent hosts, the freeze, the drain, the lease, reviews and stops |
 | `app/src/lib/platform` | Who is a platform administrator, and the words of `/platform` |
 | `app/src/app/(dashboard)/servers`, `app/src/app/(dashboard)/platform` | The customer's page, and the operator's |
 | `app/src/app/api/ops`, `app/src/app/api/internal/handover`, `app/src/lib/live/handover-dispatch.ts` | The doors, and the minute that freezes, drains, and tells of an agent nobody hears from |
 | `runtime/ops` | Rust Ops: orders, desired states, handovers, returns, signed releases |
+| `runtime/provider` | The gateway that alone holds the hosting provider's keys and checks every order, end and wipe for itself (ADR-249) |
 | `runtime/agent` | Rust Agent, its units, and the stacks it may install |
-| `runtime/protocol`, `runtime/.cargo` | The signature and the client both programs share, and the workspace's build settings |
+| `runtime/protocol`, `runtime/database`, `runtime/listener`, `runtime/settings`, `runtime/.cargo` | What the programs share: the signature and its client, the connection to our PostgreSQL, the HTTP listener Vault Runtime answers on, what the service manager hands a program, and the workspace's build settings |
 
 `/platform` is shared: its Vault cards are in the table of [Products and rights](PRODUCTS.md), and the longer path wins.
 
@@ -85,7 +102,8 @@ or a reply never says a customer can have them before that file does.
 ## A host that waits for a person
 
 We are told once: of a release that has not ended after a day, or of a host that has asked nothing for six hours. The
-host's own log says which case it is (`journalctl -u uwu-agent`), and the way out is Root's, on that host:
+host's own log says which case it is (`journalctl -u uwu-agent`), and the way out is Root's, on that host, come to by the
+provider's rescue system, since nobody signs in to it:
 
 - `release_halted` with `unexplained_journal`: the folder kept for release N under `/var/lib/uwu-agent/releases` holds
   another signed paper than the one that was begun. Move that folder aside and restart `uwu-agent`; it takes the release

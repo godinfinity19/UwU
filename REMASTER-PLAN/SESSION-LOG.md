@@ -26238,6 +26238,132 @@ entries:
       language in one version and the types pass.
 ```
 
+## 2026-12-30 · claude/server-orders · one program that alone holds the hosting provider's keys
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The provider's keys leave the site's settings for a small program of its own on our server, which decides every order, end
+      and wipe for itself (ADR-249).
+    why: >-
+      An order costs money until somebody ends it and a wipe cannot be undone. No single part of ours, the site, Rust Ops or the
+      database, should be enough for either.
+    evidence: >-
+      The owner chose the gateway and the ceiling on 30 December. 151 tests of the program, 12 more on a real Postgres, and its
+      runbook followed word by word on a throwaway Ubuntu 24.04 with systemd 255.
+  - kind: decision
+    what: >-
+      Every limit is written twice and counted twice, from the database's receipts and from the gateway's own chained record.
+    why: >-
+      One count can be wrong or be made wrong. Two that come from different books have to agree before money is spent.
+    evidence: >-
+      Migration 0061 and runtime/provider/src/gate/count.rs; with either count taken out, a test turns red.
+  - kind: rejected
+    what: >-
+      The keys in the site, the keys in Rust Ops, and a cloud key service or a hardware module now.
+    why: >-
+      The first two put a key that spends where strangers or a database's word can reach it. The last adds a supplier and an
+      account to guard before there is one server to order.
+    evidence: >-
+      ADR-249, its rejected options.
+  - kind: rejected
+    what: >-
+      A door that takes in a server bought some other way.
+    why: >-
+      Nothing needs one, and it would be a second way to give a server a place in the journal.
+    evidence: >-
+      ADR-249; a create for a server that has an address is refused, held by ops-dispatches.test.ts.
+  - kind: mistake
+    what: >-
+      The rule that a server which is there already is never ordered again was deleted with the site's old door and not carried
+      over (ME-423).
+    why: >-
+      The door's rules were moved from memory and from its code, not from the list of its tests. Everything stayed green, since
+      the test left with the rule.
+    evidence: >-
+      Found while the area's document was brought up to date, put back in 066d1605 with a test that was red first.
+  - kind: mistake
+    what: >-
+      The gateway waited on its own lock for ever in one branch (ME-424).
+    why: >-
+      A guard made in the head of a match lives to the end of the whole expression in Rust 2021.
+    evidence: >-
+      A test hung for 120 seconds; the lock is now taken in one small function that gives back its result.
+  - kind: mistake
+    what: >-
+      The units passed the static check and would still have mailed at every automatic restart and written over another program's
+      password (ME-426).
+    why: >-
+      Neither shows without a running systemd. The runbook had been read, not followed.
+    evidence: >-
+      Both showed on the throwaway machine on 30 December and were mended before the commit.
+```
+
+## 2026-12-30 · claude/server-orders · what the second review of the gateway settled
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      An attempt is spent only by a command that left for the provider. Whatever is turned down before that gives its attempt
+      back, waits and is asked again while the wish stands.
+    why: >-
+      A full limit or a program that is starting again says nothing about the server. Counting it as a failed order would end a
+      wish that nobody refused.
+    evidence: >-
+      4242db09; migration 0061 and runtime/ops. Each of 37 guards taken out once turns a test red.
+  - kind: decision
+    what: >-
+      What a person was told of the gateway's record stays in it. Root's teller keeps a mark of the last line it told, and the
+      gateway does not start on a record that lacks that line.
+    why: >-
+      The record is one of the two books an order is counted from, so it has to be the same one a person has read about.
+    evidence: >-
+      17944dd8; 13 guards, and an older record put back by hand on a throwaway Ubuntu 24.04 was refused with a mail.
+  - kind: decision
+    what: >-
+      Nobody signs in to a managed server. SSH never starts there and no password works once it is ready; a person who has to go
+      in comes by the provider's rescue system.
+    why: >-
+      The agent is the one way in by design (ADR-206). A second way that nobody uses is only something to guard.
+    evidence: >-
+      7bd6dc5c; the document's bytes are held by runtime/agent/tests/contract/first-boot. Not tried at the provider (W-31).
+  - kind: rejected
+    what: >-
+      An empty list of users in the first-boot document, so that the image makes no account at all.
+    why: >-
+      cloud-init then has no default user, and the provider's own step that sets a password fails and marks the boot as failed.
+    evidence: >-
+      Measured on cloud-init 24.04 with a made-up provider's document beside ours.
+  - kind: decision
+    what: >-
+      A server stays in the count until the day it ends has passed, or until a person opens the record anew. The provider's
+      silence takes nothing out of it.
+    why: >-
+      A lookup that finds nothing can be a fault of the lookup, and a count that falls by itself lets a new order through.
+    evidence: >-
+      d47c2509; eight guards taken out once, all red.
+  - kind: decision
+    what: >-
+      The folder of the database's Unix socket belongs to root and opens to one group. The socket stands one folder further in,
+      with a link where the programs look.
+    why: >-
+      Who comes as far as the database is settled by one named group, whatever number a program runs under, and neither program
+      had to learn a new address.
+    evidence: >-
+      02321fee; tried on the stack's own Postgres 17 brought from the older layout, and on a real systemd 255 with the
+      gateway's unit.
+  - kind: mistake
+    what: >-
+      The gateway's unit asked for the new group, and on a machine without it the start command would have waited half an hour
+      with no answer (ME-430).
+    why: >-
+      The group was added to the unit without asking what happens when it is missing. Tests and the static check were green.
+    evidence: >-
+      Seen by taking the group away by hand on the throwaway machine; fbab84e3 makes it final and mails at once.
+```
+
 ## 2026-12-31 · claude/front-hears-to-the-end · a Deploy that stopped on an error nobody owned
 
 ```yaml
@@ -26269,4 +26395,26 @@ entries:
       Either would have made the check green and hidden an error of the front itself.
     evidence: >-
       The client alone never raised it, in twelve ways of sending its body late.
+```
+
+## 2026-12-31 · claude/server-orders · the cancel and the captions' correction, tried live
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      A real run was cancelled while its clips were drawn, and stopped 1.1 seconds after the media service was asked.
+    why: >-
+      Only a throwaway engine had shown it before, and a run that draws holds the most work to let go of.
+    evidence: >-
+      Engine run 1689 on media 0.22.0; 56 kB of records left, no clip and no sound; a second ask changed nothing.
+  - kind: measurement
+    what: >-
+      The captions of a real run had 37 words put right and 3 left as heard; about nine of 477 still read wrong, where
+      about nine in a hundred did before.
+    why: >-
+      Reading aloud was measured before it was built, and fast Egyptian talk is what customers send.
+    evidence: >-
+      Engine run 1723, the heard lines beside the burned ones, by reading and not by listening. Two of the corrections are
+      doubted, so W-373 stays open with what is left.
 ```

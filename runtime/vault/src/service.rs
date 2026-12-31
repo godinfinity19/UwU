@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use crate::answer::{Answer, Why};
 use crate::company::{Clock, Company};
 use crate::functions::{Context, Function, Placement, FUNCTIONS};
-use crate::http::{Request, Response};
+use crate::http::{response, Request, Response};
 use crate::log::{Line, Log};
 use crate::secret::InnerKey;
 
@@ -52,7 +52,7 @@ impl Service {
             return ok(json!({ "ok": true }));
         }
         if !request.header(KEY_HEADER).is_some_and(|shown| self.key.opens(shown)) {
-            return Response::of(&Answer::no(Why::Unauthorized));
+            return response(&Answer::no(Why::Unauthorized));
         }
         match (request.method.as_str(), path) {
             ("GET", "/v1/functions") => ok(self.functions()),
@@ -87,7 +87,7 @@ impl Service {
         let started = self.clock.now_ms();
         if self.at_work.fetch_add(1, Ordering::SeqCst) >= MOST_CALLS {
             self.at_work.fetch_sub(1, Ordering::SeqCst);
-            return Response::of(&Answer::no(Why::Busy));
+            return response(&Answer::no(Why::Busy));
         }
         let _seat = Seat(&self.at_work);
         let (function, answer, tries) = self.answered(body);
@@ -98,7 +98,7 @@ impl Service {
             ms: self.clock.now_ms().saturating_sub(started),
             tries,
         });
-        Response::of(&answer)
+        response(&answer)
     }
 
     fn answered(&self, body: &[u8]) -> (Option<&'static Function>, Answer, u32) {

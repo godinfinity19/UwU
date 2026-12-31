@@ -18,6 +18,7 @@ use crate::journal::{
     Holder, HostSeen, Journal, JournalFault, Judged, Mover, Rebuild, Rebuilds, ReportWritten, Reports, Reservation,
     Settle, Snapshot, Ticket,
 };
+use crate::plan::ReviewReason;
 use crate::state::{AllocationId, CommandKind, Desired, DesiredState, Generation, Intent};
 
 /// A clock moved by hand, shared by everything one dry run or simulation drives.
@@ -38,13 +39,20 @@ impl ManualClock {
     }
 }
 
+/// What the product wants of an allocation, the generation it wrote it under, and what a person is waited for with.
+#[derive(Debug)]
+struct Wish {
+    generation: Generation,
+    state: DesiredState,
+    waits_for: Option<ReviewReason>,
+}
+
 #[derive(Debug)]
 pub struct MemoryJournal {
     clock: ManualClock,
     /// Each allocation's generation, where it stands and the revision of both, as `ops_allocations` keeps them.
     authorities: HashMap<AllocationId, Authority>,
-    /// Each allocation's desired state and the generation it was written under.
-    desires: HashMap<AllocationId, (Generation, DesiredState)>,
+    desires: HashMap<AllocationId, Wish>,
     /// What the product reported of each allocation's handover, the latest fact at each revision.
     reports: HashMap<AllocationId, HashMap<u64, Fact>>,
     /// Each allocation's host as it was last seen, and the generation it was seen under.
@@ -54,6 +62,8 @@ pub struct MemoryJournal {
     /// Every number given to each allocation's releases, in their order.
     releases: HashMap<AllocationId, Vec<releases::Given>>,
     attempts: Vec<Attempt>,
+    /// The id the last attempt was given: one given back leaves its id unused, as an identity column does.
+    last_attempt: u64,
 }
 
 impl MemoryJournal {
@@ -67,6 +77,7 @@ impl MemoryJournal {
             moved_at: HashMap::new(),
             releases: HashMap::new(),
             attempts: Vec::new(),
+            last_attempt: 0,
         }
     }
 
@@ -101,10 +112,20 @@ impl MemoryJournal {
             None => DesireWritten::Unadopted,
             Some(current) if current != seen => DesireWritten::Stale,
             Some(_) => {
-                self.desires.insert(allocation.clone(), (seen, state));
+                let wish = Wish {
+                    generation: seen,
+                    state,
+                    waits_for: None,
+                };
+                self.desires.insert(allocation.clone(), wish);
                 DesireWritten::Written
             }
         }
+    }
+
+    /// What a person is waited for with, on the allocation's wish.
+    pub fn waits_for(&self, allocation: &AllocationId) -> Option<ReviewReason> {
+        self.desires.get(allocation).and_then(|wish| wish.waits_for)
     }
 
     fn of_command<'a>(&'a self, intent: &'a Intent) -> impl Iterator<Item = &'a Attempt> {
@@ -158,7 +179,8 @@ impl Journal for MemoryJournal {
             return Ok(Reservation::Busy);
         }
         let now = self.now();
-        let id = self.attempts.len() as u64 + 1;
+        self.last_attempt += 1;
+        let id = self.last_attempt;
         self.attempts.push(Attempt {
             id,
             intent: intent.clone(),
@@ -182,13 +204,14 @@ impl Journal for MemoryJournal {
         };
         let next = outcome.state();
         let from_reserved = attempt.state == AttemptState::Reserved;
-        let unknown_resolved = attempt.state == AttemptState::Unknown && next != AttemptState::Unknown;
+        let unknown_resolved = attempt.state == AttemptState::Unknown && next != Some(AttemptState::Unknown);
         if attempt.claim != ticket.claim || attempt.leased_until <= now || !(from_reserved || unknown_resolved) {
             return Ok(false);
         }
-        if outcome == Settle::Accepted(None) && attempt.intent.kind == CommandKind::Create {
-            return Err(JournalFault::Refused("an accepted order carries the provider's id"));
-        }
+        let Some(next) = next else {
+            self.attempts.retain(|a| a.id != ticket.intent_id);
+            return Ok(true);
+        };
         attempt.state = next;
         if !next.is_open() {
             attempt.dated = now;
@@ -262,8 +285,15 @@ impl MemoryJournal {
         AuthorityMoved::Moved(next)
     }
 
-    /// The server at `next`, from now on.
+    /// The server at `next`, from now on. A wish to end it is about its contract, not about who manages it: it moves on
+    /// with the generation, as `ops_desires_end_follows` moves it.
     fn stands_at(&mut self, allocation: &AllocationId, next: Authority) {
+        let left = self.generation(allocation);
+        if let Some(wish) = self.desires.get_mut(allocation) {
+            if wish.state == DesiredState::Ended && Some(wish.generation) == left {
+                wish.generation = next.generation;
+            }
+        }
         self.authorities.insert(allocation.clone(), next);
         self.moved_at.insert(allocation.clone(), self.now());
     }
@@ -358,14 +388,26 @@ impl Desires for MemoryJournal {
             .desires
             .iter()
             .filter(|(allocation, _)| after.is_none_or(|after| *allocation > after))
-            .map(|(allocation, &(generation, state))| Desired {
+            .map(|(allocation, wish)| Desired {
                 allocation: allocation.clone(),
-                generation,
-                state,
+                generation: wish.generation,
+                state: wish.state,
             })
             .collect();
         listed.sort_by(|a, b| a.allocation.cmp(&b.allocation));
         listed.truncate(limit);
         Ok(listed)
+    }
+
+    fn waits(&mut self, desired: &Desired, reason: Option<ReviewReason>) -> Result<bool, JournalFault> {
+        let wish = self
+            .desires
+            .get_mut(&desired.allocation)
+            .filter(|wish| wish.generation == desired.generation && wish.waits_for != reason);
+        let Some(wish) = wish else {
+            return Ok(false);
+        };
+        wish.waits_for = reason;
+        Ok(true)
     }
 }

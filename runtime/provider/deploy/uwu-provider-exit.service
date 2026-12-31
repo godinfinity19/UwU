@@ -1,0 +1,31 @@
+# The gateway's one way out of the machine (ADR-249): tunnels to the provider's two addresses and to nothing else.
+# Installed in /etc/systemd/system, with the program at /usr/local/bin/uwu-provider-exit. It holds no key and no file.
+
+[Unit]
+Description=UwUMat9 provider gateway's way out
+Wants=network-online.target
+After=network-online.target nss-lookup.target
+AssertPathExists=/etc/systemd/system/uwu-provider-.service.d/sandbox.conf
+StartLimitIntervalSec=1h
+StartLimitBurst=30
+OnFailure=uwu-tell-failed@%n.service
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/uwu-provider-exit
+DynamicUser=yes
+EnvironmentFile=/etc/uwu-provider/uwu-provider.env
+Restart=always
+# A try that will be made again is not told of: only the last one is.
+RestartMode=direct
+RestartSec=10s
+RestartPreventExitStatus=78
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# this machine, for the gateway and for the resolver, and the outside: no other machine on a network of ours
+IPAddressAllow=localhost
+IPAddressDeny=link-local multicast 10.0.0.0/8 100.64.0.0/10 172.16.0.0/12 192.168.0.0/16 fc00::/7
+# two threads for each of its 64 tunnels
+TasksMax=160
+
+[Install]
+WantedBy=multi-user.target

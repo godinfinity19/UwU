@@ -142,10 +142,12 @@ async function organization(db: PGlite, mark: string): Promise<Rows> {
 }
 
 /** Hangs a row of organization `$2` from the parent `$1`. What is written once and never moved is written anew. */
-const hang = ({ table, column }: Link): string =>
-  table.startsWith('ops_')
-    ? `insert into public.${table} (${column}, org_id) values ($1, $2)`
-    : `update public.${table} set ${column} = $1 where org_id = $2 and ${column} is not null`
+const hang = ({ table, column }: Link, { receiptsSayTheirCommand = true } = {}): string => {
+  // since 0061 a receipt says which command it is of; an end is the one that keeps no terms
+  if (table === 'ops_dispatches' && receiptsSayTheirCommand) return `insert into public.ops_dispatches (${column}, org_id, kind) values ($1, $2, 'cancel')`
+  if (table.startsWith('ops_')) return `insert into public.${table} (${column}, org_id) values ($1, $2)`
+  return `update public.${table} set ${column} = $1 where org_id = $2 and ${column} is not null`
+}
 
 type Key = { readonly table: string; readonly name: string; readonly rule: string }
 
@@ -255,7 +257,7 @@ describe('the check before 0056', () => {
     const shape = await shapeOf(db)
     for (const link of LINKS) {
       await db.exec('begin')
-      const crossed = await attempt(db, hang(link), [theirs[link.parent], ours.org])
+      const crossed = await attempt(db, hang(link, { receiptsSayTheirCommand: false }), [theirs[link.parent], ours.org])
       const rows = crossed.ok ? crossed.rows : 0
       expect(rows, `${link.table}.${link.column}`).toBeGreaterThan(0)
       expect(await asked()).toEqual({ 'rows 0056 would refuse': rows, 'their links': `${link.table}.${link.column} (${rows})` })

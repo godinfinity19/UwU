@@ -19,3 +19,6 @@ client = ["dep:ureq"]
 [dependencies]
 ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"] }
 ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"], optional = true }
+
+[dev-dependencies]
+serde_json = "1"

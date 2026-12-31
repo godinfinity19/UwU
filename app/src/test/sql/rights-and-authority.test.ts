@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { asServiceRole, createUser, freshDatabase } from './harness'
 import { moveServer } from './ops-move'
+import { settleAs } from './ops-orders'
 import { reportBehind } from './ops-report'
 import { issueConsumer, issueGrant, orgOf, record, view, write } from './vault-rows'
 
@@ -53,12 +54,8 @@ async function orderedServer(org: string): Promise<string> {
   const server = made.rows[0]!.id
   await db.query('select public.ops_adopt($1)', [server])
   await db.query(`select public.ops_desire($1, $2, 1, 'running')`, [server, org])
-  const { rows } = await db.query<{ settled: boolean }>(
-    `select public.ops_settle(r.intent_id, r.claim_version, 'accepted', '9001') as settled
-       from public.ops_reserve($1, 1, 'create', 1, 'ops-a', 120) r`,
-    [server],
-  )
-  if (!rows[0]?.settled) throw new Error(`the order of ${server} was not settled`)
+  const { rows } = await db.query<{ intent_id: number; claim_version: number }>(`select * from public.ops_reserve($1, 1, 'create', 1, 'ops-a', 120)`, [server])
+  if (!(await settleAs(db, rows[0]!, 'accepted'))) throw new Error(`the order of ${server} was not settled`)
   return server
 }
 

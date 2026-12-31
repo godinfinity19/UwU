@@ -134,7 +134,7 @@ const KEPT_FOR_GOOD: Readonly<Record<'grant_events' | 'ops_allocations' | 'ops_d
       [elsewhere, server],
     )
     await db.exec('set session_replication_role = replica')
-    await db.query('insert into public.ops_dispatches (intent_id, org_id) values ($1, $2)', [rows[0]?.id, org])
+    await db.query(`insert into public.ops_dispatches (intent_id, org_id, kind) values ($1, $2, 'cancel')`, [rows[0]?.id, org])
     return db.exec('set session_replication_role = origin')
   },
 }

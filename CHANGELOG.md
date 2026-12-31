@@ -10,7 +10,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
-> **What is live (2026-12-30, 11:59 UTC).** Both hosts run `28a314ae` (PR 177; Deploy `52741671811`, all twelve jobs green):
+> **What is live (2026-12-31, 03:45 UTC).** Both hosts run `f7c253dc` (PRs 176 and 180; Deploy `52893880763`, all twelve jobs green):
+> the public site from Cloudflare since 03:41, the dashboard and the API from our own server since 03:45, swapped in 11 s. Media
+> 0.22.0 is on both engines since 03:05. It adds the cancelling of a run (`CL-366`), the captions put right in their letters
+> (`W-373`) with its sentence on the privacy page, and the front's connection heard to its end (`CL-365`). After it: 48 looks at the
+> pages open without a sign-in, no finding, and two real runs on the review engine with nothing published. One was cancelled and
+> stopped 1.1 s after the media service was asked; one made three clips in 6 min 1 s, with 37 words put right. Not checked: a
+> signed-in page, so the cancel button itself pressed by a person, a real link in the field, and a file sent through the page.
+>
+> **Before it (2026-12-30, 11:59 UTC).** Both hosts ran `28a314ae` (PR 177; Deploy `52741671811`, all twelve jobs green):
 > the public site from Cloudflare, the dashboard and the API from our own server, swapped at 11:59 in 13 s (83 asks meanwhile, none
 > wrong). It adds one thing to the release under it, the dashboard's session kept to the dashboard's host (`CL-364`): the 11 sign-ins
 > open before it were ended, so everybody signs in once more. After it, in a browser: 48 looks at the pages open without a sign-in on
@@ -116,15 +124,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > `6637b48a` went on answering 200 to every read and write of its minute after them.
 
 ### Added
-- **A run can be cancelled (`PRD-71`, ADR-248, 2026-12-30; not live yet).** A button on the last screen of a start, in a video's
+- **Servers are ordered by one program of ours that alone holds the provider's keys (ADR-249, migration `0061`,
+  2026-12-30; built, not installed, no key exists and nothing was ordered).** `uwu-provider` (`runtime/provider`) takes one
+  signed command at a time on 127.0.0.1, holds it against the database's wish and limits and then against its own, writes it
+  down before and after, and speaks to the provider as three users, each for its own work. Beside it: its way out to two hosts
+  by name, a daily comparison with the provider, a mail for every order, end and wipe, its units and its runbook. Proven on a
+  throwaway Postgres and a throwaway Ubuntu 24.04, never against the provider (`W-31`).
+- **A wish for a server that waits or was not met in its hour is told to a person, once (`W-240`, 2026-12-30; not live yet).**
+  By the site's minute, from `ops_desires_undone` (`lib/ops/undone-wishes.ts`).
+- **A run can be cancelled (`PRD-71` → `CL-366`, ADR-248, 2026-12-30; live since 2026-12-31).** A button on the last screen of a start, in a video's
   details and on the Processing page, for a run that waits or works. A window says what goes before anything is asked. The media
   service (0.22.0) stops at the nearest place its work can stop, removes what it made and the video that was sent for it, and
   the run ends as cancelled, never as failed. One new door in the one workflow: `Cancel asked for`, `Cancel the run`,
   `Answer the cancel`.
-- **A clip's captions are put right in their letters (`W-373`, ADR-247, 2026-12-30; not live yet).** The model that hears a
+- **A clip's captions are put right in their letters (`W-373`, ADR-247, 2026-12-30; live since 2026-12-31).** The model that hears a
   clip says which words the recogniser misspelt; code takes a change of letters close to what was heard and refuses the rest.
   The number of words may change only where a phrase was cut in the wrong places, and the lines keep their times. Late,
-  wrong or missing, the clip is burned as it was heard. Measured before it was built: about seven words in a hundred.
+  wrong or missing, the clip is burned as it was heard. Measured before it was built: about seven words in a hundred. On the first real run after it: 37 words put
+  right, about nine of 477 still wrong by reading.
   The privacy policy says it in both languages, for a clip and for a story, in the words approved on 2026-12-31.
 - **A video can be named before its file: by its YouTube link in the one field, or by a button on the channel's list
   (ADR-239, `PRD-58`, 2026-12-26).** Approved by the owner as previewed. A pasted link only names a video. YouTube is asked whose it is, with the sign-in of a channel the workspace
@@ -141,6 +158,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   down with it instead of leaving them behind.
 
 ### Changed
+- **The site orders no server and holds no provider key (ADR-249, 2026-12-30; not live yet).** `POST /api/ops/hosting`, the
+  provider's card on `/platform` and eight settings are gone (`CONTABO_*` ×4, `OPS_COMMAND_KEY`, `OPS_RELEASE_KEY`,
+  `OPS_REINSTALL`, `OPS_REGISTRY_READER`). `0061` goes onto the database before the release that carries this.
+- **Rust Ops asks what became of an order whose answer was lost, and a server that is gone from the provider reads as gone
+  (ADR-249, 2026-12-30; not installed yet).**
+- **What a second review of the gateway settled (ADR-249, 2026-12-30; not installed yet).** An attempt is spent only by a
+  command that left for the provider; whatever was turned down before that waits and is asked again. A line of the gateway's
+  record that a person was told of stays in it, or the gateway does not start. Nobody signs in to a managed server: SSH never
+  starts there and no password works. A server stays in the count until its last day has passed. The runbook sets the limits
+  with the provider's one-time setup fee inside them.
+- **The folder of the database's Unix socket opens to root and one group, `uwu-data-socket` (2026-12-30; not installed yet).**
+  Rust Ops' unit and the gateway's ask for the group; the address both programs name is the same. On our server the data
+  services' `install.sh` runs first, then the new `uwu-ops.service` (`docs/OWNER_TASKS.md` د-٦٦). It names, in a warning, a
+  user of the machine that has both numbers of the database's own user, and goes on.
 - **A run's file and a sign-out answer the dashboard's own page alone (ADR-169, ADR-250, 2026-12-30).** `/api/clips/{runId}/source`
   asks where a request came from as the other routes a page reads do, and answers 403 to any other origin. `/api/auth/signout`
   takes the dashboard's own pages and an address typed by hand.

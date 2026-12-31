@@ -1,0 +1,11 @@
+[package]
+name = "uwu-listener"
+version = "0.1.0"
+description = "The small HTTP/1.1 listener our own services answer on: bounds on every part, on time and on callers (ADR-249)."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

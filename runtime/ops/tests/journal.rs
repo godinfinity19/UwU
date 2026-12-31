@@ -19,7 +19,7 @@ use desires::DesiresBench;
 use releases::ReleasesBench;
 use uwu_ops::{
     AllocationId, At, DatabaseCode, DesireWritten, DesiredState, Fact, Generation, HostSeen, ManualClock,
-    MemoryJournal, Offered, OnJournal, ReleaseEnded, ReportWritten,
+    MemoryJournal, Offered, OnJournal, ProviderRef, ReleaseEnded, ReportWritten, Ticket,
 };
 
 struct Memory {
@@ -52,6 +52,9 @@ impl Bench for Memory {
     fn now(&mut self) -> At<OnJournal> {
         At::from_ms(self.clock.now_ms())
     }
+
+    /// The memory journal keeps no receipts.
+    fn answered(&mut self, _: Ticket, _: Option<&ProviderRef>) {}
 }
 
 journal_contract!(memory());
@@ -118,6 +121,9 @@ impl AuthoritiesBench for MemoryServers {
             .host_asks(allocation)
             .unwrap_or_else(|| panic!("{allocation:?} is not in the journal"))
     }
+
+    /// The memory journal keeps no receipts.
+    fn answered(&mut self, _: Ticket, _: Option<&ProviderRef>) {}
 }
 
 authorities_contract!(memory_servers());

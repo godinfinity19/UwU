@@ -10,7 +10,6 @@
 //! in `UWU_OPS_TEST_DATABASE`; its TCP address, which takes TLS only, in `UWU_OPS_TEST_TLS_DATABASE`; the root that
 //! signed the server's certificate (issued to `localhost`) in `UWU_OPS_TEST_ROOT`, and a root that did not in
 //! `UWU_OPS_TEST_OTHER_ROOT`.
-#![cfg(feature = "postgres")]
 
 #[macro_use]
 mod authorities;
@@ -34,15 +33,14 @@ use cluster::{database, environment, Admin};
 use contract::{Bench, LEASE};
 use desires::DesiresBench;
 use persons::Persons;
-use postgres_native_tls::MakeTlsConnector;
 use releases::ReleasesBench;
 use tokio::runtime::Builder;
-use tokio_postgres::tls::MakeTlsConnect;
-use tokio_postgres::{NoTls, Socket};
+use uwu_database::{MakeTlsConnect, MakeTlsConnector, NoTls, Socket};
 use uwu_ops::{
     apply, AllocationId, At, Authorities, AuthorityMoved, CommandKind, DesireWritten, DesiredState, Desires, Event,
     Export, Fact, Generation, Holder, HostSeen, Intent, Journal, JournalFault, JournalPassword, Offered, OnJournal,
-    PostgresJournal, Rebuilds, Refusal, ReleaseEnded, ReportWritten, Reservation, Unanswered,
+    PostgresJournal, ProviderRef, Rebuilds, Refusal, ReleaseEnded, ReportWritten, Reservation, Settle, Ticket,
+    Unanswered,
 };
 
 /// A root certificate whose key was thrown away when it was made (2026-12-21): it parses, and signs nothing.
@@ -161,6 +159,10 @@ where
             .unwrap_or_else(|| panic!("no clock"));
         At::from_ms(u64::try_from(now).unwrap_or(0))
     }
+
+    fn answered(&mut self, ticket: Ticket, taken_as: Option<&ProviderRef>) {
+        self.admin.answered(ticket.intent_id, taken_as);
+    }
 }
 
 impl<T> Persons for PostgresJournal<T>
@@ -196,6 +198,38 @@ where
 }
 
 journal_contract!(postgres());
+
+/// A command's receipt is written by whoever sent it, and a controller's word stands only beside it (migration 0061).
+#[test]
+fn settles_only_as_the_commands_receipt_says() {
+    let mut pg = postgres();
+    let wanted = Intent {
+        allocation: pg.server(),
+        generation: Generation(1),
+        kind: CommandKind::Create,
+        attempt: 1,
+    };
+    let Ok(Reservation::Reserved(ticket)) = pg.journal().reserve(&wanted, &Holder("ops-a".into()), LEASE) else {
+        panic!("not reserved");
+    };
+    let reference = ProviderRef(format!("order-{}", wanted.allocation.0));
+    let refused = |answer: Result<bool, JournalFault>| matches!(answer, Err(JournalFault::Refused(_)));
+
+    let before_it_was_sent = pg.journal().settle(ticket, Settle::Accepted(reference.clone()));
+    pg.answered(ticket, Some(&reference));
+    let under_another = pg
+        .journal()
+        .settle(ticket, Settle::Accepted(ProviderRef("another".into())));
+    let as_refused = pg.journal().settle(ticket, Settle::Refused);
+    let as_never_sent = pg.journal().settle(ticket, Settle::TurnedDown);
+    let as_it_says = pg.journal().settle(ticket, Settle::Accepted(reference));
+
+    assert!(refused(before_it_was_sent), "accepted before it was sent");
+    assert!(refused(under_another), "accepted under another reference");
+    assert!(refused(as_refused), "refused though it was taken");
+    assert!(refused(as_never_sent), "given back though it left");
+    assert_eq!(as_it_says, Ok(true));
+}
 
 /// The work list on Postgres: Rust Ops lists it as `uwu_ops`, and a desired state is written through `ops_desire` as the
 /// tables' owner, the door's one caller until the product's writer comes (W-236). Rust Ops moves who holds a server on
@@ -236,11 +270,7 @@ impl DesiresBench for PgServers {
             DesiredState::Running => "running",
             DesiredState::Ended => "ended",
         };
-        let verdict = self.admin.text(
-            "select public.ops_desire(s.id, s.org_id, $2, $3) from public.managed_servers s where s.id = $1::text::uuid",
-            &[&allocation.0, &seen, &word],
-        );
-        match verdict.as_str() {
+        match self.admin.wants(allocation, seen, word).as_str() {
             "written" => DesireWritten::Written,
             "stale" => DesireWritten::Stale,
             "unadopted" => DesireWritten::Unadopted,
@@ -296,6 +326,10 @@ impl AuthoritiesBench for PgServers {
             "enrolled" => HostSeen::LetIn,
             other => panic!("the host of {allocation:?} was answered {other}"),
         }
+    }
+
+    fn answered(&mut self, ticket: Ticket, taken_as: Option<&ProviderRef>) {
+        self.admin.answered(ticket.intent_id, taken_as);
     }
 }
 
@@ -659,7 +693,7 @@ fn takes_a_password_of_1_to_1024_bytes_without_a_nul() {
 #[test]
 fn shows_nothing_of_a_password() {
     let password = JournalPassword::new(b"written-down".to_vec()).unwrap_or_else(|fault| panic!("{fault:?}"));
-    assert_eq!(format!("{password:?}"), "JournalPassword(..)");
+    assert_eq!(format!("{password:?}"), "Password(..)");
 }
 
 #[test]

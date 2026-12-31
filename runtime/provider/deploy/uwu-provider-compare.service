@@ -1,0 +1,31 @@
+# Holds everything at the provider against the gateway's record. A difference ends it with 1, and a person is told every
+# day until it is settled (README.md).
+
+[Unit]
+Description=UwUMat9 provider gateway: compare the provider with the record
+Wants=uwu-provider-exit.service
+After=uwu-provider-exit.service
+AssertPathExists=/etc/systemd/system/uwu-provider-.service.d/sandbox.conf
+StartLimitIntervalSec=2h
+StartLimitBurst=6
+OnFailure=uwu-tell-failed@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/uwu-provider compare
+User=uwu-provider
+# where the record is; no StateDirectory=, which would let it write there
+Environment=STATE_DIRECTORY=/var/lib/uwu-provider
+EnvironmentFile=/etc/uwu-provider/uwu-provider.env
+LoadCredentialEncrypted=contabo-reader
+# a provider that does not answer is asked again before anybody is told
+Restart=on-failure
+# A try that will be made again is not told of: only the last one is.
+RestartMode=direct
+RestartSec=10min
+RestartPreventExitStatus=1 64 65 78 243
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+TasksMax=16
+TimeoutStartSec=5min

@@ -6,11 +6,13 @@
 //! server a handover waits on as one list (`Handovers`), and which stand on the new host of a server that comes back
 //! (`Rebuilds`, migration `0050`, ADR-220).
 
-use std::fmt;
 use std::ops::RangeInclusive;
+
+pub use uwu_database::{DatabaseCode, Fault as JournalFault, Password as JournalPassword, Unanswered};
 
 use crate::authority::{apply, Authority, Cursor, Event, Export, Fact, Refusal, Stage};
 use crate::clock::{At, OnController, OnJournal};
+use crate::plan::ReviewReason;
 use crate::provider::ProviderRef;
 use crate::state::{AllocationId, CommandKind, Desired, Generation, Intent, Outcome, Pending};
 
@@ -25,67 +27,6 @@ pub const ATTEMPTS: RangeInclusive<u32> = 1..=20;
 /// `ops_intents.holder` and `ops_intents.provider_ref`, in characters as Postgres counts them.
 const HOLDER_CHARS: RangeInclusive<usize> = 1..=120;
 const PROVIDER_REF_CHARS: RangeInclusive<usize> = 1..=200;
-
-/// The journal could not answer: nothing about the intent is known to have changed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum JournalFault {
-    /// The database could not be reached or the call did not end, for the reason named.
-    Unavailable(Unanswered),
-    /// The journal refused the call as malformed: a caller's bug, never a race.
-    Refused(&'static str),
-}
-
-/// Why the journal did not answer, in a word of its own and the database's code when it gave one, never the database's
-/// or the network's message, which may name a host or an address (ADR-192: a log line carries neither).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Unanswered {
-    /// No connection was made and nothing more is known: the address did not answer or refused, the server would not
-    /// speak TLS, or the database asked for a password the journal was not handed.
-    Connect,
-    /// TLS was not agreed: the server's certificate is not one the journal trusts, or the handshake failed.
-    Tls,
-    /// The call ran past its own limit, its connection with it: the statement may still run, so the connection is
-    /// closed and the next call makes another.
-    CallLimit,
-    /// The database cancelled the statement, at its limit (a person cancelling it reads the same); the connection is
-    /// kept.
-    StatementLimit,
-    /// Another session held a row past the wait the journal allows.
-    LockLimit,
-    /// The connection broke during the call: whether a write happened is not known.
-    Lost,
-    /// The database ended the call with an error outside the journal's rules, by its code.
-    Database(DatabaseCode),
-    /// The database answered with something the journal cannot read: not the journal this code knows.
-    Unreadable,
-    /// The journal could not make what it needs on this machine, its runtime or its TLS settings.
-    Local,
-}
-
-/// A database's error code, kept only as SQLSTATE spells it: five digits and capital letters.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct DatabaseCode([u8; 5]);
-
-impl DatabaseCode {
-    /// The code `text` spells; none when it is not one.
-    pub fn new(text: &str) -> Option<DatabaseCode> {
-        let code = <[u8; 5]>::try_from(text.as_bytes()).ok()?;
-        code.iter()
-            .all(|byte| byte.is_ascii_digit() || byte.is_ascii_uppercase())
-            .then_some(DatabaseCode(code))
-    }
-
-    pub fn as_str(&self) -> &str {
-        // ASCII alone, as `new` checked
-        std::str::from_utf8(&self.0).unwrap_or_default()
-    }
-}
-
-impl fmt::Debug for DatabaseCode {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
 
 /// One controller process. Unique per run, so a restarted controller never writes with a claim it no longer remembers.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -120,19 +61,22 @@ pub enum Reservation {
 /// How an attempt ended, as written back.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Settle {
-    /// An accepted order must carry the provider's id; a cancel may not have one left to read.
-    Accepted(Option<ProviderRef>),
+    /// The provider took it, under the id its receipt carries: the server it ordered, ends or reinstalls.
+    Accepted(ProviderRef),
     Refused,
+    /// The command never left, so nothing is kept of the attempt: its number is free to be reserved again.
+    TurnedDown,
     Unknown,
 }
 
 impl Settle {
-    /// Where the attempt stands once this is written.
-    pub(crate) fn state(&self) -> AttemptState {
+    /// Where the attempt stands once this is written; None for one that is given back.
+    pub(crate) fn state(&self) -> Option<AttemptState> {
         match self {
-            Settle::Accepted(_) => AttemptState::Accepted,
-            Settle::Refused => AttemptState::Refused,
-            Settle::Unknown => AttemptState::Unknown,
+            Settle::Accepted(_) => Some(AttemptState::Accepted),
+            Settle::Refused => Some(AttemptState::Refused),
+            Settle::TurnedDown => None,
+            Settle::Unknown => Some(AttemptState::Unknown),
         }
     }
 }
@@ -220,6 +164,10 @@ pub enum DesireWritten {
 pub trait Desires {
     /// At most `limit` of them, those after `after`, so a long list is read in pages (keyset pagination).
     fn desires(&mut self, after: Option<&AllocationId>, limit: usize) -> Result<Vec<Desired>, JournalFault>;
+    /// Writes on the wish `desired` was read from what a person is waited for with, or that none is any more; the
+    /// product tells a person of it once (`ops_desire_waits`, migration `0061`). False when that is what stands there,
+    /// or when the wish has been written anew under another generation.
+    fn waits(&mut self, desired: &Desired, reason: Option<ReviewReason>) -> Result<bool, JournalFault>;
 }
 
 /// How moving a server's authority went: the words of its door (`ops_move`, migrations `0039`, `0041`, `0048`, `0050`,
@@ -515,7 +463,7 @@ pub(crate) fn check_reservation(intent: &Intent, holder: &Holder, lease_ms: u64)
 /// What `ops_settle` refuses before it reads a row: a provider's id is 1 to 200 characters.
 pub(crate) fn check_outcome(outcome: &Settle) -> Result<(), JournalFault> {
     match outcome {
-        Settle::Accepted(Some(reference)) if !PROVIDER_REF_CHARS.contains(&reference.0.chars().count()) => {
+        Settle::Accepted(reference) if !PROVIDER_REF_CHARS.contains(&reference.0.chars().count()) => {
             Err(JournalFault::Refused("a provider's id is 1 to 200 characters"))
         }
         _ => Ok(()),

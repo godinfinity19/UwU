@@ -105,7 +105,6 @@ async function main(site, dashboard) {
     () => badMailLink(browser, dashboard),
     () => held(dashboard, '/api/hooks/runs/x'),
     () => held(dashboard, '/api/ops/agent'),
-    () => held(dashboard, '/api/ops/hosting'),
   ]
   try {
     for (const check of checks) console.log(`ok   ${await check()}`)

@@ -14,7 +14,7 @@ pub struct AllocationId(pub String);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Generation(pub u64);
 
-/// A server's state as the provider reports it, the same words as the hosting port (`lib/hosting/port.ts`).
+/// A server's state as the provider reports it, in the words the gateway answers with (`runtime/provider/src/wire.rs`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ServerStatus {
     Provisioning,
@@ -44,8 +44,10 @@ pub struct Desired {
 /// What the provider said last, read by the adapter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Observed {
-    /// The provider holds no server for this allocation, as far as a correlated lookup can tell.
+    /// No order is known to have been taken for this allocation, and the provider shows no server by its name.
     NoServer,
+    /// The provider answers that the server it took the order for is not there.
+    Gone,
     Server(ServerStatus),
     /// The provider ends the server's contract on a day it named: cancelled, it runs on until then and is gone after.
     Ending,

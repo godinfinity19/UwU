@@ -5,12 +5,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, readMigration, type TestUser } from './harness'
 import { moveServer } from './ops-move'
+import { asProvider, settleAs } from './ops-orders'
 import { reportBehind } from './ops-report'
 
 /**
- * Which host may speak as a managed server's agent (migration 0047, ADR-206): the product's server opens an admission
- * and gets a token once, to send with the order of the server; the host answers with a key it made itself, and both end
- * when the server leaves the company's hands. The callers are `lib/ops/first-boot.ts` and `lib/ops/agent-door.ts`.
+ * Which host may speak as a managed server's agent (migration 0047, ADR-206): the gateway that orders a server opens an
+ * admission and gets a token once, to send with the order; the host answers with a key it made itself, and both end
+ * when the server leaves the company's hands. The callers are `runtime/provider/src/gate/create.rs` and
+ * `lib/ops/agent-door.ts`.
  */
 
 const CHECK_VIOLATION = '23514'
@@ -50,7 +52,7 @@ async function adopted(): Promise<string> {
 
 type Opened = { verdict: string; token: string | null }
 async function open(server: string, generation = 1, minutes = 60): Promise<Opened> {
-  const res = await serve(() => db.query<Opened>(`select * from public.ops_agent_open($1, $2, $3)`, [server, generation, minutes]))
+  const res = await asProvider(db, () => db.query<Opened>(`select * from public.ops_agent_open($1, $2, $3)`, [server, generation, minutes]))
   return res.rows[0] ?? { verdict: 'no row', token: null }
 }
 async function tokenFor(server: string, generation = 1): Promise<string> {
@@ -80,11 +82,10 @@ const expire = (server: string) =>
 
 /** Rust Ops' command for the server, and what became of it at the provider. */
 async function commanded(server: string, kind: 'create' | 'cancel', outcome: 'accepted' | 'refused' | 'unknown'): Promise<void> {
-  const settled = await ops(async () => {
-    const { rows } = await db.query<{ intent_id: number | null }>(`select * from public.ops_reserve($1, 1, $2, 1, 'ops-a', 120)`, [server, kind])
-    return db.query<{ ok: boolean }>(`select public.ops_settle($1, 1, $2, $3) as ok`, [rows[0]?.intent_id, outcome, outcome === 'accepted' ? 'ref-1' : null])
-  })
-  expect(settled.rows).toEqual([{ ok: true }])
+  const { rows } = await ops(() =>
+    db.query<{ intent_id: number | null; claim_version: number | null }>(`select * from public.ops_reserve($1, 1, $2, 1, 'ops-a', 120)`, [server, kind]),
+  )
+  expect(await settleAs(db, rows[0]!, outcome)).toBe(true)
 }
 
 type Unclaimed = { server_id: string; org_id: string; generation: number }
@@ -164,7 +165,7 @@ describe('a server’s admission is opened once, for a short while', () => {
   it('takes a life of a minute to a day, and no other', async () => {
     const server = await adopted()
     for (const minutes of [0, -1, 1441, null]) {
-      const res = await serve(() => attempt(db, `select * from public.ops_agent_open($1, 1, $2)`, [server, minutes]))
+      const res = await asProvider(db, () => attempt(db, `select * from public.ops_agent_open($1, 1, $2)`, [server, minutes]))
       expect({ minutes, res }).toMatchObject({ minutes, res: { ok: false, code: INVALID_PARAMETER } })
     }
     expect((await open(server, 1, 1440)).verdict).toBe('opened')
@@ -458,9 +459,9 @@ describe('a server whose host never came in is said once', () => {
 })
 
 describe('who may open, enroll and end', () => {
-  it('lets the product’s server open, enroll and ask, Rust Ops end, and nobody else anything', async () => {
+  it('lets the program that orders open, the product’s server enroll and ask, Rust Ops end, and nobody else anything', async () => {
     const calls = [
-      [`select * from public.ops_agent_open($1, 1, 60)`, 'server'],
+      [`select * from public.ops_agent_open($1, 1, 60)`, 'provider'],
       [`select public.ops_agent_end($1)`, 'ops'],
       [`select * from public.ops_agent_enroll($1, repeat('a', 64), repeat('b', 64))`, 'server'],
       [`select * from public.ops_agent_standing($1::uuid::text)`, 'server'],
@@ -469,13 +470,14 @@ describe('who may open, enroll and end', () => {
     const server = await adopted()
     for (const [sql, who] of calls) {
       const asked = {
+        provider: await asProvider(db, () => attempt(db, sql, [server])),
         ops: await ops(() => attempt(db, sql, [server])),
         server: await serve(() => attempt(db, sql, [server])),
         person: await asUser(db, user, () => attempt(db, sql, [server])),
         visitor: await asAnon(db, () => attempt(db, sql, [server])),
       }
       const refused = Object.entries(asked).filter(([, res]) => !res.ok && res.code === PERMISSION_DENIED)
-      expect({ sql, refused: refused.map(([name]) => name) }).toEqual({ sql, refused: ['ops', 'server', 'person', 'visitor'].filter((name) => name !== who) })
+      expect({ sql, refused: refused.map(([name]) => name) }).toEqual({ sql, refused: ['provider', 'ops', 'server', 'person', 'visitor'].filter((name) => name !== who) })
     }
   })
 

@@ -4,7 +4,7 @@
 //! else the store lists, since the Postgres one is shared by every test of its run. A generation retires through the
 //! diagram (`retire`), by its owner's moves (W-256).
 
-use uwu_ops::{AllocationId, DesireWritten, Desired, DesiredState, Desires, Generation};
+use uwu_ops::{AllocationId, CommandKind, DesireWritten, Desired, DesiredState, Desires, Generation, ReviewReason};
 
 use crate::persons::Persons;
 use crate::retire::retire;
@@ -34,9 +34,12 @@ macro_rules! desires_contract {
             lists_in_the_allocations_order_after_the_one_given,
             lists_no_more_than_asked,
             writes_a_desired_state_only_under_the_generation_it_saw,
-            keeps_the_generation_a_desired_state_was_written_under,
+            keeps_the_generation_a_wish_to_run_was_written_under,
+            moves_a_wish_to_end_on_with_its_generation,
             writes_no_desired_state_for_an_allocation_not_in_the_journal,
             writes_over_an_earlier_desired_state,
+            writes_what_a_person_is_waited_for_with_once,
+            writes_no_wait_on_a_wish_it_did_not_read,
         );
     };
     (@each $bench:expr; $($rule:ident),+ $(,)?) => {
@@ -119,11 +122,18 @@ pub fn writes_a_desired_state_only_under_the_generation_it_saw<B: DesiresBench>(
     );
 }
 
-pub fn keeps_the_generation_a_desired_state_was_written_under<B: DesiresBench>(mut bench: B) {
+pub fn keeps_the_generation_a_wish_to_run_was_written_under<B: DesiresBench>(mut bench: B) {
     let allocation = wanted(&mut bench, DesiredState::Running);
     retire(bench.store(), &allocation);
     let kept = desire_of(&mut bench, &allocation).map(|d| d.generation);
     assert_eq!(kept, Some(Generation(1)));
+}
+
+pub fn moves_a_wish_to_end_on_with_its_generation<B: DesiresBench>(mut bench: B) {
+    let allocation = wanted(&mut bench, DesiredState::Ended);
+    let retired = retire(bench.store(), &allocation);
+    let kept = desire_of(&mut bench, &allocation).map(|d| (d.state, d.generation));
+    assert_eq!(kept, Some((DesiredState::Ended, retired.generation)));
 }
 
 pub fn writes_no_desired_state_for_an_allocation_not_in_the_journal<B: DesiresBench>(mut bench: B) {
@@ -140,4 +150,56 @@ pub fn writes_over_an_earlier_desired_state<B: DesiresBench>(mut bench: B) {
     bench.desire(&allocation, Generation(1), DesiredState::Ended);
     let state = desire_of(&mut bench, &allocation).map(|d| d.state);
     assert_eq!(state, Some(DesiredState::Ended));
+}
+
+/// Every reason the planner has, each a word the wish takes.
+const REASONS: [ReviewReason; 13] = [
+    ReviewReason::UnknownOutcome(CommandKind::Create),
+    ReviewReason::UnknownOutcome(CommandKind::Cancel),
+    ReviewReason::UnknownOutcome(CommandKind::Reinstall),
+    ReviewReason::AttemptsSpent(CommandKind::Create),
+    ReviewReason::AttemptsSpent(CommandKind::Cancel),
+    ReviewReason::AttemptsSpent(CommandKind::Reinstall),
+    ReviewReason::OrderNotSeen,
+    ReviewReason::EndNotSeen,
+    ReviewReason::ProviderNeedsAction,
+    ReviewReason::ProviderFailed,
+    ReviewReason::ServerStopped,
+    ReviewReason::ServerEnding,
+    ReviewReason::SeveralServers,
+];
+
+fn read_wish<B: DesiresBench>(bench: &mut B, allocation: &AllocationId) -> Desired {
+    desire_of(bench, allocation).unwrap_or_else(|| panic!("no wish for {allocation:?}"))
+}
+
+pub fn writes_what_a_person_is_waited_for_with_once<B: DesiresBench>(mut bench: B) {
+    let allocation = wanted(&mut bench, DesiredState::Running);
+    let wish = read_wish(&mut bench, &allocation);
+    assert_eq!(bench.store().waits(&wish, None), Ok(false), "nobody was waited for");
+    for reason in REASONS {
+        assert_eq!(bench.store().waits(&wish, Some(reason)), Ok(true), "{reason:?}");
+        assert_eq!(bench.store().waits(&wish, Some(reason)), Ok(false), "{reason:?}, again");
+    }
+    assert_eq!(bench.store().waits(&wish, None), Ok(true));
+    // a new wish starts with nobody waited for
+    let _ = bench.store().waits(&wish, Some(ReviewReason::OrderNotSeen));
+    bench.desire(&allocation, Generation(1), DesiredState::Running);
+    assert_eq!(bench.store().waits(&wish, None), Ok(false));
+}
+
+pub fn writes_no_wait_on_a_wish_it_did_not_read<B: DesiresBench>(mut bench: B) {
+    let allocation = wanted(&mut bench, DesiredState::Running);
+    let earlier = read_wish(&mut bench, &allocation);
+    retire(bench.store(), &allocation);
+    bench.desire(&allocation, Generation(2), DesiredState::Running);
+    let reason = Some(ReviewReason::OrderNotSeen);
+    assert_eq!(bench.store().waits(&earlier, reason), Ok(false));
+    let wish = read_wish(&mut bench, &allocation);
+    assert_eq!(bench.store().waits(&wish, reason), Ok(true));
+    let stranger = Desired {
+        allocation: bench.stranger(),
+        ..wish
+    };
+    assert_eq!(bench.store().waits(&stranger, reason), Ok(false));
 }

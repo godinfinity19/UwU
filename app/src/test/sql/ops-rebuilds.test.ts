@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { asAnon, asServiceRole, asUser, attempt, createUser, freshDatabase, readMigration, type TestUser } from './harness'
 import { moveServer } from './ops-move'
+import { asProvider } from './ops-orders'
 import { bootHost, hostSeen, reportBehind } from './ops-report'
 
 /**
@@ -69,9 +70,9 @@ async function serverAfter(moves: readonly Move[]): Promise<string> {
   return server
 }
 
-/** The token a reinstall carries, opened by the product's server. */
+/** The token a reinstall carries, opened by the program that sends it. */
 async function tokenFor(server: string, generation = REBUILT_GENERATION): Promise<string> {
-  const opened = await asServiceRole(db, () =>
+  const opened = await asProvider(db, () =>
     db.query<{ verdict: string; token: string | null }>(`select * from public.ops_agent_open($1, $2, 60)`, [server, generation]),
   )
   const { verdict, token } = opened.rows[0] ?? {}

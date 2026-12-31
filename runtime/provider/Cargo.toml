@@ -1,0 +1,29 @@
+[package]
+name = "uwu-provider"
+version = "0.1.0"
+description = "The gateway that holds the hosting provider's keys: it checks every order, end and wipe for itself (ADR-249)."
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# No crate the workspace's lock did not already hold.
+[dependencies]
+uwu-database = { path = "../database", features = ["client"] }
+uwu-listener = { path = "../listener" }
+uwu-protocol = { path = "../protocol", features = ["client"] }
+uwu-settings = { path = "../settings" }
+serde = { version = "1", default-features = false, features = ["std", "derive"] }
+serde_json = { version = "1", default-features = false, features = ["std"] }
+sha2 = { version = "0.11", default-features = false }
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
+
+# Rust Ops stands beside the gateway in its tests, never in the program: the journal's cluster, and the client that sends
+# the gateway its commands.
+[dev-dependencies]
+uwu-ops = { path = "../ops", features = ["postgres", "command"] }
+tokio = { version = "1", default-features = false, features = ["rt", "net", "time"] }
+tokio-postgres = { version = "0.7", default-features = false, features = ["runtime"] }

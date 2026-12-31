@@ -37,9 +37,10 @@ const MINUTE_MS: u64 = 60_000;
 const LEASE_MS: u64 = 120_000;
 const POLICY: Policy = Policy {
     max_attempts: 3,
+    max_orders: 2,
     first_wait_ms: MINUTE_MS,
     longest_wait_ms: 60 * MINUTE_MS,
-    order_shows_within_ms: 60 * MINUTE_MS,
+    shows_within_ms: 60 * MINUTE_MS,
 };
 const SKEWS_MS: [i64; 5] = [0, 2_000, -2_000, 900_000, -10_800_000];
 
@@ -53,7 +54,7 @@ const ARRIVES_LATE: u32 = 120;
 const ANSWER_LOST: u32 = 80;
 const SLOW: u32 = 40;
 /// In a thousand commands the door passes on: refused by the provider, and lost between the two before anything moved.
-const REFUSED: u32 = 550;
+const REFUSED: u32 = 750;
 const LOST_BEYOND: u32 = 60;
 const UNREACHABLE: u32 = 100;
 /// In a thousand reinstalls taken, one whose record shows up later.
@@ -89,7 +90,7 @@ struct Seen {
     unknown: u32,
 }
 
-/// The product's door and the provider behind it, as `ops_dispatch_once` and `lib/ops/hosting-door.ts` answer.
+/// The gateway's door and the provider behind it, as `ops_dispatch_once` and `runtime/provider/src/gate` answer.
 struct Door {
     clock: ManualClock,
     journal: Shared<MemoryJournal>,
@@ -161,7 +162,7 @@ impl Door {
         let stands = at.generation == command.generation && at.stage == Stage::RestoreApproved;
         if !stands || self.open(command) != Some((false, true)) {
             self.seen.receipts_refused += 1;
-            return Answer::Refused;
+            return Answer::TurnedDown("stale".into());
         }
         self.receipts.push(command.clone());
         if self.chance(REFUSED) {
@@ -283,7 +284,7 @@ impl Provider for Wire {
         }
         if !door.receipts.contains(reinstall) {
             door.seen.never_sent += 1;
-            return Ok(Answer::Refused);
+            return Ok(Answer::TurnedDown("never-sent".into()));
         }
         let now = door.clock.now_ms();
         if door

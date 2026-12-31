@@ -65,7 +65,7 @@ describe("the server's trouble, told to the tracker", () => {
     server.reportServerTrouble('supabase.unanswered', UNANSWERED, 'warning', { method: 'POST' }, { now: AT + 1 })
     server.reportServerTrouble('publish.refused', REFUSED, 'warning', { platform: 'instagram', kind: 'limit' }, { now: AT + 2 })
     server.reportServerTrouble('publish.refused', REFUSED, 'warning', { platform: 'youtube', kind: 'limit' }, { now: AT + 3 })
-    server.reportServerTrouble('ops.hosting', '[ops.hosting] the door stays closed', 'error', {}, { now: AT + 4 })
+    server.reportServerTrouble('ops.agent', '[ops.agent] the door stays closed', 'error', {}, { now: AT + 4 })
     expect(sdk.captureMessage).toHaveBeenCalledTimes(5)
   })
 
@@ -79,9 +79,9 @@ describe("the server's trouble, told to the tracker", () => {
   it('writes the line to the server\'s log every time, an error as an error and a warning as a warning, told or quiet', async () => {
     const server = await freshServer()
     for (let n = 0; n < 3; n += 1) server.reportServerTrouble('supabase.unanswered', UNANSWERED, 'warning', { method: 'PATCH' }, { now: AT + n })
-    server.reportServerTrouble('ops.hosting', '[ops.hosting] the door stays closed', 'error', {}, { now: AT })
+    server.reportServerTrouble('ops.agent', '[ops.agent] the door stays closed', 'error', {}, { now: AT })
     expect(vi.mocked(console.warn).mock.calls).toEqual([[UNANSWERED], [UNANSWERED], [UNANSWERED]])
-    expect(vi.mocked(console.error).mock.calls).toEqual([['[ops.hosting] the door stays closed']])
+    expect(vi.mocked(console.error).mock.calls).toEqual([['[ops.agent] the door stays closed']])
     expect(sdk.captureMessage).toHaveBeenCalledTimes(2)
   })
 
@@ -114,7 +114,7 @@ describe("the server's trouble, told to the tracker", () => {
     sdk.captureMessage.mockImplementation(() => {
       throw new Error('the tracker broke')
     })
-    expect(() => server.reportServerTrouble('ops.hosting', '[ops.hosting] the door stays closed', 'error')).not.toThrow()
-    expect(console.error).toHaveBeenCalledWith('[ops.hosting] the door stays closed')
+    expect(() => server.reportServerTrouble('ops.agent', '[ops.agent] the door stays closed', 'error')).not.toThrow()
+    expect(console.error).toHaveBeenCalledWith('[ops.agent] the door stays closed')
   })
 })

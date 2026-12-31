@@ -16,9 +16,10 @@ const START: u64 = 1_797_750_000_000;
 const SETTLE_MS: u64 = 180_000;
 const POLICY: Policy = Policy {
     max_attempts: 3,
+    max_orders: 2,
     first_wait_ms: 60_000,
     longest_wait_ms: 3_600_000,
-    order_shows_within_ms: 3_600_000,
+    shows_within_ms: 3_600_000,
 };
 
 struct Rig {
@@ -99,6 +100,7 @@ fn settled(intent: Intent) -> Step {
 }
 
 const ALWAYS: u32 = 1_000;
+const MINUTE: u64 = 60_000;
 
 #[test]
 fn orders_a_server_and_converges_once_it_runs() {
@@ -141,12 +143,17 @@ fn finds_an_order_whose_answer_was_lost_instead_of_ordering_again() {
         }
     ));
     rig.provider.set_faults(Faults::default());
+    // whoever sent it may still be sending it, this controller too
+    assert!(matches!(rig.step(&a, DesiredState::Running), Step::Occupied { .. }));
+    rig.clock.advance(a.lease_ms);
     assert_eq!(rig.step(&a, DesiredState::Running), settled(create(1)));
     assert_eq!(rig.provider.orders(&server()), 1);
 }
 
+/// Whoever sends the commands says that it never left, so there is no server of its to wait for: its attempt is given
+/// back and the next order is the same one.
 #[test]
-fn hands_a_lost_order_the_provider_never_saw_to_a_person() {
+fn a_lost_order_that_never_left_is_given_back_and_ordered_again() {
     let mut rig = Rig::new(Faults {
         lost_before: ALWAYS,
         ..Faults::default()
@@ -154,12 +161,70 @@ fn hands_a_lost_order_the_provider_never_saw_to_a_person() {
     let a = controller("ops-a");
     rig.step(&a, DesiredState::Running);
     rig.provider.set_faults(Faults::default());
-    let next = rig.step(&a, DesiredState::Running);
+    rig.clock.advance(a.lease_ms);
     assert_eq!(
-        next,
-        Step::Planned(Decision::NeedsReview(ReviewReason::UnknownOutcome(CommandKind::Create)))
+        rig.step(&a, DesiredState::Running),
+        Step::GivenBack { intent: create(1) }
     );
-    assert_eq!(rig.provider.orders(&server()), 0);
+    assert!(matches!(rig.step(&a, DesiredState::Running), Step::Sent { intent, .. } if intent == create(1)));
+    assert_eq!(rig.provider.orders(&server()), 1);
+}
+
+/// The steps of `minutes` at one a minute, once a command of `state` was sent and nobody can say what became of it.
+fn minutes_of_silence(rig: &mut Rig, state: DesiredState, minutes: u64) -> Vec<Step> {
+    let a = controller("ops-a");
+    let lost = rig.step(&a, state);
+    assert!(matches!(
+        lost,
+        Step::Sent {
+            answer: Answer::Lost,
+            ..
+        }
+    ));
+    rig.provider.set_faults(Faults::default());
+    (0..minutes)
+        .map(|_| {
+            rig.clock.advance(MINUTE);
+            rig.step(&a, state)
+        })
+        .collect()
+}
+
+/// Nobody can say what became of the command: it is asked about, never sent again, and a person looks once the provider
+/// had its time to show it.
+#[test]
+fn never_resends_a_command_nobody_can_speak_for_and_hands_it_to_a_person_in_time() {
+    for (state, kind) in [
+        (DesiredState::Running, CommandKind::Create),
+        (DesiredState::Ended, CommandKind::Cancel),
+    ] {
+        let mut rig = Rig::new(Faults::default());
+        if state == DesiredState::Ended {
+            rig.step(&controller("ops-a"), DesiredState::Running);
+            rig.clock.advance(SETTLE_MS);
+        }
+        let ordered = rig.provider.orders(&server());
+        rig.provider.set_faults(Faults {
+            lost_before: ALWAYS,
+            silent: ALWAYS,
+            ..Faults::default()
+        });
+        let steps = minutes_of_silence(&mut rig, state, 180);
+
+        let review = Step::Planned(Decision::NeedsReview(ReviewReason::UnknownOutcome(kind)));
+        let hour = usize::try_from(POLICY.shows_within_ms / MINUTE).unwrap_or(usize::MAX) - 1;
+        assert!(!steps[..hour].contains(&review), "{kind:?}: {steps:?}");
+        assert!(steps[hour..].contains(&review), "{kind:?}: {steps:?}");
+        for step in &steps {
+            assert!(
+                *step == review || matches!(step, Step::Occupied { .. } | Step::Planned(Decision::WaitUntil { .. })),
+                "{kind:?}: {step:?}"
+            );
+        }
+        assert_eq!(rig.provider.orders(&server()), ordered);
+        let asked = steps.iter().filter(|s| !matches!(s, Step::Occupied { .. })).count();
+        assert!(asked < 20, "{kind:?} was asked about {asked} times in three hours");
+    }
 }
 
 #[test]
@@ -224,7 +289,7 @@ fn waits_out_a_refusal_on_the_journals_time_though_this_clock_runs_ahead() {
     assert_eq!(
         next,
         Step::Planned(Decision::WaitUntil {
-            at: At::from_ms(ahead + POLICY.first_wait_ms)
+            at: At::from_ms(ahead + POLICY.shows_within_ms)
         })
     );
 }
@@ -261,7 +326,7 @@ fn tries_a_refused_order_again_as_a_new_attempt_after_the_wait() {
         rig.step(&a, DesiredState::Running),
         Step::Planned(Decision::WaitUntil { .. })
     ));
-    rig.clock.advance(POLICY.first_wait_ms);
+    rig.clock.advance(POLICY.shows_within_ms);
     let again = rig.step(&a, DesiredState::Running);
     assert!(matches!(again, Step::Sent { intent, .. } if intent == create(2)));
 }
@@ -322,13 +387,14 @@ fn settles_a_cancel_whose_answer_was_lost_once_the_provider_names_the_day_it_end
         ..Faults::default()
     });
     assert!(matches!(sent, Step::Sent { answer: Answer::Lost, ref intent, .. } if *intent == cancel(1)));
+    rig.clock.advance(a.lease_ms);
     assert_eq!(rig.step(&a, DesiredState::Ended), settled(cancel(1)));
     assert_eq!(rig.step(&a, DesiredState::Ended), Step::Planned(Decision::Converged));
     assert_eq!(rig.provider.orders(&server()), 1);
 }
 
 #[test]
-fn hands_a_lost_cancel_the_provider_never_took_to_a_person() {
+fn a_lost_cancel_that_never_left_is_given_back_and_sent_again() {
     let (mut rig, a, sent) = running_then_ending(Faults {
         lost_before: ALWAYS,
         ..Faults::default()
@@ -340,10 +406,9 @@ fn hands_a_lost_cancel_the_provider_never_took_to_a_person() {
             ..
         }
     ));
-    assert_eq!(
-        rig.step(&a, DesiredState::Ended),
-        Step::Planned(Decision::NeedsReview(ReviewReason::UnknownOutcome(CommandKind::Cancel)))
-    );
+    rig.clock.advance(a.lease_ms);
+    assert_eq!(rig.step(&a, DesiredState::Ended), Step::GivenBack { intent: cancel(1) });
+    assert!(matches!(rig.step(&a, DesiredState::Ended), Step::Sent { intent, .. } if intent == cancel(1)));
 }
 
 #[test]
@@ -356,7 +421,7 @@ fn the_dry_run_s_provider_runs_a_cancelled_server_on_and_names_its_end_until_it_
     };
     assert_eq!(rig.provider.lookup(&server()), Ok(ending));
     rig.clock.advance(SETTLE_MS);
-    assert_eq!(rig.provider.lookup(&server()), Ok(Lookup::Nothing));
+    assert_eq!(rig.provider.lookup(&server()), Ok(Lookup::Gone));
 }
 
 #[test]
@@ -374,7 +439,7 @@ fn the_dry_run_s_provider_runs_a_cancelled_server_on_for_as_long_as_it_is_told()
     ));
     assert_eq!((provider.live(&server()), provider.unending(&server())), (1, 0));
     clock.advance(1);
-    assert_eq!(provider.lookup(&server()), Ok(Lookup::Nothing));
+    assert_eq!(provider.lookup(&server()), Ok(Lookup::Gone));
     assert_eq!(provider.live(&server()), 0);
 }
 
@@ -546,10 +611,11 @@ fn hands_on_why_its_journal_did_not_answer_from_every_call_it_makes() {
         rig.step_failing(&a, Call::Settle, fault),
         Step::Sent { written: Written::JournalDown(written), .. } if written == fault
     ));
-    // the outcome of an order whose answer was lost, found at the provider by the controller that holds it
+    // the outcome of an order whose answer was lost, asked about once its lease ended
     let mut rig = Rig::new(lost_after);
     rig.step(&a, DesiredState::Running);
     rig.provider.set_faults(Faults::default());
+    rig.clock.advance(a.lease_ms);
     assert_eq!(rig.step_failing(&a, Call::Settle, refused), Step::JournalDown(refused));
     // the claim on an order whose holder's lease ended
     let mut rig = Rig::new(lost_after);
@@ -558,7 +624,7 @@ fn hands_on_why_its_journal_did_not_answer_from_every_call_it_makes() {
     rig.clock.advance(a.lease_ms);
     let fault = JournalFault::Unavailable(Unanswered::CallLimit);
     assert_eq!(rig.step_failing(&b, Call::Reclaim, fault), Step::JournalDown(fault));
-    // what is known of an order the provider never showed, whose holder wrote nothing before its lease ended: nothing
+    // the outcome of an order that never left, whose holder wrote nothing before its lease ended
     let mut rig = Rig::new(Faults {
         lost_before: ALWAYS,
         ..Faults::default()

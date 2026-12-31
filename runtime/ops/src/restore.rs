@@ -4,10 +4,10 @@
 //! lost, or, once the provider took it, moves the server on, and then checks the host it installed (`check`, ADR-220).
 //!
 //! The reinstall is the one command that wipes a server and cannot be taken back, so it is never sent on a guess. The
-//! journal reserves it only at the approval and once in a generation, and an answer lost is settled by the host it
-//! installed, whose token no other host was given, or by the provider's own record of that reinstall. One that neither
-//! speaks for stays unknown: it is asked about again and never resent, until a person who looked says what became of it
-//! (`ops_reinstall_found`, migration `0051`).
+//! journal reserves it only at the approval and once in a generation, and an answer lost is asked for of whoever sends
+//! the commands, who reads it from the host the reinstall installed, whose token no other host was given, or from the
+//! provider's own record of it. One that neither speaks for stays unknown: it is asked about again and never resent,
+//! until a person who looked says what became of it (`ops_reinstall_found`, migration `0051`).
 
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
@@ -16,16 +16,13 @@ use crate::authority::{Event, Stage};
 use crate::check::check;
 use crate::clock::{At, OnController};
 use crate::handover::{stages_waiting, Waiting};
-use crate::journal::{
-    Authorities, AuthorityMoved, Handover, Handovers, HostSeen, Journal, OpenIntent, Rebuild, Rebuilds, Settle,
-    LEASE_MS,
-};
-use crate::plan::{backoff, next_attempt, Decision, ReviewReason};
-use crate::provider::{Answer, Provider};
-use crate::reconcile::{left_to_its_own, send, Controller, Step};
+use crate::journal::{Authorities, AuthorityMoved, Handover, Handovers, Journal, Rebuilds};
+use crate::plan::{backoff, next_attempt, Decision, Policy, ReviewReason};
+use crate::provider::Provider;
+use crate::reconcile::{left_to_its_own, send, settle_open, Controller, Step};
 use crate::rounds::{Round, Rounds, Turn};
 use crate::runner::BadPace;
-use crate::state::{AllocationId, CommandKind, Outcome};
+use crate::state::{AllocationId, CommandKind};
 
 /// What one step of a server's return did.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,9 +48,15 @@ impl RestoreStep {
         }
     }
 
-    /// When the server's next step can say anything new, for a step that left it waiting.
-    fn waits_until(&self, me: &Controller, now: At<OnController>) -> Option<At<OnController>> {
+    fn gave_back(&self) -> bool {
+        matches!(self, RestoreStep::Reinstall(step) if step.gave_back())
+    }
+
+    /// When the server's next step can say anything new, for a step that left it waiting: `given_back` attempts in a
+    /// row were given back, this step's too.
+    fn waits_until(&self, me: &Controller, now: At<OnController>, given_back: u32) -> Option<At<OnController>> {
         match self {
+            _ if self.gave_back() => Some(now.after(backoff(given_back, &me.policy))),
             RestoreStep::Reinstall(Step::Occupied { until } | Step::Planned(Decision::WaitUntil { at: until })) => {
                 Some(*until)
             }
@@ -93,7 +96,7 @@ where
     };
     if let Some(open) = &snapshot.open {
         return RestoreStep::Reinstall(match open.intent.kind {
-            CommandKind::Reinstall => settle_open(open, store, provider, me, now),
+            CommandKind::Reinstall => settle_open(open, &snapshot.last, store, provider, me, now),
             CommandKind::Create | CommandKind::Cancel => left_to_its_own(open, me, now),
         });
     }
@@ -117,68 +120,6 @@ pub(crate) fn ask<S: Authorities>(listed: &Handover, store: &mut S, event: Event
     }
 }
 
-/// The server's reinstall is in flight, or its answer was lost. The journal lets nobody take it over while its lease
-/// runs, since whoever sent it may still be sending it; once it ended, this controller takes it over, which records it
-/// as unknown, and learns what became of it.
-fn settle_open<S, P>(
-    open: &OpenIntent<OnController>,
-    store: &mut S,
-    provider: &mut P,
-    me: &Controller,
-    now: At<OnController>,
-) -> Step
-where
-    S: Journal + Rebuilds,
-    P: Provider,
-{
-    // each time it was taken over and stayed unknown makes the next question later, however often a controller restarts
-    let taken_over = u32::try_from(open.claim).unwrap_or(u32::MAX);
-    let lease_ms = backoff(taken_over, &me.policy).max(me.lease_ms).min(*LEASE_MS.end());
-    let ticket = match store.reclaim(open.id, &me.holder, lease_ms) {
-        Ok(Some(ticket)) => ticket,
-        Ok(None) => {
-            return Step::Occupied {
-                until: open.leased_until,
-            }
-        }
-        Err(fault) => return Step::JournalDown(fault),
-    };
-    let settle = match store.rebuild(&open.intent.allocation) {
-        // the host stands above the provider's record, which may name the reinstall late: a second one would wipe it
-        Ok(Some(Rebuild {
-            host: HostSeen::Heard, ..
-        })) => Settle::Accepted(None),
-        Ok(_) => match provider.outcome(&open.intent) {
-            Ok(Answer::Accepted(reference)) => Settle::Accepted(Some(reference)),
-            Ok(Answer::Refused) => Settle::Refused,
-            Ok(Answer::Lost) => {
-                return Step::Planned(Decision::NeedsReview(ReviewReason::UnknownOutcome(open.intent.kind)));
-            }
-            Err(_) => {
-                return Step::ProviderDown {
-                    retry_at: now.after(lease_ms),
-                }
-            }
-        },
-        Err(fault) => return Step::JournalDown(fault),
-    };
-    let outcome = if settle == Settle::Refused {
-        Outcome::Refused
-    } else {
-        Outcome::Accepted
-    };
-    match store.settle(ticket, settle) {
-        Ok(true) => Step::Settled {
-            intent: open.intent.clone(),
-            outcome,
-        },
-        Ok(false) => Step::Occupied {
-            until: open.leased_until,
-        },
-        Err(fault) => Step::JournalDown(fault),
-    }
-}
-
 /// One step the lane took, for the log: the server as its round read it, when the step began and what it did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Returning {
@@ -197,8 +138,25 @@ pub type RestoreTick = Round<Returning>;
 pub struct Restorer {
     me: Controller,
     rounds: Rounds,
-    /// Until when each server that only waits is passed over, while it stands at the revision it was stepped at.
-    waiting: BTreeMap<AllocationId, (u64, At<OnController>)>,
+    waiting: BTreeMap<AllocationId, Wait>,
+}
+
+/// How long a server that only waits is passed over, while it stands at the revision it was stepped at.
+#[derive(Clone, Copy, Debug)]
+struct Wait {
+    revision: u64,
+    until: At<OnController>,
+    /// Attempts given back in a row at that revision: the next one's wait is longer.
+    given_back: u32,
+}
+
+impl Wait {
+    /// Whether nothing is left to remember of it: after an attempt given back it is kept for one longest wait more, so
+    /// that the next one's wait goes on from it.
+    fn is_past(&self, now: At<OnController>, policy: &Policy) -> bool {
+        let kept_ms = if self.given_back > 0 { policy.longest_wait_ms } else { 0 };
+        self.until.after(kept_ms) <= now
+    }
 }
 
 impl Restorer {
@@ -230,19 +188,33 @@ impl Restorer {
     {
         let started = clock();
         let (me, waiting) = (&self.me, &mut self.waiting);
-        waiting.retain(|_, (_, until)| *until > started);
+        waiting.retain(|_, wait| !wait.is_past(started, &me.policy));
         let turn = |store: &mut S, handover: Handover| {
             let revision = handover.authority.revision;
-            if waiting.get(&handover.allocation).is_some_and(|(at, _)| *at == revision) {
+            let before = waiting
+                .get(&handover.allocation)
+                .filter(|wait| wait.revision == revision);
+            if before.is_some_and(|wait| wait.until > started) {
                 return Turn::Passed;
             }
+            let given_back = before.map_or(0, |wait| wait.given_back);
             let at = clock();
             let step = restore(&handover, store, provider, me, at);
             if step == RestoreStep::HostUnseen {
                 return Turn::Passed;
             }
-            if let Some(until) = step.waits_until(me, at) {
-                waiting.insert(handover.allocation.clone(), (revision, until));
+            let given_back = if step.gave_back() {
+                given_back.saturating_add(1)
+            } else {
+                0
+            };
+            if let Some(until) = step.waits_until(me, at, given_back) {
+                let wait = Wait {
+                    revision,
+                    until,
+                    given_back,
+                };
+                waiting.insert(handover.allocation.clone(), wait);
             }
             let faulted = step.is_fault();
             let returning = Returning { handover, at, step };

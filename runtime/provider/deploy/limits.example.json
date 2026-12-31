@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "provider": "contabo",
+  "environment": "prod",
+  "products": { "V153": 550 },
+  "regions": ["EU"],
+  "servers": 1,
+  "monthlyCents": 2000,
+  "ordersADay": 2,
+  "endsADay": 2,
+  "wipesADay": 0,
+  "neverTouch": ["100000001"],
+  "agent": {
+    "door": "https://dashboard.example.com",
+    "program": "e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3",
+    "signer": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+  }
+}

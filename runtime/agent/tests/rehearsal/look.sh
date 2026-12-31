@@ -145,11 +145,19 @@ ends() {
 
 is_no_longer_waited_for() { ! findmnt --noheadings --output OPTIONS / | tr ',' '\n' | grep --line-regexp sync; }
 
+# A provider gave an account a password (`run.sh`): it was there to be locked, and nothing listens where SSH would.
+lets_nobody_in() {
+  grep --extended-regexp '^[^:]*:[^!*]' /etc/shadow | cut --delimiter=: --fields=1 | sed 's/$/ has a password/' | grep . && return 1
+  grep --quiet '^admin:!\$' /etc/shadow || { echo 'admin was given none'; return 1; }
+  ! (exec 3<> /dev/tcp/127.0.0.1/22) 2>/dev/null || { echo 'SSH answers'; return 1; }
+}
+
 part_first_boot() {
   shows 'the first boot comes to its end' ends
   shows 'the disk is no longer waited for' is_no_longer_waited_for
   shows 'Docker answers, and Compose is there' docker compose ls
   shows 'an image is on the disk before Docker says it is there' is_told_to_sync
+  shows 'nobody signs in, whatever the provider gave out' lets_nobody_in
   shows 'the agent runs' systemctl is-active uwu-agent.service
   shows 'the door let it in, and it asked for its newest release' heard '"ask": "newest"' "$(asks_within)"
   shows 'its user is granted the twelve requests of its rule' is_granted_its_twelve
@@ -411,6 +419,7 @@ is_kept_from_its_port() {
 
 part_still_runs() {
   shows 'nothing of the first boot is done again' is_not_done_again
+  shows 'nobody signs in' lets_nobody_in
   shows 'what was installed runs again' answers engine
   shows 'and the media service beside it' answers media
   shows 'the engine seals with the same key' seals_with_the_key_it_was_given

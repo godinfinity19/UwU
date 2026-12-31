@@ -16,10 +16,10 @@ import { checkSigned, openPublicKey } from './signature';
 /**
  * ── The door a managed server's agent asks at (ADR-206) ─────────────────────
  *
- * A host is let in by the token its server was ordered with (`first-boot.ts`) and known afterwards by the key it made
- * itself. An ask is signed by the very key it names, within the minute, before the database is asked anything; the
- * database alone decides, and the agent hears one of four words. A database that cannot be read is a 503, since a
- * host refused stops asking. A release passes through as it was kept, once its customer's work leaves room for it
+ * A host is let in by the token its server was ordered with (`runtime/provider`) and known afterwards by the key it
+ * made itself. An ask is signed by the very key it names, within the minute, before the database is asked anything; the
+ * database alone decides, and the agent hears one of four words. A database that cannot be read is a 503, since a host
+ * refused stops asking. A release passes through as it was kept, once its customer's work leaves room for it
  * (`release-moment.ts`): the door holds no key to sign one with, and the host checks it against the key it was prepared
  * with (`0053_ops_releases.sql`).
  */

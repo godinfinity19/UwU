@@ -26,6 +26,8 @@ RestartPreventExitStatus=64 70 78 243
 
 # a user of its own, made at each start: no capability, no new privilege, nothing on disk it may write
 DynamicUser=yes
+# the one way to the journal's socket on this host: a group the data services' install.sh makes
+SupplementaryGroups=uwu-data-socket
 CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=yes

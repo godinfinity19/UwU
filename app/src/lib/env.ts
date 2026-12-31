@@ -1,6 +1,5 @@
 import { z } from 'zod'
 
-import { CONTABO_SECRET_NAMES, type ContaboSecretName } from '@/lib/contabo/secrets'
 import type { DatabaseHome } from '@/lib/database/door'
 import { readPhase, type DatabasePhase } from '@/lib/database/phase'
 import { EDITOR_KEY_NAME } from '@/lib/editor/names'
@@ -255,42 +254,7 @@ export function isDesignPreviewEnabled(): boolean {
   return process.env.UWU_DESIGN_PREVIEW === '1'
 }
 
-/* ── the hosting provider (ADR-081) ───────────────────────────────────────── */
-
-export type ContaboSettings =
-  | { ok: true; credentials: { clientId: string; clientSecret: string; apiUser: string; apiPassword: string } }
-  | { ok: false; missing: readonly string[] }
-
-/**
- * Contabo's API credentials (`lib/contabo/secrets.ts` names them), all four or
- * none. A partial set names what is missing rather than failing later at
- * Contabo with an answer that says less. Server-only; nothing reads these but
- * the hosting adapter's caller.
- */
-export function contaboSettings(): ContaboSettings {
-  const read = (name: ContaboSecretName): string => process.env[name]?.trim() ?? ''
-  const missing = CONTABO_SECRET_NAMES.filter((name) => !read(name))
-  if (missing.length > 0) return { ok: false, missing }
-  return {
-    ok: true,
-    credentials: {
-      clientId: read('CONTABO_CLIENT_ID'),
-      clientSecret: read('CONTABO_CLIENT_SECRET'),
-      apiUser: read('CONTABO_API_USER'),
-      apiPassword: read('CONTABO_API_PASSWORD'),
-    },
-  }
-}
-
-/* ── Rust Ops' hosting command (ADR-190) ──────────────────────────────────── */
-
-/**
- * Rust Ops' public key for the hosting door, `OPS_COMMAND_KEY`: Ed25519's 32 bytes in base64url, a Worker secret the
- * owner sets. Null while it is unset or empty, which keeps the door closed; `lib/ops/signature.ts` reads the text.
- */
-export function opsCommandKey(): string | null {
-  return process.env.OPS_COMMAND_KEY?.trim() || null
-}
+/* ── Rust Ops (ADR-190) ─────────────────────────────────────────────────────── */
 
 /**
  * Whether the doors that start work on a managed server take its lease first (ADR-199), `OPS_START_FENCE`: off unless
@@ -303,8 +267,7 @@ export function isStartFenceOn(): boolean {
 
 /**
  * Whether the door a managed server's agent asks at is open (ADR-206), `OPS_AGENT_DOOR`: a 404 unless it is `1`, since
- * the hosts it knows live in migration 0047. An order of a server reads this switch too: a host is prepared to ask only
- * while somebody would answer it.
+ * the hosts it knows live in migration 0047.
  */
 export function isAgentDoorOpen(): boolean {
   return process.env.OPS_AGENT_DOOR === '1'
@@ -316,43 +279,6 @@ export function isAgentDoorOpen(): boolean {
  */
 export function isVaultDoorOpen(): boolean {
   return process.env.VAULT_CALL_DOOR === '1'
-}
-
-/**
- * The release signer's public key, `OPS_RELEASE_KEY`: Ed25519's 32 bytes in base64url, as `uwu-ops public-key` prints
- * it. A server's first boot carries it to its host, which applies no release signed by another; the signing half never
- * comes near the Worker. Null while it is unset or empty: a host prepared then applies no release until it is prepared
- * again. `lib/ops/first-boot.ts` reads the text.
- */
-export function opsReleaseKey(): string | null {
-  return process.env.OPS_RELEASE_KEY?.trim() || null
-}
-
-/**
- * Who may read the company's private images, `OPS_REGISTRY_READER` (ISSUES `W-221`): a registry, a user of it and a
- * token that can read and nothing else, one space between them; a Worker secret the owner sets. A server's first boot
- * carries it to its host, for Root alone. Null while it is unset or empty: a host prepared then brings public images
- * only, until it is prepared again. `lib/ops/first-boot.ts` reads the text.
- */
-export function opsRegistryReader(): string | null {
-  return process.env.OPS_REGISTRY_READER?.trim() || null
-}
-
-/**
- * Whether the hosting door sends a reinstall (ADR-209), `OPS_REINSTALL`: it wipes a customer's server for good, so none
- * is sent unless it is `1`. What became of one already sent may be asked either way.
- */
-export function isReinstallOn(): boolean {
-  return process.env.OPS_REINSTALL === '1'
-}
-
-/**
- * The agent's program this build carries, named by its SHA-256 (ADR-208), or null in a build made without one. Nobody
- * sets it: `next.config.mjs` writes `AGENT_PROGRAM` into the build from what `npm run agent:build` left in `public/`.
- */
-export function agentProgram(): string | null {
-  const digest = process.env.AGENT_PROGRAM ?? ''
-  return /^[0-9a-f]{64}$/.test(digest) ? digest : null
 }
 
 /**

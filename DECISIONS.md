@@ -6226,7 +6226,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 
 ## ADR-247: a clip's captions are put right in their letters alone, by the model that hears the clip, and code holds it to that
 
-- Date: 2026-12-30. Status: accepted; not live until the release that carries it.
+- Date: 2026-12-30. Status: accepted; live since 2026-12-31 (`f7c253dc`, media 0.22.0).
 - Context: what is burned into a clip is what the recogniser heard (`W-373`). Measured first. On 150 open Egyptian
   sentences read aloud (FLEURS `ar_eg`, 2,821 words) the live recogniser's own model wrote 89.3% of the words right and 7.1%
   as the right word in the wrong letters; 1.7% were dropped and the rest is small. In the three clips of a real run, 481 words,
@@ -6257,7 +6257,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 
 ## ADR-248: a person can cancel a run, it stops at the nearest place its work can stop, and nothing it made is kept
 
-- Date: 2026-12-30. Status: accepted; not live until the release that carries it.
+- Date: 2026-12-30. Status: accepted; live since 2026-12-31 (`f7c253dc`, media 0.22.0).
 - Context: a video started by mistake ran to its end on the customer's server, and nothing on the page could stop it
   (`PRD-71`).
 - Decision:
@@ -6276,6 +6276,76 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - **Keeping the clips already finished:** the person said they did not want the run, and half of one is not a result.
 - Consequences: a cancelled execution stays red in n8n's own list. A cancelled run counts in no figure of failures. A run that
   finished cannot be cancelled; its clips are simply not published.
+
+## ADR-249: one program of ours holds the hosting provider's keys, and decides every order, end and wipe for itself
+
+- Date: 2026-12-30. Status: accepted. The owner chose both halves the same day: a gateway of its own, apart from the site
+  and from Rust Ops, and a ceiling that starts small and grows with us. Built and tested on this machine; not installed, no
+  key exists, and nothing was ordered. It replaces ADR-081's port and adapter in the site, ADR-087's provider check on
+  `/platform`, and the place of ADR-190's door. ADR-190's signed wire and its one set of fixtures stay as they were.
+- Context: the first server a customer uses is ordered through the provider's interface, by the company's own account. An
+  order costs money every month until somebody ends it, and a wipe cannot be undone. The site answers strangers, and Rust
+  Ops follows what a database tells it, so neither is the place for a key that spends. The rule we want is that no single
+  part of ours, the site, Rust Ops or the database, is enough to buy, end or wipe a server.
+- Decision:
+  1. **The keys live in one small program, `uwu-provider` (`runtime/provider`), on our own server.** It has a user of its
+     own, its keys are encrypted for that machine, and it answers on 127.0.0.1 alone. It takes one signed command at a time
+     from Rust Ops, under ADR-190's wire, and reaches the provider only through a second program (`uwu-provider-exit`) that
+     holds no key and opens two names. The site and Rust Ops have no provider key and no setting for one.
+  2. **Three users at the provider, each for its own work:** one reads, one orders and ends, one wipes. The gateway uses each
+     for that alone, and refuses a wiper's key while wipes are shut. The account's owner is never one of them.
+  3. **The product says what it wants, with its terms; a command alone buys nothing.** A wish (`ops_desires`) carries the
+     provider, product, region, the most a month may cost and the payment it stands on. A command goes out only for a wish
+     that stands, on those terms, and a server that is wanted is not ended.
+  4. **The limits are counted twice, from two different books.** The database counts servers, money and orders a day under one
+     lock (`ops_dispatch_once`, `ops_limits`, migration `0061`). The gateway counts them again from its own record against a
+     file only Root can write (`/etc/uwu-provider/limits.json`). A number nobody set refuses. Raising a limit takes both.
+     A server leaves the count when the day it ends has passed, and never because the provider's list lacks it.
+  5. **The gateway keeps a record of its own,** each line holding the one before it, written before anything is sent. Once a
+     day it lays the provider's list beside it, both ways, and tells a person whatever the two do not both say. How far the
+     record was told by mail is a mark only Root writes, and the gateway starts on no record that lacks a line it names. While
+     its record is missing, changed or shorter than that, or a server is not as it was ordered or is not shown though nobody
+     ended it, it orders nothing.
+  6. **A person hears of every order, end and wipe by mail,** sent from the server itself, by a path the site has no part in.
+     The site tells one of a wish that waits for somebody or was not met in its hour (`ops_desires_undone`).
+  7. **An outcome is what the receipt says.** The gateway writes the provider's answer on the receipt, and the journal settles
+     an intent only as it stands there. An order whose answer was lost is asked about, never sent again. A command turned down
+     before it left has no receipt and gives its attempt back: a full limit makes a wish wait, it does not use up its tries,
+     and what is refused to one organization takes nothing from another's day.
+  8. **A server is ended or wiped by its number, and only while it carries our name for that allocation**
+     (`uwu-prod-<allocation>`). Servers that were ours before are listed as never to be touched.
+  9. **What a new host is told at its first boot is the gateway's own setting:** the agent's door, the digest of the program it
+     runs, whose releases it believes. The site goes on serving that program's bytes. The host is told as well that nobody
+     signs in to it: SSH is masked before it can listen, and every password is locked before the host is ready, whatever the
+     provider gave out. The agent asks outward, and a person who has to go in comes by the provider's rescue system.
+  10. **Wipes are shut in both books.** Opening them is a change of its own, which brings an approval the site cannot give by
+      itself.
+- Rejected:
+  - **The keys as settings of the site, behind its adapter:** the program that answers the internet would hold the key that
+    spends, and the adapter would have two writers.
+  - **The keys in Rust Ops:** what decides that a server is wanted would also be what pays for it.
+  - **A key service or a hardware module now:** the key would still be used by a program that decides; the deciding is what is
+    built here. It can come later behind the same credential.
+  - **The gateway's answers signed:** a false answer on the loopback settles nothing, since the journal reads the receipt, and
+    it leads at most to another command, which passes the same gate.
+  - **A door that takes in a server bought by hand:** the first one is ordered through this path, so nothing needs it. Until
+    then a server of ours is on the list that is never touched.
+- Consequences:
+  - The site loses `POST /api/ops/hosting`, the provider's card on `/platform` and eight settings; `OPS_COMMAND_KEY`,
+    `OPS_RELEASE_KEY`, `OPS_REINSTALL` and `OPS_REGISTRY_READER` are read by nothing of it.
+  - The order of going live: `0061` before the release that carries this; then the gateway (`runtime/provider/deploy/README.md`);
+    then the new `uwu-ops`, whose door is the gateway's address. Between them nothing can be ordered, which is the safe state.
+  - The workspace has four crates more: the connection to the database, the HTTP listener, what the service manager hands a
+    program, and the gateway; the half of the wire that verifies a signature joined `uwu-protocol`. Rust Ops, the Vault and the
+    gateway stand on the same ones.
+  - A server that is there already is not ordered again: the database refuses a create while its record has an address. It
+    was the site's rule before, and there is no door that takes in a server bought some other way.
+  - The limits count what a month costs, not the setup fee the provider asks once for some plans on a contract of one month,
+    Core VPS 4 among them. The sum is worked out when a limit is written (the runbook, "The settings"); a fee in the file would
+    be a second price to keep true, for a number that is paid once and bounded by the servers a day.
+  - Unproven until the first supervised order and its end: every request to the provider is built from its published reference
+    (`W-31`). The day's number of ends and a mail for each bound a wrong command to end a server, and the provider ends a
+    contract only when its paid period does.
 
 ## ADR-250: the dashboard's session belongs to the dashboard's host alone
 

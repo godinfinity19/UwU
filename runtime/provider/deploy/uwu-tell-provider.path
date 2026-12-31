@@ -1,0 +1,8 @@
+[Unit]
+Description=A line in the provider gateway's record
+
+[Path]
+PathModified=/var/lib/uwu-provider/record
+
+[Install]
+WantedBy=paths.target

@@ -2,15 +2,12 @@
 
 import { z } from 'zod'
 
-import { contaboHosting } from '@/lib/contabo/adapter'
 import { rotateEncryptedColumns, type RotationReport } from '@/lib/crypto/rotate'
-import { contaboSettings } from '@/lib/env'
-import type { HostingError } from '@/lib/hosting/port'
 import { reportServerTrouble } from '@/lib/observability/server'
 import { endReview, STARTS_MAX } from '@/lib/ops/review'
 import { tellStop, type StopWord } from '@/lib/ops/stops'
 import { eraseAccount, planErasure, type Erasure } from '@/lib/org/erasure'
-import { say, sayCount, type PlatformCopy } from '@/lib/platform/copy'
+import { say, type PlatformCopy } from '@/lib/platform/copy'
 import { isolate } from '@/lib/text'
 
 import { planView, type ErasurePlanView } from './erasure-plan'
@@ -77,40 +74,6 @@ function leftOver(copy: PlatformCopy, report: RotationReport): PlatformAnswer {
     said.push(say(copy.rotate.moved, { moved: report.unsettled }))
   }
   return { ok: false, text: said.join(' ') }
-}
-
-/**
- * Check that the server provider accepts the platform's credentials: sign in
- * and count the account's servers. Orders nothing (ADR-081).
- */
-export async function checkHostingProviderAction(_prev: PlatformState, _formData: FormData): Promise<PlatformAnswer> {
-  const { copy, locale, refusal } = await gate()
-  if (refusal) return refusal
-
-  const settings = contaboSettings()
-  if (!settings.ok) return { ok: false, text: say(copy.hosting.missing, { names: isolate(settings.missing.join(' · ')) }) }
-  const probe = await contaboHosting(settings.credentials).probe()
-  return probe.ok ? { ok: true, text: sayCount(locale, copy.hosting.ok, probe.value.servers) } : hostingAnswer(copy, probe.error)
-}
-
-/**
- * What the provider's refusal means for the administrator. Its own line is
- * English inside a sentence that may be Arabic, so it is isolated
- * (`isolate()`), as the engines' are (`lib/engines/errors.ts`).
- */
-function hostingAnswer(copy: PlatformCopy, error: HostingError): PlatformAnswer {
-  switch (error.kind) {
-    case 'unauthorized':
-      return { ok: false, text: copy.hosting.unauthorized }
-    case 'unreachable':
-      return { ok: false, text: say(copy.hosting.unreachable, { detail: isolate(error.detail) }) }
-    case 'rejected':
-      return { ok: false, text: say(copy.hosting.other, { detail: isolate(error.detail || `HTTP ${error.status}`) }) }
-    case 'forbidden':
-    case 'malformed':
-    case 'unknown':
-      return { ok: false, text: say(copy.hosting.other, { detail: isolate(error.detail) }) }
-  }
 }
 
 /**

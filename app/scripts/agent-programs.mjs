@@ -11,7 +11,9 @@ import { join } from 'node:path'
 const LIST = 'programs.json'
 const KEPT = 3
 const DIGEST = /^[0-9a-f]{64}$/
-/** The C library of Ubuntu 24.04, which every server of ours runs (`SYSTEM_IMAGE`; its cloud image's manifest, 2026-12-24). */
+/** The system every server of ours runs, as GitHub names a machine of it; what orders servers names it the same way. */
+export const HOST_SYSTEM = 'ubuntu-24.04'
+/** The C library of `HOST_SYSTEM` (its cloud image's manifest, 2026-12-24). */
 const HOST_GLIBC = { major: 2, minor: 39 }
 const ANSWER_MS = 60_000
 

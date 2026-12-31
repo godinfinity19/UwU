@@ -18,9 +18,10 @@ const MINUTE: u64 = 60_000;
 const ALWAYS: u32 = 1_000;
 const POLICY: Policy = Policy {
     max_attempts: 2,
+    max_orders: 2,
     first_wait_ms: MINUTE,
     longest_wait_ms: 60 * MINUTE,
-    order_shows_within_ms: 60 * MINUTE,
+    shows_within_ms: 60 * MINUTE,
 };
 const PAGE: usize = 100;
 const STEPS: usize = 5;
@@ -279,6 +280,31 @@ fn says_that_a_person_is_needed_once_an_hour_and_not_once_a_minute() {
     world.provider.set_faults(Faults::default());
     world.rounds(1);
     assert_eq!(world.provider.reinstalls(&server), [Generation(4)]);
+}
+
+/// The gateway turns every wipe down until wipes are opened there: the approved return stands meanwhile, asked for ever
+/// more rarely, and its first reinstall is the one that is made.
+#[test]
+fn asks_for_a_reinstall_turned_down_before_it_left_until_it_is_taken() {
+    let mut world = World::new();
+    let server = world.returning("back", 1).remove(0);
+    world.provider.set_faults(Faults {
+        turned_down: ALWAYS,
+        ..Faults::default()
+    });
+
+    let asked: Vec<usize> = world
+        .rounds(250)
+        .iter()
+        .enumerate()
+        .filter(|(_, round)| !round.steps.is_empty())
+        .map(|(minute, _)| minute)
+        .collect();
+    assert_eq!(asked, [0, 1, 3, 7, 15, 31, 63, 123, 183, 243]);
+
+    world.provider.set_faults(Faults::default());
+    world.rounds(60);
+    assert_eq!(world.provider.reinstalls(&server), [Generation(3)]);
 }
 
 #[test]

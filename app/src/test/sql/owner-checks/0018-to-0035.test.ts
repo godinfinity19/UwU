@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { freshDatabase, readMigration } from '../harness'
-import { type Verdict, verdictAfter } from './verdict'
+import { BEFORE_THE_SENDER, type Verdict, verdictAfter } from './verdict'
 
 describe('the owner’s check after the migrations', () => {
   it('reads true in every column once 0016, 0017 and 0018 have run', async () => {
@@ -294,7 +294,7 @@ describe('the owner’s check after 0034, the record of grant events (ADR-189)',
 
 describe('the owner’s check after 0035, the hosting door’s receipts (ADR-190)', () => {
   const check = (): string => readFileSync(fileURLToPath(new URL('../../../../../supabase/checks/after-0035.sql', import.meta.url)), 'utf8')
-  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through?: string): Promise<Verdict> => {
+  const verdictOf = async (prepare: (db: Awaited<ReturnType<typeof freshDatabase>>) => Promise<unknown>, through = BEFORE_THE_SENDER): Promise<Verdict> => {
     const db = await freshDatabase({ through })
     await prepare(db)
     const { rows } = await db.query<Verdict>(check())
