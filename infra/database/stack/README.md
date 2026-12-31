@@ -10,14 +10,12 @@ PostgreSQL, sign-in, the data API, file storage and Redis on a server of our own
 | `mail/` | The sign-in mails, written by `../mail/mails.mjs` and never by hand. The sign-in service reads them at `http://gateway:8002/<file>`. |
 | `settings.env.example` | Every setting that is not a secret. Copy it to `settings.env`. |
 | `install.sh` | Puts it up, or brings it to what the files say. Makes the secrets once, in `secrets.env`. |
-| `check.sh` | Made-up people through the gateway, a killed database, Redis at its limit. For an empty stack; ends with 1 on any failure. |
+| `check.sh` | Made-up people through the gateway, a killed database, Redis at its limit. For an empty stack; ends with 1 on any failure. A stack that serves the product holds a file `LIVE`, written by hand (`date -u +%FT%TZ > LIVE`) on the day it begins, and there it refuses. |
 | `copies.py` | Sealed copies, here and in a bucket, and the way back: the database, its files and the n8n engines named in `COPIED_ENGINES`. `copies.py` alone prints its commands. |
 | `units/` | A copy every hour; every night (02:30 UTC) one tried on a second database before it is sent; `uwu-watch` runs `watch.py` every minute. |
 | `watch.py` | Looks at the services, the disk, the site, the age of the copies, and what each engine's own folder holds (a warning past `ENGINE_STORE_MOST_MB`; it removes nothing). One mail for a fault that has lasted five minutes, and no second one about it, but for a copy that stays old: that is said again every day, since copies end by the clock. `watch.py --say` prints the look and tells nobody. |
 | `trouble.py` | That mail, from the company's mailbox to itself. |
 | `tests/` | `watch.py`, `trouble.py` and `copies.py` (its engines, a copy that fails or is stopped, and one laid back) against a made-up server (those of `copies.py` as root, with `gpg`): `npm run stack:test`, which every deploy runs too. |
-| `move/copy.sh` | The old database copied, laid in here and compared. Reads the old one, writes nothing there. |
-| `move/switch.sh` | The server's half of the switch, and the way back. |
 
 Run as root on a Linux with Docker (Compose v2) and Python 3.11 or later. `UWU_STACK` names another project (the
 containers and volumes); a second stack on one machine also needs `UWU_NETWORKS` and a

@@ -210,9 +210,8 @@ runtime/                   Rust (ADR-178), one workspace, `npm run runtime:test`
 GLOSSARY.md · docs/agents/ the project's terms; how Matt Pocock's engineering skills use this repo (ADR-085)
 docs/areas/                one document for each area of the product, found from the map in docs/PRODUCT.md (ADR-240)
 infra/                     what runs on our own server, installed there from here. database/ (ADR-229): stack/ the four
-                           services behind their gateway, Redis, the sealed copies and the server's half of the
-                           switch; mail/ the three sign-in mails, written from one file; rehearsal/ and move/, of the
-                           database's move. api/ (ADR-233) the app's container, its releases and sealed settings
+                           services behind their gateway, Redis and the sealed copies; mail/ the three sign-in mails,
+                           written from one file. api/ (ADR-233) the app's container, its releases and sealed settings
                            (`infra/api/README.md`)
 .github/workflows/         switch.yml (the two settings that move the site, ADR-229, ADR-230, ADR-233) · ci.yml (on demand, ADR-128) · deploy.yml (manual, production, from main only; five jobs since ADR-213: plan, gates beside build, the UI checks on six runners when a page changed, then the deploy of the Worker that was checked)
 ```

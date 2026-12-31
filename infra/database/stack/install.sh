@@ -37,13 +37,12 @@ fi
 load
 MAIL_PASSWORD=$(held SUPPORT_MAIL_PASSWORD); export MAIL_PASSWORD
 
-# one signing key, ours; every service believes it and the old public ones
-eval "$(OLD_PUBLIC_KEYS=${OLD_PUBLIC_KEYS:-[]} python3 -I - <<'KEYS'
+# one signing key, ours, and every service believes it alone
+eval "$(python3 -I - <<'KEYS'
 import base64, json, os, shlex
 ours = {'kty': 'oct', 'kid': 'ours', 'alg': 'HS256', 'k': base64.urlsafe_b64encode(os.environ['JWT_SECRET'].encode()).rstrip(b'=').decode()}
-old = [{name: key[name] for name in ('kty', 'kid', 'alg', 'crv', 'x', 'y', 'n', 'e') if name in key} | {'key_ops': ['verify']} for key in json.loads(os.environ['OLD_PUBLIC_KEYS'])]
-print('export JWT_KEYS=' + shlex.quote(json.dumps([ours | {'key_ops': ['sign', 'verify']}, *old])))
-print('export JWT_JWKS=' + shlex.quote(json.dumps({'keys': [ours, *old]})))
+print('export JWT_KEYS=' + shlex.quote(json.dumps([ours | {'key_ops': ['sign', 'verify']}])))
+print('export JWT_JWKS=' + shlex.quote(json.dumps({'keys': [ours]})))
 KEYS
 )"
 
