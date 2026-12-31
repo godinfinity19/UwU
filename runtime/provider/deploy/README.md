@@ -12,8 +12,10 @@ beside Rust Ops and the database, takes commands on 127.0.0.1 alone, and reaches
 | `uwu-provider.env.example` | `/etc/uwu-provider/uwu-provider.env` | the settings, none of them a secret |
 | `limits.example.json` | `/etc/uwu-provider/limits.json` | what may be ordered, and how much of it |
 | `tell.py` | `/opt/uwu/provider/tell.py` | the mails, through the stack's own `/opt/uwu/data/trouble.py` |
+| `seal-users.py` | `/opt/uwu/provider/seal-users.py` | seals the provider's two users, typed by whoever holds them |
+| `provider-users.mjs` | nowhere here: the account owner's own computer | makes those two users at the provider |
 
-Everything is Root's, 0644, and the programs and `tell.py` 0755. Nobody but Root may write any of it: the gateway refuses
+Everything is Root's, 0644, and the programs, `tell.py` and `seal-users.py` 0755. Nobody but Root may write any of it: the gateway refuses
 limits that somebody else could change.
 
 ## Before
@@ -32,7 +34,15 @@ limits that somebody else could change.
 - The database's stack lets `uwu_provider` in through its socket (`infra/database/stack/start/pg_hba.conf`), and has made
   the group `uwu-data-socket`, which opens the socket's folder to the gateway and to Rust Ops alone.
 - At the provider: three users of its API, never the account's owner. The reader reads instances, their history and images;
-  the orderer creates and cancels instances and reads images; the wiper reinstalls, and is not made while wipes are shut.
+  the orderer creates and cancels instances; the wiper reinstalls, and is not made while wipes are shut. The provider's
+  panel offers ready-made roles alone, none of them this narrow, so the first two are made through its API by
+  `provider-users.mjs`, on the computer of whoever owns the account and never here, in a terminal (on Windows,
+  PowerShell). It asks for the owner's sign-in and shows nothing that is typed, says the whole plan and waits for a yes,
+  reads back what was made, keeps nothing, and may be run again. A right to order or cancel is asked for under that call's
+  own name or not at all. A line that begins with "Careful" says the provider has no name of its own for setting a server's
+  password or starting its rescue system: no yes until it is known whether the right to order opens that too. Only after
+  "Both were made" are the passwords chosen, by the link the provider mails to each user: long, generated ones, since these
+  two sign in with a password alone.
 - The agents' door on our site is open (`OPS_AGENT_DOOR=1`): a server's agent knocks there at its first boot, and a wish
   that waits is told of only while it is.
 - Two free ports: `ss -ltn` shows neither 7801 nor 7802, or the settings name two others.
@@ -53,13 +63,20 @@ limits that somebody else could change.
 
 ## The secrets
 
-Each is sealed on the server, by whoever holds it, and is typed nowhere else:
+Each is sealed on the server, by whoever holds it, and is typed nowhere else. The provider's two users first, in a
+terminal (`ssh -t`): the program shows nothing that is typed, takes no password under sixteen letters, and seals neither
+user before both could sign in and were found to read what their role reads and no more. The account owner's sign-in is
+refused there, and so are the two the wrong way round:
+
+```sh
+/opt/uwu/provider/seal-users.py
+```
+
+What else there is:
 
 ```sh
 umask 077; install -d -m 0700 /etc/credstore.encrypted
 seal() { systemd-creds encrypt --name="$1" - "/etc/credstore.encrypted/$2"; }   # reads the secret, ends with Ctrl+D
-seal contabo-reader  contabo-reader            # {"clientId":"…","clientSecret":"…","user":"…","password":"…"}
-seal contabo-orderer contabo-orderer           # the same shape, the orderer's own
 seal registry-reader registry-reader           # only if new servers read our images: what the registry gave, as it is
 ```
 

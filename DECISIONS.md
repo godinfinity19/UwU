@@ -6343,6 +6343,16 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - The limits count what a month costs, not the setup fee the provider asks once for some plans on a contract of one month,
     Core VPS 4 among them. The sum is worked out when a limit is written (the runbook, "The settings"); a fee in the file would
     be a second price to keep true, for a number that is paid once and bounded by the servers a day.
+- Amended 2026-12-31: how the provider's users come to be. The provider's panel gives an extra user one of a few ready-made
+  roles, and its pages say that even the widest of them may not order; a role of one's own is made through the API alone
+  (its reference, `POST /v1/roles` and `POST /v1/users`). So the account's owner runs `provider-users.mjs` once, on their own
+  computer, and the owner's sign-in never comes near our server; the two users are then sealed there by `seal-users.py`.
+  Rejected: the owner's own sign-in in the gateway, which may do everything on the account, and one user for both kinds of
+  work. Whether the provider lets a role of one's own order is shown by the first order alone (`W-31`): if not, it is refused
+  and nothing is paid. A right to order or cancel that the provider lists under no name of its own is never asked for under
+  a wider one, not even with the owner's yes to it in the program: on a server, the wider name may open more than we ever
+  use, so that would be a decision of its own. And the server seals a sign-in by what the provider lets it read, not by what
+  it was typed as.
   - Unproven until the first supervised order and its end: every request to the provider is built from its published reference
     (`W-31`). The day's number of ends and a mail for each bound a wrong command to end a server, and the provider ends a
     contract only when its paid period does.

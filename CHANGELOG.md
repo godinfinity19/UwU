@@ -130,6 +130,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   down before and after, and speaks to the provider as three users, each for its own work. Beside it: its way out to two hosts
   by name, a daily comparison with the provider, a mail for every order, end and wipe, its units and its runbook. Proven on a
   throwaway Postgres and a throwaway Ubuntu 24.04, never against the provider (`W-31`).
+- **The provider's two users are made and sealed by two small programs, no secret shown or left behind (ADR-249, 2026-12-31;
+  not used yet).** `provider-users.mjs` runs on the account owner's own computer and makes the reader and the orderer through the
+  provider's API, each with a role that holds the gateway's own calls alone: the provider's panel offers ready-made roles only,
+  and none of them fits. It says the whole plan, waits for a yes and reads back what was made. `seal-users.py` runs on the
+  server, takes only the two users that hold those roles and no other sign-in, then seals both. 42 and 14 tests, each guard
+  taken out once. Never run against the provider (`W-31`).
 - **A wish for a server that waits or was not met in its hour is told to a person, once (`W-240`, 2026-12-30; not live yet).**
   By the site's minute, from `ops_desires_undone` (`lib/ops/undone-wishes.ts`).
 - **A run can be cancelled (`PRD-71` → `CL-366`, ADR-248, 2026-12-30; live since 2026-12-31).** A button on the last screen of a start, in a video's
