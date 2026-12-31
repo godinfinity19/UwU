@@ -147,7 +147,7 @@ fn limits(servers: u32) -> Limits {
         "ordersADay": 2,
         "endsADay": 2,
         "wipesADay": 0,
-        "neverTouch": [],
+        "neverTouch": ["100000001"],
         "agent": {
             "door": "https://dashboard.example.test",
             "program": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

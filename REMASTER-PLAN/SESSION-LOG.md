@@ -26596,3 +26596,24 @@ entries:
     evidence: >-
       25 of 26 tests pass with the guard loosened, the new one red, and 26 of 26 with it.
 ```
+
+## 2026-12-31 · claude/gate-never-touch · the ordering program asks which servers are ours already
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The program that orders servers refuses to start while neverTouch names no server.
+    why: >-
+      The list says which servers at the provider are ours already, and there is always at least one. So it is asked for like
+      every other value of the limits, before the first start.
+    evidence: >-
+      A new row of the limits test holds the rule: red without it, green with it. The program's whole suite passes.
+  - kind: measurement
+    what: >-
+      The release that carries the ordering of servers is live, and the program stands on the server, shut.
+    why: >-
+      A thing built is not a thing running, so the records say which of the two each part is.
+    evidence: >-
+      Deploy run 52980964609, twelve jobs green; both hosts name f5f53e8c in their health answer; 96 looks without a finding.
+```

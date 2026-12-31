@@ -49,10 +49,10 @@ limits that somebody else could change.
 
 ## The settings
 
-- `limits.json`: `neverTouch` holds the provider's own number of every server that is ours already. `products` holds what
-  one month of each costs us in euro cents, VAT in it. `agent.program` is the first digest in the `programs.json` of the
-  release that runs, read from that release's own files; `agent.signer` is the public half of the key our releases are
-  signed with.
+- `limits.json`: `neverTouch` holds the provider's own number of every server that is ours already, and the gateway does
+  not start while it is empty. `products` holds what one month of each costs us in euro cents, VAT in it.
+  `agent.program` is the first digest in the `programs.json` of the release that runs, read from that release's own
+  files; `agent.signer` is the public half of the key our releases are signed with.
 - `monthlyCents` and `servers` count months alone. The provider also asks a one-time setup fee for some plans on a contract of
   one month, Core VPS 4 among them ([its help centre](https://help.contabo.com/en/support/solutions/articles/103000398194));
   the amount stands on its price page only, and every server ordered here is on such a contract. So before a limit is

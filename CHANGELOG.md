@@ -10,7 +10,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
-> **What is live (2026-12-31, 03:45 UTC).** Both hosts run `f7c253dc` (PRs 176 and 180; Deploy `52893880763`, all twelve jobs green):
+> **What is live (2026-12-31, 14:44 UTC).** Both hosts run `f5f53e8c` (PR 181; Deploy `52980964609`, all twelve jobs green): the
+> public site from Cloudflare since 14:38, the dashboard and the API from our own server since 14:43. It adds one thing a visitor
+> never sees, the site's half of ordering servers (ADR-249, migration `0061`). The program that orders and the new Rust Ops are on
+> the server since 14:46; the first is shut, with no key in it, and nothing was ordered. After it: 96 looks at the pages open
+> without a sign-in, no finding, and a backup taken after the install restored and compared, no difference. Not checked: a signed-in
+> page, and the ordering program itself running.
+>
+> **Before it (2026-12-31, 03:45 UTC).** Both hosts ran `f7c253dc` (PRs 176 and 180; Deploy `52893880763`, all twelve jobs green):
 > the public site from Cloudflare since 03:41, the dashboard and the API from our own server since 03:45, swapped in 11 s. Media
 > 0.22.0 is on both engines since 03:05. It adds the cancelling of a run (`CL-366`), the captions put right in their letters
 > (`W-373`) with its sentence on the privacy page, and the front's connection heard to its end (`CL-365`). After it: 48 looks at the
@@ -125,7 +132,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ### Added
 - **Servers are ordered by one program of ours that alone holds the provider's keys (ADR-249, migration `0061`,
-  2026-12-30; built, not installed, no key exists and nothing was ordered).** `uwu-provider` (`runtime/provider`) takes one
+  2026-12-30; on the server since 2026-12-31, shut: no key exists and nothing was ordered).** `uwu-provider` (`runtime/provider`) takes one
   signed command at a time on 127.0.0.1, holds it against the database's wish and limits and then against its own, writes it
   down before and after, and speaks to the provider as three users, each for its own work. Beside it: its way out to two hosts
   by name, a daily comparison with the provider, a mail for every order, end and wipe, its units and its runbook. Proven on a
@@ -136,6 +143,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   and none of them fits. It says the whole plan, waits for a yes and reads back what was made. `seal-users.py` runs on the
   server, takes only the two users that hold those roles and no other sign-in, then seals both. 42 and 14 tests, each guard
   taken out once. Never run against the provider (`W-31`).
+- **The program that orders servers starts only when `neverTouch` names a server (ADR-249, 2026-12-31; not on the server yet).**
+  It holds the provider's own number of each server that is ours already, and an empty list is now refused like any other value
+  left out of `limits.json`.
 - **The push check runs the deploy's tests for any service of the runtime (2026-12-31).** Its list named one service, so the next
   one's script tests stood outside it, as `ME-405` had already taught once.
 - **Ten new dependency alerts, each read for how it is reached (`SEC-64`, 2026-12-31).** Build and lint tools bring them all, and the

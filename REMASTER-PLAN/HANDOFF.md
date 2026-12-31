@@ -2,11 +2,15 @@
 
 > ## Update, 2026-12-31 (06:00 Cairo) — a run can be cancelled, live on both hosts; the repository is public; read this first
 >
-> - **Live on both hosts: `f7c253dc`** (PRs 176 and 180): the public site since 05:41 Cairo on 31 December from Cloudflare (Deploy
+> - **Live on both hosts: `f5f53e8c`** (PR 181, the site's half of ordering servers, ADR-249): the public site since 16:38 Cairo on
+>   31 December (Deploy `52980964609`, all twelve jobs green), the dashboard and the API since 16:43 (the way back is `f7c253dc`; the
+>   database stays on `0061`). The ordering program stands on the server since 16:46, shut: no key, nothing ordered. PRs 182 and 183
+>   are on `main` and not released.
+> - **Before it: `f7c253dc`** (PRs 176 and 180): the public site since 05:41 Cairo on 31 December from Cloudflare (Deploy
 >   `52893880763`, all twelve jobs green, free), the dashboard and the API since 05:45 from our own server, swapped in 11 seconds (the
 >   way back is `28a314ae`). `/api/health` names the commit. It carries the cancelling of a run (`CL-366`, ADR-248), the captions put
 >   right in their letters (`W-373`, ADR-247) and the front's connection heard to its end (`CL-365`); 48 looks after it, no finding.
-> - **Before it:** `28a314ae` (PR 177, 13:59 Cairo on 30 December, the dashboard's session, ADR-250) and `73e7e6c6` (PR 174, 29
+> - **Before that:** `28a314ae` (PR 177, 13:59 Cairo on 30 December, the dashboard's session, ADR-250) and `73e7e6c6` (PR 174, 29
 >   December, the font kept in the repository, ADR-246).
 > - **The release under it, `58f30d5a`** (PR 172): the public site since 21:58 Cairo on 29 December from Cloudflare (Deploy
 >   `52599524788`, 13 min 29 s, all twelve jobs green, free), the dashboard and the API since 22:03 from our own server, swapped in

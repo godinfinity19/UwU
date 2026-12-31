@@ -121,6 +121,7 @@ fn refuses_a_field_it_does_not_know_and_a_value_out_of_its_shape() {
         ("/monthlyCents", json!(null)),
         ("/ordersADay", json!(1.5)),
         ("/wipesADay", json!(-1)),
+        ("/neverTouch", json!([])),
         ("/neverTouch", json!(["one server"])),
         ("/agent/door", json!("http://dashboard.example.com")),
         ("/agent/door", json!("http://127.0.0.1:3000")),
