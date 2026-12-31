@@ -41,13 +41,12 @@ export { can } from '@/lib/org/types'
  * an ordinary event (an invitation was revoked; the tab was open for a week) and
  * should not lock somebody out of their own workspace.
  *
- * That also makes the zone-wide cookie safe. `COOKIE_DOMAIN` is `.uwumat9.com`
- * so the session survives the apex → dashboard hop, which means **any subdomain
- * can write this cookie**. It is not signed, and it does not need to be: it is
- * an index into a server-side list, not a claim.
+ * The cookie is not signed, and it does not need to be: it is an index into a
+ * server-side list, not a claim.
  */
 
-export const ORG_COOKIE = 'rf_org'
+/** On the dashboard's host alone, as its `__Host-` name has the browser hold it (`lib/auth/dashboard-cookies.ts`). */
+export const ORG_COOKIE = '__Host-uwu_org'
 
 export type ActiveOrg = {
   /** the signed-in user — resolved here so a caller never asks Auth twice */

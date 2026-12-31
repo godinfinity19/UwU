@@ -101,12 +101,12 @@ test('a sign-in refused and a sign-in taken, by the form itself', async () => {
     const yes = await sendSignIn(home, person)
     assert.equal(yes.status, 303)
     assert.match(yes.headers.location, /^https:\/\/dashboard\.uwumat9\.com\/overview$/)
-    assert.match(yes.headers['set-cookie'].join(), /^sb-[^=]+=base64-[^;]+; Path=\/; Expires=[^;]+; Max-Age=\d+; Domain=\.uwumat9\.com; Secure; SameSite=lax$/)
+    assert.match(yes.headers['set-cookie'].join(), /^__Host-uwu_session=base64-[^;]+; Path=\/; Expires=[^;]+; Max-Age=\d+; Secure; HttpOnly; SameSite=lax$/)
   }
 })
 
 test('a way out of the session: every cookie of it is taken back', async () => {
-  const { ovh } = await sameInBoth({ path: '/api/auth/signout', method: 'POST', headers: { cookie: 'sb-made-up-auth-token.0=a; sb-made-up-auth-token.1=b' } })
+  const { ovh } = await sameInBoth({ path: '/api/auth/signout', method: 'POST', headers: { cookie: '__Host-uwu_session.0=a; __Host-uwu_session.1=b' } })
   assert.equal(ovh.status, 200)
 })
 
@@ -116,7 +116,8 @@ test('redirects: to the sign-in, to the site, to the dashboard, to the bare name
     [{ path: '/overview' }, 307, '/login'],
     [{ path: '/sitemap.xml' }, 302, `https://${SITE}/sitemap.xml`],
     [{ host: SITE, path: '/overview?tab=a%20b' }, 302, `https://${DASHBOARD}/overview?tab=a+b`],
-    [{ host: SITE, path: '/auth/callback?code=abc' }, 307, `https://${DASHBOARD}/login?error=auth_callback`],
+    [{ path: '/auth/callback?code=abc' }, 307, `https://${DASHBOARD}/login?error=auth_callback`],
+    [{ host: SITE, path: '/auth/callback?code=abc' }, 302, `https://${DASHBOARD}/auth/callback?code=abc`],
     [{ host: `www.${SITE}`, path: '/engines' }, 301, `https://${SITE}/engines`],
   ]
   for (const [request, status, location] of asked) {

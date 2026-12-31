@@ -28,11 +28,10 @@ const WORKER_PATHS: ReadonlySet<string> = new Set([
 ])
 
 /**
- * On the public site's host: every sign-in's return, an invitation, and a clip a platform fetches; and a
- * static file, which reaches the Worker's code only when its own files lack it (no `run_worker_first` in
- * the Wrangler files): the invitation page may come from a release the Worker does not hold.
+ * On the public site's host: every sign-in's return, and a clip a platform fetches. No page of the API's is
+ * drawn there: an invitation is the dashboard's, where the session is.
  */
-const APEX_DOORS = ['/auth/', '/invite/', `${CLIP_FETCH_PATH}/`, '/_next/static/'] as const
+const APEX_DOORS = ['/auth/', `${CLIP_FETCH_PATH}/`] as const
 
 /** GET asks what our server says of itself, POST whether a body comes to it whole (`proof-body.ts`). */
 const HEALTH_METHODS: ReadonlySet<string> = new Set(['GET', 'POST'])
@@ -52,5 +51,5 @@ export function belongsToOrigin(host: string, pathname: string): boolean {
   if (WORKER_PATHS.has(pathname) || pathname.startsWith(INTERNAL_PATH_PREFIX)) return false
   if (isDashboardHostName(host)) return true
   if (host.toLowerCase().startsWith('www.')) return false
-  return pathname === '/api/auth/signout' || APEX_DOORS.some((door) => pathname.startsWith(door))
+  return APEX_DOORS.some((door) => pathname.startsWith(door))
 }

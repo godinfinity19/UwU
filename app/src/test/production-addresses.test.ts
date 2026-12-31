@@ -12,7 +12,8 @@ import { describe, expect, it } from 'vitest'
  * different hosts. A link written as `https://dashboard.uwumat9.com/signup`
  * sends a visitor of the development site to production without a word, and
  * the two look the same. Where a deployment's own pages live is asked of the
- * deployment (`lib/urls.ts`); a cookie's zone is configured (`COOKIE_DOMAIN`).
+ * deployment (`lib/urls.ts`); the zone its older cookies are taken back from
+ * is configured (`COOKIE_DOMAIN`).
  * The one file that spells production's names is the one that states the
  * site's identity to the web, and only the files that describe the site to
  * crawlers may import those constants from it: canonical links, structured

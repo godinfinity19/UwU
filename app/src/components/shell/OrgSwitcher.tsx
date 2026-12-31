@@ -45,7 +45,7 @@ const MENU_WIDTH = 286;
  * from the caller's membership list with `find` — an org the database does not
  * already say you belong to cannot be selected, so a forged or stale value falls
  * back to your default rather than granting anything. That is what allows the
- * cookie to share the session's zone-wide `Domain` without being signed.
+ * cookie to go unsigned.
  *
  * ## The role pill is real state
  *

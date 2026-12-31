@@ -2,6 +2,7 @@ import { isFailure, type Failure } from '@/lib/action-result'
 import type { EngineError } from '@/lib/engines/port'
 import { publishLive } from '@/lib/live/publish'
 import { readCappedBytes } from '@/lib/net/capped-body'
+import { isFromOwnPage } from '@/lib/net/own-page'
 import { reportServerTrouble } from '@/lib/observability/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { readRunRequest, type RunRequest } from '@/lib/templates/content-repost/request'
@@ -15,9 +16,9 @@ import { isEnded } from '@/app/(dashboard)/workflows/clips-model'
 
 /**
  * A run's own file, sent by its owner in stretches (ADR-173, YT-4): `POST ?offset=&total=` with a stretch's bytes as
- * the body, and `GET` for how much came in, where an upload that was cut goes on. Only for a member who may start
- * runs, and only a run of their organisation whose video YouTube said the chosen channel owns (`request.owner`),
- * while it works. A stretch is read whole (8 MiB at most) and handed to the engine's door as its bytes; nothing the
+ * the body, and `GET` for how much came in, where an upload that was cut goes on. Only for the dashboard's own page,
+ * a member who may start runs, and a run of their organisation whose video YouTube said the chosen channel owns
+ * (`request.owner`), while it works. A stretch is read whole (8 MiB at most) and handed to the engine's door as its bytes; nothing the
  * engine said is passed on but the numbers. Each stretch is paced on its own (`pacedUpload`), not as an engine call.
  * A run started on a file takes only an upload of its size, and none where the server holds the video already; once
  * the engine says the file is whole, the run's request says so too (`fileWhole`).
@@ -112,6 +113,7 @@ function stretchOf(request: Request): { readonly offset: number; readonly total:
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ run: string }> }): Promise<Response> {
+  if (!isFromOwnPage(request)) return answer(403)
   const length = request.headers.get('content-length') ?? ''
   if (!WHOLE_NUMBER.test(length)) return answer(411)
   if (Number(length) > STRETCH_MAX_BYTES) return answer(413)
@@ -136,7 +138,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ run
   return answer(200, sent.value)
 }
 
-export async function GET(_request: Request, { params }: { params: Promise<{ run: string }> }): Promise<Response> {
+export async function GET(request: Request, { params }: { params: Promise<{ run: string }> }): Promise<Response> {
+  if (!isFromOwnPage(request)) return answer(403)
   const reached = await openRun((await params).run)
   if (typeof reached === 'number') return answer(reached)
   const asked = await askAboutSource(reached.opened.door, reached.runId)

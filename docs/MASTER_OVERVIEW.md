@@ -79,7 +79,7 @@ app/                       Next.js 15.5 (App Router) · React 19 · TS strict ·
     api/vault/calls        one call of a Vault function, by a consumer under its own secret (ADR-234); shut until
                            `VAULT_CALL_DOOR=1`
     api/ops/{hosting,agent}  the doors of Rust Ops and Rust Agent, each shut until its setting opens it
-    api/auth/signout       clears the session on both hosts
+    api/auth/signout       clears the session and the open organisation, on the dashboard's host
     api/live/ticket        a one-minute ticket for the page's live socket, behind the page's own gate (ADR-091)
     api/internal/health    the minute's health check — called in process by the Worker's entry only (404 from outside),
                            like its neighbours publishing, automation, handover and vault; the engines that answered

@@ -14,10 +14,9 @@ export async function answerOwnPage(request: Request, ask: () => Promise<unknown
 
 /**
  * Whether a page of the dashboard's own origin asked. `same-site` is refused: a customer's engine may stand on a name
- * beside ours, and the session's cookie goes with what its pages send. A browser that does not say is let through, as
- * at sign-out.
+ * beside ours, and the session's cookie goes with what its pages send. A browser that does not say is let through.
  */
-function isFromOwnPage(request: Request): boolean {
+export function isFromOwnPage(request: Request): boolean {
   const site = request.headers.get('sec-fetch-site')
   return site === null || site === 'same-origin'
 }

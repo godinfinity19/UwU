@@ -176,28 +176,11 @@ export function isProduction(): boolean {
 }
 
 /**
- * The Domain every zone-wide cookie shares (the Supabase session, the active
- * org). `undefined` in local dev on purpose: a `.uwumat9.com` cookie cannot be
- * set from localhost, and every local login would fail silently.
+ * The zone whose cookies this deployment once set for every host in it, and now only takes back
+ * (`lib/auth/retired-cookies.ts`). `undefined` where one host serves everything.
  */
 export function cookieDomain(): string | undefined {
   return process.env.COOKIE_DOMAIN?.trim() || undefined
-}
-
-/**
- * Attributes that MUST agree between every writer of a zone-wide cookie. If the
- * middleware refreshes the session under a different Domain than the server
- * client reads, the session refreshes into a cookie nobody can see — which is
- * why these were five hand-copied blocks before, and are one function now
- * (ISSUES `SEC-5`).
- */
-export function zoneCookieOptions(): {
-  domain: string | undefined
-  sameSite: 'lax'
-  secure: boolean
-  path: '/'
-} {
-  return { domain: cookieDomain(), sameSite: 'lax', secure: isProduction(), path: '/' }
 }
 
 /**

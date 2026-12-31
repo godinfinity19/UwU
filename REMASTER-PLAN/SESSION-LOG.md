@@ -26071,6 +26071,73 @@ entries:
       and version steps only.
 ```
 
+## 2026-12-30 · claude/session-host · the dashboard's session, kept to the dashboard's host
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The session and the open organisation are cookies of the dashboard's host alone, under names that begin with __Host- (ADR-250).
+    why: >-
+      Everything a signed-in person does is on that one host, and the public site is the same page for everybody. The prefix makes the
+      browser hold us to the choice, so a later change cannot widen it by leaving out one attribute.
+    evidence: >-
+      The rehearsal's part session.part.mjs, 14 steps in a real browser through both homes of the dashboard, all passed at 10:24 UTC.
+  - kind: rejected
+    what: >-
+      The older cookie names with a narrower reach.
+    why: >-
+      A browser keeps two cookies of one name when their reach differs and sends both, so which of them the app reads would hang on
+      their order. New names leave nothing to order.
+    evidence: >-
+      RFC 6265, sections 5.3 and 5.4: a cookie replaces another only when name, domain and path are the same. Read, not measured here.
+  - kind: rejected
+    what: >-
+      Letting the public site keep its copy of the pages that belong to a signed-in person, the invitation and the way out.
+    why: >-
+      Without a session there it could answer them only wrongly. It sends them on to the dashboard, and a deployment of one host goes on
+      serving both itself.
+    evidence: >-
+      middleware.test.ts and origin/routes.test.ts, and the rehearsal's redirects through both homes.
+  - kind: measurement
+    what: >-
+      A sign-out that every unit test called right left two empty cookies in the browser.
+    why: >-
+      Next writes a route's cookies out a second time once the route has touched the request's own, and its reader drops an attribute
+      whose value is zero, so Max-Age=0 was lost on the way. The date in the past beside it is kept, and a test now asks for the date.
+    evidence: >-
+      The first run of the rehearsal's part, 12 of 14 steps; after the mend and a new build, 14 of 14.
+  - kind: measurement
+    what: >-
+      The part's own check asked too much once, that nothing of a sign-in mail's verifier stays after it is spent.
+    why: >-
+      The auth library keeps a verifier for each sign-in under way and an index of them, and clears the oldest by itself. That is its
+      own way and was so before. The check asks now that no cookie is left without a value.
+    evidence: >-
+      auth-js lib/helpers.js, pkceVerifierSlotKey and pkceFlowIndexKey; the rehearsal's part, run twice around the change.
+  - kind: mistake
+    what: >-
+      The session was renamed and one of its readers was left with the old name: our server's front, which counts how many large bodies
+      one session may have on their way at once. A signed-in person was counted there among those who bring no session.
+    why: >-
+      The question "who reads the session" was asked of the app's own folder and of the installer, and the front's folder lies beside
+      both; its tests, which would have said so at once, were left for the whole suite. When the rehearsal went red under load, the
+      machine's load was the first thing suspected. It was asked again alone and stayed red, and only then was the reason read.
+      The front asks the session's own module for the name now, so there is one place that knows it.
+    evidence: >-
+      infra/api/tests/rehearsal/writes.part.mjs, two steps red three times of three on an idle machine; origin/crowd.test.ts, four
+      of 17 red before the mend and none after it (ME-429). The whole rehearsal on the mended release, 90 steps of 90 at 10:58 UTC.
+  - kind: measurement
+    what: >-
+      A test of the server's health check stopped the first push: a door that should have been shut was found open.
+    why: >-
+      The test asked the system for a free port, let it go and counted on nobody taking it, while the other test files run beside it and
+      ask for ports too. What listens now asks for its port and keeps it, and what must stay shut is a port the system hands to nobody.
+    evidence: >-
+      infra/api/tests/health.test.mjs beside a process that opens listeners all the time: it hung on its first run before the mend, and
+      passed 13 times of 13 after it. The two rules it holds were broken once each, and each turned it red.
+```
+
 ## 2026-12-30 · claude/words-and-cancel · captions put right in their letters, and a run that can be cancelled
 
 ```yaml
@@ -26122,6 +26189,53 @@ entries:
       meant to hold.
     evidence: >-
       Each guard broken once in a copy: 43 of the app with npm run guards:break, 32 of the media service by hand; all red after the new cases.
+```
+
+## 2026-12-30 · claude/words-and-cancel · main taken in, and what the session's release left
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The session's release is written down here, on the next branch, and not in a pull request of its own.
+    why: >-
+      A pull request that changes records alone would ask for the same checks as one that changes the product, and the next
+      release carries them anyway.
+    evidence: >-
+      Deploy 52741671811 on 28a314ae, twelve jobs green; the swap at 11:59 UTC in 13 seconds with 83 asks and none wrong;
+      48 looks at the open pages with no finding.
+  - kind: decision
+    what: >-
+      The route of a run's file and the sign-out ask where a request came from by the one rule the other routes of a page
+      ask by.
+    why: >-
+      One rule in one module holds for a route written tomorrow; the same question written twice had two answers.
+    evidence: >-
+      isFromOwnPage in app/src/lib/net/own-page.ts; five breaks of it, one at a time, turned their tests red.
+  - kind: mistake
+    what: >-
+      The merge of the session log joined two blocks without the fence between them, and the memory gate refused it.
+    why: >-
+      The closing fence stood after the conflict, shared by both sides, so keeping both sides kept one fence for two blocks.
+    evidence: >-
+      node scripts/memory-check.mjs --strict answered that the block of claude/session-host cannot be read, before the merge
+      was committed.
+```
+
+## 2026-12-31 · claude/words-and-cancel · the cancel button and the captions' correction are approved
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Both go live together, as they were shown: the button that stops a run, and the correction of the captions' letters
+      with its sentence in the privacy policy.
+    why: >-
+      The correction sends the captions' sound to the model, so the policy says so in the release that starts it and not in
+      a later one.
+    evidence: >-
+      The four sentences of the privacy page, two in each language, and its date; the page's own tests, the rule of one
+      language in one version and the types pass.
 ```
 
 ## 2026-12-30 · claude/server-orders · one program that alone holds the hosting provider's keys

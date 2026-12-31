@@ -82,7 +82,8 @@ const send = (run: string, query: string, bytes: Uint8Array, headers: Record<str
     }),
     params(run),
   )
-const ask = (run: string): Promise<Response> => GET(new Request(`https://dashboard.shop.example.com/api/clips/${run}/source`), params(run))
+const ask = (run: string, headers: Record<string, string> = {}): Promise<Response> =>
+  GET(new Request(`https://dashboard.shop.example.com/api/clips/${run}/source`, { headers }), params(run))
 
 const OWNER = {
   videoId: 'dQw4w9WgXcQ',
@@ -199,6 +200,33 @@ describe('POST /api/clips/[run]/source', () => {
       { where: 'source.stretch', level: 'warning', tags: { kind: 'rejected', status: '507' } },
       { where: 'source.stretch', level: 'error', tags: { kind: 'rejected', status: '500' } },
     ])
+  })
+})
+
+describe('who may ask of a run’s file', () => {
+  const BYTES = new Uint8Array(10)
+
+  beforeEach(() => engineAnswers(() => json({ received: 10, total: 10, complete: true })))
+
+  it('answers the dashboard’s own page, and a browser that does not say which page asked', async () => {
+    const own: Record<string, string>[] = [{ 'sec-fetch-site': 'same-origin' }, {}]
+    for (const headers of own) {
+      expect((await send(RUN, '?offset=0&total=10', BYTES, headers)).status).toBe(200)
+      expect((await ask(RUN, headers)).status).toBe(200)
+    }
+  })
+
+  it('refuses a page of any other origin before anything is asked of the engine or kept with the run', async () => {
+    const before = structuredClone(state.db.tables.workflow_runs)
+    for (const site of ['same-site', 'cross-site', 'none']) {
+      const headers = { 'sec-fetch-site': site }
+      for (const res of [await send(RUN, '?offset=0&total=10', BYTES, headers), await ask(RUN, headers)]) {
+        expect([res.status, res.headers.get('cache-control')], site).toEqual([403, 'private, no-store'])
+      }
+    }
+    expect(calls).toHaveLength(0)
+    expect(state.published).toEqual([])
+    expect(state.db.tables.workflow_runs).toEqual(before)
   })
 })
 

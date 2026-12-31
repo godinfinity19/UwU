@@ -7,6 +7,7 @@ import type { IncomingHttpHeaders, IncomingMessage } from 'node:http'
 
 import { networkOf } from '../src/lib/net/caller-address'
 import type { Passage } from '../src/lib/origin/passage'
+import { holdsSession } from '../src/lib/supabase/session-cookie'
 
 import type { Share } from './places'
 import type { Drawn, Heavy, Rooms } from './rooms'
@@ -42,12 +43,15 @@ export function kindOf({ method, url = '', headers }: Asked): Kind | null {
   return headers['next-router-prefetch'] === undefined ? 'page' : 'link'
 }
 
-/** A piece of the session's cookie (`src/lib/supabase/session-cookie.ts`), which comes in several when it is long. */
-const SESSION_PIECE = /^sb-[\w-]+-auth-token(\.\d+)?=./
+/** Whether a cookie brings a piece of a session, which comes in several when it is long; an empty one brings none. */
+function isSessionPiece(pair: string): boolean {
+  const [name = '', value] = pair.split('=', 2)
+  return Boolean(value) && holdsSession(name)
+}
 
 /** One word for a session, the same on every tab. Only a claim until the app has read it, so an address counts beside it. */
 function sessionOf(cookie = ''): string | null {
-  const pieces = cookie.split('; ').filter((pair) => SESSION_PIECE.test(pair))
+  const pieces = cookie.split('; ').filter(isSessionPiece)
   return pieces.length > 0 ? createHash('sha256').update(pieces.join()).digest('base64url') : null
 }
 
