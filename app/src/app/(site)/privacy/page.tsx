@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 
 import { sitePageMetadata } from '@/app/_site/metadata'
 import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
-import { apiHome, databasePhase } from '@/lib/env'
+import { apiHome } from '@/lib/env'
 
 import { dataHomeWords, type DataHomeWords } from './data-home'
 
@@ -257,7 +257,7 @@ const CONTENT_AR = (home: DataHomeWords): string => `<h1>سياسة الخصوص
 <p>للأسئلة أو الطلبات: <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a></p>`
 
 export default function PrivacyPage() {
-  const home = dataHomeWords(databasePhase(), apiHome())
+  const home = dataHomeWords(apiHome())
   return (
     <SitePageShell>
       <BilingualProse en={CONTENT_EN(home.en)} ar={CONTENT_AR(home.ar)} />

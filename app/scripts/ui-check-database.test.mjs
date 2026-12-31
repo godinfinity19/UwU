@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { after, before, describe, it } from 'node:test';
 
 const SCRIPT = fileURLToPath(new URL('./ui-check-worker.sh', import.meta.url));
+const PAGE_CHECKS = fileURLToPath(new URL('./ui-check.mjs', import.meta.url));
 
 /** The Worker's place: answers on the port it is given, and keeps the settings it was started with. */
 const WORKER = `#!/usr/bin/env node
@@ -73,5 +76,34 @@ describe('the page checks ask no database (BUG-124)', { skip: process.platform !
 
   it('keeps a finding of the checks themselves', async () => {
     assert.equal((await run({ CHECKS_END: '3' })).status, 3);
+  });
+});
+
+describe('the page checks want an app that was given a database (ME-111)', () => {
+  /** What they end with against an app whose health says this; no browser is there to start. @param {object} health */
+  const against = async (health) => {
+    const app = createHttpServer((request, response) => response.end(JSON.stringify(health))).listen(0, '127.0.0.1');
+    await once(app, 'listening');
+    const address = /** @type {import('node:net').AddressInfo} */ (app.address());
+    const checks = spawn(process.execPath, ['--disable-warning=MODULE_TYPELESS_PACKAGE_JSON', PAGE_CHECKS], {
+      env: { ...process.env, UI_CHECK_URL: `http://127.0.0.1:${address.port}`, UI_CHECK_ONLY: 'pages', UI_CHECK_CHROME: '/no/browser' },
+    });
+    let said = '';
+    checks.stderr.on('data', (words) => (said += words));
+    const [status] = await once(checks, 'close');
+    app.close();
+    return { status, said };
+  };
+
+  it('stops at once and says which setting is missing', async () => {
+    const { status, said } = await against({ databaseConfigured: false });
+    assert.equal(status, 1);
+    assert.match(said, /started without a database.*OWN_DATABASE/s);
+    assert.doesNotMatch(said, /no\/browser/);
+  });
+
+  it('goes on to its browser when the app has one', async () => {
+    const { said } = await against({ databaseConfigured: true });
+    assert.match(said, /no\/browser/);
   });
 });

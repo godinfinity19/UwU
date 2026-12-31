@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { stubDatabase, TEST_DATABASE as OWN } from '@/test/stub-database';
+
 import { googleSignInState } from './providers';
 
 /**
@@ -7,9 +9,6 @@ import { googleSignInState } from './providers';
  * switched off reads as off (the page hides the button instead of sending people to Supabase's bare JSON error),
  * a settings page it cannot read is "unknown" rather than a guess, and one answer serves a minute.
  */
-
-const URL = 'https://project.supabase.co';
-const KEY = 'anon-key-for-tests';
 
 function answering(body: unknown, status = 200) {
   return vi.fn(async (_input: string, _init?: RequestInit) => new Response(JSON.stringify(body), { status }));
@@ -20,8 +19,7 @@ let minute = 0;
 const at = (): number => ++minute * 10 * 60_000;
 
 beforeEach(() => {
-  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', URL);
-  vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', KEY);
+  stubDatabase();
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 
@@ -34,7 +32,7 @@ describe('googleSignInState', () => {
   it('reads on when Supabase Auth takes Google', async () => {
     const fetcher = answering({ external: { google: true, email: true } });
     expect(await googleSignInState(at(), fetcher)).toBe('on');
-    expect(fetcher).toHaveBeenCalledWith(`${URL}/auth/v1/settings`, expect.objectContaining({ headers: { apikey: KEY } }));
+    expect(fetcher).toHaveBeenCalledWith(`${OWN.url}/auth/v1/settings`, expect.objectContaining({ headers: expect.objectContaining({ apikey: OWN.anonKey }) }));
   });
 
   it('reads off when the provider is switched off, and says so to the server log', async () => {
@@ -65,8 +63,8 @@ describe('googleSignInState', () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
-  it('reads off without asking when Supabase is not configured', async () => {
-    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '');
+  it('reads off without asking when no database is configured', async () => {
+    stubDatabase(null);
     const fetcher = answering({ external: { google: true } });
     expect(await googleSignInState(at(), fetcher)).toBe('off');
     expect(fetcher).not.toHaveBeenCalled();
@@ -83,12 +81,6 @@ describe('googleSignInState in a design preview', () => {
 });
 
 describe('googleSignInState on our own database', () => {
-  const OWN = { url: 'https://data.example.com', anonKey: 'own-anon', serviceKey: 'own-service', doorKey: 'own-door' };
-  beforeEach(() => {
-    vi.stubEnv('DATABASE_PHASE', 'own');
-    vi.stubEnv('OWN_DATABASE', JSON.stringify(OWN));
-  });
-
   it('asks ours, with the door key, following no redirect', async () => {
     const fetcher = answering({ external: { google: true } });
     expect(await googleSignInState(at(), fetcher)).toBe('on');
@@ -99,7 +91,7 @@ describe('googleSignInState on our own database', () => {
   it('does not remember one database’s answer for another', async () => {
     const now = at();
     expect(await googleSignInState(now, answering({ external: { google: true } }))).toBe('on');
-    vi.stubEnv('DATABASE_PHASE', 'supabase');
+    stubDatabase({ ...OWN, url: 'https://another.example.com' });
     expect(await googleSignInState(now + 1_000, answering({ external: { google: false } }))).toBe('off');
   });
 });

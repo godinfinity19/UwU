@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { PROOF_BODY_BYTES, proofBody } from '@/lib/origin/proof-body'
 import { fakeDatabase, type FakeDatabase } from '@/test/fake-supabase'
+import { stubDatabase, TEST_DATABASE as OWN } from '@/test/stub-database'
 
 /**
- * The health answer's three database fields, read by the tool that switches the database: which phase the Worker is in,
- * whether that phase's home answers, and whether our own does, before anyone is sent to it. No detail of a failure is in
- * the answer, and a stranger asking often costs each database one read in 15 seconds.
+ * What the health answer says of the database, read by the server's own watch: whether one is configured and whether it
+ * answers. No detail of a failure is in the answer, and a stranger asking often costs the database one read in 15 seconds.
  */
 
 const stored = vi.hoisted(() => ({ db: null as unknown }))
@@ -14,9 +14,6 @@ vi.mock('@/lib/supabase/admin', async () => {
   const { fakeClient } = await import('@/test/fake-supabase')
   return { createSupabaseAdminClient: () => fakeClient(stored.db as FakeDatabase, 'admin') }
 })
-
-const OWN = { url: 'https://data.example.com', anonKey: 'own-anon', serviceKey: 'own-service', doorKey: 'own-door' }
-const SUPABASE = 'https://project.supabase.co'
 
 type Seen = { url: URL; headers: Headers; redirect: RequestRedirect | undefined; signal: AbortSignal | null | undefined }
 let asked: Seen[] = []
@@ -31,11 +28,7 @@ beforeEach(() => {
   vi.resetModules()
   vi.useFakeTimers()
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', SUPABASE)
-  vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'old-anon')
-  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'old-service')
-  vi.stubEnv('OWN_DATABASE', JSON.stringify(OWN))
-  vi.stubEnv('DATABASE_PHASE', '')
+  stubDatabase()
   vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
     const url = new URL(input)
     asked.push({ url, headers: new Headers(init?.headers), redirect: init?.redirect, signal: init?.signal })
@@ -60,22 +53,22 @@ const DATA = '/rest/v1/organizations'
 const SIGN_IN = '/auth/v1/health'
 
 describe('the health answer', () => {
-  it('keeps its fields and says both databases answer', async () => {
+  it('keeps its fields, and asks the database twice: a read with the service key, and its sign-in', async () => {
     expect(await health()).toEqual({
       status: 'ok',
       service: 'uwumat9-app',
       commit: null,
       servedBy: 'worker',
-      supabaseConfigured: true,
-      databasePhase: 'supabase',
+      databaseConfigured: true,
       databaseAnswers: true,
-      ownDatabaseAnswers: true,
     })
-    const ofThePhase = askedOf(SUPABASE)
-    expect(ofThePhase.map(({ url }) => url.pathname).sort()).toEqual([SIGN_IN, DATA])
-    const read = ofThePhase.find(({ url }) => url.pathname === DATA)!
-    expect([read.headers.get('apikey'), read.headers.get('authorization'), read.url.searchParams.get('limit')]).toEqual(['old-service', 'Bearer old-service', '1'])
-    for (const { headers } of ofThePhase) expect(headers.has('x-uwu-door')).toBe(false)
+    expect(asked.map(({ url }) => url.pathname).sort()).toEqual([SIGN_IN, DATA])
+    const read = asked.find(({ url }) => url.pathname === DATA)!
+    expect([read.headers.get('apikey'), read.headers.get('authorization'), read.url.searchParams.get('limit')]).toEqual([OWN.serviceKey, `Bearer ${OWN.serviceKey}`, '1'])
+    for (const { url, headers, redirect, signal } of asked) {
+      expect([url.origin, headers.get('x-uwu-door'), redirect]).toEqual([OWN.url, OWN.doorKey, 'manual'])
+      expect(signal).toBeInstanceOf(AbortSignal)
+    }
   })
 
   it('says our own server when it is the one that answers, and never what API_HOME says', async () => {
@@ -84,33 +77,6 @@ describe('the health answer', () => {
     vi.stubEnv('API_HOME', '')
     vi.stubEnv('UWU_SERVED_BY', 'ovh')
     expect(await health()).toMatchObject({ servedBy: 'ovh' })
-  })
-
-  it('asks our own before anyone is sent to it, and says of each what is true of it', async () => {
-    answer = async (url) => (url.origin === OWN.url ? new Response(null, { status: 502 }) : Response.json([]))
-    expect(await health()).toMatchObject({ databasePhase: 'supabase', databaseAnswers: true, ownDatabaseAnswers: false })
-    const ours = askedOf(OWN.url)
-    expect(ours.map(({ url }) => url.pathname).sort()).toEqual([SIGN_IN, DATA])
-    for (const { headers } of ours) expect(headers.get('x-uwu-door')).toBe(OWN.doorKey)
-    vi.advanceTimersByTime(16_000)
-    answer = async (url) => (url.origin === OWN.url ? Response.json([]) : new Response(null, { status: 502 }))
-    expect(await health()).toMatchObject({ databaseAnswers: false, ownDatabaseAnswers: true })
-  })
-
-  it('says our own does not answer while none is set', async () => {
-    vi.stubEnv('OWN_DATABASE', '')
-    expect(await health()).toMatchObject({ databaseAnswers: true, ownDatabaseAnswers: false })
-    expect(askedOf(SUPABASE)).toHaveLength(asked.length)
-  })
-
-  it.each(['moving', 'settling', 'own'])('asks our own database in the phase %s, with the door key and following nothing', async (phase) => {
-    vi.stubEnv('DATABASE_PHASE', phase)
-    expect(await health()).toMatchObject({ databasePhase: phase, databaseAnswers: true, ownDatabaseAnswers: true })
-    expect(asked).toHaveLength(2)
-    for (const { url, headers, redirect, signal } of asked) {
-      expect([url.origin, headers.get('x-uwu-door'), redirect]).toEqual([OWN.url, OWN.doorKey, 'manual'])
-      expect(signal).toBeInstanceOf(AbortSignal)
-    }
   })
 
   it.each([
@@ -129,34 +95,26 @@ describe('the health answer', () => {
     expect((await health()).databaseAnswers).toBe(false)
   })
 
-  it('says no, and asks nobody, with no home configured, no service key, or a design preview', async () => {
-    vi.stubEnv('DATABASE_PHASE', 'own')
-    vi.stubEnv('OWN_DATABASE', '')
-    expect(await health()).toMatchObject({ supabaseConfigured: false, databaseAnswers: false })
-    vi.stubEnv('DATABASE_PHASE', '')
-    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '')
-    expect((await health()).databaseAnswers).toBe(false)
-    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'old-service')
+  it('says no, and asks nobody, with no home configured or a design preview', async () => {
+    stubDatabase(null)
+    expect(await health()).toMatchObject({ databaseConfigured: false, databaseAnswers: false })
+    stubDatabase()
     vi.stubEnv('UWU_DESIGN_PREVIEW', '1')
     expect((await health()).databaseAnswers).toBe(false)
     expect(asked).toHaveLength(0)
   })
 
-  it('asks each once in 15 seconds, and again after, and keeps what each said apart', async () => {
+  it('asks once in 15 seconds, and again after', async () => {
     await health()
     await health()
-    expect([askedOf(SUPABASE).length, askedOf(OWN.url).length]).toEqual([2, 2])
+    expect(asked).toHaveLength(2)
     vi.advanceTimersByTime(16_000)
-    answer = async (url) => (url.origin === OWN.url ? new Response(null, { status: 502 }) : Response.json([]))
-    await health()
-    expect([askedOf(SUPABASE).length, askedOf(OWN.url).length]).toEqual([4, 4])
-    vi.stubEnv('DATABASE_PHASE', 'own')
+    answer = async () => new Response(null, { status: 502 })
     expect((await health()).databaseAnswers).toBe(false)
-    expect(asked).toHaveLength(8)
+    expect(asked).toHaveLength(4)
   })
 
   it('does not send a second probe while one is out: it gives the last answer', async () => {
-    vi.stubEnv('DATABASE_PHASE', 'own')
     await health()
     vi.advanceTimersByTime(16_000)
     let release = (): void => undefined

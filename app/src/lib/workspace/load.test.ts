@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createStatusCache, type StatusCache } from '@/lib/status-cache/cache'
 import { fakeClient, fakeDatabase, queriesBy, type FakeDatabase } from '@/test/fake-supabase'
 import { pageFetch } from '@/test/page-fetch'
+import { stubDatabase } from '@/test/stub-database'
 
 /**
  * The one read behind every dashboard page. What it promises: it reads only
@@ -287,8 +288,7 @@ describe('loadWorkspace with a cache', () => {
     beforeEach(() => {
       isMember = true
       counts = 0
-      vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://project.supabase.co')
-      vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon-key')
+      stubDatabase()
     })
     afterEach(() => {
       vi.unstubAllGlobals()

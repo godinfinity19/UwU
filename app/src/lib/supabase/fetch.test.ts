@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import { onDatabaseWrite, type Written } from '@/lib/status-cache/writes'
 import { pageFetch } from '@/test/page-fetch'
+import { stubDatabase, TEST_DATABASE } from '@/test/stub-database'
 
 import { createSupabaseAdminClient } from './admin'
 import { IDEMPOTENT, supabaseFetch } from './fetch'
@@ -91,9 +92,7 @@ async function timed<T>(request: () => PromiseLike<T>): Promise<{ readonly waite
 const sentAs = (method: string) => sent.filter((request) => request.method === method)
 
 beforeAll(() => {
-  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', SUPABASE)
-  vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon-key')
-  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-role-key')
+  stubDatabase({ ...TEST_DATABASE, url: SUPABASE })
 })
 beforeEach(() => {
   sent = []

@@ -13,12 +13,10 @@ import { extractProjectEnvVars } from '../node_modules/@opennextjs/cloudflare/di
 import {
   CONFIG_FILES,
   GATE_COMMANDS,
-  PRODUCTION_DATABASE,
   bakedFiles,
   bakedModes,
   buildEnvironment,
   cleanEnvironment,
-  databaseOf,
   deployedAddress,
   gateFor,
   hiddenFromStatus,
@@ -114,14 +112,9 @@ test('an address of its own is refused: one host serves the environment, so the 
 })
 
 test('a secret written into the file is refused, whatever the value', () => {
-  for (const name of ['SUPABASE_SERVICE_ROLE_KEY', 'OWN_DATABASE', 'DATABASE_PHASE', 'API_HOME', 'TOKEN_ENCRYPTION_KEY', 'TOKEN_ENCRYPTION_KEY_PREVIOUS', 'PLATFORM_ADMIN_USER_IDS', 'CONTABO_CLIENT_SECRET']) {
+  for (const name of ['OWN_DATABASE', 'API_HOME', 'TOKEN_ENCRYPTION_KEY', 'TOKEN_ENCRYPTION_KEY_PREVIOUS', 'PLATFORM_ADMIN_USER_IDS', 'CONTABO_CLIENT_SECRET']) {
     assert.match(refusal(withVars({ [name]: 'x' })), new RegExp(`${name} is a secret`), name)
   }
-})
-
-test("production's database is refused wherever it is named, in any case", () => {
-  assert.match(refusal(withVars({ NEXT_PUBLIC_SUPABASE_URL: `https://${PRODUCTION_DATABASE}.supabase.co`, NEXT_PUBLIC_SUPABASE_ANON_KEY: 'k' })), /names production/)
-  assert.match(refusal(withVars({ SOMETHING: PRODUCTION_DATABASE.toUpperCase() })), /names production/)
 })
 
 test("a value that names production's hosts is refused, wherever it sits and however it is written", () => {
@@ -202,9 +195,9 @@ test('the build and the types the CI checks are production\'s', () => {
 test('the shell hands the build and wrangler nothing that changes what is built or where it goes, and no secret', () => {
   const shell = {
     PATH: '/bin', HOME: '/home/someone', CLOUDFLARE_API_TOKEN: 'kept: it is how CI signs in',
-    NEXT_PUBLIC_SUPABASE_URL: 'https://elsewhere.supabase.co', next_public_other: 'x', NEXT_PRIVATE_X: 'x', __NEXT_X: 'x',
+    NEXT_PUBLIC_X: 'x', next_public_other: 'x', NEXT_PRIVATE_X: 'x', __NEXT_X: 'x',
     NEXTJS_ENV: 'development', OPEN_NEXT_X: 'x', SKIP_NEXT_APP_BUILD: '1', NODE_ENV: 'development', CLOUDFLARE_ENV: 'other',
-    CLOUDFLARE_ACCOUNT_ID: 'other', WRANGLER_OUTPUT_FILE_PATH: '/x', SUPABASE_SERVICE_ROLE_KEY: 's', TOKEN_ENCRYPTION_KEY: 't',
+    CLOUDFLARE_ACCOUNT_ID: 'other', WRANGLER_OUTPUT_FILE_PATH: '/x', OWN_DATABASE: '{}', TOKEN_ENCRYPTION_KEY: 't',
     TOKEN_ENCRYPTION_KEY_PREVIOUS: 't', PLATFORM_ADMIN_USER_IDS: 'p', CONTABO_API_PASSWORD: 'c',
     WRANGLER_CI_OVERRIDE_NAME: 'uwumat9-app', wrangler_log: 'debug', CLOUDFLARE_API_BASE_URL: 'https://elsewhere', CLOUDFLARE_COMPLIANCE_REGION: 'x',
     NODE_OPTIONS: '--require ./x.js', BROWSERSLIST: 'ie 6', UWU_CHECKED_COMMIT: 'a stale one',
@@ -213,27 +206,14 @@ test('the shell hands the build and wrangler nothing that changes what is built 
   assert.deepEqual(Object.keys(cleanEnvironment(shell)).sort(), ['CLOUDFLARE_API_KEY', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_EMAIL', 'HOME', 'PATH'])
 })
 
-test('the build gets the database the development file names, none by default (ADR-102), the commit, and a key that is no one\'s', () => {
-  const shell = { PATH: '/bin', NEXT_PUBLIC_SUPABASE_URL: 'https://elsewhere.supabase.co', TOKEN_ENCRYPTION_KEY: 'the shell key', SKIP_NEXT_APP_BUILD: '1', SUPABASE_SERVICE_ROLE_KEY: 's' }
-  const built = buildEnvironment(shell, { url: 'https://dev.supabase.co', key: 'public' }, 'abc123')
-  assert.equal(built.SKIP_NEXT_APP_BUILD, undefined)
-  assert.equal(built.SUPABASE_SERVICE_ROLE_KEY, undefined)
-  assert.equal(built.NEXT_PUBLIC_SUPABASE_URL, 'https://dev.supabase.co')
-  assert.equal(built.NEXT_PUBLIC_SUPABASE_ANON_KEY, 'public')
-  assert.equal(built.NEXT_PUBLIC_BUILD_SHA, 'abc123')
-  assert.equal(built.TOKEN_ENCRYPTION_KEY, Buffer.alloc(32).toString('base64'))
-  assert.equal(built.PATH, '/bin')
-  const none = buildEnvironment({}, null, 'abc123')
-  assert.equal(none.NEXT_PUBLIC_SUPABASE_URL, '')
-  assert.equal(none.NEXT_PUBLIC_SUPABASE_ANON_KEY, '')
-})
-
-test('the database is both public values or neither', () => {
-  assert.deepEqual(databaseOf({ vars: { NEXT_PUBLIC_SUPABASE_URL: ' https://dev.supabase.co ', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'k' } }), { url: 'https://dev.supabase.co', key: 'k' })
-  assert.equal(databaseOf({ vars: { NEXT_PUBLIC_SUPABASE_URL: '', NEXT_PUBLIC_SUPABASE_ANON_KEY: '' } }), null)
-  assert.equal(databaseOf({}), null)
-  assert.throws(() => databaseOf({ vars: { NEXT_PUBLIC_SUPABASE_URL: 'https://dev.supabase.co' } }), /without the other/)
-  assert.throws(() => databaseOf({ vars: { NEXT_PUBLIC_SUPABASE_ANON_KEY: 'k' } }), /without the other/)
+test('the build gets the commit, a key that is no one\'s, and no database (ADR-102)', () => {
+  const shell = { PATH: '/bin', OWN_DATABASE: '{}', TOKEN_ENCRYPTION_KEY: 'the shell key', SKIP_NEXT_APP_BUILD: '1' }
+  assert.deepEqual(buildEnvironment(shell, 'abc123'), {
+    PATH: '/bin',
+    NEXT_TELEMETRY_DISABLED: '1',
+    NEXT_PUBLIC_BUILD_SHA: 'abc123',
+    TOKEN_ENCRYPTION_KEY: Buffer.alloc(32).toString('base64'),
+  })
 })
 
 test("the address is read from wrangler's output file, for this Worker only", () => {

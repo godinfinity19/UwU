@@ -4,7 +4,7 @@ import { Readable } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // @ts-expect-error -- a script that plain Node runs, with no types
-import { edges, switchSetting } from '../scripts/switch-setting.mjs'
+import { edges, switchHome } from '../scripts/switch-setting.mjs'
 import * as health from '../src/app/api/health/route'
 import { answerFromOrigin } from '../src/lib/origin/gate'
 import { isDashboardHostName } from '../src/lib/site-paths'
@@ -22,7 +22,7 @@ import { asTheyAre, tunnelTo, withoutLength } from './stand-in-tunnel'
 
 // what else the health answer says has its own tests; here all of it is well
 vi.mock('@/lib/database/answers', () => ({
-  askDatabases: async () => ({ databaseAnswers: true, ownDatabaseAnswers: true }),
+  databaseAnswers: async () => true,
 }))
 vi.mock('@/lib/health/edge-answers', () => ({ edgeAnswers: async () => true }))
 vi.mock('@/lib/health/sealed-opens', () => ({ sealedOpens: async () => true }))
@@ -62,7 +62,7 @@ const routed =
 
 const ofTheWorker = routed({
   GET: async () =>
-    Response.json({ servedBy: 'worker', databasePhase: 'own', commit: WORKERS_BUILD }),
+    Response.json({ servedBy: 'worker', commit: WORKERS_BUILD }),
 })
 
 const OF_THIS_BUILD: Route = { GET: health.GET, POST: health.POST }
@@ -71,7 +71,7 @@ const OF_ONE_BEFORE: Route = { GET: health.GET }
 /** Both of the Worker's hosts, our server behind a tunnel, and the script that is to send the API there. */
 async function stage({ carry = asTheyAre, route = OF_THIS_BUILD } = {}) {
   const ours = await serve((req, res) => void answering(routed(route))(req, res))
-  const puts: string[][] = []
+  const puts: string[] = []
   const told: string[] = []
   const env: Record<string, string> = {
     API_HOME: 'worker',
@@ -98,22 +98,21 @@ async function stage({ carry = asTheyAre, route = OF_THIS_BUILD } = {}) {
   let clock = 0
   const hand = {
     ...edges,
-    put: async (setting: string, value: string) => {
-      puts.push([setting, value])
-      env[setting] = value
+    put: async (home: string) => {
+      puts.push(home)
+      env.API_HOME = home
       return true
     },
     sleep: async (ms: number) => void (clock += ms),
     now: () => clock,
   }
   const turned = (): Promise<Switched> =>
-    switchSetting({ setting: 'API_HOME', value: 'ovh', env: { GITHUB_ACTIONS: 'true' } }, hand)
+    switchHome({ home: 'ovh', env: { GITHUB_ACTIONS: 'true' } }, hand)
   return { ours, puts, told, turned }
 }
 
 beforeEach(() => {
   vi.stubEnv('UWU_SERVED_BY', 'ovh')
-  vi.stubEnv('DATABASE_PHASE', 'own')
   vi.stubEnv('NEXT_PUBLIC_BUILD_SHA', OUR_BUILD)
 })
 afterEach(async () => {
@@ -127,7 +126,7 @@ describe('the switch to our server', () => {
     const { ours, puts, turned } = await stage()
     const { ok, lines } = await turned()
     expect([ok, lines[0]]).toEqual([true, 'Both hosts say API_HOME=ovh.'])
-    expect(puts).toEqual([['API_HOME', 'ovh']])
+    expect(puts).toEqual(['ovh'])
     const bodies = ours.seen.filter(({ method }) => method === 'POST')
     const from = (host: string) => bodies.filter(({ headers }) => headers.host === host).length
     expect([from('example.com'), from('dashboard.example.com')]).toEqual([5, 5])

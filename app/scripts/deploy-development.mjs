@@ -26,7 +26,6 @@ import {
   bakedFiles,
   buildEnvironment,
   cleanEnvironment,
-  databaseOf,
   hiddenFromStatus,
   ignoredInputs,
   installedTreeDrift,
@@ -133,15 +132,14 @@ async function healthOf(io, address, commit) {
 }
 
 /**
- * The new version answers with this commit, says it has a database only if it
- * was built with one (the development environment has none, ADR-102), and
- * keeps search engines out.
+ * The new version answers with this commit, says it has no database (the
+ * development environment has none, ADR-102), and keeps search engines out.
  * @param {DeployIO} io
  */
-export async function smoke(io, address, commit, database) {
+export async function smoke(io, address, commit) {
   const health = await healthOf(io, address, commit)
-  if (health.supabaseConfigured !== Boolean(database)) {
-    stop(`${address} says supabaseConfigured=${health.supabaseConfigured}, and this build was made ${database ? 'with' : 'without'} a database.`)
+  if (health.databaseConfigured !== false) {
+    stop(`${address} says databaseConfigured=${health.databaseConfigured}, and the development environment has no database (ADR-102).`)
   }
   const landing = await io.fetch(`${address}/?deploy=${commit}`, { redirect: 'manual' })
   if (!/noindex/i.test(landing.headers.get('x-robots-tag') ?? '')) stop(`${address}/ does not tell search engines to stay out (X-Robots-Tag).`)
@@ -157,15 +155,9 @@ export async function smoke(io, address, commit, database) {
 export async function deployDevelopment(io) {
   const commit = committedState(io)
   const development = developmentConfig(io)
-  let database = null
-  try {
-    database = databaseOf(development)
-  } catch (error) {
-    stop(`${CONFIG_FILES.development} ${error instanceof Error ? error.message : String(error)}`)
-  }
 
-  io.say(`building ${commit.slice(0, 7)} for ${development.name}${database ? '' : ' WITHOUT a database: the sign-in pages will show the setup notice'}`)
-  io.build(buildEnvironment(io.shell, database, commit))
+  io.say(`building ${commit.slice(0, 7)} for ${development.name}: it has no database, so the sign-in pages show the setup notice`)
+  io.build(buildEnvironment(io.shell, commit))
   const bundle = io.bundleFingerprint()
   if (!bundle) stop('the build left no bundle in .open-next.')
   const baked = io.bakedModes()
@@ -179,6 +171,6 @@ export async function deployDevelopment(io) {
   const address = io.deploy({ ...cleanEnvironment(io.shell), UWU_CHECKED_COMMIT: commit, UWU_CHECKED_BUNDLE: bundle }, development.name)
   if (!address) stop('wrangler did not report a workers.dev address, so there is nothing to ask whether it answers.')
 
-  await smoke(io, address, commit, database)
-  return { address, commit, database: Boolean(database) }
+  await smoke(io, address, commit)
+  return { address, commit }
 }

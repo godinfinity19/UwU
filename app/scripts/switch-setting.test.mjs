@@ -1,4 +1,4 @@
-// Run with `npm run deploy:test` (app/). The hand that turns the two settings that move the site: what it lets through,
+// Run with `npm run deploy:test` (app/). The hand that turns the setting that moves the site's API: what it lets through,
 // what it asks production before and after, and that the value never reaches a command line.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -6,181 +6,94 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { CONFIG_FILES, readConfig } from './environments.mjs'
-import { SETTINGS, edges as liveEdges, putArguments, switchSetting } from './switch-setting.mjs'
-import { FIT, OWN_ON_WORKER, PROVEN, PUT_OVH_THEN_WORKER, RUNNER, both, phase, said, world } from './switch-world.mjs'
+import { HOMES, PUT_ARGUMENTS, SETTING, edges as liveEdges, switchHome } from './switch-setting.mjs'
+import { FIT, ON_OURS, ON_WORKER, PROVEN, PUT_OVH_THEN_WORKER, RUNNER, both, by, said, world } from './switch-world.mjs'
 
-const turn = (setting, value, at, env = RUNNER) => switchSetting({ setting, value, env }, at.edges)
+const turn = (home, at, env = RUNNER) => switchHome({ home, env }, at.edges)
 
 test('off a GitHub runner nothing is asked and nothing is set', async () => {
   for (const env of [{}, { GITHUB_ACTIONS: 'false' }]) {
-    const at = world({ before: both(phase('supabase')) })
+    const at = world({ before: ON_WORKER })
     at.edges.ask = async () => assert.fail('production was asked')
-    const result = await turn('DATABASE_PHASE', 'moving', at, env)
+    const result = await turn('ovh', at, env)
     assert.equal(result.ok, false)
     assert.match(said(result), /only the Switch workflow/)
     assert.deepEqual(at.puts, [])
   }
 })
 
-test('only the allowed pairs pass; any other stops before anything runs', async () => {
-  assert.deepEqual(SETTINGS, { DATABASE_PHASE: ['supabase', 'moving', 'settling', 'own'], API_HOME: ['worker', 'ovh'] })
-  for (const [setting, value] of [['DATABASE_PHASE', 'ovh'], ['API_HOME', 'own'], ['TOKEN_ENCRYPTION_KEY', 'worker'], ['DATABASE_PHASE', ''], ['constructor', 'name']]) {
-    const at = world({ before: both(phase('supabase')) })
+test('only its two homes pass; anything else stops before anything runs', async () => {
+  assert.deepEqual(HOMES, ['worker', 'ovh'])
+  for (const home of ['', 'own', 'constructor', 'worker ']) {
+    const at = world({ before: ON_WORKER })
     at.edges.ask = async () => assert.fail('production was asked')
-    assert.equal((await turn(setting, value, at)).ok, false, `${setting}=${value}`)
+    assert.equal((await turn(home, at)).ok, false, home)
     assert.deepEqual(at.puts, [])
   }
 })
 
-/** The two steps into our own database, each from the one before it alone. */
-const STEPS_HOME = [['moving', 'settling'], ['settling', 'own']]
-
-test('the database goes to its own a step at a time, and only while it answers', async () => {
-  for (const [from, to] of STEPS_HOME) {
-    const skipped = SETTINGS.DATABASE_PHASE.filter((one) => one !== from && one !== to)
-    const cases = [
-      ...skipped.map((one) => [phase(one), new RegExp(`goes to ${to} only from ${from}`)]),
-      [phase(from, { databaseAnswers: false }), /does not answer/],
-      [{ databasePhase: from, servedBy: 'worker' }, /does not answer/],
-      [{ databaseAnswers: true }, /does not say/],
-    ]
-    for (const [health, words] of cases) {
-      const at = world({ before: both(health) })
-      const result = await turn('DATABASE_PHASE', to, at)
-      assert.equal(result.ok, false)
-      assert.match(said(result), words)
-      assert.deepEqual(at.puts, [])
-    }
-    const at = world({ before: both(phase(from)), after: [both(phase(to))] })
-    assert.equal((await turn('DATABASE_PHASE', to, at)).ok, true, to)
-    assert.deepEqual(at.puts, [['DATABASE_PHASE', to]])
-  }
-})
-
-test('back to supabase only from moving', async () => {
-  for (const from of ['settling', 'own']) {
-    const refused = world({ before: both(phase(from)) })
-    assert.match(said(await turn('DATABASE_PHASE', 'supabase', refused)), /only from moving/)
-    assert.deepEqual(refused.puts, [])
-  }
-  const allowed = world({ before: both(phase('moving')), after: [both(phase('supabase'))] })
-  assert.equal((await turn('DATABASE_PHASE', 'supabase', allowed)).ok, true)
-})
-
-test('moving is reached from every side, but the database is not left while the API runs on our server', async () => {
-  for (const from of ['supabase', 'settling', 'own']) {
-    const at = world({ before: both(phase(from)), after: [both(phase('moving'))] })
-    assert.equal((await turn('DATABASE_PHASE', 'moving', at)).ok, true, from)
-  }
-  for (const dashboard of [phase('own', { servedBy: 'ovh' }), {}]) {
-    const at = world({ before: both(phase('own'), dashboard) })
-    assert.match(said(await turn('DATABASE_PHASE', 'moving', at)), /API_HOME=worker/)
-    assert.deepEqual(at.puts, [])
-  }
-})
-
-test('the site is paused for the move only while our own database answers it, and for the way back whatever it says', async () => {
-  for (const extra of [{ ownDatabaseAnswers: false }, { ownDatabaseAnswers: undefined }]) {
-    const at = world({ before: both(phase('supabase', extra)) })
-    assert.match(said(await turn('DATABASE_PHASE', 'moving', at)), /does not answer the site/)
-    assert.deepEqual(at.puts, [])
-    for (const from of ['settling', 'own']) {
-      const back = world({ before: both(phase(from, { databaseAnswers: false, ...extra })), after: [both(phase('moving'))] })
-      assert.equal((await turn('DATABASE_PHASE', 'moving', back)).ok, true, from)
-    }
-  }
-})
-
-test('the same value again is set and says so', async () => {
-  const at = world({ before: both(phase('own', { databaseAnswers: true })) })
-  const result = await turn('DATABASE_PHASE', 'own', at)
+test('the API goes to our server once that server is proven, and both hosts say so', async () => {
+  const at = world({ before: ON_WORKER, after: [ON_OURS] })
+  const result = await turn('ovh', at)
   assert.equal(result.ok, true)
-  assert.match(said(result), /already/)
-  assert.deepEqual(at.puts, [['DATABASE_PHASE', 'own']])
+  assert.match(said(result), /Both hosts say API_HOME=ovh\./)
+  assert.deepEqual(at.puts, ['ovh'])
 })
 
-test('the API goes to our server only while the database is our own', async () => {
-  for (const health of [phase('supabase'), phase('moving'), phase('settling'), {}]) {
-    const at = world({ before: both(health) })
-    assert.match(said(await turn('API_HOME', 'ovh', at)), /only while/)
-    assert.deepEqual(at.puts, [])
+test('the same home again is set and says so', async () => {
+  for (const [home, now] of [['worker', ON_WORKER], ['ovh', ON_OURS]]) {
+    const at = world({ before: now })
+    const result = await turn(home, at)
+    assert.equal(result.ok, true, home)
+    assert.match(said(result), /already/)
+    assert.deepEqual(at.puts, [home])
   }
-  const home = both(phase('own'), phase('own', { servedBy: 'ovh' }))
-  const at = world({ before: both(phase('own')), after: [home] })
-  assert.equal((await turn('API_HOME', 'ovh', at)).ok, true)
 })
 
 test('the API comes back to the Worker whatever production says, or when it says nothing', async () => {
   const at = world({ before: both({}), after: [both({ servedBy: 'worker' })] })
-  assert.equal((await turn('API_HOME', 'worker', at)).ok, true)
-  assert.deepEqual(at.puts, [['API_HOME', 'worker']])
+  assert.equal((await turn('worker', at)).ok, true)
+  assert.deepEqual(at.puts, ['worker'])
 })
 
 test('success needs both hosts to say the new state several times in a row', async () => {
-  const old = both(phase('supabase'))
-  const half = both(phase('moving'), phase('supabase'))
-  const moved = both(phase('moving'))
-  const at = world({ before: old, after: [old, moved, moved, moved, half, moved, moved, moved, moved, moved] })
-  assert.equal((await turn('DATABASE_PHASE', 'moving', at)).ok, true)
+  const half = both({}, by('worker'))
+  const at = world({ before: ON_OURS, after: [ON_OURS, ON_WORKER, ON_WORKER, ON_WORKER, half, ...Array(5).fill(ON_WORKER)] })
+  assert.equal((await turn('worker', at)).ok, true)
   assert.equal(at.asked(), 10)
 })
 
-test('after about four minutes without it, it fails loudly and says how to go back', async () => {
-  const at = world({ before: both(phase('settling')), after: [both(phase('own'), {})] })
-  const result = await turn('DATABASE_PHASE', 'own', at)
+test('after about four minutes without it, it fails loudly and says how to go on', async () => {
+  const at = world({ before: ON_OURS, after: [both(by('worker'), {})] })
+  const result = await turn('worker', at)
   assert.equal(result.ok, false)
   assert.ok(at.seconds() >= 230 && at.seconds() <= 250, `${at.seconds()} seconds`)
-  assert.match(said(result), /Go back: run this workflow again with setting DATABASE_PHASE, value moving/)
+  assert.match(said(result), /did not come to say so.*To finish the way back, run this workflow again with home worker/s)
 })
 
-test('the way back it names is a step the rules allow', async () => {
-  const changes = [
-    ['supabase', 'moving', 'supabase'],
-    ['moving', 'settling', 'moving'],
-    ['settling', 'own', 'moving'],
-    ['own', 'moving', 'settling'],
-    ['settling', 'moving', 'settling'],
-    ['moving', 'supabase', 'moving'],
-  ]
-  for (const [from, to, back] of changes) {
-    const failed = await turn('DATABASE_PHASE', to, world({ before: both(phase(from)), putFails: true }))
-    assert.match(said(failed), new RegExp(`setting DATABASE_PHASE, value ${back},`), `${from} to ${to}`)
-    const at = world({ before: both(phase(to)), after: [both(phase(back))] })
-    assert.equal((await turn('DATABASE_PHASE', back, at)).ok, true, `${to} back to ${back}`)
-  }
-})
-
-test('a new state is not taken on a host that lacks the field, or an own database that does not answer', async () => {
-  for (const [from, to] of STEPS_HOME) {
-    for (const after of [both(phase(to), { servedBy: 'worker' }), both(phase(to, { databaseAnswers: false }))]) {
-      const at = world({ before: both(phase(from)), after: [after] })
-      assert.equal((await turn('DATABASE_PHASE', to, at)).ok, false, to)
-    }
-  }
-  const onOvh = (extra) => both(phase('own'), phase('own', { servedBy: 'ovh', ...extra }))
-  for (const after of [onOvh({ databaseAnswers: false }), both(phase('own'))]) {
-    const at = world({ before: both(phase('own')), after: [after] })
-    const result = await turn('API_HOME', 'ovh', at)
-    assert.equal(result.ok, false)
-    assert.match(said(result), /API_HOME.*worker/)
+test('our server is not taken for home where its database does not answer, or where the public site left the Worker', async () => {
+  for (const after of [both(by('worker'), by('ovh', { databaseAnswers: false })), both(by('worker'), { servedBy: 'ovh' }), both(by('ovh'))]) {
+    const at = world({ before: ON_WORKER, after: [...Array(48).fill(after), ON_WORKER] })
+    assert.equal((await turn('ovh', at)).ok, false)
+    assert.deepEqual(at.puts, PUT_OVH_THEN_WORKER)
   }
 })
 
 test('when wrangler does not confirm, nothing is claimed', async () => {
-  const at = world({ before: both(phase('supabase')), putFails: true })
-  const result = await turn('DATABASE_PHASE', 'moving', at)
+  const at = world({ before: ON_OURS, putFails: true })
+  const result = await turn('worker', at)
   assert.equal(result.ok, false)
   assert.match(said(result), /did not confirm/)
   assert.equal(at.asked(), 0)
 })
 
 test('wrangler is told the setting’s name and the production file, never the value', () => {
-  assert.deepEqual(putArguments('API_HOME'), ['--no', '--', 'wrangler', 'secret', 'put', 'API_HOME', '--config', 'wrangler.production.jsonc'])
+  assert.deepEqual(PUT_ARGUMENTS, ['--no', '--', 'wrangler', 'secret', 'put', 'API_HOME', '--config', 'wrangler.production.jsonc'])
 })
 
-test('neither setting is also a plain variable of the production file, which a deploy would set over the secret', () => {
+test('the setting is no plain variable of the production file too, which a deploy would set over the secret', () => {
   const production = readConfig(fileURLToPath(new URL(`../${CONFIG_FILES.production}`, import.meta.url)))
-  for (const name of Object.keys(SETTINGS)) assert.equal(Object.hasOwn(production.vars ?? {}, name), false, name)
+  assert.equal(Object.hasOwn(production.vars ?? {}, SETTING), false)
 })
 
 const lacking = (extra) => both({ ...PROVEN.site, ...extra })
@@ -191,10 +104,6 @@ test('the API is not sent to our server before the signed question proves it, an
     [both({ why: 'stale' }), /did not say servedBy: "ovh" \(stale\)/],
     [both({}), /did not say servedBy: "ovh"/],
     [both(PROVEN.site, { why: 'altered' }), /dashboard host did not say servedBy: "ovh" \(altered\)/],
-    // a phase it cannot read or was never given waits as `moving`, where nobody's session is renewed
-    [lacking({ databasePhase: 'moving' }), /did not say databasePhase: own\./],
-    [lacking({ databasePhase: 'supabase' }), /did not say databasePhase: own\./],
-    [lacking({ databasePhase: undefined }), /did not say databasePhase: own\./],
     [lacking({ databaseAnswers: false }), /did not say databaseAnswers: true\./],
     [lacking({ edgeAnswers: undefined }), /did not say edgeAnswers: true\./],
     [lacking({ sealedOpens: false }), /did not say sealedOpens: true\./],
@@ -208,8 +117,8 @@ test('the API is not sent to our server before the signed question proves it, an
     [lacking({ sent: {} }), /a body sent to the site host was not answered\./],
   ]
   for (const [answer, words] of cases) {
-    const at = world({ before: OWN_ON_WORKER, proof: [answer] })
-    const result = await turn('API_HOME', 'ovh', at)
+    const at = world({ before: ON_WORKER, proof: [answer] })
+    const result = await turn('ovh', at)
     assert.equal(result.ok, false)
     assert.match(said(result), words)
     assert.match(said(result), /Nothing was changed/)
@@ -219,14 +128,13 @@ test('the API is not sent to our server before the signed question proves it, an
 
 test('a switch to our server says which build each home runs, and that they differ when they do', async () => {
   const [ours, theirs] = ['a'.repeat(40), 'b'.repeat(40)]
-  const before = both(phase('own', { commit: theirs }))
-  const after = [both(phase('own'), phase('own', { servedBy: 'ovh' }))]
+  const before = both(by('worker', { commit: theirs }))
   for (const [commit, words] of [
     [ours, /The Worker runs bbbbbbbb and our server aaaaaaaa: not the same build\./],
     [theirs, /The Worker and our server both run bbbbbbbb\./],
     [undefined, /The Worker runs bbbbbbbb and our server an unnamed build: not the same build\./],
   ]) {
-    const result = await turn('API_HOME', 'ovh', world({ before, after, proof: [lacking({ commit })] }))
+    const result = await turn('ovh', world({ before, after: [ON_OURS], proof: [lacking({ commit })] }))
     assert.equal(result.ok, true)
     assert.match(said(result), words)
   }
@@ -234,8 +142,8 @@ test('a switch to our server says which build each home runs, and that they diff
 
 test('a build from before the body was asked for stops the switch, and both builds are named', async () => {
   const [theirs, ours] = ['b'.repeat(40), 'a'.repeat(40)]
-  const at = world({ before: both(phase('own', { commit: theirs })), proof: [lacking({ commit: ours, sent: { status: 405 } })] })
-  const result = await turn('API_HOME', 'ovh', at)
+  const at = world({ before: both(by('worker', { commit: theirs })), proof: [lacking({ commit: ours, sent: { status: 405 } })] })
+  const result = await turn('ovh', at)
   assert.deepEqual(result, {
     ok: false,
     lines: [
@@ -249,36 +157,31 @@ test('a build from before the body was asked for stops the switch, and both buil
 
 test('a stop names no build of our server when the Worker gave the answer, or our server named none', async () => {
   for (const extra of [{ servedBy: 'worker', commit: 'a'.repeat(40) }, { edgeAnswers: false }]) {
-    const at = world({ before: both(phase('own', { commit: 'b'.repeat(40) })), proof: [lacking(extra)] })
-    assert.doesNotMatch(said(await turn('API_HOME', 'ovh', at)), /build/)
+    const at = world({ before: both(by('worker', { commit: 'b'.repeat(40) })), proof: [lacking(extra)] })
+    assert.doesNotMatch(said(await turn('ovh', at)), /build/)
   }
 })
 
 test('a server holding another vault key than the Worker is never sent the API', async () => {
   // what both hosts say when our server refuses the Worker's signature
-  const at = world({ before: OWN_ON_WORKER, proof: [both({ why: 'altered' })] })
-  const result = await turn('API_HOME', 'ovh', at)
+  const at = world({ before: ON_WORKER, proof: [both({ why: 'altered' })] })
+  const result = await turn('ovh', at)
   assert.equal(result.ok, false)
   assert.match(said(result), /\(altered\).*Nothing was changed/s)
   assert.deepEqual(at.puts, [])
 })
 
 test('the proof has to hold several times in a row', async () => {
-  const at = world({ before: OWN_ON_WORKER, proof: [PROVEN, PROVEN, PROVEN, PROVEN, lacking({ edgeAnswers: false })] })
-  assert.equal((await turn('API_HOME', 'ovh', at)).ok, false)
+  const at = world({ before: ON_WORKER, proof: [PROVEN, PROVEN, PROVEN, PROVEN, lacking({ edgeAnswers: false })] })
+  assert.equal((await turn('ovh', at)).ok, false)
   assert.equal(at.proofs(), 5)
   assert.deepEqual(at.puts, [])
 })
 
-test('the way back to the Worker, and the database, ask for no proof', async () => {
-  for (const [setting, value, before, after] of [
-    ['API_HOME', 'worker', both(phase('own'), phase('own', { servedBy: 'ovh' })), OWN_ON_WORKER],
-    ['DATABASE_PHASE', 'moving', both(phase('supabase')), both(phase('moving'))],
-  ]) {
-    const at = world({ before, after: [after], proof: [both({})] })
-    assert.equal((await turn(setting, value, at)).ok, true, setting)
-    assert.equal(at.proofs(), 0)
-  }
+test('the way back to the Worker asks for no proof', async () => {
+  const at = world({ before: ON_OURS, after: [ON_WORKER], proof: [both({})] })
+  assert.equal((await turn('worker', at)).ok, true)
+  assert.equal(at.proofs(), 0)
 })
 
 test('the way back does not wait on the file the proof takes its body from: a Node that cannot load it runs the script', () => {
@@ -288,11 +191,11 @@ test('the way back does not wait on the file the proof takes its body from: a No
 })
 
 test('a switch that does not arrive is put back by the script, which waits until both hosts say so', async () => {
-  const away = both(phase('own'), {})
+  const away = both(by('worker'), {})
   // eight minutes of the same answer, then the hosts come to say worker again
-  const after = [...Array(48).fill(away), OWN_ON_WORKER]
-  const at = world({ before: OWN_ON_WORKER, after })
-  const result = await turn('API_HOME', 'ovh', at)
+  const after = [...Array(48).fill(away), ON_WORKER]
+  const at = world({ before: ON_WORKER, after })
+  const result = await turn('ovh', at)
   assert.equal(result.ok, false)
   assert.deepEqual(at.puts, PUT_OVH_THEN_WORKER)
   assert.match(said(result), /did not come to say so.*put API_HOME=worker back, and both hosts say it/s)
@@ -300,31 +203,31 @@ test('a switch that does not arrive is put back by the script, which waits until
 })
 
 test('when wrangler does not confirm the switch, the script puts worker back too', async () => {
-  const at = world({ before: OWN_ON_WORKER, after: [OWN_ON_WORKER] })
+  const at = world({ before: ON_WORKER, after: [ON_WORKER] })
   const put = at.edges.put
-  at.edges.put = async (setting, value) => (await put(setting, value)) && value === 'worker'
-  const result = await turn('API_HOME', 'ovh', at)
+  at.edges.put = async (home) => (await put(home)) && home === 'worker'
+  const result = await turn('ovh', at)
   assert.equal(result.ok, false)
   assert.deepEqual(at.puts, PUT_OVH_THEN_WORKER)
   assert.match(said(result), /did not confirm.*put API_HOME=worker back/s)
 })
 
 test('when putting worker back fails too, it says what to do', async () => {
-  const stuck = both(phase('own'), phase('own', { servedBy: 'ovh', databaseAnswers: false }))
-  for (const at of [world({ before: OWN_ON_WORKER, after: [stuck] }), world({ before: OWN_ON_WORKER, putFails: true })]) {
-    const result = await turn('API_HOME', 'ovh', at)
+  const stuck = both(by('worker'), by('ovh', { databaseAnswers: false }))
+  for (const at of [world({ before: ON_WORKER, after: [stuck] }), world({ before: ON_WORKER, putFails: true })]) {
+    const result = await turn('ovh', at)
     assert.equal(result.ok, false)
     assert.deepEqual(at.puts, PUT_OVH_THEN_WORKER)
-    assert.match(said(result), /Putting worker back did not work.*setting API_HOME, value worker, and the word switch/s)
+    assert.match(said(result), /Putting worker back did not work.*home worker, and the word switch/s)
     assert.doesNotMatch(said(result), /both hosts say it/)
   }
 })
 
 test('a way back to the Worker that fails is tried again, never sent to our server', async () => {
   const at = world({ before: both({}), putFails: true })
-  const result = await turn('API_HOME', 'worker', at)
-  assert.match(said(result), /setting API_HOME, value worker, and the word switch/)
-  assert.doesNotMatch(said(result), /value ovh/)
+  const result = await turn('worker', at)
+  assert.match(said(result), /home worker, and the word switch/)
+  assert.doesNotMatch(said(result), /home ovh/)
 })
 
 /** The two hosts as the live edges meet them: `answers` by method, to a question that follows no redirect and waits only so long. */

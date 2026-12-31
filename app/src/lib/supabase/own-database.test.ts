@@ -1,6 +1,8 @@
 import { NextRequest } from 'next/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { stubDatabase, TEST_DATABASE as OWN } from '@/test/stub-database'
+
 import { SESSION_COOKIE_NAME } from './session-cookie'
 
 /**
@@ -24,8 +26,6 @@ vi.mock('next/headers', () => ({
   }),
 }))
 
-const PRODUCTION = 'https://tzdrfyzlnicpwawgdtxv.supabase.co'
-const OWN = { url: 'https://data.example.com', anonKey: 'own-anon', serviceKey: 'own-service', doorKey: 'own-door' }
 const USER = { id: '11111111-1111-4111-8111-111111111111', aud: 'authenticated', role: 'authenticated', email: 'a@example.com' }
 
 type Sent = { url: URL; method: string; headers: Headers; redirect: RequestRedirect | undefined }
@@ -55,11 +55,7 @@ beforeEach(() => {
   jar.clear()
   attributes.clear()
   vi.resetModules()
-  vi.stubEnv('DATABASE_PHASE', 'own')
-  vi.stubEnv('OWN_DATABASE', JSON.stringify(OWN))
-  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', PRODUCTION)
-  vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'old-anon')
-  vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'old-service')
+  stubDatabase()
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : String(input))
     sent.push({ url, method: init?.method ?? 'GET', headers: new Headers(init?.headers), redirect: init?.redirect })
@@ -138,10 +134,11 @@ describe('every request to our own database', () => {
     }
   })
 
-  it('never gives Supabase’s address the key', async () => {
-    vi.stubEnv('DATABASE_PHASE', 'supabase')
+  it('is given no key where its home has none', async () => {
+    const { doorKey: _none, ...inside } = OWN
+    stubDatabase(inside)
     await askEverything()
-    for (const { url, headers } of sent) expect([url.origin, headers.has('x-uwu-door')]).toEqual([PRODUCTION, false])
+    for (const { url, headers } of sent) expect([url.origin, headers.has('x-uwu-door')]).toEqual([OWN.url, false])
   })
 })
 
@@ -208,20 +205,13 @@ describe('the session’s cookie', () => {
 })
 
 describe('the admin client', () => {
-  it('is made again when the address or the key changes, and kept while they do not', async () => {
-    const first = await adminClient()
-    expect(await adminClient()).toBe(first)
-    vi.stubEnv('DATABASE_PHASE', 'supabase')
-    const second = await adminClient()
-    expect(second).not.toBe(first)
-    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'another')
-    expect(await adminClient()).not.toBe(second)
+  it('is kept while its home stays the same', async () => {
+    expect(await adminClient()).toBe(await adminClient())
   })
 
-  it.each(['url', 'doorKey'] as const)('is made again when the %s alone changes', async (part) => {
+  it.each(['url', 'serviceKey', 'doorKey'] as const)('is made again when the %s alone changes', async (part) => {
     const first = await adminClient()
-    const changed = { ...OWN, [part]: part === 'url' ? 'https://data2.example.com' : 'another-door' }
-    vi.stubEnv('OWN_DATABASE', JSON.stringify(changed))
+    stubDatabase({ ...OWN, [part]: part === 'url' ? 'https://data2.example.com' : 'another' })
     expect(await adminClient()).not.toBe(first)
   })
 })

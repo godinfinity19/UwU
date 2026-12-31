@@ -61,7 +61,7 @@ before(async () => {
 test('each home says which one it is, and that the same database answers', async () => {
   for (const home of ['ovh', 'worker']) {
     const health = JSON.parse((await ask(HOMES[home], { path: '/api/health' })).text)
-    assert.deepEqual([health.status, health.servedBy, health.databasePhase, health.databaseAnswers], ['ok', home, 'own', true])
+    assert.deepEqual([health.status, health.servedBy, health.databaseAnswers], ['ok', home, true])
   }
 })
 

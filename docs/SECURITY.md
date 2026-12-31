@@ -58,7 +58,7 @@ owner's own accounts and computer; a state-level attacker. If one of these falls
 | Customer to operator | always | An allowlist of account ids, never a role; `/platform` is a 404 to the rest (ADR-067) |
 | Stored secret to its use | always | AES-256-GCM, the key's name inside the text, and the secret goes only to the address it was saved for (ADR-044) |
 | Product to an address somebody typed | always | `assertPublicHttpUrl` in `app/src/lib/net/safe-url.ts`: https, public, anonymous |
-| Product to our database | `DATABASE_PHASE` | A tunnel, a door key that follows no redirect (`app/src/lib/database/door.ts`), then each service's own key; the data network has no way out (ADR-229) |
+| Product to our database | `OWN_DATABASE` | A tunnel, a door key that follows no redirect (`app/src/lib/database/door.ts`), then each service's own key; the data network has no way out (ADR-229) |
 | Product to an engine | always | A signed token of about a minute to start a run, a pass of three hours to ask for words (ADR-166) |
 | The Worker to our server | `API_HOME=ovh` | A passage signed for one method and address, held to a minute; the app refuses what has none (`app/src/lib/origin/`, ADR-233) |
 | Our server to the Worker and outward | `API_HOME=ovh` | A few signed, bounded asks (`app/src/lib/edge/contract.ts`); every connection the app opens is judged by its address, inside ones only for the hosts the installation names (`app/origin/outbound.ts`); the front bounds what comes in |
@@ -93,8 +93,8 @@ change, whatever it was meant to be.
    `app/src/lib/net/content-type.ts`).
 8. **A model writes words, and code decides.** Its answer is parsed against a schema and gives no permission.
 9. **Every new guard is broken once** and a test seen to go red (`npm run guards:break`).
-10. **Production changes through one door:** `main`, the Deploy workflow (and the Switch workflow for where the API and
-    the database are), and the owner's word for a migration.
+10. **Production changes through one door:** `main`, the Deploy workflow (and the Switch workflow for where the API
+    is), and the owner's word for a migration.
 
 ## Accepted, with open eyes
 

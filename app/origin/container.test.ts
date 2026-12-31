@@ -56,14 +56,11 @@ function settingsAsked(): string[] {
 }
 
 /**
- * Never this server's: Supabase's door, what the build writes into itself, what no customer's home turns on, and where
+ * Never this server's: what the build writes into itself, what no customer's home turns on, and where
  * requests are sent, which the Worker's gate decides and the public site, served there, tells its readers.
  */
 const NOT_SET_HERE = [
   'API_HOME',
-  'NEXT_PUBLIC_SUPABASE_URL',
-  'NEXT_PUBLIC_SUPABASE_ANON_KEY',
-  'SUPABASE_SERVICE_ROLE_KEY',
   'NEXT_PUBLIC_BUILD_SHA',
   'UWU_DESIGN_PREVIEW',
   'ALLOW_TEST_GRANTS',

@@ -15,12 +15,11 @@ import { isDesignPreviewEnabled } from '@/lib/env'
 
 export const DOOR_HEADER = 'x-uwu-door'
 
-/** A database as one phase reaches it. `doorKey` is our own gateway's; Supabase's address is never given one. */
+/** The database as the product reaches it. `doorKey` is our gateway's; one inside the server asks for none. */
 export type DatabaseHome = {
   readonly url: string
   readonly anonKey: string
-  /** Null where a build has none (a local or CI build): only privileged work needs it. */
-  readonly serviceKey: string | null
+  readonly serviceKey: string
   readonly doorKey?: string
 }
 

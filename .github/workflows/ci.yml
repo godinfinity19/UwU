@@ -242,14 +242,9 @@ jobs:
     timeout-minutes: 35
 
     env:
-      # `next build` inlines NEXT_PUBLIC_* at build time, so they must exist for
-      # the build to complete. These are deliberately fake: CI proves the code
-      # COMPILES and the pages RENDER, and it must never hold a credential that
-      # reaches the real project. The app is written to degrade to a setup notice
-      # rather than crash when Supabase is unreachable, which is what makes this
-      # safe (see `isSupabaseConfigured` in app/src/lib/env.ts).
-      NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+      # Deliberately fake: CI proves that the code compiles and the pages render,
+      # and it never holds a credential of the real product. A build needs no
+      # database: that is a secret of the running app (`OWN_DATABASE`, lib/env.ts).
       # 32 bytes of zero, base64 — satisfies the length check, decrypts nothing.
       TOKEN_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 

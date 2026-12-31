@@ -12,7 +12,7 @@ const { default: LoginPage } = await import('@/app/(auth)/login/page')
 
 /**
  * An app built without its database (ADR-087, ADR-203): a visitor reads that it is unavailable and nothing more, and
- * whoever runs the installation is told which two variables were not there when it was built.
+ * whoever runs the installation is told which setting it was not given.
  */
 describe('an app built without its database', () => {
   afterEach(() => {
@@ -20,7 +20,7 @@ describe('an app built without its database', () => {
     told.length = 0
   })
 
-  const missing = ['app.setup', expect.stringMatching(/NEXT_PUBLIC_SUPABASE_URL.*NEXT_PUBLIC_SUPABASE_ANON_KEY/), 'error']
+  const missing = ['app.setup', expect.stringContaining('OWN_DATABASE'), 'error']
 
   it('is told when the dashboard is opened', async () => {
     const page = JSON.stringify(await SetupNotice())
@@ -29,8 +29,7 @@ describe('an app built without its database', () => {
   })
 
   it('is told when the sign-in page is opened', async () => {
-    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '')
-    vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', '')
+    vi.stubEnv('OWN_DATABASE', '')
     await LoginPage({ searchParams: Promise.resolve({}) })
     expect(told).toEqual([missing])
   })

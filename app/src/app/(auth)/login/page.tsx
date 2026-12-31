@@ -50,7 +50,7 @@ export default async function LoginPage(props: { searchParams: Promise<{ next?: 
   return (
     <div>
       <AuthMascotBadge />
-      <LoginCard supabaseConfigured={configured} google={google} notice={notice} next={landing === DEFAULT_LANDING ? undefined : landing} />
+      <LoginCard databaseConfigured={configured} google={google} notice={notice} next={landing === DEFAULT_LANDING ? undefined : landing} />
     </div>
   );
 }

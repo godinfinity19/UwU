@@ -82,7 +82,7 @@ make_settings() {
   openssl rand -base64 32 | tr -d '\n' > "$W/handed/TOKEN_ENCRYPTION_KEY"
   cp "$W/handed/TOKEN_ENCRYPTION_KEY" "$W/vault-key"
   database=$(printf '{"url":"http://gateway:8000","anonKey":"%s","serviceKey":"%s"}' "$(of_stack ANON_KEY)" "$(of_stack SERVICE_ROLE_KEY)")
-  { printf "%s='%s'\n" TOKEN_ENCRYPTION_KEY "$(cat "$W/vault-key")" DATABASE_PHASE own OWN_DATABASE "$database"; echo "$tracker"; } > "$W/worker.env"
+  { printf "%s='%s'\n" TOKEN_ENCRYPTION_KEY "$(cat "$W/vault-key")" OWN_DATABASE "$database"; echo "$tracker"; } > "$W/worker.env"
 }
 
 # The Worker of this build under the site's own names, with a certificate made for the day; where our server is, it reads

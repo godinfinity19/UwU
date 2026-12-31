@@ -34,7 +34,7 @@ export function server(t) {
     const home = join(work, folder)
     const names = namesOf(work, folder)
     layOut(home, names)
-    writeFileSync(join(home, 'settings.env'), 'DATABASE_PHASE=own\n')
+    writeFileSync(join(home, 'settings.env'), 'UWU_INSIDE_HOSTS=gateway\n')
     writeFileSync(names.UWU_STACK_SECRETS, 'ANON_KEY=a\nSERVICE_ROLE_KEY=b\nREDIS_PASSWORD=c\n')
     const seal = (name, value) => {
       mkdirSync(names.UWU_SEALED_DIR, { recursive: true })

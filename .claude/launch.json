@@ -11,12 +11,14 @@
       "name": "app-ui-gate",
       "runtimeExecutable": "cmd",
       "runtimeArgs": ["/c", "set UWU_DESIGN_PREVIEW=1&& cd app && npx next start -p 3100"],
+      "env": { "OWN_DATABASE": "{\"url\":\"http://127.0.0.1:9\",\"anonKey\":\"stand-in\",\"serviceKey\":\"stand-in\"}" },
       "port": 3100
     },
     {
       "name": "app-ui-gate-3200",
       "runtimeExecutable": "cmd",
       "runtimeArgs": ["/c", "set UWU_DESIGN_PREVIEW=1&& cd app && npx next start -p 3200"],
+      "env": { "OWN_DATABASE": "{\"url\":\"http://127.0.0.1:9\",\"anonKey\":\"stand-in\",\"serviceKey\":\"stand-in\"}" },
       "port": 3200,
       "autoPort": false
     },

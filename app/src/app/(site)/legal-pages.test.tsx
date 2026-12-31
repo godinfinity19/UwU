@@ -151,12 +151,10 @@ describe('the privacy policy', () => {
 })
 
 /**
- * Where a workspace's data lives (`privacy/data-home.ts`). The words follow the database the product runs on while the
- * page is drawn, so nobody reads of a move before it happened, or of the old house after it.
+ * Where a workspace's data lives (`privacy/data-home.ts`), and what else our server is said to run: that follows where
+ * requests are sent while the page is drawn.
  */
 describe("the house of a workspace's data, on the privacy policy", () => {
-  /** What only the old words say, and what only the new ones say, in each version. */
-  const HOSTED = { en: '<strong>Supabase</strong> (database and authentication)', ar: '<strong>Supabase</strong> (قاعدة البيانات والمصادقة)' }
   const OWN = {
     en: [
       'encrypted backups of our database',
@@ -185,26 +183,9 @@ describe("the house of a workspace's data, on the privacy policy", () => {
     vi.unstubAllEnvs()
   })
 
-  const inPhase = (phase: string): Prose => {
-    vi.stubEnv('DATABASE_PHASE', phase)
-    return proseOf(PrivacyPage)
-  }
-
-  it.each(['', 'supabase', 'moving'])('is the one the data is still in while the phase is "%s"', (phase) => {
-    const prose = inPhase(phase)
-    for (const version of VERSIONS) {
-      expect(prose[version], version).toContain(HOSTED[version])
-      for (const words of OWN[version]) expect(prose[version], version).not.toContain(words)
-      expect(prose[version], version).not.toContain('OVHcloud')
-    }
-  })
-
-  it.each(['settling', 'own'])('is our own server once the data is there (%s), with who sends its mails and how long its backups last', (phase) => {
-    const prose = inPhase(phase)
-    for (const version of VERSIONS) {
-      expect(prose[version], version).not.toContain(HOSTED[version])
-      for (const words of OWN[version]) expect(prose[version], version).toContain(words)
-    }
+  it('is our own server, with who sends its mails and how long its backups last', () => {
+    const prose = proseOf(PrivacyPage)
+    for (const version of VERSIONS) for (const words of OWN[version]) expect(prose[version], version).toContain(words)
   })
 
   it.each([
@@ -214,7 +195,7 @@ describe("the house of a workspace's data, on the privacy policy", () => {
   ])('says our server runs the data alone while %s', (_why, home, address) => {
     vi.stubEnv('API_HOME', home)
     vi.stubEnv('API_ORIGIN_URL', address)
-    const prose = inPhase('own')
+    const prose = proseOf(PrivacyPage)
     for (const version of VERSIONS) {
       expect(prose[version], version).toContain(DATA_ALONE[version])
       expect(prose[version], version).not.toContain(DASHBOARD_TOO[version])
@@ -224,18 +205,16 @@ describe("the house of a workspace's data, on the privacy policy", () => {
   it('says it runs the dashboard too from the moment requests are sent there', () => {
     vi.stubEnv('API_HOME', 'ovh')
     vi.stubEnv('API_ORIGIN_URL', 'https://origin.example.test')
-    const prose = inPhase('own')
+    const prose = proseOf(PrivacyPage)
     for (const version of VERSIONS) {
       expect(prose[version], version).toContain(DASHBOARD_TOO[version])
       expect(prose[version], version).not.toContain(DATA_ALONE[version])
     }
   })
 
-  it('leaves no hole where the words are set in, whichever they are', () => {
-    for (const phase of ['', 'own']) {
-      const prose = inPhase(phase)
-      for (const version of VERSIONS) expect(prose[version], `${phase} ${version}`).not.toMatch(/undefined|\[object|=>/)
-    }
+  it('leaves no hole where the words are set in', () => {
+    const prose = proseOf(PrivacyPage)
+    for (const version of VERSIONS) expect(prose[version], version).not.toMatch(/undefined|\[object|=>/)
   })
 })
 

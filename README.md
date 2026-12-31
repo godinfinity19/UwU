@@ -21,13 +21,13 @@ Requires **Node 22** (`.nvmrc`; wrangler 4.x refuses Node 20) and **npm** — no
 
 ```bash
 cd app
-cp .env.example .env.local     # fill NEXT_PUBLIC_SUPABASE_URL / _ANON_KEY / SERVICE_ROLE_KEY
+cp .env.example .env.local     # fill OWN_DATABASE and TOKEN_ENCRYPTION_KEY
 npm install
 npm run dev                    # http://localhost:3000
 ```
 
-The app boots with a setup notice rather than crashing when Supabase is not
-configured, so a fresh clone runs before you have credentials.
+The app boots with a setup notice rather than crashing when it has no
+database, so a fresh clone runs before you have credentials.
 
 Database: apply `supabase/migrations/*.sql` in order (0016 is the workspace core — its migration calls them the broker tables).
 

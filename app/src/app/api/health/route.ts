@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import { askDatabases } from '@/lib/database/answers'
-import { buildSha, databasePhase, isSupabaseConfigured } from '@/lib/env'
+import { databaseAnswers } from '@/lib/database/answers'
+import { buildSha, isSupabaseConfigured } from '@/lib/env'
 import { edgeAnswers } from '@/lib/health/edge-answers'
 import { sealedOpens } from '@/lib/health/sealed-opens'
 import { readCappedBytes } from '@/lib/net/capped-body'
@@ -11,9 +11,9 @@ import { servedBy } from '@/lib/served-by'
 /**
  * Public health endpoint — the deploy workflow's smoke test reads it.
  * `commit` is stamped at build time (deploy.yml passes GITHUB_SHA), so the
- * answer says WHICH build is live, not only that something is. The three database
- * fields and `servedBy`, which of the API's two homes answered, are read by the tool
- * that switches them (`scripts/switch-setting.mjs`). `edgeAnswers` is our server's
+ * answer says WHICH build is live, not only that something is. `databaseAnswers` and
+ * `servedBy`, which of the API's two homes answered, are read by the tool that
+ * switches the home (`scripts/switch-setting.mjs`). `edgeAnswers` is our server's
  * alone to say: the Worker does not knock on its own door. So is `sealedOpens`, and
  * only to the signed question (`?home=ovh`), so an ordinary asker costs no query.
  */
@@ -28,8 +28,8 @@ async function ofOurServer(request: Request): Promise<object> {
 
 export async function GET(request: Request) {
   const home = servedBy()
-  const [databases, ours] = await Promise.all([
-    askDatabases(),
+  const [answers, ours] = await Promise.all([
+    databaseAnswers(),
     home === 'ovh' ? ofOurServer(request) : {},
   ])
   return NextResponse.json({
@@ -37,9 +37,8 @@ export async function GET(request: Request) {
     service: 'uwumat9-app',
     commit: buildSha(),
     servedBy: home,
-    supabaseConfigured: isSupabaseConfigured(),
-    databasePhase: databasePhase(),
-    ...databases,
+    databaseConfigured: isSupabaseConfigured(),
+    databaseAnswers: answers,
     ...ours,
   })
 }

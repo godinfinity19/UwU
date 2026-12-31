@@ -75,19 +75,15 @@
      three addresses stay empty: a value in one of them sends every page to
      itself or to production.
 
-     The two NEXT_PUBLIC values stay empty: the development environment has no
-     database (ADR-102), so its pages that need Supabase say it is not set up.
-     Next writes them into the bundle when it builds, so `npm run cf:deploy:dev`
-     reads them from here, hands them to the build, and checks that the new
-     version answers with no database. Its secrets (`TOKEN_ENCRYPTION_KEY`
+     The development environment has no database (ADR-102): its `OWN_DATABASE`
+     stays unset, its pages that need one say it is not set up, and
+     `npm run cf:deploy:dev` checks that the new version says so. Its secrets (`TOKEN_ENCRYPTION_KEY`
      among them) are Worker secrets of this Worker alone and are never in a
      file. */
   "vars": {
     "APP_URL": "",
     "DASHBOARD_URL": "",
     "COOKIE_DOMAIN": "",
-    "NEXT_PUBLIC_SUPABASE_URL": "",
-    "NEXT_PUBLIC_SUPABASE_ANON_KEY": "",
     /* ADR-130: the error tracker, with this deployment's own name in it. */
     "SENTRY_DSN": "https://8b6668823194609a0556cda812363a7b@o4512478866112512.ingest.us.sentry.io/4512478921097216",
     "SENTRY_ENVIRONMENT": "development"

@@ -3,8 +3,7 @@ import 'server-only'
 import { z } from 'zod'
 
 import { databaseFetch, doorHeaders, type DatabaseHome } from '@/lib/database/door'
-import { isAtHome } from '@/lib/database/phase'
-import { databaseHome, databasePhase, findDatabaseHome } from '@/lib/env'
+import { findDatabaseHome } from '@/lib/env'
 import { reportServerTrouble } from '@/lib/observability/server'
 
 /**
@@ -56,11 +55,12 @@ async function ask(home: DatabaseHome, link: MailLink): Promise<Response> {
   return send(`${home.url}/auth/v1/verify?${query.toString()}`, { headers, redirect: 'manual', signal: AbortSignal.timeout(TIMEOUT_MS) })
 }
 
-/** The code the link gives, or null: the phase is not ours, the link is spent, or the service did not answer. */
+/** The code the link gives, or null: no database is configured, the link is spent, or the service did not answer. */
 export async function tradeMailLink(link: MailLink, dashboardOrigin: string): Promise<Traded | null> {
-  if (!isAtHome(databasePhase()) || !findDatabaseHome()) return null
+  const home = findDatabaseHome()
+  if (!home) return null
   try {
-    const answer = await ask(databaseHome(), link)
+    const answer = await ask(home, link)
     if (answer.status >= 500) tell(`answered HTTP ${answer.status}`)
     return callbackAnswer(answer.headers.get('location'), dashboardOrigin)
   } catch (error) {

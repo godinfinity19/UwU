@@ -23,9 +23,9 @@ Cloudflare Worker and a server of ours, and code that is right in one can be wro
 ## Its rules
 
 **Where things run**
-- **Two settings decide the homes, and only the Switch workflow turns them:** `API_HOME` for the API and the dashboard,
-  `DATABASE_PHASE` for the database (ADR-229, ADR-230). A document says "chosen by the setting", and leaves today's
-  value to `REMASTER-PLAN/HANDOFF.md`.
+- **One setting decides where the API and the dashboard are, and only the Switch workflow turns it:** `API_HOME`
+  (ADR-233). A document says "chosen by the setting", and leaves today's value to `REMASTER-PLAN/HANDOFF.md`. The
+  database has one home, our own (ADR-230).
 - **Our server lets in only what the Worker signed** for that one method and address. In the other direction it may make
   a few bounded asks of the Worker, listed in `app/src/lib/edge/contract.ts`, and nothing else.
 - **Our server's front bounds what it holds.** Pages and large bodies come in a few at a time, and a large body says

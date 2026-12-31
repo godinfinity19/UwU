@@ -23,7 +23,7 @@ const nextOf = (answers) => (answers.length > 1 ? answers.shift() : answers[0])
  */
 function computer(change = {}) {
   const state = {
-    shell: { PATH: '/bin', NEXT_PUBLIC_SUPABASE_URL: 'https://elsewhere.supabase.co', WRANGLER_CI_OVERRIDE_NAME: PRODUCTION.name, CLOUDFLARE_API_TOKEN: 'sign-in' },
+    shell: { PATH: '/bin', OWN_DATABASE: '{}', WRANGLER_CI_OVERRIDE_NAME: PRODUCTION.name, CLOUDFLARE_API_TOKEN: 'sign-in' },
     statuses: [''],
     ignored: ['!! app/worker/worker-configuration.d.ts\n'],
     listing: 'H app/src/a.ts\n',
@@ -33,7 +33,7 @@ function computer(change = {}) {
     installed: { next: '15.5.28' },
     configs: { [CONFIG_FILES.development]: DEVELOPMENT, [CONFIG_FILES.production]: PRODUCTION },
     address: ADDRESS,
-    health: { status: 'ok', commit: COMMIT, supabaseConfigured: false },
+    health: { status: 'ok', commit: COMMIT, databaseConfigured: false },
     robotsTag: 'noindex, nofollow',
     robots: 'User-Agent: *\nDisallow: /\n',
     bundle: 'the bundle just built',
@@ -89,7 +89,7 @@ async function stoppedOn(change) {
 test('a deploy checks, builds, checks again, deploys and asks, in that order', async () => {
   const { io, done } = computer()
   const result = await deployDevelopment(io)
-  assert.deepEqual(result, { address: ADDRESS, commit: COMMIT, database: false })
+  assert.deepEqual(result, { address: ADDRESS, commit: COMMIT })
   const order = done.filter((step) => ['build', 'deploy', 'git rev-parse'].includes(step) || step.startsWith('ask'))
   assert.deepEqual(order, ['git rev-parse', 'build', 'git rev-parse', 'deploy', 'ask /api/health', 'ask /', 'ask /robots.txt'])
 })
@@ -97,7 +97,7 @@ test('a deploy checks, builds, checks again, deploys and asks, in that order', a
 test('the build gets no database (ADR-102) and the commit, and none of the shell\'s switches', async () => {
   const { io, state } = computer()
   await deployDevelopment(io)
-  assert.equal(state.built.NEXT_PUBLIC_SUPABASE_URL, '')
+  assert.equal(state.built.OWN_DATABASE, undefined)
   assert.equal(state.built.NEXT_PUBLIC_BUILD_SHA, COMMIT)
   assert.equal(state.built.WRANGLER_CI_OVERRIDE_NAME, undefined)
 })
@@ -110,7 +110,7 @@ test('wrangler gets the commit the gate checks, the development name, the sign-i
   assert.equal(state.deployed.workerName, DEVELOPMENT.name)
   assert.equal(state.deployed.env.CLOUDFLARE_API_TOKEN, 'sign-in')
   assert.equal(state.deployed.env.WRANGLER_CI_OVERRIDE_NAME, undefined)
-  assert.equal(state.deployed.env.NEXT_PUBLIC_SUPABASE_URL, undefined)
+  assert.equal(state.deployed.env.OWN_DATABASE, undefined)
 })
 
 test('a change in no commit stops it before the build', async () => {
@@ -186,14 +186,16 @@ test('a deploy wrangler names no address for stops before it asks', async () => 
 })
 
 test('a version that never answers with the commit stops it, after asking as many times as it may', async () => {
-  const { message, done } = await stoppedOn({ health: { status: 'ok', commit: ANOTHER_COMMIT, supabaseConfigured: false } })
+  const { message, done } = await stoppedOn({ health: { status: 'ok', commit: ANOTHER_COMMIT, databaseConfigured: false } })
   assert.match(message, /never answered with commit/)
   assert.equal(done.filter((step) => step === 'ask /api/health').length, ANSWER_TRIES)
 })
 
-test('a version built with no database that says it has one stops it', async () => {
-  const { message } = await stoppedOn({ health: { status: 'ok', commit: COMMIT, supabaseConfigured: true } })
-  assert.match(message, /supabaseConfigured/)
+test('a version that does not say it has no database stops it', async () => {
+  for (const databaseConfigured of [true, undefined]) {
+    const { message } = await stoppedOn({ health: { status: 'ok', commit: COMMIT, databaseConfigured } })
+    assert.match(message, /databaseConfigured/)
+  }
 })
 
 test('a version open to search engines stops it', async () => {
