@@ -1,6 +1,7 @@
 //! What this gateway may order, end and wipe, whoever asks: a file that root writes and the gateway can only read
 //! (ADR-249). The database keeps the same numbers and counts for itself, so either one that is broken into leaves the
-//! other's ceiling standing. Every field is required: what the file does not say is refused, never guessed.
+//! other's ceiling standing. Every field is required, and no list may be empty: what the file does not say is refused,
+//! never guessed.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -13,7 +14,8 @@ use crate::wire::{is_reference, Allocation};
 
 const VERSION: u8 = 1;
 const FILE_MAX: u64 = 64 * 1024;
-const RULE: &str = "root's own file of limits, version 1, every field in it and nothing else (deploy/README.md)";
+const RULE: &str =
+    "root's own file of limits, version 1, every field in it, no list empty, and nothing else (deploy/README.md)";
 /// The setting the file is named by.
 const SETTING: &str = "UWU_PROVIDER_LIMITS";
 
@@ -137,6 +139,7 @@ impl Written {
                 .all(|(product, cents)| is_reference(product) && *cents > 0)
             && !self.regions.is_empty()
             && self.regions.iter().all(|region| is_reference(region))
+            && !self.never_touch.is_empty()
             && self.never_touch.iter().all(|server| is_reference(server));
         if !whole {
             return None;
