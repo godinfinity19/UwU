@@ -158,6 +158,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   down with it instead of leaving them behind.
 
 ### Changed
+- **The database has one home in the code as well (ADR-251, `W-329`, 2026-12-31; not live yet).** The phases of the move, the
+  page visitors saw while rows were copied and the tools that copied them are gone. `OWN_DATABASE` is the database's whole
+  setting, the Switch workflow moves the API and nothing else, no build is given a stand-in for a database, and
+  `/api/health` says `databaseConfigured` and `databaseAnswers` where it named a product and a phase.
 - **The site orders no server and holds no provider key (ADR-249, 2026-12-30; not live yet).** `POST /api/ops/hosting`, the
   provider's card on `/platform` and eight settings are gone (`CONTABO_*` ×4, `OPS_COMMAND_KEY`, `OPS_RELEASE_KEY`,
   `OPS_REINSTALL`, `OPS_REGISTRY_READER`). `0061` goes onto the database before the release that carries this.

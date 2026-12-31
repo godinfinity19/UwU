@@ -6381,3 +6381,27 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   address, because a Secure cookie needs one or HTTPS. The rehearsal of a release has a part for it (`session`): a real
   browser signs in, opens an invitation, follows a mail's link and signs out through both homes of the dashboard, and the
   cookies each request carries are read from the request itself.
+
+## ADR-251: the database has one home, and nothing in the code can send the site to another
+
+- Date: 2026-12-31. Status: accepted. It ends what ADR-229 and ADR-230 say of the phases; their data services, their door
+  and their backups stand.
+- Context: `DATABASE_PHASE` named one of four phases so that the move could be made, watched and taken back. The move ended on
+  2026-12-25, and since 2026-12-27 there is no other home to go back to. What was left of it was a setting that could only do
+  harm: any other word in it would have turned visitors away, and 1,700 lines of tools stood beside the ones in use.
+- Decision:
+  1. **`OWN_DATABASE` is the database's whole setting:** one line of JSON with its address and its keys. With none the app
+     boots and says so; a value that cannot be read is an error that names the setting and none of its value.
+  2. **Every phase leaves the code**, with the page visitors were shown while rows were copied, the tools that copied them and
+     what the Switch workflow did about it. That workflow moves the API between its two homes and nothing else (ADR-233).
+  3. **A build is told nothing about a database.** The two names a browser's client once needed were never read by a browser of
+     ours, so no build, check or workflow is given a stand-in for them.
+  4. **`/api/health` says `databaseConfigured` and `databaseAnswers`,** without a product's name and without a phase.
+- Rejected:
+  - **Keeping the phases for a later move:** the next one will have other homes and other rows, and git keeps this one whole.
+  - **Renaming every module that says `supabase`:** the client library and the services are Supabase's own open source, so the
+    name is true there.
+- Consequences: a database comes back from its encrypted copies alone, as it has since 2026-12-27. Whoever read
+  `supabaseConfigured`, `databasePhase` or `ownDatabaseAnswers` finds them gone: nothing of ours did outside this repository.
+  `DATABASE_PHASE` on the Worker and in our server's `settings.env` has no reader after the release, and neither do the
+  three old names of the Worker's secrets.

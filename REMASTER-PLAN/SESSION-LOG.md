@@ -26418,3 +26418,35 @@ entries:
       Engine run 1723, the heard lines beside the burned ones, by reading and not by listening. Two of the corrections are
       doubted, so W-373 stays open with what is left.
 ```
+
+## 2026-12-31 · claude/after-the-move · the database has one home in the code too
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The phases of the database's move leave the code whole, with their page, their tools and the half of the Switch
+      workflow that turned them; one setting says where the database is.
+    why: >-
+      The move ended on 25 December and its other home was deleted on 27 December, so the setting could no longer help
+      and any other word in it would have turned visitors away.
+    evidence: >-
+      ADR-251; two commits that take out about 2,900 lines and put in about 500; the suites of the app, the scripts, the
+      server's own files and the data services pass.
+  - kind: rejected
+    what: >-
+      Keeping the phases for the next move of a database.
+    why: >-
+      Its homes and its rows will be others, git keeps this move whole, and a switch nobody may turn is read as one that
+      still works.
+    evidence: >-
+      REMASTER-PLAN/HANDOFF.md had to say of the setting that it must never be turned.
+  - kind: rejected
+    what: >-
+      Renaming every module and helper that says supabase.
+    why: >-
+      The client library and the services are Supabase's own open source, so the name says what they are; only what named
+      the hosted project or a phase was wrong.
+    evidence: >-
+      app/src/lib/supabase holds the clients; the search of the whole tree finds the retired names in records alone.
+```

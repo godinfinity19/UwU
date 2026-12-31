@@ -800,6 +800,9 @@ One thread per task; each task stamped when it opens and when it closes, Cairo t
 - [ ] **Idea, at the owner's word (2026-11-20, «سجّلها فكرة»), after TikTok's first app review: TikTok Minis.** Small games and short dramas that run inside TikTok; the organisation that publishes one earns from ads inside it (rewarded and interstitial) and from purchases through TikTok's payments, once it is verified and has signed TikTok's contracts and given its tax and bank details; TikTok publishes no revenue share. Open today to approved partners only; the regions TikTok lists differ by page (mini dramas: Japan and the United States; mini games: also Indonesia, Turkey, Saudi Arabia, Thailand, Brazil, Malaysia, the Philippines and Vietnam), and Egypt is in neither. The nearest fit is mini dramas made from a creator's long videos by the clips pipeline, published through `minis.public.upsert`, which is not added to the app until this is built (`PRD-35`). First step: ask TikTok whether the company can join the partner program, in which regions, and on what share. Sources: TikTok's monetization overview, mini games introduction and Minis preparation stage, read 2026-11-20 — L
 
 ## Done log (newest first)
+- **2026-12-31 — Built, not live: what the move of the database left behind is out of the code (ADR-251, `W-329`).** One setting
+  says where the database is, and the Switch workflow moves the API alone. Learned: what is built for a move is listed the day
+  it is built, with the day it goes; this list made its removal a day's work and not a search.
 - **2026-12-31 — A run can be cancelled, and captions are put right in their letters: live on both hosts, `f7c253dc` (PRs 176 and
   180, media 0.22.0, `CL-366`, `CL-365`, `W-373`).** The first Deploy stopped at a check whose tests had all passed; its cause was a
   real fault of our server's front, mended before the release went out. A real run stopped 1.1 s after it was asked to; another put

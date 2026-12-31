@@ -453,8 +453,8 @@ git push origin archive/reels-factory-2026-10-23
 
 | # | المفتاح | إزاي اتكشف | فين تدوّره | لازم بعدها |
 |---|---|---|---|---|
-| ١ | **Supabase service-role key** | صورة شاشة في الشات · ٢٠٢٦-٠٧-١٥ (ADR-025) | Supabase → Project Settings → API → **Reset** | حدّث سرّ `SUPABASE_SERVICE_ROLE_KEY` على `uwumat9-app` في حساب Support@ (`ADR-095`)، ونسختك المحلية في `app/.env.local`. *(`/root/reels/.env` و`.supabase.env` راحوا مع سيرفر هوستنجر.)* |
-| ٢ | **باسورد قاعدة البيانات** | اتكتب في الشات نصًا · موجود لسه في نص الجلسة | Supabase → Settings → Database → Reset password | أي سكربت أو أداة بتتصل بالـpooler |
+| ١ | ~~**Supabase service-role key**~~ ✅ مات مع المشروع القديم (مسحته 2026-12-27) | صورة شاشة في الشات · ٢٠٢٦-٠٧-١٥ (ADR-025) | Supabase → Project Settings → API → **Reset** | حدّث سرّ `SUPABASE_SERVICE_ROLE_KEY` على `uwumat9-app` في حساب Support@ (`ADR-095`)، ونسختك المحلية في `app/.env.local`. *(`/root/reels/.env` و`.supabase.env` راحوا مع سيرفر هوستنجر.)* |
+| ٢ | ~~**باسورد قاعدة البيانات**~~ ✅ مات مع المشروع القديم (مسحته 2026-12-27) | اتكتب في الشات نصًا · موجود لسه في نص الجلسة | Supabase → Settings → Database → Reset password | أي سكربت أو أداة بتتصل بالـpooler |
 | ٣ | **مفتاح SSH للسيرفر (root)** | مفتاح ed25519 على الجهاز، والدخول **بـroot** | ولّد مفتاح جديد، حطه في `authorized_keys`، امسح القديم | `scripts/deploy.ps1` |
 | ٤ | **`TOKEN_ENCRYPTION_KEY`** | نفس صور الشاشة · ٢٠٢٦-٠٧-١٥ | ولّد ٣٢ بايت جديدة | **اتبع رنبوك الأربع خطوات (ADR-044)** — مش مجرد استبدال |
 
