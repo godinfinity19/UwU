@@ -38,19 +38,11 @@ export const GATE_COMMANDS = Object.freeze({
   production: 'node scripts/wrangler-gate.mjs production',
 })
 
-/**
- * Production's Supabase project, by its public reference (`docs/OWNER_TASKS.md`
- * د-٧). A development Worker pointed at it would run unmerged code on
- * customers' data, and its health check would call their engines with their
- * keys, so no value of the development configuration may name it.
- */
-export const PRODUCTION_DATABASE = 'tzdrfyzlnicpwawgdtxv'
-
 /** The three addresses that stay empty where one host serves the site and the dashboard. */
 const OWN_ADDRESSES = ['APP_URL', 'DASHBOARD_URL', 'COOKIE_DOMAIN']
 
 /** Names whose values are secrets: a Worker secret of each Worker, never a line of a committed file. */
-const SECRET_NAME = /^(?:SUPABASE_SERVICE_ROLE_KEY|OWN_DATABASE|DATABASE_PHASE|API_HOME|TOKEN_ENCRYPTION_KEY(?:_PREVIOUS)?|PLATFORM_ADMIN_USER_IDS|CONTABO_\w+)$/
+const SECRET_NAME = /^(?:OWN_DATABASE|API_HOME|TOKEN_ENCRYPTION_KEY(?:_PREVIOUS)?|PLATFORM_ADMIN_USER_IDS|CONTABO_\w+)$/
 
 /** Stores a Worker binds by an identifier: the same identifier in two configurations is the same data. */
 const STORES = [
@@ -85,7 +77,7 @@ const UNSAFE_ENVIRONMENT = [
   // this deploy's own marks, which only the deploy itself sets
   /^UWU_/i,
   // secrets
-  /^SUPABASE_/i, /^TOKEN_ENCRYPTION_KEY/i, /^PLATFORM_ADMIN_USER_IDS$/i, /^CONTABO_/i,
+  /^OWN_DATABASE$/i, /^TOKEN_ENCRYPTION_KEY/i, /^PLATFORM_ADMIN_USER_IDS$/i, /^CONTABO_/i,
 ]
 
 /** Files the build writes itself, which git ignores although they sit among its inputs. */
@@ -123,8 +115,7 @@ const queueNames = (config) =>
 
 /**
  * The names production answers on, lower-cased: the zones of its routes and
- * the hosts in their patterns (a custom domain carries no zone), and its
- * database.
+ * the hosts in their patterns (a custom domain carries no zone).
  * @param {WranglerConfig} production
  */
 function productionNames(production) {
@@ -134,7 +125,7 @@ function productionNames(production) {
     const host = pattern.split('/')[0].replace(/^\*\.?/, '')
     return typeof route === 'string' ? [host] : [route.zone_name, host]
   })
-  return [...new Set([...names, PRODUCTION_DATABASE].filter(Boolean).map((name) => String(name).toLowerCase()))]
+  return [...new Set(names.filter(Boolean).map((name) => String(name).toLowerCase()))]
 }
 
 /** Every string a configuration holds, with where it is. @param {unknown} value @param {string} path @returns {Generator<[string, string]>} */
@@ -273,37 +264,16 @@ export function cleanEnvironment(env) {
 }
 
 /**
- * A database's public values for a development build, as the development file
- * names them: both, or neither. The development environment has no database
- * (ADR-102): its file leaves both empty, so this answers null and the build
- * gets none.
- * @param {WranglerConfig} development
- * @returns {{ url: string, key: string } | null}
- */
-export function databaseOf(development) {
-  const url = String(development.vars?.NEXT_PUBLIC_SUPABASE_URL ?? '').trim()
-  const key = String(development.vars?.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '').trim()
-  if (Boolean(url) !== Boolean(key)) {
-    throw new Error('names one of NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY without the other')
-  }
-  return url ? { url, key } : null
-}
-
-/**
- * The build's environment: the shell's, cleaned, with the database's public
- * values `databaseOf` read (Next writes them into the bundle; empty, as the
- * development environment has no database, ADR-102) and the commit
- * (`/api/health` reports it).
+ * The build's environment: the shell's, cleaned, and the commit
+ * (`/api/health` reports it). Nothing of a database: it is a secret of the
+ * running Worker, never of a build.
  * @param {Record<string, string | undefined>} env
- * @param {{ url: string, key: string } | null} database
  * @param {string} commit
  */
-export function buildEnvironment(env, database, commit) {
+export function buildEnvironment(env, commit) {
   return {
     ...cleanEnvironment(env),
     NEXT_TELEMETRY_DISABLED: '1',
-    NEXT_PUBLIC_SUPABASE_URL: database?.url ?? '',
-    NEXT_PUBLIC_SUPABASE_ANON_KEY: database?.key ?? '',
     NEXT_PUBLIC_BUILD_SHA: commit,
     // build-time only: satisfies the 32-byte check while pages are generated; the Worker's key is its own secret
     TOKEN_ENCRYPTION_KEY: Buffer.alloc(32).toString('base64'),

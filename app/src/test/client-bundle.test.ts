@@ -11,7 +11,7 @@ import { nameOf, read, sourceFiles, SRC, type Module } from './import-graph'
  * it, or name one of the database's settings.
  */
 
-const SERVER_ONLY_NAMES = /OWN_DATABASE|DATABASE_PHASE|SUPABASE_SERVICE_ROLE_KEY/
+const SERVER_ONLY_NAMES = /OWN_DATABASE/
 
 /** Packages a browser must not carry: a schema library's weight comes with the first value that reaches it (SEC-45's note). */
 const SERVER_ONLY_PACKAGES = new Set(['zod'])

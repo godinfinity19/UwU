@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { databasePhase } from '@/lib/env';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { IDEMPOTENT } from '@/lib/supabase/fetch';
 
@@ -21,8 +20,6 @@ import { imageTypeOf } from './images';
  */
 
 const BUCKET = 'covers';
-/** How long Instagram's address for a cover lasts: Meta fetches it while it processes the Reel, within minutes. */
-const SIGNED_FOR_SECONDS = 6 * 60 * 60;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Where a publication's cover waits; null for ids the database could not have given. */
@@ -56,24 +53,12 @@ export async function keepCover(orgId: string, publicationId: string, bytes: Uin
 
 /**
  * A short address a platform fetches a kept cover from; null when none is kept, or the address could not be made.
- * Supabase's storage signs one itself; our own answers nobody without the gateway's key, so there the address is on
- * our site (`cover-fetch.ts`), for a JPEG alone.
+ * Our storage answers nobody without the gateway's key, so the address is on our site (`cover-fetch.ts`), for a JPEG
+ * alone.
  */
 export async function keptCoverAddress(orgId: string, publicationId: string): Promise<string | null> {
-  const path = pathOf(orgId, publicationId);
-  if (!path) return null;
-  if (databasePhase() !== 'supabase') {
-    const kept = await readKeptCover(orgId, publicationId);
-    return kept && imageTypeOf(kept) === 'image/jpeg' ? coverAddress({ orgId, publicationId }) : null;
-  }
-  try {
-    const { data, error } = await bucket().createSignedUrl(path, SIGNED_FOR_SECONDS);
-    // a publication that kept no cover has no object to sign: that is the ordinary case, not a failure
-    return error || !data?.signedUrl ? null : data.signedUrl;
-  } catch (error) {
-    console.warn(`[publishing] no address could be made for the cover of publication ${publicationId}: ${why(error)}`);
-    return null;
-  }
+  const kept = await readKeptCover(orgId, publicationId);
+  return kept && imageTypeOf(kept) === 'image/jpeg' ? coverAddress({ orgId, publicationId }) : null;
 }
 
 /** A kept cover's bytes, for a platform that is handed the picture itself; null when none is kept. */

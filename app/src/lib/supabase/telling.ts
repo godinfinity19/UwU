@@ -35,11 +35,11 @@ export function tellUnanswered(asked: Asked, how: Unanswered, error: unknown): v
   reportServerTrouble('supabase.unanswered', `${named(asked)} ${UNANSWERED[how](reason)}`, 'warning', { method: asked.method })
 }
 
-/** An app built without its database's address and key: every page that needs either says it is unavailable. */
+/** An app that was not given its database: every page that needs it says it is unavailable. */
 export function tellNotConfigured(): void {
   reportServerTrouble(
     'app.setup',
-    '[supabase] not configured: NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY must be set when the app is built (README, "Run locally"), or OWN_DATABASE on the Worker when its database is our own',
+    '[supabase] not configured: OWN_DATABASE is unset or unusable (app/.env.example)',
     'error',
   )
 }

@@ -1,7 +1,6 @@
 import { z } from 'zod'
 
 import type { DatabaseHome } from '@/lib/database/door'
-import { readPhase, type DatabasePhase } from '@/lib/database/phase'
 import { EDITOR_KEY_NAME } from '@/lib/editor/names'
 import { META_LOGIN_CONFIG_NAME, META_REQUIRED_NAMES, type MetaRequiredName } from '@/lib/meta/names'
 import { readApiHome, type ApiHome } from '@/lib/origin/home'
@@ -18,12 +17,7 @@ import { YOUTUBE_REQUIRED_NAMES } from '@/lib/youtube/names'
  * error instead of crashing the build. Never read `process.env` elsewhere.
  */
 
-/* ── the database: Supabase's, or our own (chosen while it runs) ──────────── */
-
-const supabaseSchema = z.object({
-  NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
-})
+/* ── the database: our own, named by one setting that is read while it runs ── */
 
 /** An address of this machine or of a neighbour on its private network, where `http:` carries nothing in the open. */
 const isPrivateName = (host: string): boolean =>
@@ -38,7 +32,7 @@ function originOfDatabase(address: string): string | null {
   return safe && bare ? url.origin : null
 }
 
-const ownDatabaseSchema = z.strictObject({
+const databaseSchema = z.strictObject({
   url: z.string().transform((address, context) => {
     const origin = originOfDatabase(address)
     if (origin) return origin
@@ -50,33 +44,18 @@ const ownDatabaseSchema = z.strictObject({
   doorKey: z.string().min(1).optional(),
 })
 
-/** Our own database whatever the phase: `OWN_DATABASE`, one line of JSON, null when it is unset or unusable. Its value is never in an error or a log. */
-export function findOwnDatabase(): DatabaseHome | null {
+/**
+ * The product's database: `OWN_DATABASE`, one line of JSON, null when it is unset or unusable. Its value is never in an
+ * error or a log. Server-only.
+ */
+export function findDatabaseHome(): DatabaseHome | null {
   let value: unknown
   try {
     value = JSON.parse(process.env.OWN_DATABASE ?? '')
   } catch {
     return null
   }
-  return ownDatabaseSchema.safeParse(value).data ?? null
-}
-
-function supabaseDatabase(): DatabaseHome | null {
-  const parsed = supabaseSchema.safeParse({
-    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
-    NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-  })
-  if (!parsed.success) return null
-  return {
-    url: parsed.data.NEXT_PUBLIC_SUPABASE_URL,
-    anonKey: parsed.data.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-    serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY || null,
-  }
-}
-
-/** `DATABASE_PHASE` as this process reads it (`lib/database/phase.ts`); the Worker's gate tells of a word it cannot. */
-export function databasePhase(): DatabasePhase {
-  return readPhase(process.env.DATABASE_PHASE)
+  return databaseSchema.safeParse(value).data ?? null
 }
 
 /** Where this Worker sends the product's requests (`API_HOME`, `lib/origin/home.ts`), as its gate reads it. */
@@ -84,35 +63,20 @@ export function apiHome(): ApiHome['at'] {
   return readApiHome(process.env).at
 }
 
-/**
- * The database of the phase: Supabase's in `supabase`, our own in `moving` (the paused product asks nothing of it but
- * its health) and in `own`. Null when that one is not configured; never the other one in its place. Server-only.
- */
-export function findDatabaseHome(): DatabaseHome | null {
-  return databasePhase() === 'supabase' ? supabaseDatabase() : findOwnDatabase()
-}
-
 export function databaseHome(): DatabaseHome {
   const home = findDatabaseHome()
-  if (!home) {
-    throw new Error(
-      'Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY, or OWN_DATABASE ' +
-        'for the database phase that uses our own (see .env.example).',
-    )
-  }
+  if (!home) throw new Error('The database is not configured: OWN_DATABASE is unset or unusable (see .env.example).')
   return home
 }
 
-/** True when the phase's database is configured (used to degrade gracefully). */
+/** True when the database is configured (used to degrade gracefully). */
 export function isSupabaseConfigured(): boolean {
   return findDatabaseHome() !== null
 }
 
 /** Server-only. Never expose the service-role key to the client. */
 export function getServiceRoleKey(): string {
-  const { serviceKey } = databaseHome()
-  if (!serviceKey) throw new Error('SUPABASE_SERVICE_ROLE_KEY is missing (server-only, see .env.example).')
-  return serviceKey
+  return databaseHome().serviceKey
 }
 
 function parseKey(raw: string | undefined, name: string): Buffer {

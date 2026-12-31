@@ -47,7 +47,7 @@ trap 'kill "$DATABASE" 2>/dev/null || true' EXIT
 # production's own (ADR-130): the environment `ui-check`.
 WRANGLER_SEND_METRICS=false setsid npx wrangler dev --local --config wrangler.production.jsonc --port "$PORT" \
   --var DASHBOARD_URL: --var APP_URL: --var COOKIE_DOMAIN: --var UWU_DESIGN_PREVIEW:1 --var SENTRY_ENVIRONMENT:ui-check \
-  --var DATABASE_PHASE:own --var "OWN_DATABASE:{\"url\":\"http://127.0.0.1:${DATABASE_PORT}\",\"anonKey\":\"stand-in\",\"serviceKey\":\"stand-in\"}" \
+  --var "OWN_DATABASE:{\"url\":\"http://127.0.0.1:${DATABASE_PORT}\",\"anonKey\":\"stand-in\",\"serviceKey\":\"stand-in\"}" \
   >"$LOG" 2>&1 &
 SERVER=$!
 trap 'kill -- -"$SERVER" 2>/dev/null || true; kill "$DATABASE" 2>/dev/null || true' EXIT

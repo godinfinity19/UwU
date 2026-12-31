@@ -136,6 +136,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   and none of them fits. It says the whole plan, waits for a yes and reads back what was made. `seal-users.py` runs on the
   server, takes only the two users that hold those roles and no other sign-in, then seals both. 42 and 14 tests, each guard
   taken out once. Never run against the provider (`W-31`).
+- **The push check runs the deploy's tests for any service of the runtime (2026-12-31).** Its list named one service, so the next
+  one's script tests stood outside it, as `ME-405` had already taught once.
+- **Ten new dependency alerts, each read for how it is reached (`SEC-64`, 2026-12-31).** Build and lint tools bring them all, and the
+  live release holds none of the five packages. One upgrade closes them after the filming.
 - **A wish for a server that waits or was not met in its hour is told to a person, once (`W-240`, 2026-12-30; not live yet).**
   By the site's minute, from `ops_desires_undone` (`lib/ops/undone-wishes.ts`).
 - **A run can be cancelled (`PRD-71` → `CL-366`, ADR-248, 2026-12-30; live since 2026-12-31).** A button on the last screen of a start, in a video's
@@ -164,6 +168,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   down with it instead of leaving them behind.
 
 ### Changed
+- **The database has one home in the code as well (ADR-251, `W-329`, 2026-12-31; not live yet).** The phases of the move, the
+  page visitors saw while rows were copied and the tools that copied them are gone. `OWN_DATABASE` is the database's whole
+  setting, the Switch workflow moves the API and nothing else, no build is given a stand-in for a database, and
+  `/api/health` says `databaseConfigured` and `databaseAnswers` where it named a product and a phase.
 - **The site orders no server and holds no provider key (ADR-249, 2026-12-30; not live yet).** `POST /api/ops/hosting`, the
   provider's card on `/platform` and eight settings are gone (`CONTABO_*` ×4, `OPS_COMMAND_KEY`, `OPS_RELEASE_KEY`,
   `OPS_REINSTALL`, `OPS_REGISTRY_READER`). `0061` goes onto the database before the release that carries this.

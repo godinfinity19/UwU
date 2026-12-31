@@ -7,7 +7,7 @@ import { test } from 'node:test'
 // not a dependency of ours: OpenNext brings it, and the lockfile holds its version
 import { parse } from 'yaml'
 
-import { SETTINGS } from './switch-setting.mjs'
+import { HOMES } from './switch-setting.mjs'
 
 const read = (name) => parse(readFileSync(new URL(`../../.github/workflows/${name}`, import.meta.url), 'utf8'))
 const workflow = read('switch.yml')
@@ -21,16 +21,15 @@ test('it runs only when asked, on main, with the word typed', () => {
   assert.equal(inputs.confirm.required, true)
 })
 
-test('it offers the script’s settings and values and no others', () => {
-  assert.deepEqual(inputs.setting.options, Object.keys(SETTINGS))
-  assert.deepEqual(inputs.value.options, Object.values(SETTINGS).flat())
+test('it offers the script’s homes and no others', () => {
+  assert.deepEqual(inputs.home.options, HOMES)
 })
 
 test('a drill is asked for by a box of its own, empty unless ticked, and the step hands the script what was asked', () => {
   assert.deepEqual([inputs.drill.type, inputs.drill.default, inputs.drill.required], ['boolean', false, false])
   const step = job.steps.find((one) => one.run === 'node scripts/switch-setting.mjs')
-  const { SWITCH_SETTING, SWITCH_VALUE, SWITCH_DRILL } = step.env
-  assert.deepEqual([SWITCH_SETTING, SWITCH_VALUE, SWITCH_DRILL], ['setting', 'value', 'drill'].map((name) => `\${{ inputs.${name} }}`))
+  const { SWITCH_HOME, SWITCH_DRILL } = step.env
+  assert.deepEqual([SWITCH_HOME, SWITCH_DRILL], ['home', 'drill'].map((name) => `\${{ inputs.${name} }}`))
 })
 
 test('it takes production’s turn, with the least rights and a time limit', () => {

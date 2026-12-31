@@ -29,7 +29,6 @@ beforeEach(() => {
   fetcher.mockReset()
   vi.stubGlobal('fetch', fetcher)
   vi.stubEnv('DASHBOARD_URL', DASHBOARD)
-  vi.stubEnv('DATABASE_PHASE', 'own')
   vi.stubEnv('OWN_DATABASE', JSON.stringify(OWN))
 })
 afterEach(() => {
@@ -100,15 +99,8 @@ describe('a mail’s link', () => {
     expect(fetcher).not.toHaveBeenCalled()
   })
 
-  it('trades a link while the move settles, as it will after it', async () => {
-    vi.stubEnv('DATABASE_PHASE', 'settling')
-    redirecting(`${DASHBOARD}/auth/callback?code=c-1`)
-    expect(await went()).not.toBe(FAILED)
-    expect(fetcher).toHaveBeenCalledOnce()
-  })
-
-  it.each(['supabase', 'moving'])('asks nobody in the phase %s', async (phase) => {
-    vi.stubEnv('DATABASE_PHASE', phase)
+  it('asks nobody while no database is configured', async () => {
+    vi.stubEnv('OWN_DATABASE', '')
     expect(await went()).toBe(FAILED)
     expect(fetcher).not.toHaveBeenCalled()
   })

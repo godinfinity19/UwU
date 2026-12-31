@@ -26,12 +26,12 @@ type Mode = 'password' | 'magic';
  * already turned into words the reader can act on (`lib/auth/sign-in-errors`).
  */
 export function LoginCard({
-  supabaseConfigured = true,
+  databaseConfigured = true,
   google = true,
   notice = null,
   next,
 }: {
-  supabaseConfigured?: boolean;
+  databaseConfigured?: boolean;
   google?: boolean;
   notice?: MessageKey | null;
   next?: string;
@@ -51,7 +51,7 @@ export function LoginCard({
         <p className="mx-auto mt-1 max-w-[38ch] text-body leading-relaxed text-ink-600">{t('auth.login.lede')}</p>
       </div>
 
-      {supabaseConfigured ? null : (
+      {databaseConfigured ? null : (
         <p
           role="note"
           className="mt-4 rounded-in border border-warning-line bg-warning-wash p-3 text-xs leading-relaxed text-warning-ink"

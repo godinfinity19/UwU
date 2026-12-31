@@ -30,10 +30,8 @@ jobs:
 
     env:
       NEXT_TELEMETRY_DISABLED: '1'
-      # Fakes, as in ci.yml: the checks look at the preview's fixtures and the
-      # public pages, which render without a database.
-      NEXT_PUBLIC_SUPABASE_URL: https://ci-placeholder.supabase.co
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+      # A fake, as in ci.yml: the checks look at the preview's fixtures and the
+      # public pages, and `ui:check:worker` gives the Worker a stand-in database.
       TOKEN_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
 
     steps:

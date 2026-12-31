@@ -39,7 +39,6 @@
 >
 > | Switch | Today | What it opens |
 > |---|---|---|
-> | `DATABASE_PHASE` | `own` | our own database; there is no way back to another phase: the owner deleted the old Supabase project on 27 December, so only the encrypted copies bring a database back. Never turn it with the Switch workflow |
 > | `API_HOME` | `ovh` | the signed-in product is answered by our server (ADR-233); turned only by the Switch workflow, and `worker` is the way back at any time, about a minute and a half, nothing lost |
 > | `STATUS_CACHE_URL` | `redis://uwu@redis:6379`, in the server's `settings.env` alone | the dashboard's summary through Redis (ADR-235), on since 08:40 UTC on 26 December; empty turns it off, with `install.sh --again` |
 > | `VAULT_CALL_DOOR` | `1`, sealed on our own server alone | the door of the vault's functions (ADR-234), open since 08:41 UTC on 26 December to one consumer, customer zero's engine: `vault://media/analyze`, 300 calls within 90 days |

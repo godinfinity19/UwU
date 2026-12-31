@@ -26514,6 +26514,38 @@ entries:
       The reference names both addresses with "actions"; whether the live list does is seen at the first run only.
 ```
 
+## 2026-12-31 · claude/after-the-move · the database has one home in the code too
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The phases of the database's move leave the code whole, with their page, their tools and the half of the Switch
+      workflow that turned them; one setting says where the database is.
+    why: >-
+      The move ended on 25 December and its other home was deleted on 27 December, so the setting could no longer help
+      and any other word in it would have turned visitors away.
+    evidence: >-
+      ADR-251; two commits that take out about 2,900 lines and put in about 500; the suites of the app, the scripts, the
+      server's own files and the data services pass.
+  - kind: rejected
+    what: >-
+      Keeping the phases for the next move of a database.
+    why: >-
+      Its homes and its rows will be others, git keeps this move whole, and a switch nobody may turn is read as one that
+      still works.
+    evidence: >-
+      REMASTER-PLAN/HANDOFF.md had to say of the setting that it must never be turned.
+  - kind: rejected
+    what: >-
+      Renaming every module and helper that says supabase.
+    why: >-
+      The client library and the services are Supabase's own open source, so the name says what they are; only what named
+      the hosted project or a phase was wrong.
+    evidence: >-
+      app/src/lib/supabase holds the clients; the search of the whole tree finds the retired names in records alone.
+```
+
 ## 2026-12-31 · claude/provider-users · the push check did not know the gateway's own tests
 
 ```yaml
@@ -26535,4 +26567,32 @@ entries:
       A second name beside the first would leave the third service to the same slip.
     evidence: >-
       The list's test walks every file the deploy's tests take and read, and asks that a change to each one runs them.
+```
+
+## 2026-12-31 · claude/after-the-move · ten new dependency alerts, and one guard that had no test
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Ten new alerts stand on five packages of the app's lock file. None of the five is in the archive of the live release.
+    why: >-
+      An alert marked "runtime" says how the lock file reaches a package and not whether the live program loads it.
+    evidence: >-
+      npm ls for each package, and the file list of the archive of f7c253dc, which holds only Next's own built-in copies.
+  - kind: rejected
+    what: >-
+      Raising the five versions now.
+    why: >-
+      Two of the mended versions are six days old and the rule here waits seven. No visitor's text reaches any of the five,
+      and a change of the build's tools days before the filming could cost more than it closes. SEC-64 names the versions.
+    evidence: >-
+      Publishing dates from npm: minimatch 11.0.25 and glob 15.0.14 on 25 December.
+  - kind: decision
+    what: >-
+      The switch's reading of a health answer is held to the homes it knows by a test of its own.
+    why: >-
+      Taking that guard out had turned no test red, while the drill reads an unnamed home as our server being gone.
+    evidence: >-
+      25 of 26 tests pass with the guard loosened, the new one red, and 26 of 26 with it.
 ```

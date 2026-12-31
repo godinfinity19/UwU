@@ -46,14 +46,7 @@ afterEach(() => {
 })
 
 describe('the address of a kept cover', () => {
-  it('is Supabase’s signed address while the database is Supabase’s', async () => {
-    const address = await keptCoverAddress(ORG, PUBLICATION)
-    expect(address).not.toContain(DASHBOARD)
-    expect(state.db.calls.map((call) => call.fn)).toContain('storage.createSignedUrl')
-  })
-
-  it('is on our own site once the database is ours, and opens the cover', async () => {
-    vi.stubEnv('DATABASE_PHASE', 'own')
+  it('is on our own site, and opens the cover', async () => {
     const address = new URL((await keptCoverAddress(ORG, PUBLICATION))!)
     expect(`${address.origin}${address.pathname}`).toBe(`${DASHBOARD}/api/clip-fetch/cover.jpg`)
     const answered = await answerCoverFetch('GET', address.searchParams.get('t'), { userAgent: null, range: null })
@@ -61,7 +54,6 @@ describe('the address of a kept cover', () => {
   })
 
   it('is none where no cover was kept, or what was kept is no JPEG, or the site names no address', async () => {
-    vi.stubEnv('DATABASE_PHASE', 'own')
     state.db.objects[PATH] = { bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), contentType: 'image/png' }
     expect(await keptCoverAddress(ORG, PUBLICATION)).toBeNull()
     state.db.objects = {}
