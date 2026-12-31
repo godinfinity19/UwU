@@ -260,6 +260,11 @@ test('the hosts are asked for their health, and for the proof by the signed ques
   assert.deepEqual(asked, ['GET uwumat9.com/api/health null', 'GET dashboard.uwumat9.com/api/health null'])
 })
 
+test('an answer from a home nobody knows says nothing of where it came from', async (context) => {
+  hosts(context, { GET: () => Response.json({ servedBy: 'elsewhere', ...NOT_READ }) })
+  assert.deepEqual(await liveEdges.ask(), { site: {}, dashboard: {} })
+})
+
 test('a refused body is known by its status, for the front refuses without a word, and an unanswered one by nothing', async (context) => {
   for (const [refusal, sent] of [
     [() => new Response(null, { status: 411 }), { status: 411 }],
