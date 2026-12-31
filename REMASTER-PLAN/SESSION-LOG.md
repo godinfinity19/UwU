@@ -26418,3 +26418,34 @@ entries:
       Engine run 1723, the heard lines beside the burned ones, by reading and not by listening. Two of the corrections are
       doubted, so W-373 stays open with what is left.
 ```
+
+## 2026-12-31 · claude/provider-users · how the hosting provider's two users come to be
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The two users of the hosting provider are made by a small program on the account owner's own computer, and sealed by
+      another one on the server.
+    why: >-
+      The provider's panel has ready-made roles alone and none is as narrow as the gateway's work. Its API makes a role of
+      one's own, and only the owner's sign-in may ask for one, which has no business on our server.
+    evidence: >-
+      The provider's help centre and its published reference, read on 31 December; 19 and 7 tests, and every guard red once
+      it was taken out. Neither program has spoken to the provider yet.
+  - kind: rejected
+    what: >-
+      A list of clicks in the panel for the owner to follow.
+    why: >-
+      No click there gives a user the right to order and nothing more, so the steps would have ended with the widest user.
+    evidence: >-
+      The panel's roles as its documentation lists them, where the fullest is kept from ordering and ending services.
+  - kind: measurement
+    what: >-
+      Three guards of the first program could be taken out with every test green: the time limit, a list shorter than its own
+      count, and a user who holds our role and one more.
+    why: >-
+      The tests had been written beside the code, and none of them had been seen red.
+    evidence: >-
+      Nineteen guards taken out one at a time; the three got tests of their own and all nineteen are red now.
+```
