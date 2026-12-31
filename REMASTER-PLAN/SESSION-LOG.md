@@ -26545,3 +26545,26 @@ entries:
     evidence: >-
       app/src/lib/supabase holds the clients; the search of the whole tree finds the retired names in records alone.
 ```
+
+## 2026-12-31 · claude/provider-users · the push check did not know the gateway's own tests
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      The program that makes the provider's users was pushed with a test of its own, and the push check's list of what the
+      deploy's tests judge named one service of the runtime by name, so a change to that test alone would have run nothing.
+    why: >-
+      The same slip as ME-405, five days later. The list's own test was run on GitHub and not here before the push, though
+      the row says to run it whenever a file takes a new place.
+    evidence: >-
+      CI run 52915916984, the memory job: 143 of 144 passed, the one about this list red. Here 144 of 144 after the change.
+  - kind: decision
+    what: >-
+      The list takes the deploy folder and the script tests of any service under the runtime, and the one source file such
+      a test reads.
+    why: >-
+      A second name beside the first would leave the third service to the same slip.
+    evidence: >-
+      The list's test walks every file the deploy's tests take and read, and asks that a change to each one runs them.
+```
