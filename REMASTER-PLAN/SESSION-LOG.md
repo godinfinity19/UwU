@@ -26418,3 +26418,121 @@ entries:
       Engine run 1723, the heard lines beside the burned ones, by reading and not by listening. Two of the corrections are
       doubted, so W-373 stays open with what is left.
 ```
+
+## 2026-12-31 · claude/provider-users · how the hosting provider's two users come to be
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The two users of the hosting provider are made by a small program on the account owner's own computer, and sealed by
+      another one on the server.
+    why: >-
+      The provider's panel has ready-made roles alone and none is as narrow as the gateway's work. Its API makes a role of
+      one's own, and only the owner's sign-in may ask for one, which has no business on our server.
+    evidence: >-
+      The provider's help centre and its published reference, read on 31 December; 19 and 7 tests, and every guard red once
+      it was taken out. Neither program has spoken to the provider yet.
+  - kind: rejected
+    what: >-
+      A list of clicks in the panel for the owner to follow.
+    why: >-
+      No click there gives a user the right to order and nothing more, so the steps would have ended with the widest user.
+    evidence: >-
+      The panel's roles as its documentation lists them, where the fullest is kept from ordering and ending services.
+  - kind: measurement
+    what: >-
+      Three guards of the first program could be taken out with every test green: the time limit, a list shorter than its own
+      count, and a user who holds our role and one more.
+    why: >-
+      The tests had been written beside the code, and none of them had been seen red.
+    evidence: >-
+      Nineteen guards taken out one at a time; the three got tests of their own and all nineteen are red now.
+```
+
+## 2026-12-31 · claude/provider-users · the two key programs held to the provider's reference and to one user each
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      The stand-in provider of the first tests was written from what the program expected, so every list had a count. The
+      published reference gives the list of permission names none, and the first real run would have stopped there. ME-432.
+    why: >-
+      The reference had been read for the calls and not again for each answer, and a stand-in that agrees with the program
+      agrees with its mistakes too.
+    evidence: >-
+      A second reader found it. The tests rewritten from the reference: 28 of 33 red against the first program, all green
+      against this one. Nothing had been used or pushed.
+  - kind: decision
+    what: >-
+      The whole plan is said and waits for a yes, what was made is read back through the same look, and the server seals a
+      sign-in by what the provider lets it read.
+    why: >-
+      Both programs are run once, by a person, with values nobody else sees. What such a person can get wrong has to stop
+      the program, since there is nobody beside them who would notice.
+    evidence: >-
+      35 and 14 tests, 33 and 22 guards taken out one at a time and each one red, and both programs driven whole in a real
+      terminal against a stand-in with real certificates and the machine's own sealing.
+  - kind: rejected
+    what: >-
+      Asking for a right to cancel under the wider name above it once the owner says yes in the program.
+    why: >-
+      A yes typed among other questions is no decision about what a key may do to every server. The program stops instead,
+      and the question comes to the owner by itself.
+    evidence: >-
+      The provider's reference: under one server's name stand its password and its rescue system as well.
+```
+
+## 2026-12-31 · claude/provider-users · a page past the end, and a right whose reach is not known
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Past the first page, and only of a list that never counted itself, the provider's 404 is the list's end. Everywhere
+      else it stops the program as any refusal does.
+    why: >-
+      Its reference puts 404 as "no results were found", and the list of permission names has no count, so a page past its
+      end is always asked for. A list cut short by it is still safe: a call whose name is missing is refused.
+    evidence: >-
+      Four tests red before the change, 41 green after it, and 42 guards taken out one at a time, each one red.
+  - kind: decision
+    what: >-
+      A count the provider gave on any page of a list holds for every page after it.
+    why: >-
+      Only the last page's word was kept, so a list counted on its first page and not on its next could have ended early.
+    evidence: >-
+      One test red before the change and 42 green after it, with 43 guards taken out one at a time, each one red.
+  - kind: decision
+    what: >-
+      The plan says so when the provider has no name of its own for setting a server's password or for its rescue system.
+    why: >-
+      The right to order would then stand on the wider name, and nobody could tell from the plan what it opens. The program
+      cannot know either, so a person is told before the yes and not after it.
+    evidence: >-
+      The reference names both addresses with "actions"; whether the live list does is seen at the first run only.
+```
+
+## 2026-12-31 · claude/provider-users · the push check did not know the gateway's own tests
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      The program that makes the provider's users was pushed with a test of its own, and the push check's list of what the
+      deploy's tests judge named one service of the runtime by name, so a change to that test alone would have run nothing.
+    why: >-
+      The same slip as ME-405, five days later. The list's own test was run on GitHub and not here before the push, though
+      the row says to run it whenever a file takes a new place.
+    evidence: >-
+      CI run 52915916984, the memory job: 143 of 144 passed, the one about this list red. Here 144 of 144 after the change.
+  - kind: decision
+    what: >-
+      The list takes the deploy folder and the script tests of any service under the runtime, and the one source file such
+      a test reads.
+    why: >-
+      A second name beside the first would leave the third service to the same slip.
+    evidence: >-
+      The list's test walks every file the deploy's tests take and read, and asks that a change to each one runs them.
+```
