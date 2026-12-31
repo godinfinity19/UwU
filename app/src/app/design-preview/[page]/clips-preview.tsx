@@ -37,7 +37,6 @@ import type { SampleView } from '@/app/(dashboard)/workflows/sample-actions';
 import type { PublishedByRun } from '@/lib/publishing/published';
 import type { DoorId } from '@/lib/templates/content-repost/doors';
 import type { ChosenVideo } from '@/lib/templates/content-repost/find';
-import { youtubeVideoId } from '@/lib/templates/content-repost/link';
 import { OpenDoors } from '@/lib/templates/content-repost/open-doors';
 import type { PublishingPlatform } from '@/types/db';
 
@@ -598,9 +597,6 @@ const FIELD_FILE = 'a-whole-year-of-the-podcast.mp4';
 const FIELD_SIZE = 1_840_000_000;
 /** The video the field's states are about, as YouTube names it. */
 const FIELD_VIDEO: ChosenVideo = { videoId: 'previewVid1', accountId: FIXTURE_YOUTUBE_ACCOUNT, title: 'A whole year of the podcast', picture: STILL, seconds: 2776 };
-/** The one video that is on another channel. */
-const ANOTHERS_VIDEO = 'anotherVid1';
-const ANOTHERS_LINK = `https://www.youtube.com/watch?v=${ANOTHERS_VIDEO}`;
 
 function previewSource(writerReady = true): ClipsSource {
   let reads = 0;
@@ -661,8 +657,7 @@ function previewSource(writerReady = true): ClipsSource {
     takeout: previewTakeout(STILL),
     find: async () =>
       ok({ state: 'found' as const, video: { videoId: 'previewVid1', accountId: FIXTURE_YOUTUBE_ACCOUNT, title: 'A whole year of the podcast', picture: STILL } }),
-    // any video's link is theirs but one, and only the field's own file is that video's, so each answer can be tried by hand
-    readLink: async (link) => soon(ok(youtubeVideoId(link) === ANOTHERS_VIDEO ? { state: 'refused' as const, why: 'not-yours' as const } : { state: 'yours' as const, video: FIELD_VIDEO })),
+    // only the field's own file is the chosen video's, so each answer can be tried by hand
     checkFile: async (video, { name }) => soon(name === FIELD_FILE ? ok({ title: video.title }) : fail('clips.err.fileMismatch')),
     sample: async () => ok(null),
     destinations: async () => ok({ accounts: PUBLISHING.accounts }),
@@ -756,7 +751,7 @@ const PREVIEW_PUBLISHED: PublishedByRun = {
 };
 
 /** A state of the one field, as `?field=` names it. */
-export type PreviewField = 'idle' | 'looking' | 'found' | 'already' | 'refused' | 'reading' | 'notyours' | 'chosen' | 'nochannel' | 'sample' | 'picked' | 'waits';
+export type PreviewField = 'idle' | 'looking' | 'found' | 'already' | 'refused' | 'chosen' | 'nochannel' | 'sample' | 'picked' | 'waits';
 
 /** The video the install keeps on its server, for `?field=sample`. */
 const FIELD_SAMPLE: SampleView = { title: 'A whole year of the podcast', picture: STILL, fileName: FIELD_FILE, sizeBytes: FIELD_SIZE };
@@ -797,12 +792,8 @@ function fieldStateOf(field: PreviewField | null): FieldState | undefined {
       };
     case 'picked':
       return { kind: 'picked', video: { ...FIELD_VIDEO, rowId: 'preview-row' } };
-    case 'reading':
-      return { kind: 'reading', link: `https://www.youtube.com/watch?v=${FIELD_VIDEO.videoId}` };
     case 'chosen':
       return waitingForFile(FIELD_VIDEO);
-    case 'notyours':
-      return { kind: 'refused', failure: fail('lts.link.notYours'), link: ANOTHERS_LINK };
     case 'refused':
       return { kind: 'refused', failure: fail('lts.refuse.none') };
     default:

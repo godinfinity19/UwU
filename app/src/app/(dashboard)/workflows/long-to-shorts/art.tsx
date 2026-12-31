@@ -183,7 +183,7 @@ export function StackArt({ className }: { className?: string }) {
   );
 }
 
-/** One video by its link: the long video with its cuts, in the platform's colours, a playhead running its timeline. */
+/** One video by its file: the long video with its cuts, in the platform's colours, a playhead running its timeline. */
 export function ScreenArt({ className }: { className?: string }) {
   const { moving } = usePlatformCycle();
   return (

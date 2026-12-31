@@ -4,11 +4,9 @@ import { z } from 'zod';
 
 import { fail, isFailure, ok, type ActionResult, type Failure } from '@/lib/action-result';
 import { findVideo } from '@/lib/automation/find-video';
-import { readLinkedVideo } from '@/lib/automation/linked-video';
 import { withinAllowance } from '@/lib/guardrails/org-allowance';
 import type { RateLimitPolicy } from '@/lib/guardrails/rate-limit';
-import type { FindAnswer, LinkAnswer } from '@/lib/templates/content-repost/find';
-import { youtubeVideoId } from '@/lib/templates/content-repost/link';
+import type { FindAnswer } from '@/lib/templates/content-repost/find';
 import { provenVideo } from '@/lib/templates/content-repost/proven-video';
 import { VIDEO_ID } from '@/lib/youtube/ids';
 
@@ -19,10 +17,9 @@ import { session } from '@/lib/org/session';
  *
  * The page reads what a file is (name, size, length) before anything is sent, and asks here for the video of a
  * connected channel it is, a page of a list at a time (`lib/automation/find-video.ts`). A person who names the video
- * first, by its link or on the channel's list, asks whose the link's video is (`linked-video.ts`) and then whether
- * their file is that one video (`proven-video.ts`, the rule a start uses). All three are the first step of starting a
- * run, `workflows.manage`, and spend the installation's YouTube quota, so one organisation's requests are counted
- * together.
+ * first, on the channel's list, asks whether their file is that one video (`proven-video.ts`, the rule a start uses).
+ * Both are the first step of starting a run, `workflows.manage`, and spend the installation's YouTube quota, so one
+ * organisation's requests are counted together.
  */
 
 /** How many of these one organisation may ask in five minutes. */
@@ -57,18 +54,6 @@ export async function findOwnVideo(file: unknown, cursor: unknown): Promise<Acti
   const orgId = await asker();
   if (typeof orgId !== 'string') return orgId;
   const answer = await findVideo(orgId, facts.data, from.data, Date.now());
-  return isFailure(answer) ? answer : ok(answer);
-}
-
-/** Whose video a pasted `link` names, and whether it can be made. The link is only a name: nothing is read from it. */
-export async function readVideoLink(link: unknown): Promise<ActionResult<LinkAnswer>> {
-  if (typeof link !== 'string') return fail('err.invalid');
-  const videoId = youtubeVideoId(link);
-  if (videoId === null) return fail('lts.link.notALink');
-
-  const orgId = await asker();
-  if (typeof orgId !== 'string') return orgId;
-  const answer = await readLinkedVideo(orgId, videoId);
   return isFailure(answer) ? answer : ok(answer);
 }
 

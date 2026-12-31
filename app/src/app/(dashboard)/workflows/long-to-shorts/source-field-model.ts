@@ -12,15 +12,13 @@ import { readDurationMs } from './file-length';
  * ── What the one field holds (`source-field.tsx`) ───────────────────────────
  *
  * The field takes a file, asks which video of the owner's channel it is, and reports when there is one to start on. A
- * video may also be named first, by its link or on the channel's list: it is then `chosen`, and carried as `chosen` by
- * the file held to it, so a file that is not it, or is put down, leaves the video where it was. These are the field's
- * states and rules, kept apart from the component so each is tested alone. Client-safe.
+ * video may also be named first, on the channel's list: it is then `chosen`, and carried as `chosen` by the file held to
+ * it, so a file that is not it, or is put down, leaves the video where it was. These are the field's states and rules,
+ * kept apart from the component so each is tested alone. Client-safe.
  */
 
 export type FieldState =
   | { readonly kind: 'idle' }
-  /** a link was given, and whose video it names is being asked (`named-video.ts`) */
-  | { readonly kind: 'reading'; readonly link: string }
   /** named, and waiting for its file: `failure` says why the last file brought was not it */
   | { readonly kind: 'chosen'; readonly video: ChosenVideo; readonly failure: Failure | null }
   /** a file whose video is being looked for, on the channel or, where one is `chosen`, held to that one alone */
@@ -28,8 +26,8 @@ export type FieldState =
   | { readonly kind: 'found'; readonly file: File; readonly facts: FileFacts; readonly video: FoundVideo; readonly chosen?: ChosenVideo }
   /** picked from the channel's list: no file is held, Google hands it over (ADR-215) */
   | { readonly kind: 'picked'; readonly video: PickedVideo }
-  /** a file or a link that was not taken; the link stays in the text, to be mended or replaced */
-  | { readonly kind: 'refused'; readonly failure: Failure; readonly link?: string }
+  /** a file that was not taken */
+  | { readonly kind: 'refused'; readonly failure: Failure }
   | { readonly kind: 'sample' };
 
 export const IDLE: FieldState = { kind: 'idle' };
@@ -84,9 +82,6 @@ export function keptOf(state: FieldState): KeptState | null {
 export function takenFromList({ rowId, ...video }: PickedVideo, handedOver: boolean): KeptState {
   return handedOver ? { kind: 'picked', video: { ...video, rowId } } : waitingForFile(video);
 }
-
-/** The link the field's text holds as it opens on a state. */
-export const draftOf = (state: FieldState | undefined): string => (state && 'link' in state ? (state.link ?? '') : '');
 
 /** Whether there is something to start on. */
 export const isSettled = (state: FieldState): boolean => readyOf(state) !== null;
@@ -184,7 +179,6 @@ export function sentenceOf(input: {
   const { state, made } = input;
   const failure = (state.kind === 'refused' || state.kind === 'chosen' ? state.failure : null) ?? input.failure;
   if (failure) return { key: failure.key, params: failure.params, failed: true };
-  if (state.kind === 'reading') return { key: 'lts.field.reading', failed: false };
   if (state.kind === 'looking' && state.chosen) return { key: 'lts.field.checking', failed: false };
   if (state.kind === 'chosen') return { key: 'lts.field.needsFile', failed: false };
   if (isSettled(state)) {

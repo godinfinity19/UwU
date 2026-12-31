@@ -23,7 +23,7 @@ import { ArchiveIcon, CloudIcon, ComputerIcon, PhoneIcon } from './source-icons'
 /**
  * ── The faces of the one field (`source-field.tsx`) ──────────────────────────
  *
- * The words and marks of the ways, a way's own row, and a video. The row a link is pasted in is `link-row.tsx`.
+ * The words and marks of the ways, a way's own row, and a video. The row a file is chosen in is `file-row.tsx`.
  */
 
 const ROLL = springOf(340, 26);
@@ -114,7 +114,7 @@ export function InnerButton({
   icon: IconName;
   live: boolean;
   busy?: boolean;
-  /** `file` marks the button a chosen video waits for (`focusField`) */
+  /** `file` marks the button that chooses a video's file (`focusField`) */
   marks?: 'file';
   onPress: () => void;
   children: ReactNode;
@@ -137,7 +137,7 @@ export function InnerButton({
   );
 }
 
-/** A way with a row of its own; the upload's is the row a link is pasted in. */
+/** A way with a row of its own; the upload's is the row a file is chosen in. */
 export type OwnRow = Exclude<DoorId, 'upload'>;
 
 export function WayFace({ way, noChannel, onArchive, onChannel }: { way: OwnRow; noChannel: boolean; onArchive: () => void; onChannel: () => void }) {

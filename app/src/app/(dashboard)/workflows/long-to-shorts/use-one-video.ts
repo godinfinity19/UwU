@@ -185,7 +185,6 @@ export function useOneVideo({
     accounts,
     noChannel: hasNoChannel(accounts),
     find: source.find,
-    readLink: source.readLink,
     checkFile: source.checkFile,
     draft,
     change,

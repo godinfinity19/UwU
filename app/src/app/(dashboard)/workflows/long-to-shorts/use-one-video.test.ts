@@ -23,7 +23,7 @@ const host = vi.hoisted(() => ({
   due: [] as Array<() => void>,
   said: [] as string[],
   installs: [] as unknown[],
-  source: { destinations: vi.fn(), sample: vi.fn(), start: vi.fn(), find: vi.fn(), readLink: vi.fn(), checkFile: vi.fn(), google: { start: vi.fn() } },
+  source: { destinations: vi.fn(), sample: vi.fn(), start: vi.fn(), find: vi.fn(), checkFile: vi.fn(), google: { start: vi.fn() } },
   waiting: vi.fn(),
   uploads: { start: vi.fn(), show: vi.fn() },
   retry: vi.fn(),

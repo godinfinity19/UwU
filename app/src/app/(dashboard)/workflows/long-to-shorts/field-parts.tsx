@@ -16,14 +16,12 @@ import { OpenTakeout } from './takeout/field-face';
 
 /** What the field says, and the one control beside it: one slot, as tall as its longest sentences, so nothing below moves as they change. */
 export function SentenceSlot({
-  id,
   sentence,
   control,
   cure,
   onCustomise,
   onConnect,
 }: {
-  id: string;
   sentence: FieldSentence;
   control: FieldControl | null;
   /** what mends a refused start */
@@ -43,7 +41,7 @@ export function SentenceSlot({
           : 'items-center justify-between gap-3',
       )}
     >
-      <p id={id} role="status" className={cn('min-w-0 text-body leading-snug', sentence.failed ? 'text-critical-ink' : 'text-ink-700')}>
+      <p role="status" className={cn('min-w-0 text-body leading-snug', sentence.failed ? 'text-critical-ink' : 'text-ink-700')}>
         {t(sentence.key, sentence.params)}
       </p>
       {control ? (

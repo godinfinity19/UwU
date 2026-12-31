@@ -29,9 +29,9 @@ import { burnHooks } from './hooks-actions';
 import type { HookLine } from './hooks-model';
 import type { FactsReader } from './publish/account-reads';
 import { readFullClips, readFullStoryX, saveFullClips, saveFullStoryX } from './long-to-shorts/automation-actions';
-import type { CheckFile, ReadLink } from './long-to-shorts/named-video';
+import type { CheckFile } from './long-to-shorts/named-video';
 import type { Find } from './long-to-shorts/source-field-model';
-import { checkOverHttp, findOverHttp, linkOverHttp, walkOverHttp } from './own-videos-read';
+import { checkOverHttp, findOverHttp, walkOverHttp } from './own-videos-read';
 import { cancelPublication, publishClip, readDestinations, readMentions, setAsideDraft, type PublishOutcome, type RunPublishing } from './publish-actions';
 import { advanceOverHttp, askReadyOverHttp, readFactsOverHttp, readPublishingOverHttp } from './publishing-read';
 import { readSample, type SampleView } from './sample-actions';
@@ -96,8 +96,6 @@ export type ClipsSource = {
   readonly start: (installId: string, video: StartVideo, choices: VideoChoices) => Promise<ActionResult<{ runId: string }>>;
   /** which video of a connected channel a file is, a request at a time (`findOverHttp`) */
   readonly find: Find;
-  /** whose video a pasted link names (`linkOverHttp`); nothing is read from the link itself */
-  readonly readLink: ReadLink;
   /** whether a file is the one video already chosen (`checkOverHttp`) */
   readonly checkFile: CheckFile;
   /** what the Google Takeout way asks of the server */
@@ -220,7 +218,6 @@ const LIVE: ClipsSource = {
   },
   start: startFromVideo,
   find: findOverHttp(pageFetch),
-  readLink: linkOverHttp(pageFetch),
   checkFile: checkOverHttp(pageFetch),
   takeout: {
     walk: walkOverHttp(pageFetch),

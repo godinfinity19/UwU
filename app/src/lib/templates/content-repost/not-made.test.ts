@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { whyNotMade } from './not-made';
 
 /**
- * Why a video cannot be made, in one place for the pasted link and the channel's list: what YouTube says of it first,
- * then whether it says how long it is, then whether that is long enough.
+ * Why a video of the channel's list cannot be made: what YouTube says of it first, then whether it says how long it is,
+ * then whether that is long enough.
  */
 
 describe('why a video cannot be made', () => {

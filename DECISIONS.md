@@ -5065,7 +5065,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 - Date: 2026-12-24
 - Status: accepted (the owner's design, 2026-12-23). Built from `main` in delegation run `261223-a12d`; not merged, not
   deployed, and media service 0.16.0 not installed on any server when this was written. Amends ADR-210's picker. Amended by
-  ADR-239: a link or the channel's list may name the video first; its file is still brought.
+  ADR-239 and ADR-252: the channel's list may name the video first; its file is still brought.
 - Context: since ADR-173 a YouTube run takes its owner's file. The page still asked for a link to name the video, then
   for the channel, then for the file after the run had started, through a five-step window. A wrong file was refused
   only after the whole upload, the last screen could not say whether the upload was still going, and a reviewer with no
@@ -5971,7 +5971,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 ## ADR-239: a video may be named before its file, by its link or from the channel's list, and a link is never a source
 
 - Date: 2026-12-26. Status: accepted: the owner approved it as previewed at 19:41 Cairo, with the privacy sentence in both
-  languages. It replaces two earlier wishes of theirs, "never paste a link" and "never show the channel's videos to pick
+  languages. Its link half (decisions 1 and 2) is taken back by ADR-252; the list's half stands. It replaces two earlier wishes of theirs, "never paste a link" and "never show the channel's videos to pick
   and then ask for the file", and amends ADR-211 ("no link, no channel choice"). ADR-173 stands whole.
 - Context: the one field took a file and looked for its video over the whole channel. Whoever knows the video first, by
   its link or from the "Channel videos" tab, had no way to say so: the tab showed fifty videos and offered nothing on the
@@ -6415,3 +6415,25 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   `supabaseConfigured`, `databasePhase` or `ownDatabaseAnswers` finds them gone: nothing of ours did outside this repository.
   `DATABASE_PHASE` on the Worker and in our server's `settings.env` has no reader after the release, and neither do the
   three old names of the Worker's secrets.
+
+## ADR-252: a video comes in by its file, and no page or route takes its link
+
+- Date: 2026-12-31. Status: it takes effect with its merge, which is the owner's word. It takes back the link half of ADR-239
+  and makes ADR-211 whole again; ADR-173 stands.
+- Context: since ADR-239 the one field read a video's link as well, only to name the video. The link never replaced the file,
+  so whoever used it still brought the file, and whatever could be made with it can be made without it.
+- Decision:
+  1. **Creators bring files.** The field asks for one: its button, "Choose file", stands there always, and a file is dropped on
+     it as before. A link or a text dropped there is stopped and changes nothing.
+  2. **No page, route or action takes a video's link.** The route, the ask behind it and its words are deleted, not hidden, and
+     `src/test/video-links.test.ts` holds the rule: one module reads a video's id out of an address, and the engine alone uses
+     it, on the address our own server wrote.
+  3. **The list's button stays.** "Use this video" names a video of the person's own connected channel, which the page already
+     shows; the file is held to that one video by `provenVideo`, on the page and again at the start.
+- Rejected:
+  - **closing the field and keeping the route:** a rule is kept on the server, and a route no page asks is code
+    nobody needs;
+  - **a switch to bring it back:** a second behaviour to keep and to test. Git keeps the first one whole.
+- Consequences: YouTube is asked about the videos of connected channels alone, so the privacy policy says again that we read
+  none of a channel a person did not connect. A video too new for the kept list is found by its file, whose search reads the
+  first page again when its last look is a minute old.

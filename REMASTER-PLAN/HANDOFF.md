@@ -33,6 +33,8 @@
 >   Switch workflow, the quick way back of the API, runs on the same machines and has not been tried since 26 December.
 > - **Who writes:** since 29 December, 17:57 Cairo, the owner has the work in one place again, and that seat pushes, merges and
 >   deploys. The Deploy another chat had set for 1 January is no longer wanted.
+> - **On a branch, not merged:** `claude/link-field-off` (ADR-252): the one field takes a file alone, no page and no route takes a
+>   video's link, and the terms and the privacy page say what goes with it. It waits for the owner's word on its words.
 > - **Finished and not live:** the program that alone holds the hosting provider's keys (ADR-249, migration `0061`), code only.
 > - **Goal (the owner's order, 24 December; carried out, live since 12:01 Cairo on 26 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
 >   anything is filmed or sent to Google. Never say the plan is applied for what is only built, and never ask them to

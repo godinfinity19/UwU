@@ -41,11 +41,10 @@ export function reportClientError(error: unknown): void {
  * got none (`engine.workflows`, `channel.videos`, warnings for the same reason), a clip whose send was answered only
  * when sent again (`publish.retried`, a warning), a clip that got no answer at all (`publish.send`), an account's
  * erasure, the plan before it, or a review's end that got none (`platform.unanswered`, on the platform page: what was
- * asked may have been done), a search for a file's video, whose video a link names, whether a file is the chosen video,
- * or a video of an archive, that got no answer (`source.find`, `source.link`, `source.check`, `source.takeout`), what
- * waits for Google that could not be read (`google.read`, a warning, since it is read again), an end of Google's
- * permission that got no answer (`google.stop`), and any other server action of a workflow page whose request never
- * came back (`action.unanswered`).
+ * asked may have been done), a search for a file's video, whether a file is the chosen video, or a video of an archive,
+ * that got no answer (`source.find`, `source.check`, `source.takeout`), what waits for Google that could not be read
+ * (`google.read`, a warning, since it is read again), an end of Google's permission that got no answer (`google.stop`),
+ * and any other server action of a workflow page whose request never came back (`action.unanswered`).
  */
 const TROUBLE_LEVEL = {
   'clips.follow': 'warning',
@@ -58,7 +57,6 @@ const TROUBLE_LEVEL = {
   'publish.send': 'error',
   'platform.unanswered': 'error',
   'source.find': 'error',
-  'source.link': 'error',
   'source.check': 'error',
   'source.takeout': 'error',
   'google.read': 'warning',

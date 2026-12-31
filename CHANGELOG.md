@@ -178,6 +178,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   down with it instead of leaving them behind.
 
 ### Changed
+- **The one field takes a video's file alone (ADR-252, 2026-12-31; not merged, not live).** Its button says «Choose file», a file
+  is dropped on it as before, and no page, route or action takes a video's link: `POST /api/channel-videos/link` and what stood
+  behind it are gone, and `src/test/video-links.test.ts` turns red when one comes back. The button on each listed video of the
+  person's own channel stays, and its file is still held to that one video.
 - **The database has one home in the code as well (ADR-251, `W-329`, 2026-12-31; not live yet).** The phases of the move, the
   page visitors saw while rows were copied and the tools that copied them are gone. `OWN_DATABASE` is the database's whole
   setting, the Switch workflow moves the API and nothing else, no build is given a stand-in for a database, and

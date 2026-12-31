@@ -149,12 +149,7 @@ const factsAnswer = z.object({
     .array(
       z.object({
         id: z.string().regex(VIDEO_ID),
-        snippet: z.object({
-          title: z.string().max(TITLE_MAX * 4),
-          publishedAt: z.iso.datetime({ offset: true }),
-          liveBroadcastContent: z.string().max(40),
-          channelId: z.string().max(64).optional(),
-        }),
+        snippet: z.object({ title: z.string().max(TITLE_MAX * 4), publishedAt: z.iso.datetime({ offset: true }), liveBroadcastContent: z.string().max(40) }),
         contentDetails: z.object({ duration: z.string().max(40) }),
         status: z.object({ uploadStatus: z.string().max(40), privacyStatus: z.string().max(40) }),
         // asked for only with `files`; only the video's owner is told, and both numbers come as strings
@@ -170,14 +165,8 @@ const WHOLE = /^\d{1,15}$/;
 /** A file's size or length as a number; "0" says nothing about the file, so it reads as none. */
 const measureOf = (text: string | undefined): number | null => (text !== undefined && WHOLE.test(text) ? Number(text) || null : null);
 
-/** The channel YouTube names; anything that is not a channel's id reads as none. */
-const channelOf = (id: string | undefined): string | null => (id !== undefined && CHANNEL_ID.test(id) ? id : null);
-
-/**
- * What decides whether a video is worked on, with its title, its publication time and the channel that made it: null
- * where YouTube named none, which is nobody's.
- */
-export type VideoFacts = ListedVideo & VideoGate & { readonly channelId: string | null };
+/** What decides whether a video is worked on, with its title and publication time. */
+export type VideoFacts = ListedVideo & VideoGate;
 /** The original file of a video as YouTube measured it, each number null where it gave none. */
 export type VideoFile = { readonly sizeBytes: number | null; readonly durationMs: number | null };
 export type VideoFactsWithFile = VideoFacts & { readonly file: VideoFile };
@@ -203,7 +192,6 @@ export async function readVideoFacts(token: string, videoIds: readonly string[],
       videoId: item.id,
       title: titleOf(item.snippet.title),
       publishedAt: new Date(item.snippet.publishedAt).toISOString(),
-      channelId: channelOf(item.snippet.channelId),
       seconds: durationSeconds(item.contentDetails.duration),
       privacy: privacyOf(item.status.privacyStatus),
       uploadStatus: known(UPLOAD_STATUSES, item.status.uploadStatus),

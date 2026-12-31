@@ -11,12 +11,12 @@ import { useDoorOpen } from '@/lib/templates/content-repost/open-doors';
 import { Button } from '@/components/ui/Button';
 
 import { SentenceSlot, Swap } from './field-parts';
-import { LinkRow } from './link-row';
-import { VideoFace, WayFace, type OwnRow } from './source-field-faces';
+import { FileRow } from './file-row';
+import { VideoFace, WayFace } from './source-field-faces';
 import { controlOf, isSettled, sentenceOf, takesFile, wayOf, type FieldState, type Made } from './source-field-model';
 import { ArchiveInput, areArchives } from './takeout/field-face';
 import { useField, type FieldAsks } from './use-field';
-import { useIntake } from './use-intake';
+import { useFileDrop } from './use-file-drop';
 import { useWayChooser } from './use-way-chooser';
 import { WayButton, WayList } from './way-list';
 
@@ -24,18 +24,18 @@ import { WayButton, WayList } from './way-list';
  * ── The one field a video comes in by (ADR-173; the owner's design, 2026-12-23) ─
  *
  * Its start is the chooser: the icon of the way shown and a small arrow under it. Until it is used, the icon and the
- * words roll through the ways on the page's own clock. The rest of it takes a video's link or its file, pasted, typed,
- * dropped or chosen. A link only says which video: it is asked about, never fetched, and its video then waits for its
- * file (`named-video.ts`). A file is looked for on the owner's channel as soon as it arrives. Choosing another way
- * changes what the field holds: the cloud services, an archive button. The frame keeps its place and its height, and
- * the sentence above it sits in a slot of its own, so nothing below moves. It sizes by its own width, not the window's.
- * `data-way-face` names the way the face shows, for the browser gate.
+ * words roll through the ways on the page's own clock. The rest of it takes a video's file, dropped or chosen, and never
+ * a link: the file is looked for on the owner's channel as soon as it arrives, or held to the one video already named on
+ * the channel's list (`named-video.ts`). Choosing another way changes what the field holds: the cloud services, an
+ * archive button. The frame keeps its place and its height, and the sentence above it sits in a slot of its own, so
+ * nothing below moves. It sizes by its own width, not the window's. `data-way-face` names the way the face shows, for
+ * the browser gate.
  */
 
 /** Where the tour finds the field and its button. */
 export const FIELD_PARTS = { field: 'lts-field', go: 'lts-go' } as const;
 
-/** Hands the field to the keyboard: the button a chosen video waits for, else its chooser, which it always holds. */
+/** Hands the field to the keyboard: the button that chooses a file, else its chooser, which it always holds. */
 export function focusField(): void {
   const field = document.querySelector<HTMLElement>(`[data-tour="${FIELD_PARTS.field}"]`);
   const next = field?.querySelector<HTMLElement>('[data-field-button="file"]') ?? field?.querySelector<HTMLElement>('[role="combobox"]');
@@ -69,46 +69,31 @@ export type SourceFieldProps = FieldAsks & {
   readonly initial?: FieldState;
 };
 
-/** What the capsule holds: the row a link is pasted in, another way's own row, or a video. */
-type Held = 'link' | OwnRow | 'video';
-
-function heldBy(view: FieldState, choice: DoorId | null): Held {
-  if (view.kind === 'reading' || view.kind === 'refused') return 'link';
-  if (view.kind !== 'idle') return 'video';
-  return choice === null || choice === 'upload' ? 'link' : choice;
-}
-
 export function SourceField(props: SourceFieldProps) {
-  const { inside, noChannel, sample, find, readLink, checkFile, made, failure, cure, busy, onReady, onKept, initial } = props;
+  const { inside, noChannel, sample, find, checkFile, made, failure, cure, busy, onReady, onKept, initial } = props;
   const t = useT();
   const isOpen = useDoorOpen();
   const own = useSteadyId();
-  const [listId, sentenceId, noteId] = [`${own}-list`, `${own}-sentence`, `${own}-note`];
+  const listId = `${own}-list`;
   const field = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
-  const text = useRef<HTMLInputElement>(null);
   const files = useRef<HTMLInputElement>(null);
   const archives = useRef<HTMLInputElement>(null);
 
-  const { view, draft, giveLink, giveFile, type, putDown, empty } = useField({ find, readLink, checkFile, onReady, onKept, hasSample: sample !== null, initial });
+  const { view, giveFile, putDown, empty } = useField({ find, checkFile, onReady, onKept, hasSample: sample !== null, initial });
   const way = wayOf(view);
   const chooser = useWayChooser({ inside, held: way, root });
-  const holds = heldBy(view, chooser.choice);
+  /** what the capsule holds: a way's own row, or a video */
+  const holds: DoorId | 'video' = view.kind === 'idle' || view.kind === 'refused' ? chooser.resting : 'video';
   const takeout = isOpen('takeout');
   const archive = holds === 'takeout' && takeout;
-  const takes = !noChannel && (holds === 'link' || archive || takesFile(chooser.resting));
-  useAnswerFocus(view, field, text);
+  useAnswerFocus(view, field);
 
   const pick = (picked: DoorId): void => {
     chooser.choose(picked);
     // choosing a way puts the sample down, and another way than the one that holds a video puts that one down
     if (view.kind === 'sample') props.onSampleRemoved();
     if (view.kind === 'sample' || picked !== way) empty();
-  };
-  const takeLink = (link: string): void => {
-    if (noChannel) return;
-    chooser.choose('upload');
-    giveLink(link);
   };
   const takeFile = (file: File): void => {
     chooser.choose('upload');
@@ -119,22 +104,14 @@ export function SourceField(props: SourceFieldProps) {
     empty();
     props.onArchive(zips);
   };
-  const typed = (words: string): void => {
-    // the face rests from the first letter: its way is the one being used
-    if (words !== '') chooser.choose('upload');
-    type(words);
-  };
 
-  const { dragging, handlers } = useIntake({
-    noChannel,
-    takesFiles: takes,
-    text,
-    onLink: takeLink,
+  const { dragging, handlers } = useFileDrop({
+    takesFiles: !noChannel && (archive || takesFile(chooser.resting)),
     onFiles: (dropped) => {
       const [file] = dropped;
       // on its own face the way takes whatever is dropped, and says why it cannot be read
       if (takeout && (holds === 'takeout' || areArchives(dropped))) takeArchives(dropped);
-      else if (file && takes) takeFile(file);
+      else if (file) takeFile(file);
     },
   });
   const onBlur = (event: FocusEvent<HTMLDivElement>): void => {
@@ -151,7 +128,6 @@ export function SourceField(props: SourceFieldProps) {
       {...handlers}
     >
       <SentenceSlot
-        id={sentenceId}
         sentence={sentenceOf({ state: view, failure, inside, noChannel, made, archive })}
         control={controlOf({ state: view, noChannel, cured: mended, archive })}
         cure={cure}
@@ -159,64 +135,48 @@ export function SourceField(props: SourceFieldProps) {
         onConnect={props.onConnect}
       />
       <div className="flex flex-col gap-3 [@container(min-width:520px)]:flex-row">
-        <div className="min-w-0 flex-1">
+        <div
+          ref={root}
+          data-way-face={chooser.shown}
+          className="relative min-w-0 flex-1"
+          onPointerEnter={() => chooser.setHovered(true)}
+          onPointerLeave={() => chooser.setHovered(false)}
+          onFocus={() => chooser.setFocused(true)}
+          onBlur={onBlur}
+        >
           <div
-            ref={root}
-            data-way-face={chooser.shown}
-            className="relative"
-            onPointerEnter={() => chooser.setHovered(true)}
-            onPointerLeave={() => chooser.setHovered(false)}
-            onFocus={() => chooser.setFocused(true)}
-            onBlur={onBlur}
+            className={cn(
+              'flex h-14 items-center rounded-in border bg-white text-ink-900 transition-[border-color,box-shadow] duration-150 ease-brand',
+              dragging ? 'border-brand-500 ring-2 ring-brand-500/20' : chooser.open ? 'border-ink-300' : 'border-ink-200 hover:border-ink-300',
+            )}
           >
-            <div
-              className={cn(
-                'flex h-14 items-center rounded-in border bg-white text-ink-900 transition-[border-color,box-shadow] duration-150 ease-brand',
-                'has-[input[type=text]:focus]:border-brand-500 has-[input[type=text]:focus]:ring-2 has-[input[type=text]:focus]:ring-brand-500/20',
-                dragging ? 'border-brand-500 ring-2 ring-brand-500/20' : chooser.open ? 'border-ink-300' : 'border-ink-200 hover:border-ink-300',
+            <WayButton chooser={chooser} listId={listId} onPick={pick} />
+            <Swap id={holds}>
+              {holds === 'upload' ? (
+                <FileRow passing={chooser.rests ? null : chooser.shown} noChannel={noChannel} onFile={() => files.current?.click()} onWays={chooser.show} />
+              ) : holds === 'video' ? (
+                <VideoFace view={view} sample={sample} onFile={() => files.current?.click()} onRemove={view.kind === 'sample' ? props.onSampleRemoved : putDown} />
+              ) : (
+                <WayFace way={holds} noChannel={noChannel} onArchive={() => archives.current?.click()} onChannel={props.onChannel} />
               )}
-            >
-              <WayButton chooser={chooser} listId={listId} onPick={pick} />
-              <Swap id={holds}>
-                {holds === 'link' ? (
-                  <LinkRow
-                    view={view}
-                    draft={draft}
-                    passing={chooser.rests ? null : chooser.shown}
-                    noChannel={noChannel}
-                    describedBy={`${sentenceId} ${noteId}`}
-                    input={text}
-                    onType={typed}
-                    onLink={takeLink}
-                    onFile={() => files.current?.click()}
-                  />
-                ) : holds === 'video' ? (
-                  <VideoFace view={view} sample={sample} onFile={() => files.current?.click()} onRemove={view.kind === 'sample' ? props.onSampleRemoved : putDown} />
-                ) : (
-                  <WayFace way={holds} noChannel={noChannel} onArchive={() => archives.current?.click()} onChannel={props.onChannel} />
-                )}
-              </Swap>
-              <input
-                ref={files}
-                type="file"
-                accept="video/*"
-                tabIndex={-1}
-                aria-hidden
-                className="sr-only"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  // emptied, so choosing the same file again is a change
-                  event.target.value = '';
-                  if (file && !noChannel) takeFile(file);
-                }}
-              />
-              {takeout ? <ArchiveInput ref={archives} onFiles={(zips) => !noChannel && takeArchives(zips)} /> : null}
-            </div>
-            <WayList chooser={chooser} listId={listId} onPick={pick} />
+            </Swap>
+            <input
+              ref={files}
+              type="file"
+              accept="video/*"
+              tabIndex={-1}
+              aria-hidden
+              className="sr-only"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                // emptied, so choosing the same file again is a change
+                event.target.value = '';
+                if (file && !noChannel) takeFile(file);
+              }}
+            />
+            {takeout ? <ArchiveInput ref={archives} onFiles={(zips) => !noChannel && takeArchives(zips)} /> : null}
           </div>
-          <p id={noteId} className="mt-2 text-xs leading-snug text-ink-600">
-            {t('lts.field.linkNote')}
-          </p>
+          <WayList chooser={chooser} listId={listId} onPick={pick} />
         </div>
         <Button
           type="button"
@@ -240,22 +200,16 @@ export function SourceField(props: SourceFieldProps) {
 }
 
 /**
- * Where the focus goes once an ask is answered: to the button a chosen video waits for, or back to a link that was
- * refused, whole, so the next one takes its place however a keyboard puts it in. Only a focus still in the field, or
- * lost with the control it was on, is moved.
+ * Once a video is chosen and waits for its file, the focus goes to the button that takes it. Only a focus still in the
+ * field, or lost with the control it was on, is moved.
  */
-function useAnswerFocus(view: FieldState, field: RefObject<HTMLElement | null>, text: RefObject<HTMLInputElement | null>): void {
+function useAnswerFocus(view: FieldState, field: RefObject<HTMLElement | null>): void {
   const was = useRef(view);
   useEffect(() => {
     const from = was.current;
     was.current = view;
-    if (from === view) return;
+    if (from === view || view.kind !== 'chosen') return;
     const at = document.activeElement;
-    if (at !== document.body && !field.current?.contains(at)) return;
-    if (view.kind === 'chosen') focusField();
-    else if (view.kind === 'refused' && view.link !== undefined) {
-      text.current?.focus();
-      text.current?.select();
-    }
-  }, [view, field, text]);
+    if (at === document.body || field.current?.contains(at)) focusField();
+  }, [view, field]);
 }

@@ -262,7 +262,7 @@ describe('what YouTube tells us, on the privacy policy', () => {
 
   it('names every fact kept of a channel’s videos, and the thirty days the code keeps them under', () => {
     const kept = Object.keys(
-      factsOf('v1aaaaaaaaa', { videoId: 'v1aaaaaaaaa', title: 'A talk', publishedAt: '2026-11-27T10:00:00.000Z', channelId: null, seconds: 1200, privacy: 'public', uploadStatus: 'processed', live: 'none' }, '2026-12-23T10:00:00.000Z'),
+      factsOf('v1aaaaaaaaa', { videoId: 'v1aaaaaaaaa', title: 'A talk', publishedAt: '2026-11-27T10:00:00.000Z', seconds: 1200, privacy: 'public', uploadStatus: 'processed', live: 'none' }, '2026-12-23T10:00:00.000Z'),
     ).filter((column) => !OURS.includes(column))
     expect(sorted(kept)).toEqual(sorted(Object.keys(FACT_SAID)))
     // the page gives no other age for our encrypted backups, so the thirty days are theirs too

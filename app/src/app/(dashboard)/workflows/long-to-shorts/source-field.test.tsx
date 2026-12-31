@@ -23,7 +23,6 @@ const PROPS: SourceFieldProps = {
   noChannel: false,
   sample: null,
   find: async () => fail('clips.err.engine'),
-  readLink: async () => fail('clips.err.engine'),
   checkFile: async () => fail('clips.err.engine'),
   made: { format: 'clips', count: 5 },
   failure: null,
@@ -47,11 +46,8 @@ const FOUND: FieldState = {
 };
 const LOOKING: FieldState = { kind: 'looking', name: 'holiday.mp4' };
 const REFUSED: FieldState = { kind: 'refused', failure: fail('lts.refuse.many') };
-const LINK = 'https://www.youtube.com/watch?v=abc123def45';
 const VIDEO = { videoId: 'abc123def45', accountId: 'account-1', title: 'A day by the sea', picture: '/brand/sea.webp', seconds: 2776 };
 const CHOSEN: FieldState = waitingForFile(VIDEO);
-const READING: FieldState = { kind: 'reading', link: LINK };
-const NOT_THEIRS: FieldState = { kind: 'refused', failure: fail('lts.link.notYours'), link: LINK };
 const SAMPLE = { title: 'The sample talk', picture: null, fileName: 'sample.mp4' };
 
 /** React escapes these in text; the words are compared as they are read. */
@@ -81,8 +77,6 @@ const STATES: readonly { readonly name: string; readonly props: Partial<SourceFi
   { name: 'looking', props: { initial: LOOKING } },
   { name: 'found', props: { initial: FOUND } },
   { name: 'refused', props: { initial: REFUSED } },
-  { name: 'reading a link', props: { initial: READING } },
-  { name: 'a refused link', props: { initial: NOT_THEIRS } },
   { name: 'waiting for its file', props: { initial: CHOSEN } },
   { name: 'sample', props: { sample: SAMPLE } },
   { name: 'no channel', props: { noChannel: true } },
@@ -232,59 +226,47 @@ describe('the one field', () => {
     }
   });
 
-  it('has one place for a link while it waits for a video, and none once it holds one', () => {
+  it('has nothing to type or paste in, whatever it holds: it takes a file', () => {
     for (const { name, props } of STATES) {
       for (const locale of LOCALES) {
         const html = markup({ inside: true, ...props }, locale);
-        const texts = (html.match(/<input[^>]*>/g) ?? []).filter((input) => !input.includes('type="file"'));
+        const inputs = html.match(/<input[^>]*>/g) ?? [];
 
-        expect(texts, name).toHaveLength(['idle', 'refused', 'reading a link', 'a refused link', 'no channel'].includes(name) ? 1 : 0);
+        expect(inputs.length, name).toBeGreaterThan(0);
+        for (const input of inputs) expect(input, name).toContain('type="file"');
         expect(html, name).not.toContain('<textarea');
       }
     }
   });
 });
 
-describe('the place for a link', () => {
-  const textOf = (html: string): string => html.match(/<input[^>]*type="text"[^>]*>/)?.[0] ?? '';
-  const idOf = (tag: string, attribute: string): string => tag.match(new RegExp(`${attribute}="([^"]*)"`))?.[1] ?? '';
+describe('the row it waits for a file in', () => {
+  const fileButton = (html: string): string => html.match(/<button[^>]*data-field-button="file"[^>]*>/)?.[0] ?? '';
 
-  it('is named by words of its own, and says that nothing is downloaded', () => {
+  it('holds the button that chooses a file while it is empty, and after a file was refused', () => {
     for (const locale of LOCALES) {
-      const html = markup({}, locale);
-      const input = textOf(html);
-      const said = idOf(input, 'aria-describedby').split(' ');
+      for (const props of [{}, { initial: REFUSED }]) {
+        const html = markup(props, locale);
 
-      expect(html).toContain(`<label for="${idOf(input, 'id')}" class="sr-only">${MESSAGES[locale]['lts.field.link']}</label>`);
-      expect(html).toMatch(new RegExp(`<p id="${said.at(-1)}"[^>]*>${MESSAGES[locale]['lts.field.linkNote']}</p>`));
-      expect(input).not.toContain('aria-invalid');
+        expect(fileButton(html)).not.toBe('');
+        expect(fileButton(html)).not.toContain('aria-disabled');
+        expect(html).toContain(MESSAGES[locale]['lts.field.file']);
+      }
     }
   });
 
-  it('offers the file button while it is empty, and the check while a link is being read', () => {
-    expect(markup()).toContain(EN['lts.field.file']);
-    expect(markup()).not.toContain(EN['lts.field.linkCheck']);
+  it('is shut while no channel is connected, its words with its button', () => {
+    const html = markup({ noChannel: true });
 
-    const reading = markup({ initial: READING });
-    expect(textOf(reading)).toContain(`value="${LINK}"`);
-    expect(reading).toContain(EN['lts.field.reading']);
-    expect(reading).toMatch(new RegExp(`<button[^>]*aria-busy="true"[^>]*>.*?${EN['lts.field.linkCheck']}`));
-    expect(processButton(reading)).toContain('aria-disabled="true"');
+    expect(fileButton(html)).toContain('aria-disabled="true"');
+    for (const words of html.match(/<button[^>]*aria-hidden="true"[^>]*>/g) ?? []) expect(words).toContain('disabled=""');
   });
 
-  it('keeps a refused link in the text, marked, with the reason above it and the file button beside it', () => {
-    for (const locale of LOCALES) {
-      const html = markup({ initial: NOT_THEIRS }, locale);
+  it('lets a pointer press its words too, and offers a keyboard and a screen reader the one button', () => {
+    const words = markup().match(/<button[^>]*aria-hidden="true"[^>]*>/g) ?? [];
 
-      expect(textOf(html)).toContain(`value="${LINK}"`);
-      expect(textOf(html)).toContain('aria-invalid="true"');
-      expect(html).toContain(MESSAGES[locale]['lts.link.notYours']);
-      expect(html).toContain(MESSAGES[locale]['lts.field.file']);
-    }
-  });
-
-  it('is shut while no channel is connected', () => {
-    expect(textOf(markup({ noChannel: true }))).toContain('disabled=""');
+    expect(words).not.toHaveLength(0);
+    for (const button of words) expect(button).toContain('tabindex="-1"');
   });
 });
 

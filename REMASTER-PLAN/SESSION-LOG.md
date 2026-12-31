@@ -26617,3 +26617,23 @@ entries:
     evidence: >-
       Deploy run 52980964609, twelve jobs green; both hosts name f5f53e8c in their health answer; 96 looks without a finding.
 ```
+
+## 2026-12-31 · claude/link-field-off · the one field takes a file alone
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The one field takes a video's file and nothing else, and no page, route or action takes a link (ADR-252).
+    why: >-
+      The rule is that creators bring files. A link never replaced the file, so nothing that could be made before is lost.
+    evidence: >-
+      The guard in src/test/video-links.test.ts was seen red with a planted reader of links, and is green without it.
+  - kind: rejected
+    what: >-
+      Taking the field's text away and leaving the route, or leaving both behind a switch.
+    why: >-
+      A rule is kept on the server. What nobody uses is deleted, and git keeps the first version whole.
+    evidence: >-
+      Five files and their three tests are gone, and the types are clean without them.
+```

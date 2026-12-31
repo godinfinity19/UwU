@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ReactModule from 'react';
 
-import { fail, ok, type ActionResult } from '@/lib/action-result';
+import { fail, ok } from '@/lib/action-result';
 import type { ChosenVideo } from '@/lib/templates/content-repost/find';
 
 import { SAMPLE_STATE, waitingForFile, type FieldState } from './source-field-model';
@@ -47,12 +47,10 @@ vi.mock('react', async (original) => ({
 }));
 vi.mock('@/lib/observability/client', () => ({ reportTrouble: host.report }));
 
-const LINK = 'https://youtu.be/dQw4w9WgXcQ';
-const OTHER_LINK = 'https://youtu.be/9bZkp7q19f0';
 const VIDEO: ChosenVideo = { videoId: 'dQw4w9WgXcQ', accountId: 'account-1', title: 'A day by the sea', picture: null, seconds: 2776 };
 const FILE = new File(['bytes'], 'sea.mp4', { type: 'video/mp4' });
 
-const ask = { find: vi.fn(), readLink: vi.fn(), checkFile: vi.fn(), onReady: vi.fn(), onKept: vi.fn() };
+const ask = { find: vi.fn(), checkFile: vi.fn(), onReady: vi.fn(), onKept: vi.fn() };
 
 function render(initial?: FieldState, hasSample = false) {
   host.slot = 0;
@@ -71,69 +69,9 @@ beforeEach(() => {
   Object.assign(host, { slots: [], deps: [], due: [] });
   host.report.mockReset();
   ask.find.mockReset().mockResolvedValue(ok({ state: 'found', video: VIDEO }));
-  ask.readLink.mockReset().mockResolvedValue(ok({ state: 'yours', video: VIDEO }));
   ask.checkFile.mockReset().mockResolvedValue(ok({ title: 'A day by the sea' }));
   ask.onReady.mockReset();
   ask.onKept.mockReset();
-});
-
-describe('a link given to the field', () => {
-  it('is read, then its video waits for its file and the text is empty again', async () => {
-    render().giveLink(` ${LINK} `);
-    expect(render()).toMatchObject({ view: { kind: 'reading', link: LINK }, draft: LINK });
-    await settle();
-
-    const after = render();
-    expect(ask.readLink).toHaveBeenCalledExactlyOnceWith(LINK);
-    expect(after).toMatchObject({ view: waitingForFile(VIDEO), draft: '' });
-    expect(ask.onKept).toHaveBeenLastCalledWith(waitingForFile(VIDEO));
-    expect(ask.onReady).toHaveBeenLastCalledWith(null);
-  });
-
-  it('stays in the text when it is refused, until the text changes', async () => {
-    ask.readLink.mockResolvedValue(ok({ state: 'refused', why: 'not-yours' }));
-    render().giveLink(LINK);
-    await settle();
-    expect(render()).toMatchObject({ view: { kind: 'refused', failure: fail('lts.link.notYours') }, draft: LINK });
-
-    render().type('h');
-    expect(render()).toMatchObject({ view: { kind: 'idle' }, draft: 'h' });
-  });
-
-  it('changes nothing once the person has typed over it', async () => {
-    render().giveLink(LINK);
-    render().type('another');
-    await settle();
-
-    expect(render()).toMatchObject({ view: { kind: 'idle' }, draft: 'another' });
-  });
-
-  it('is asked about once while it is being read, however often Enter is pressed', async () => {
-    render().giveLink(LINK);
-    render().giveLink(` ${LINK}`);
-    await settle();
-
-    expect(ask.readLink).toHaveBeenCalledOnce();
-    expect(render().view).toEqual(waitingForFile(VIDEO));
-  });
-
-  it('asks nothing for an empty text', () => {
-    render().giveLink('   ');
-
-    expect(render().view.kind).toBe('idle');
-    expect(ask.readLink).not.toHaveBeenCalled();
-  });
-
-  it('tells the tracker once when nothing answered, with no word of the link', async () => {
-    ask.readLink.mockRejectedValue(new Error('offline'));
-    render().giveLink(LINK);
-    await settle();
-
-    expect(render().view).toMatchObject({ kind: 'refused', failure: fail('clips.err.engine') });
-    expect(host.report).toHaveBeenCalledOnce();
-    expect(host.report.mock.calls[0]?.[0]).toBe('source.link');
-    expect(JSON.stringify(host.report.mock.calls[0]?.[2])).not.toContain('dQw4w9WgXcQ');
-  });
 });
 
 describe('a file given to the field', () => {
@@ -169,39 +107,27 @@ describe('a file given to the field', () => {
     expect(render().view.kind).toBe('found');
   });
 
-  it('waits for a link still being read, and is held to the video it names, never looked for over the channel', async () => {
-    let checked: (answer: ActionResult<{ title: string }>) => void = () => undefined;
-    ask.checkFile.mockReturnValue(new Promise((resolve) => (checked = resolve)));
-    render().giveLink(LINK);
+  it('takes the place of the one before it, whose answer then changes nothing', async () => {
+    let late: (answer: unknown) => void = () => undefined;
+    ask.checkFile.mockReturnValueOnce(new Promise((resolve) => (late = resolve)));
+    render(waitingForFile(VIDEO)).giveFile(new File(['other'], 'another.mp4', { type: 'video/mp4' }));
     render().giveFile(FILE);
-    expect(render().view.kind).toBe('reading');
+    await settle();
+    late(fail('clips.err.fileMismatch'));
     await settle();
 
-    expect(ask.readLink).toHaveBeenCalledOnce();
-    expect(render()).toMatchObject({ view: { kind: 'looking', name: 'sea.mp4', chosen: VIDEO }, draft: '' });
-    expect(ask.onReady).toHaveBeenLastCalledWith(null);
-
-    checked(ok({ title: 'A day by the sea' }));
-    await settle();
-    expect(ask.checkFile).toHaveBeenCalledExactlyOnceWith(VIDEO, { name: 'sea.mp4', sizeBytes: 5, durationMs: null });
-    expect(ask.find).not.toHaveBeenCalled();
     expect(render().view).toMatchObject({ kind: 'found', file: FILE, chosen: VIDEO });
   });
 
-  it('starts nothing once the link it waited for is refused, or another took that link’s place', async () => {
-    ask.readLink.mockResolvedValueOnce(ok({ state: 'refused', why: 'not-yours' }));
-    render().giveLink(LINK);
-    render().giveFile(FILE);
+  it('tells the tracker once when nothing answered, with no word of the file or of the video', async () => {
+    ask.checkFile.mockRejectedValue(new Error('offline'));
+    render(waitingForFile(VIDEO)).giveFile(FILE);
     await settle();
-    expect(render()).toMatchObject({ view: { kind: 'refused', failure: fail('lts.link.notYours') }, draft: LINK });
 
-    render().giveLink(LINK);
-    render().giveFile(FILE);
-    render().giveLink(OTHER_LINK);
-    await settle();
-    expect(render().view).toEqual(waitingForFile(VIDEO));
-    expect(ask.checkFile).not.toHaveBeenCalled();
-    expect(ask.find).not.toHaveBeenCalled();
+    expect(render().view).toEqual(waitingForFile(VIDEO, fail('clips.err.engine')));
+    expect(host.report).toHaveBeenCalledOnce();
+    expect(host.report.mock.calls[0]?.[0]).toBe('source.check');
+    expect(JSON.stringify(host.report.mock.calls[0]?.[2])).not.toMatch(/sea|dQw4w9WgXcQ/);
   });
 
   it('is put down before the video it was held to, and the video after it', async () => {
