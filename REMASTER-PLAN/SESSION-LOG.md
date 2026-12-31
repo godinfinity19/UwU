@@ -26363,3 +26363,36 @@ entries:
     evidence: >-
       Seen by taking the group away by hand on the throwaway machine; fbab84e3 makes it final and mails at once.
 ```
+
+## 2026-12-31 · claude/front-hears-to-the-end · a Deploy that stopped on an error nobody owned
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The Deploy stopped at tests (1): all 3,652 tests had passed, and one error, write ECONNRESET, belonged to none of
+      them.
+    why: >-
+      A run that is red with every test green is a finding and not bad luck, so it was taken apart before anything was
+      started again.
+    evidence: >-
+      Deploy 52890323530 on 2e372f8b. The test's own client was asked about 224,000 times and never failed; the front's
+      half alone, answered early and then closed, failed unheard 600 times out of 600.
+  - kind: decision
+    what: >-
+      The front listens to the connection it opened to the app until that connection is gone, and the release waits for
+      this instead of going out on a second try of the same check.
+    why: >-
+      Node takes its own listener off once the answer is over. A second try would most likely have passed and left the
+      fault where it was, and one swap of our server carries both.
+    evidence: >-
+      app/origin/hand-on.ts; the new test of hand-on.test.ts was red three times out of three without the line and is
+      green with it; the 279 tests of app/origin pass.
+  - kind: rejected
+    what: >-
+      Giving the test's client a listener for errors, or having the test run forgive an error of this name.
+    why: >-
+      Either would have made the check green and hidden an error of the front itself.
+    evidence: >-
+      The client alone never raised it, in twelve ways of sending its body late.
+```
