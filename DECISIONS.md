@@ -6226,7 +6226,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 
 ## ADR-247: a clip's captions are put right in their letters alone, by the model that hears the clip, and code holds it to that
 
-- Date: 2026-12-30. Status: accepted; not live until the release that carries it.
+- Date: 2026-12-30. Status: accepted; live since 2026-12-31 (`f7c253dc`, media 0.22.0).
 - Context: what is burned into a clip is what the recogniser heard (`W-373`). Measured first. On 150 open Egyptian
   sentences read aloud (FLEURS `ar_eg`, 2,821 words) the live recogniser's own model wrote 89.3% of the words right and 7.1%
   as the right word in the wrong letters; 1.7% were dropped and the rest is small. In the three clips of a real run, 481 words,
@@ -6257,7 +6257,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
 
 ## ADR-248: a person can cancel a run, it stops at the nearest place its work can stop, and nothing it made is kept
 
-- Date: 2026-12-30. Status: accepted; not live until the release that carries it.
+- Date: 2026-12-30. Status: accepted; live since 2026-12-31 (`f7c253dc`, media 0.22.0).
 - Context: a video started by mistake ran to its end on the customer's server, and nothing on the page could stop it
   (`PRD-71`).
 - Decision:

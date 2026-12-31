@@ -26396,3 +26396,25 @@ entries:
     evidence: >-
       The client alone never raised it, in twelve ways of sending its body late.
 ```
+
+## 2026-12-31 · claude/server-orders · the cancel and the captions' correction, tried live
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      A real run was cancelled while its clips were drawn, and stopped 1.1 seconds after the media service was asked.
+    why: >-
+      Only a throwaway engine had shown it before, and a run that draws holds the most work to let go of.
+    evidence: >-
+      Engine run 1689 on media 0.22.0; 56 kB of records left, no clip and no sound; a second ask changed nothing.
+  - kind: measurement
+    what: >-
+      The captions of a real run had 37 words put right and 3 left as heard; about nine of 477 still read wrong, where
+      about nine in a hundred did before.
+    why: >-
+      Reading aloud was measured before it was built, and fast Egyptian talk is what customers send.
+    evidence: >-
+      Engine run 1723, the heard lines beside the burned ones, by reading and not by listening. Two of the corrections are
+      doubted, so W-373 stays open with what is left.
+```

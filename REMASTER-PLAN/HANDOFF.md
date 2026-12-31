@@ -1,11 +1,13 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
-> ## Update, 2026-12-29 (23:40 Cairo) — everything finished is live on both hosts, and the repository is public; read this first
+> ## Update, 2026-12-31 (06:00 Cairo) — a run can be cancelled, live on both hosts; the repository is public; read this first
 >
-> - **Live:** both hosts on `73e7e6c6` (PR 174): the public site since 23:27 Cairo on 29 December from Cloudflare (Deploy
->   `52614963870`, about 14 minutes, all twelve jobs green, free), the dashboard and the API since 23:31 from our own server, swapped in 12
->   seconds (the way back is `58f30d5a`). `/api/health` names the commit. It adds the font kept in the repository (`CL-362`, ADR-246) to
->   the release of the same evening, and nothing else; looked at after it like that one, with no finding.
+> - **Live on both hosts: `f7c253dc`** (PRs 176 and 180): the public site since 05:41 Cairo on 31 December from Cloudflare (Deploy
+>   `52893880763`, all twelve jobs green, free), the dashboard and the API since 05:45 from our own server, swapped in 11 seconds (the
+>   way back is `28a314ae`). `/api/health` names the commit. It carries the cancelling of a run (`CL-366`, ADR-248), the captions put
+>   right in their letters (`W-373`, ADR-247) and the front's connection heard to its end (`CL-365`); 48 looks after it, no finding.
+> - **Before it:** `28a314ae` (PR 177, 13:59 Cairo on 30 December, the dashboard's session, ADR-250) and `73e7e6c6` (PR 174, 29
+>   December, the font kept in the repository, ADR-246).
 > - **The release under it, `58f30d5a`** (PR 172): the public site since 21:58 Cairo on 29 December from Cloudflare (Deploy
 >   `52599524788`, 13 min 29 s, all twelve jobs green, free), the dashboard and the API since 22:03 from our own server, swapped in
 >   12 seconds (83 asks meanwhile, none wrong). It carries PRs 163 to
@@ -18,9 +20,8 @@
 >   page inside an account, a real link in the field, a file sent through the page.
 > - **The rest of what runs:** the database, sign-in and files are on our own PostgreSQL at OVH since 03:58 Cairo on 25 December, its
 >   services at stack 18, with every migration to `0060`; copies leave encrypted every hour and every night, the engines' own data
->   in them. Media 0.21.0 with its workflow and n8n's two settings on both engines since 21:15 Cairo on 29 December; the first
->   whole run on it, 22:08 to 22:14 that evening, made three clips in 5 min 56 s from the ready sample on the review engine (no
->   page, nothing published) and left no file there two minutes later. Rust Ops watches and knows no server. The public site stays with the Worker. Vault Runtime works next to customer zero's engine since 26 December. Rust Agent was
+>   in them. Media 0.22.0 with its workflow on both engines since 05:05 Cairo on 31 December (the way back is 0.21.0);
+>   two real runs on the review engine that morning, nothing published: one cancelled, one through to three clips. Rust Ops watches and knows no server. The public site stays with the Worker. Vault Runtime works next to customer zero's engine since 26 December. Rust Agent was
 >   walked whole on a machine at OVH twice, the second time twelve proofs of twelve, and runs on no customer's server.
 > - **The repository is public, by the owner's choice, and stays so.** GitHub's standard machines are free for it (`INF-45` →
 >   `CL-360`), so a release no longer waits for a month's renewal. **Everything here is read by strangers:** `CLAUDE.md` §8 says what
@@ -28,7 +29,7 @@
 >   Switch workflow, the quick way back of the API, runs on the same machines and has not been tried since 26 December.
 > - **Who writes:** since 29 December, 17:57 Cairo, the owner has the work in one place again, and that seat pushes, merges and
 >   deploys. The Deploy another chat had set for 1 January is no longer wanted.
-> - **Finished and not live:** nothing.
+> - **Finished and not live:** the program that alone holds the hosting provider's keys (ADR-249, migration `0061`), code only.
 > - **Goal (the owner's order, 24 December; carried out, live since 12:01 Cairo on 26 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
 >   anything is filmed or sent to Google. Never say the plan is applied for what is only built, and never ask them to
 >   explain it again. **How to choose, and how to take a request:** `CLAUDE.md` §14 and §16, the three principle files

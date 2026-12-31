@@ -10,7 +10,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
-> **What is live (2026-12-30, 11:59 UTC).** Both hosts run `28a314ae` (PR 177; Deploy `52741671811`, all twelve jobs green):
+> **What is live (2026-12-31, 03:45 UTC).** Both hosts run `f7c253dc` (PRs 176 and 180; Deploy `52893880763`, all twelve jobs green):
+> the public site from Cloudflare since 03:41, the dashboard and the API from our own server since 03:45, swapped in 11 s. Media
+> 0.22.0 is on both engines since 03:05. It adds the cancelling of a run (`CL-366`), the captions put right in their letters
+> (`W-373`) with its sentence on the privacy page, and the front's connection heard to its end (`CL-365`). After it: 48 looks at the
+> pages open without a sign-in, no finding, and two real runs on the review engine with nothing published. One was cancelled and
+> stopped 1.1 s after the media service was asked; one made three clips in 6 min 1 s, with 37 words put right. Not checked: a
+> signed-in page, so the cancel button itself pressed by a person, a real link in the field, and a file sent through the page.
+>
+> **Before it (2026-12-30, 11:59 UTC).** Both hosts ran `28a314ae` (PR 177; Deploy `52741671811`, all twelve jobs green):
 > the public site from Cloudflare, the dashboard and the API from our own server, swapped at 11:59 in 13 s (83 asks meanwhile, none
 > wrong). It adds one thing to the release under it, the dashboard's session kept to the dashboard's host (`CL-364`): the 11 sign-ins
 > open before it were ended, so everybody signs in once more. After it, in a browser: 48 looks at the pages open without a sign-in on
@@ -124,15 +132,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   throwaway Postgres and a throwaway Ubuntu 24.04, never against the provider (`W-31`).
 - **A wish for a server that waits or was not met in its hour is told to a person, once (`W-240`, 2026-12-30; not live yet).**
   By the site's minute, from `ops_desires_undone` (`lib/ops/undone-wishes.ts`).
-- **A run can be cancelled (`PRD-71`, ADR-248, 2026-12-30; not live yet).** A button on the last screen of a start, in a video's
+- **A run can be cancelled (`PRD-71` → `CL-366`, ADR-248, 2026-12-30; live since 2026-12-31).** A button on the last screen of a start, in a video's
   details and on the Processing page, for a run that waits or works. A window says what goes before anything is asked. The media
   service (0.22.0) stops at the nearest place its work can stop, removes what it made and the video that was sent for it, and
   the run ends as cancelled, never as failed. One new door in the one workflow: `Cancel asked for`, `Cancel the run`,
   `Answer the cancel`.
-- **A clip's captions are put right in their letters (`W-373`, ADR-247, 2026-12-30; not live yet).** The model that hears a
+- **A clip's captions are put right in their letters (`W-373`, ADR-247, 2026-12-30; live since 2026-12-31).** The model that hears a
   clip says which words the recogniser misspelt; code takes a change of letters close to what was heard and refuses the rest.
   The number of words may change only where a phrase was cut in the wrong places, and the lines keep their times. Late,
-  wrong or missing, the clip is burned as it was heard. Measured before it was built: about seven words in a hundred.
+  wrong or missing, the clip is burned as it was heard. Measured before it was built: about seven words in a hundred. On the first real run after it: 37 words put
+  right, about nine of 477 still wrong by reading.
   The privacy policy says it in both languages, for a clip and for a story, in the words approved on 2026-12-31.
 - **A video can be named before its file: by its YouTube link in the one field, or by a button on the channel's list
   (ADR-239, `PRD-58`, 2026-12-26).** Approved by the owner as previewed. A pasted link only names a video. YouTube is asked whose it is, with the sign-in of a channel the workspace
