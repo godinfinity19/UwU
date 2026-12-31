@@ -14,12 +14,14 @@ import { BilingualProse, SitePageShell } from '@/app/_site/SitePageShell'
  * says the Service publishes and binds publishing to YouTube to YouTube's Terms
  * of Service, as YouTube's API Services policies ask (III.A.1, ISSUES `PRD-24`);
  * `legal-pages.test.tsx` holds it there.
+ *
+ * §6 ends with where a notice of infringement is sent and what we do with it (ADR-252), held by the same tests.
  */
 export const metadata: Metadata = sitePageMetadata('/terms')
 
 const CONTENT_EN = `<header>
     <h1>Terms of Service</h1>
-    <p>Last updated: November 18, 2026 · Effective date: October 23, 2026</p>
+    <p>Last updated: December 31, 2026 · Effective date: October 23, 2026</p>
   </header>
 
   <section>
@@ -60,6 +62,7 @@ const CONTENT_EN = `<header>
       <li>probe, disrupt, or reverse-engineer the Service or use it to build a competing dataset.</li>
     </ul>
     <p>We may suspend or terminate accounts that violate these rules.</p>
+    <p>If you believe that content stored or processed on our infrastructure infringes your copyright or other rights, write to <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> and say what the content is and where it appears. We review every formal notice, and remove or stop what is within our control. What is published on YouTube or another platform is handled under that platform's own terms and procedures.</p>
 
     <h2>7. Intellectual Property</h2>
     <p>The Service — including its software, design and branding — is owned by us and protected by applicable laws. These Terms grant you no rights in the Service other than the limited right to use it.</p>
@@ -86,7 +89,7 @@ const CONTENT_EN = `<header>
 
 const CONTENT_AR = `<header>
     <h1>الشروط والأحكام</h1>
-    <p>آخر تحديث: 18 نوفمبر 2026 · تاريخ السريان: 23 أكتوبر 2026</p>
+    <p>آخر تحديث: 31 ديسمبر 2026 · تاريخ السريان: 23 أكتوبر 2026</p>
   </header>
 
   <section>
@@ -111,6 +114,7 @@ const CONTENT_AR = `<header>
 
     <h2>6. الاستخدام المقبول</h2>
     <p>يُحظر إرسال أو نشر أو معالجة محتوى مخالف للقانون أو منتهك للحقوق أو مضلّل، أو السبام والتلاعب بالتفاعل، أو انتهاك سياسات المنصّات، أو محاولة تعطيل الخدمة أو عكس هندستها. المخالفة قد تؤدي لإيقاف الحساب.</p>
+    <p>إذا رأيت أن محتوى مخزَّنًا أو معالَجًا على بنيتنا ينتهك حقوق النشر أو حقوقًا أخرى لك، فراسلنا على <a href="mailto:Support@UwUMat9.com">Support@UwUMat9.com</a> واذكر المحتوى ومكان ظهوره. نراجع كل إخطار رسمي، ونزيل ما يقع ضمن سيطرتنا أو نوقفه. أما ما نُشر على YouTube أو منصة أخرى فتسري عليه شروط تلك المنصة وإجراءاتها.</p>
 
     <h2>7. إخلاء المسؤولية وحدودها</h2>
     <p>تُقدَّم الخدمة «كما هي» دون ضمانات. وإلى الحد الذي يسمح به القانون، لا نتحمّل مسؤولية الأضرار غير المباشرة، وتنحصر مسؤوليتنا الإجمالية فيما دفعته لنا خلال الاثني عشر شهرًا السابقة للمطالبة.</p>

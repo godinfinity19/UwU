@@ -6430,6 +6430,8 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
      it, on the address our own server wrote.
   3. **The list's button stays.** "Use this video" names a video of the person's own connected channel, which the page already
      shows; the file is held to that one video by `provenVideo`, on the page and again at the start.
+  4. **The terms say where a notice of infringement goes** and what we do with it, at the end of section 6: whoever brings a
+     file answers for it, and whoever owns what is in it has an address to write to.
 - Rejected:
   - **closing the field and keeping the route:** a rule is kept on the server, and a route no page asks is code
     nobody needs;

@@ -511,6 +511,20 @@ describe('the terms', () => {
     expect(TERMS.en).toContain('you agree to be bound by')
     expect(TERMS.ar).toContain('توافق على الالتزام')
   })
+
+  it('end their acceptable use with where a notice of infringement goes and what we do with it, in both languages', () => {
+    /** The last paragraph of section 6: what stands right before the heading of section 7. */
+    const LAST_OF_SECTION_6 = /<p>((?:(?!<\/?p>)[\s\S])*)<\/p>\s*<h2>7\./
+    const NOTICE: Prose = {
+      en: "If you believe that content stored or processed on our infrastructure infringes your copyright or other rights, write to Support@UwUMat9.com and say what the content is and where it appears. We review every formal notice, and remove or stop what is within our control. What is published on YouTube or another platform is handled under that platform's own terms and procedures.",
+      ar: 'إذا رأيت أن محتوى مخزَّنًا أو معالَجًا على بنيتنا ينتهك حقوق النشر أو حقوقًا أخرى لك، فراسلنا على Support@UwUMat9.com واذكر المحتوى ومكان ظهوره. نراجع كل إخطار رسمي، ونزيل ما يقع ضمن سيطرتنا أو نوقفه. أما ما نُشر على YouTube أو منصة أخرى فتسري عليه شروط تلك المنصة وإجراءاتها.',
+    }
+    for (const version of VERSIONS) {
+      const said = TERMS[version].match(LAST_OF_SECTION_6)?.[1] ?? ''
+      expect(said.replace(/<[^>]+>/g, ''), version).toBe(NOTICE[version])
+      expect(said, version).toContain('href="mailto:Support@UwUMat9.com"')
+    }
+  })
 })
 
 describe('the cookie policy', () => {
