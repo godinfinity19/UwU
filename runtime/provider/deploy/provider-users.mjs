@@ -95,7 +95,7 @@ async function signIn(fetch, { clientId, clientSecret, user, password }) {
           throw error
         })
         if (!Array.isArray(data)) throw new Refused(`Reading ${path}: the provider's answer is no list.`)
-        count = whole?.totalElements
+        count = whole?.totalElements ?? count
         const before = all.size
         for (const one of data) all.set(JSON.stringify(one), one)
         // a page may hold fewer than were asked for, and one list has no count: that one ends where a page brings nothing new

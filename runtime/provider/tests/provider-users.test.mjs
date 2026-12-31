@@ -22,14 +22,17 @@ const WHOLE_LIST = named(INSTANCES, ONE, `${INSTANCES}/audits`, '/v1/compute/ima
  * The provider: what it lists, what stands there already, and every request it was sent. It keeps what it is sent, so that
  * reading it back shows it. As its reference says, the list of names comes without a count of the whole.
  */
-function provider({ offered = WHOLE_LIST, largestPage = 100, unseen = 0, roles = [], users = [], refuse = () => null, keeps = (one) => one } = {}) {
+function provider({ offered = WHOLE_LIST, largestPage = 100, unseen = 0, countsOn = () => true, roles = [], users = [], refuse = () => null, keeps = (one) => one } = {}) {
   const sent = []
   const there = { roles: [...roles], users: [...users] }
   const page = (all, url) => {
     const [number, size] = [Number(url.searchParams.get('page')), Math.min(Number(url.searchParams.get('size')), largestPage)]
     return all.slice((number - 1) * size, number * size)
   }
-  const counted = (all, url) => ({ data: page(all, url), _pagination: { totalElements: all.length + unseen } })
+  const counted = (all, url) => {
+    const data = page(all, url)
+    return countsOn(Number(url.searchParams.get('page'))) ? { data, _pagination: { totalElements: all.length + unseen } } : { data }
+  }
   const keepRole = (role) => {
     const roleId = 101 + there.roles.length
     there.roles.push(keeps({ ...role, roleId }))
@@ -199,6 +202,14 @@ test('"none found" is no end for a first page, nor for a list that counted more'
     assert.match(failed.message, /\(404\).*Nothing was made/)
     assert.deepEqual(there.written(), [])
   }
+})
+
+test('a list that counted itself once is held to that count on every later page', async () => {
+  const others = Array.from({ length: 250 }, (_, at) => ({ roleId: 500 + at, name: `other-${at}`, admin: false }))
+  const there = provider({ roles: others, countsOn: (page) => page === 1, refuse: endingAt(3, '/v1/roles') })
+  const { failed } = await run(there)
+  assert.match(failed.message, /\(404\).*Nothing was made/)
+  assert.deepEqual(there.written(), [])
 })
 
 test('a page past the end that is refused for another reason stops everything before anything is made', async () => {

@@ -26499,6 +26499,13 @@ entries:
       Four tests red before the change, 41 green after it, and 42 guards taken out one at a time, each one red.
   - kind: decision
     what: >-
+      A count the provider gave on any page of a list holds for every page after it.
+    why: >-
+      Only the last page's word was kept, so a list counted on its first page and not on its next could have ended early.
+    evidence: >-
+      One test red before the change and 42 green after it, with 43 guards taken out one at a time, each one red.
+  - kind: decision
+    what: >-
       The plan says so when the provider has no name of its own for setting a server's password or for its rescue system.
     why: >-
       The right to order would then stand on the wider name, and nobody could tell from the plan what it opens. The program
