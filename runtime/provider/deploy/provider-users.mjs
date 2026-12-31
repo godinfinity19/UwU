@@ -2,9 +2,11 @@
 // Makes the gateway's two users at the hosting provider, each with a role that holds its own calls and nothing else.
 //   node provider-users.mjs
 // The provider's panel gives an extra user only a ready-made role, and none of those both orders and does nothing more, so the
-// roles are made through its API. Only the account's owner may do that: they run this once, on their own computer. What they
-// type goes to the provider's sign-in, is kept in memory alone and is never shown; no file is written.
+// roles are made through its API. Only the account's owner may do that: they run this once, on their own computer, in a terminal.
+// What they type goes to the provider's sign-in, is kept in memory alone and is never shown; no file is written. The whole plan is
+// said and waits for a yes, and what was made is read back.
 import { randomUUID } from 'node:crypto'
+import { realpathSync } from 'node:fs'
 import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
@@ -20,6 +22,7 @@ export const USERS = {
     role: 'uwu-reader',
     calls: [
       ['READ', INSTANCES],
+      ['READ', `${INSTANCES}/{instanceId}`],
       ['READ', `${INSTANCES}/audits`],
       ['READ', '/v1/compute/images'],
     ],
@@ -37,9 +40,10 @@ class Refused extends Error {}
 
 const sameAddress = (one, other) => one.toLowerCase() === other.toLowerCase()
 
+/** What was typed is never repeated: a paste that slipped by one question may have put a secret there. */
 function checkMailboxes(owner, { reader, orderer }) {
   for (const mailbox of [reader, orderer]) {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mailbox)) throw new Refused(`"${mailbox}" is not an e-mail address.`)
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mailbox)) throw new Refused('One of the two e-mails is not an address.')
     if (sameAddress(mailbox, owner.user)) throw new Refused("The owner's own address cannot be one of the two users.")
   }
   if (sameAddress(reader, orderer)) throw new Refused('The two users need two different addresses.')
@@ -71,21 +75,23 @@ async function signIn(fetch, { clientId, clientSecret, user, password }) {
   })
   return {
     async list(path) {
-      const all = []
+      const all = new Map()
       for (let page = 1; page <= MOST_PAGES; page++) {
         const address = `${API}${path}?page=${page}&size=${PAGE}`
         const { data, _pagination: whole } = await ask(fetch, `Reading ${path}`, address, { headers: headers() })
-        all.push(...data)
-        // a page may hold fewer than were asked for, so its own count says when the list ends
-        if (all.length >= whole.totalElements) return all
-        if (data.length === 0) break
+        if (!Array.isArray(data)) throw new Refused(`Reading ${path}: the provider's answer is no list.`)
+        const before = all.size
+        for (const one of data) all.set(JSON.stringify(one), one)
+        // a page may hold fewer than were asked for, and one list has no count: that one ends where a page brings nothing new
+        if (all.size === (whole?.totalElements ?? before)) return [...all.values()]
+        if (all.size === before) break
       }
       throw new Refused(`Reading ${path}: the list does not add up to its own count.`)
     },
     async make(path, body) {
       const request = { method: 'POST', headers: headers(), body: JSON.stringify(body) }
       const { data } = await ask(fetch, `Making "${body.name ?? body.email}"`, `${API}${path}`, request)
-      return data[0]
+      return data?.[0] ?? {}
     },
   }
 }
@@ -93,127 +99,174 @@ async function signIn(fetch, { clientId, clientSecret, user, password }) {
 /** A path with every placeholder written the same way, since the provider names them as it likes. */
 const plain = (path) => path.replaceAll(/\{[^}]*\}/g, '{}')
 
-/** "/v1/compute/instances": the kind of thing a path is about, which no name asked for here may be wider than. */
+/** "/v1/compute/instances": the name of the kind of thing a path is about. */
 const kindOf = (path) => path.split('/').slice(0, 4).join('/')
 
-/** The provider's name a call is asked under: its own, or else the nearest one above it that is about the same kind. */
+/**
+ * The provider's name a call is asked under. A reading without a name of its own goes with the one for its whole kind. A write
+ * never does: on a server, that one may set its password or start its rescue system.
+ */
 function nameFor([action, path], offered) {
-  const isAbove = (name) => `${plain(path)}/`.startsWith(`${plain(name)}/`) && kindOf(name) === kindOf(path)
-  const covers = ({ apiName, actions }) => actions.includes(action) && isAbove(apiName)
-  const [nearest] = offered.filter(covers).sort((one, other) => other.apiName.length - one.apiName.length)
-  if (!nearest) throw new Refused(`The provider lists nothing that allows ${action} on ${path}. Nothing was made.`)
-  return nearest.apiName
+  const names = offered.filter(({ actions }) => actions.includes(action)).map(({ apiName }) => apiName)
+  const own = names.find((name) => plain(name) === plain(path))
+  if (own) return own
+  if (action === 'READ' && names.includes(kindOf(path))) return kindOf(path)
+  throw new Refused(`The provider lists no name of its own for ${action} on ${path}, and a wider one is not asked for.`)
 }
 
-function roleFor({ role, calls }, offered, say) {
+/** The role a user is to have, in the provider's words, and what is to be said of it before it is made. */
+function roleFor({ role, calls }, offered) {
   const permissions = new Map()
-  for (const call of calls) {
+  const lines = calls.map((call) => {
     const [action, path] = call
     const name = nameFor(call, offered)
-    if (plain(name) !== plain(path)) say(`${action} on ${path} has no name of its own at the provider: it goes with ${name}.`)
     permissions.set(name, new Set([...(permissions.get(name) ?? []), action]))
-  }
-  return {
-    name: role,
-    admin: false,
-    accessAllResources: true,
-    permissions: [...permissions].map(([apiName, actions]) => ({ apiName, actions: [...actions] })),
-  }
+    if (plain(name) === plain(path)) return `${action} on ${name}`
+    return `${action} on ${path} has no name of its own: it goes with ${name}`
+  })
+  const allows = [...permissions].map(([apiName, actions]) => ({ apiName, actions: [...actions] }))
+  return { lines, role: { name: role, admin: false, accessAllResources: true, permissions: allows } }
 }
 
 /** What a role allows, written so that two of them can be compared. */
 const allowed = ({ admin, accessAllResources, permissions }) =>
   JSON.stringify([admin, accessAllResources, permissions.map(({ apiName, actions }) => `${apiName} ${[...actions].sort()}`).sort()])
 
-/** The user as the provider has them already, or none. One who is there with another role is somebody else's. */
-function standingUser(users, mailbox, role) {
+/**
+ * What of one user stands at the provider: the role's number, or null, and whether the user is there. Anything of ours that is
+ * not as it was asked for is a refusal: a role that allows something else, a user with other rights, somebody else with our role.
+ */
+function standing({ mailbox, role }, roles, users) {
+  const found = roles.find(({ name }) => name === role.name)
+  if (found && allowed(found) !== allowed(role)) throw new Refused(`The role ${role.name} at the provider allows something else.`)
+  const roleId = found ? numberOf(found) : null
+  const holds = ({ roles: held = [] }) => held.some((one) => one.roleId === roleId)
   const user = users.find(({ email }) => sameAddress(email, mailbox))
-  if (user && !(role && user.roles.length === 1 && user.roles[0].roleId === role.roleId)) {
-    throw new Refused(`${mailbox} is a user at the provider already, with another role. Nothing was made.`)
+  if (user && (user.owner || user.roles?.length !== 1 || !holds(user))) {
+    throw new Refused(`${mailbox} is a user at the provider with other rights than ${role.name}.`)
   }
-  return user
+  const stranger = users.find((one) => one !== user && holds(one))
+  if (stranger) throw new Refused(`${stranger.email} holds the role ${role.name} too.`)
+  return { roleId, isThere: Boolean(user) }
 }
 
-/** Everything that is to be made, settled before the first thing is. */
-function plan(mailboxes, { offered, roles, users }, say) {
-  return Object.entries(USERS).map(([who, user]) => {
-    const role = roleFor(user, offered, say)
-    const standing = roles.find(({ name }) => name === role.name)
-    if (standing && allowed(standing) !== allowed(role)) {
-      throw new Refused(`A role named ${role.name} is there already and allows something else. Nothing was made.`)
-    }
-    return { who, mailbox: mailboxes[who], role, standing, isThere: Boolean(standingUser(users, mailboxes[who], standing)) }
+function numberOf({ name, roleId }) {
+  if (!Number.isInteger(roleId)) throw new Refused(`The provider gives no number for the role ${name ?? 'it made'}.`)
+  return roleId
+}
+
+async function lookAt(provider, wanted) {
+  const roles = await provider.list('/v1/roles')
+  const users = await provider.list('/v1/users')
+  return wanted.map((one) => ({ ...one, ...standing(one, roles, users) }))
+}
+
+async function makeOne(provider, { who, mailbox, role, roleId, isThere }, asked) {
+  const make = (path, name, body) => {
+    asked.push(name)
+    return provider.make(path, body)
+  }
+  const held = roleId ?? numberOf(await make('/v1/roles', role.name, role))
+  if (isThere) return
+  await make('/v1/users', mailbox, {
+    firstName: 'uwu',
+    lastName: who,
+    email: mailbox,
+    enabled: true,
+    // a program signs in with a password alone; what it may do is the role's
+    totp: false,
+    locale: 'en',
+    roles: [held],
   })
 }
 
-export async function makeUsers({ owner, mailboxes, fetch, say }) {
+/** Settles everything that is to be made, says it and has it agreed to, makes it, and reads it back through the same look. */
+async function makeAll({ owner, mailboxes, fetch, say, agree }, asked) {
   checkMailboxes(owner, mailboxes)
   const provider = await signIn(fetch, owner)
-  const there = {
-    offered: await provider.list('/v1/roles/api-permissions'),
-    roles: await provider.list('/v1/roles'),
-    users: await provider.list('/v1/users'),
+  const offered = await provider.list('/v1/roles/api-permissions')
+  const wanted = Object.entries(USERS).map(([who, user]) => ({ who, mailbox: mailboxes[who], ...roleFor(user, offered) }))
+  const before = await lookAt(provider, wanted)
+  for (const { mailbox, role, lines, isThere } of before) {
+    say([`${mailbox}${isThere ? ', there already' : ''}, may only (${role.name}):`, ...lines].join('\n  '))
   }
-  for (const { who, mailbox, role, standing, isThere } of plan(mailboxes, there, say)) {
-    const { roleId } = standing ?? (await provider.make('/v1/roles', role))
-    for (const { apiName, actions } of role.permissions) say(`${role.name} may ${actions.join(' and ')} on ${apiName}.`)
-    if (isThere) {
-      say(`${mailbox} stands there already.`)
-      continue
-    }
-    await provider.make('/v1/users', {
-      firstName: 'uwu',
-      lastName: who,
-      email: mailbox,
-      enabled: true,
-      // a program signs in with a password alone; what it may do is the role's
-      totp: false,
-      locale: 'en',
-      roles: [roleId],
-    })
-    say(`${mailbox} was made. The provider mails it a link to choose its password.`)
+  if (before.every(({ isThere }) => isThere)) return say('Both stand at the provider as they should.')
+  if (!(await agree())) throw new Refused('That was no yes.')
+  for (const one of before) await makeOne(provider, one, asked)
+  const after = await lookAt(provider, wanted)
+  if (!after.every(({ isThere }) => isThere)) throw new Refused('The provider does not list what it was asked to make.')
+  say('Both were made, and read back as they should be. The provider mails each a link to choose its password: a long one.')
+}
+
+/** Makes the two users. What stopped it says what had been asked for by then; a second run goes on from there. */
+export async function makeUsers(order) {
+  const asked = []
+  try {
+    await makeAll(order, asked)
+  } catch (error) {
+    if (!(error instanceof Refused)) throw error
+    if (!asked.length) throw new Refused(`${error.message} Nothing was made.`)
+    const wayOn = 'Choose no password for them yet. Once this is settled, start again: it goes on from here.'
+    throw new Refused(`${error.message} Asked for already: ${asked.join(', ')}. ${wayOn}`)
   }
 }
 
-/** Asks the owner for each value. A secret is not shown while it is typed or pasted. */
-async function typed() {
-  let hides = false
-  const shown = new Writable({
-    write(letters, _, done) {
-      if (!hides) process.stdout.write(letters)
-      done()
-    },
-  })
-  const line = createInterface({ input: process.stdin, output: shown, terminal: true })
-  const value = async (question, { secret = false } = {}) => {
-    const answering = line.question(question)
-    hides = secret
-    const answer = (await answering).trim()
-    hides = false
-    if (secret) process.stdout.write('\n')
-    if (!answer) throw new Refused('Nothing was typed. Nothing was made.')
-    return answer
+/** The terminal. Nothing typed into it is shown, whatever the question: a paste may hold more than the one answer. */
+function openTerminal() {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    throw new Refused('This is no terminal: what is typed here would show. Start it in PowerShell.')
   }
+  const unseen = new Writable({ write: (_letters, _encoding, done) => done() })
+  const line = createInterface({ input: process.stdin, output: unseen, terminal: true, historySize: 0 })
+  const answered = () => line.question('').catch(() => {
+    throw new Refused('Stopped.')
+  })
+  return {
+    async ask(question) {
+      process.stdout.write(`${question}: `)
+      const answer = (await answered()).trim()
+      process.stdout.write('\n')
+      if (!answer) throw new Refused('Nothing was typed. To paste, click the right mouse button.')
+      return answer
+    },
+    close: () => line.close(),
+  }
+}
+
+/** Asks the account's owner for everything, and makes the two users. */
+async function run() {
+  if (process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0') {
+    throw new Refused('NODE_TLS_REJECT_UNAUTHORIZED is 0 here, so nobody checks who answers. Take it out and start again.')
+  }
+  const terminal = openTerminal()
   try {
+    console.log('Nothing you type or paste is shown.')
     const owner = {
-      clientId: await value('Client ID: '),
-      clientSecret: await value('Client Secret (not shown): ', { secret: true }),
-      user: await value('API User (the owner): '),
-      password: await value('API Password (not shown): ', { secret: true }),
+      clientId: await terminal.ask('Client ID'),
+      clientSecret: await terminal.ask('Client Secret'),
+      user: await terminal.ask('API User (the owner)'),
+      password: await terminal.ask('API Password'),
     }
     const mailboxes = {
-      reader: await value('E-mail for the user that only reads: '),
-      orderer: await value('E-mail for the user that orders: '),
+      reader: await terminal.ask('E-mail for the user that only reads'),
+      orderer: await terminal.ask('E-mail for the user that orders'),
     }
-    return { owner, mailboxes }
+    const agree = async () => (await terminal.ask('Are both addresses right? Type yes to make them')).toLowerCase() === 'yes'
+    await makeUsers({ owner, mailboxes, fetch, say: console.log, agree })
   } finally {
-    line.close()
+    terminal.close()
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+/** Whether this file is the program that was started, by whatever link or letter case it was named. */
+function isStarted() {
+  const [, started] = process.argv
+  return Boolean(started) && realpathSync.native(started) === realpathSync.native(fileURLToPath(import.meta.url))
+}
+
+if (isStarted()) {
   try {
-    await makeUsers({ ...(await typed()), fetch, say: console.log })
+    await run()
   } catch (error) {
     if (!(error instanceof Refused)) throw error
     console.error(error.message)

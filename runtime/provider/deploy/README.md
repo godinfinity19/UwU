@@ -36,8 +36,11 @@ limits that somebody else could change.
 - At the provider: three users of its API, never the account's owner. The reader reads instances, their history and images;
   the orderer creates and cancels instances; the wiper reinstalls, and is not made while wipes are shut. The provider's
   panel offers ready-made roles alone, none of them this narrow, so the first two are made through its API by
-  `provider-users.mjs`, on the computer of whoever owns the account and never here: it asks for the owner's sign-in,
-  shows no secret, keeps nothing, and may be run again. The provider then mails each user a link to choose a password.
+  `provider-users.mjs`, on the computer of whoever owns the account and never here, in a terminal (on Windows,
+  PowerShell). It asks for the owner's sign-in and shows nothing that is typed, says the whole plan and waits for a yes,
+  reads back what was made, keeps nothing, and may be run again. A right to order or cancel is asked for under that call's
+  own name or not at all. Only after "Both were made" are the passwords chosen, by the link the provider mails to each
+  user: long, generated ones, since these two sign in with a password alone.
 - The agents' door on our site is open (`OPS_AGENT_DOOR=1`): a server's agent knocks there at its first boot, and a wish
   that waits is told of only while it is.
 - Two free ports: `ss -ltn` shows neither 7801 nor 7802, or the settings name two others.
@@ -58,8 +61,10 @@ limits that somebody else could change.
 
 ## The secrets
 
-Each is sealed on the server, by whoever holds it, and is typed nowhere else. The provider's two users first: it asks for
-them one value at a time, tries both sign-ins, and seals neither before both were let in:
+Each is sealed on the server, by whoever holds it, and is typed nowhere else. The provider's two users first, in a
+terminal (`ssh -t`): the program shows nothing that is typed, takes no password under sixteen letters, and seals neither
+user before both could sign in and were found to read what their role reads and no more. The account owner's sign-in is
+refused there, and so are the two the wrong way round:
 
 ```sh
 /opt/uwu/provider/seal-users.py
