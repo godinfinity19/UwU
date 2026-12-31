@@ -179,6 +179,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ### Fixed
 
+- **Our server's front hears its connection to the app to the end (`BUG-129` → `CL-365`, 2026-12-31).** An answer that was over
+  before the last of the request had been written left that write with nobody to hear it fail.
 - **The tool that breaks each guard once judged nothing (`CL-363`, 2026-12-30).** Its copies of the project lacked `infra`,
   which a test of the app reads.
 - **A build no longer asks Google for the font (`W-372` → `CL-362`, ADR-246, 2026-12-29; live since 21:27 UTC that day).** About three answers in a

@@ -56,6 +56,8 @@ function askApp(
     tell(`the app gave no answer: ${wordOf(error)}`)
     reply.giveUp()
   })
+  // Node stops hearing a connection once its answer is over, and a last write may still come back from it as failed
+  onward.on('socket', (socket) => socket.on('error', () => undefined))
   return onward
 }
 
