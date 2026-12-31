@@ -125,6 +125,16 @@ test('a reading without a name of its own is asked under the one for its whole k
   assert.match(asked[0].said, /\{instanceId\} has no name of its own/)
 })
 
+test('what a server allows that is none of ours is said where the provider has no name for it', async () => {
+  const actions = ['resetPassword', 'rescue'].map((action) => `${ONE}/actions/${action}`)
+  const withBoth = await run(provider({ offered: [...WHOLE_LIST, ...named(...actions)] }))
+  assert.doesNotMatch(withBoth.asked[0].said, /Careful/)
+  const withOne = await run(provider({ offered: [...WHOLE_LIST, ...named(actions[0])] }))
+  const careful = withOne.asked[0].said.split('\n').filter((line) => line.includes('Careful'))
+  assert.equal(careful.length, 1)
+  assert.ok(careful[0].includes(actions[1]))
+})
+
 test("a name is a call's own, whatever its placeholder is called", async () => {
   const near = `${INSTANCES}/{id}`
   const offered = named(INSTANCES, near, `${INSTANCES}/audits`, '/v1/compute/images', CANCEL)
@@ -168,6 +178,34 @@ test('the whole list is read, however many pages it has', async () => {
     const { failed } = await run(provider({ offered: [...many, ...WHOLE_LIST], largestPage }))
     assert.equal(failed, null)
   }
+})
+
+/** The provider that answers every page of one list from this one on with a number alone: 404 is its "no results were found". */
+const endingAt = (page, list, status = 404) => (method, { pathname, searchParams }) =>
+  pathname === list && Number(searchParams.get('page')) >= page ? { status } : null
+
+test('a page past the end may be answered "none found" where a list has no count', async () => {
+  const { failed } = await run(provider({ refuse: endingAt(2, '/v1/roles/api-permissions') }))
+  assert.equal(failed, null)
+})
+
+test('"none found" is no end for a first page, nor for a list that counted more', async () => {
+  const others = Array.from({ length: 150 }, (_, at) => ({ roleId: 500 + at, name: `other-${at}`, admin: false }))
+  for (const there of [
+    provider({ refuse: endingAt(1, '/v1/roles/api-permissions') }),
+    provider({ roles: others, refuse: endingAt(2, '/v1/roles') }),
+  ]) {
+    const { failed } = await run(there)
+    assert.match(failed.message, /\(404\).*Nothing was made/)
+    assert.deepEqual(there.written(), [])
+  }
+})
+
+test('a page past the end that is refused for another reason stops everything before anything is made', async () => {
+  const there = provider({ refuse: endingAt(2, '/v1/roles/api-permissions', 500) })
+  const { failed } = await run(there)
+  assert.match(failed.message, /\(500\).*Nothing was made/)
+  assert.deepEqual(there.written(), [])
 })
 
 test('an answer without a list in it stops everything before anything is made', async () => {
@@ -230,6 +268,8 @@ test('a third try finds everything there, and asks nothing', async () => {
 
 for (const [how, role] of Object.entries({
   'holds more': { ...READER_ROLE, permissions: named(INSTANCES) },
+  'says nothing of what it allows': { roleId: READER_ROLE.roleId, name: READER_ROLE.name },
+  'names a call and nothing it may do there': { ...READER_ROLE, permissions: [{ apiName: INSTANCES }] },
   'is an administrator': { ...READER_ROLE, admin: true },
   'sees no server': { ...READER_ROLE, accessAllResources: false },
 })) {

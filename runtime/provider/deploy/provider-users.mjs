@@ -36,7 +36,16 @@ export const USERS = {
   },
 }
 
-class Refused extends Error {}
+/** What gives a server to whoever may do it. The right to order is not to open it, so each needs a name of its own. */
+const TAKES_A_SERVER = ['resetPassword', 'rescue'].map((action) => ['CREATE', `${INSTANCES}/{instanceId}/actions/${action}`])
+
+/** Why it stops, in words; with the provider's number for it, where the provider was the one to refuse. */
+class Refused extends Error {
+  constructor(message, status) {
+    super(message)
+    this.status = status
+  }
+}
 
 const sameAddress = (one, other) => one.toLowerCase() === other.toLowerCase()
 
@@ -55,7 +64,7 @@ async function ask(fetch, what, address, request) {
   const answer = await fetch(address, { ...request, redirect: 'error', signal }).catch((error) => {
     throw new Refused(`${what}: no answer from the provider (${error.name}).`)
   })
-  if (!answer.ok) throw new Refused(`${what}: the provider did not accept it (${answer.status}).`)
+  if (!answer.ok) throw new Refused(`${what}: the provider did not accept it (${answer.status}).`, answer.status)
   return answer.json().catch(() => {
     throw new Refused(`${what}: the provider's answer cannot be read.`)
   })
@@ -76,14 +85,21 @@ async function signIn(fetch, { clientId, clientSecret, user, password }) {
   return {
     async list(path) {
       const all = new Map()
+      let count
       for (let page = 1; page <= MOST_PAGES; page++) {
         const address = `${API}${path}?page=${page}&size=${PAGE}`
-        const { data, _pagination: whole } = await ask(fetch, `Reading ${path}`, address, { headers: headers() })
+        const answer = ask(fetch, `Reading ${path}`, address, { headers: headers() })
+        const { data, _pagination: whole } = await answer.catch((error) => {
+          // the provider's number for "no results were found": past the first page, and where nothing was counted, the end
+          if (page > 1 && count === undefined && error.status === 404) return { data: [] }
+          throw error
+        })
         if (!Array.isArray(data)) throw new Refused(`Reading ${path}: the provider's answer is no list.`)
+        count = whole?.totalElements
         const before = all.size
         for (const one of data) all.set(JSON.stringify(one), one)
         // a page may hold fewer than were asked for, and one list has no count: that one ends where a page brings nothing new
-        if (all.size === (whole?.totalElements ?? before)) return [...all.values()]
+        if (all.size === (count ?? before)) return [...all.values()]
         if (all.size === before) break
       }
       throw new Refused(`Reading ${path}: the list does not add up to its own count.`)
@@ -102,15 +118,19 @@ const plain = (path) => path.replaceAll(/\{[^}]*\}/g, '{}')
 /** "/v1/compute/instances": the name of the kind of thing a path is about. */
 const kindOf = (path) => path.split('/').slice(0, 4).join('/')
 
+const namesFor = (action, offered) => offered.filter(({ actions }) => actions.includes(action)).map(({ apiName }) => apiName)
+
+const ownName = ([action, path], offered) => namesFor(action, offered).find((name) => plain(name) === plain(path))
+
 /**
  * The provider's name a call is asked under. A reading without a name of its own goes with the one for its whole kind. A write
  * never does: on a server, that one may set its password or start its rescue system.
  */
-function nameFor([action, path], offered) {
-  const names = offered.filter(({ actions }) => actions.includes(action)).map(({ apiName }) => apiName)
-  const own = names.find((name) => plain(name) === plain(path))
+function nameFor(call, offered) {
+  const own = ownName(call, offered)
   if (own) return own
-  if (action === 'READ' && names.includes(kindOf(path))) return kindOf(path)
+  const [action, path] = call
+  if (action === 'READ' && namesFor(action, offered).includes(kindOf(path))) return kindOf(path)
   throw new Refused(`The provider lists no name of its own for ${action} on ${path}, and a wider one is not asked for.`)
 }
 
@@ -128,9 +148,11 @@ function roleFor({ role, calls }, offered) {
   return { lines, role: { name: role, admin: false, accessAllResources: true, permissions: allows } }
 }
 
-/** What a role allows, written so that two of them can be compared. */
-const allowed = ({ admin, accessAllResources, permissions }) =>
-  JSON.stringify([admin, accessAllResources, permissions.map(({ apiName, actions }) => `${apiName} ${[...actions].sort()}`).sort()])
+/** What a role allows, written so that two of them can be compared. The provider may leave out what it has nothing to say of. */
+function allowed({ admin, accessAllResources, permissions }) {
+  const each = (permissions ?? []).map(({ apiName, actions }) => `${apiName} ${[...(actions ?? [])].sort()}`)
+  return JSON.stringify([admin, accessAllResources, each.sort()])
+}
 
 /**
  * What of one user stands at the provider: the role's number, or null, and whether the user is there. Anything of ours that is
@@ -189,6 +211,9 @@ async function makeAll({ owner, mailboxes, fetch, say, agree }, asked) {
   const before = await lookAt(provider, wanted)
   for (const { mailbox, role, lines, isThere } of before) {
     say([`${mailbox}${isThere ? ', there already' : ''}, may only (${role.name}):`, ...lines].join('\n  '))
+  }
+  for (const call of TAKES_A_SERVER.filter((one) => !ownName(one, offered))) {
+    say(`Careful: the provider lists no name of its own for ${call.join(' on ')}. The right to order may open it.`)
   }
   if (before.every(({ isThere }) => isThere)) return say('Both stand at the provider as they should.')
   if (!(await agree())) throw new Refused('That was no yes.')

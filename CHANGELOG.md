@@ -134,7 +134,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   not used yet).** `provider-users.mjs` runs on the account owner's own computer and makes the reader and the orderer through the
   provider's API, each with a role that holds the gateway's own calls alone: the provider's panel offers ready-made roles only,
   and none of them fits. It says the whole plan, waits for a yes and reads back what was made. `seal-users.py` runs on the
-  server, takes only the two users that hold those roles and no other sign-in, then seals both. 35 and 14 tests, each guard
+  server, takes only the two users that hold those roles and no other sign-in, then seals both. 41 and 14 tests, each guard
   taken out once. Never run against the provider (`W-31`).
 - **A wish for a server that waits or was not met in its hour is told to a person, once (`W-240`, 2026-12-30; not live yet).**
   By the site's minute, from `ops_desires_undone` (`lib/ops/undone-wishes.ts`).

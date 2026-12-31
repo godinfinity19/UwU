@@ -26483,3 +26483,26 @@ entries:
     evidence: >-
       The provider's reference: under one server's name stand its password and its rescue system as well.
 ```
+
+## 2026-12-31 · claude/provider-users · a page past the end, and a right whose reach is not known
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Past the first page, and only of a list that never counted itself, the provider's 404 is the list's end. Everywhere
+      else it stops the program as any refusal does.
+    why: >-
+      Its reference puts 404 as "no results were found", and the list of permission names has no count, so a page past its
+      end is always asked for. A list cut short by it is still safe: a call whose name is missing is refused.
+    evidence: >-
+      Four tests red before the change, 41 green after it, and 42 guards taken out one at a time, each one red.
+  - kind: decision
+    what: >-
+      The plan says so when the provider has no name of its own for setting a server's password or for its rescue system.
+    why: >-
+      The right to order would then stand on the wider name, and nobody could tell from the plan what it opens. The program
+      cannot know either, so a person is told before the yes and not after it.
+    evidence: >-
+      The reference names both addresses with "actions"; whether the live list does is seen at the first run only.
+```
