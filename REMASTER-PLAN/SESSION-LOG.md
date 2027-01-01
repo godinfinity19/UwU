@@ -26838,3 +26838,62 @@ entries:
       runtime/provider/src/standing.rs, and two tests in tests/standing.rs that were seen to fail first, one for each of the four
       readings and one for the words.
 ```
+
+## 2027-01-01 · claude/records-1-january · the release of 42f984ba, and the merge of the batch before the first server
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      A clip Instagram refuses says so at once, live on both hosts, 42f984ba.
+    why: >-
+      The release is judged by what stands afterwards, and by what nobody has looked at yet, so both are written down.
+    evidence: >-
+      Deploy run 53155378740, twelve jobs green. The swap on our server took 13 seconds with 78 requests and no wrong answer.
+      48 looks at 12 pages, both languages, two widths, no finding. Not looked at, a signed-in page.
+  - kind: measurement
+    what: >-
+      The publishing token works from its new place, the environment that only the publishing job is handed.
+    why: >-
+      It was moved by hand the same morning and nothing but a real release could show that Cloudflare takes it.
+    evidence: >-
+      The deploy job of run 53155378740 signed in and published the Worker at 15:12 UTC.
+  - kind: decision
+    what: >-
+      The clip that showed the fault is not sent again with the release. It waits for a question of its own.
+    why: >-
+      It is a public post on a real account, and two other platforms already have it, so the yes to a release is not a yes to it.
+    evidence: >-
+      BUG-32 stays open in ISSUES.md until a clip longer than two minutes has landed on Instagram.
+```
+
+## 2027-01-01 · claude/records-1-january · the batch stands on the server, shut, and how a refused clip is sent again
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The batch of PR 187 stands on the server since 17:24 Cairo. Rust Ops runs its new program, and the gateway is installed and off.
+    why: >-
+      Installing it and opening it are two steps with a yes each, so the record says which of the two was taken.
+    evidence: >-
+      The server's own report after the install. Sixteen files in place, every unit of the gateway inactive, no key, no limits file,
+      no order. Both hosts' health answers named 42f984ba afterwards.
+  - kind: decision
+    what: >-
+      A clip one platform refused is sent again by a person's press on the dashboard, never by changing its row in the database.
+    why: >-
+      The press is the road every customer has, and it asks for nothing by hand on production. Rejected, putting the row back to
+      scheduled with its old cover. It would try a road no customer takes, and the cover's record had gone with the row's end.
+    evidence: >-
+      A throwaway test of tickedAtOpen and notHolding with the four accounts of that clip opened the refused one alone, and
+      RECLAIMABLE in lib/publishing/reclaim.ts holds the other three back on the server.
+  - kind: measurement
+    what: >-
+      That press starts with no words, no hashtags and no cover. Whoever sends a refused clip again types them again.
+    why: >-
+      The window opens with its defaults, a claim writes over what the row kept, and a cover lives as long as its page, so the words
+      have to be read out before the press. Keeping a cover longer is already PRD-32.
+    evidence: >-
+      publish-dialog.tsx, claimPublication and cover-shelf.ts, read on 2027-01-01, and the window walked in the design preview.
+```

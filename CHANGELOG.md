@@ -10,7 +10,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
-> **What is live (2027-01-01, 03:01 UTC).** Both hosts run `f0faf5ef` (PRs 182 to 184; Deploy `53076015416`, all twelve jobs green):
+> **What is live (2027-01-01, 15:17 UTC).** Both hosts run `42f984ba` (PR 186; Deploy `53155378740`, all twelve jobs green, the first
+> with the publishing token in its new place): the public site from Cloudflare since 15:12, the dashboard and the API from our own
+> server since 15:17, swapped in 13 s (78 asks meanwhile, none wrong). It changes one thing, what becomes of a clip Instagram refuses
+> (`BUG-32`). After it: 13 of 13 checks of the server's doors, a backup restored and compared with no difference, and 48 looks at the
+> pages open without a sign-in with no finding. The tracker has one line from it, a live notice that had no answer in 2 s half a
+> minute after the Deploy, while the live rooms started again. Not checked: a signed-in page, and Instagram taking a clip on the new
+> road.
+>
+> **Before it (2027-01-01, 03:01 UTC).** Both hosts ran `f0faf5ef` (PRs 182 to 184; Deploy `53076015416`, all twelve jobs green):
 > the public site from Cloudflare since 02:44, the dashboard and the API from our own server since 03:01, swapped in 11 s (77 asks
 > meanwhile, none wrong). A visitor sees nothing new. The code of the database's move is gone (ADR-251), and the health answer says
 > whether the database is set and whether it answers. PRs 182 and 184 are for the program that orders servers, which was not
@@ -139,14 +147,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ### Added
 - **Cloudflare's publishing token has one place, GitHub's environment `production` (2027-01-01).** The owner renewed it and moved it
-  there by hand; the papers and the Deploy's own error now send a reader to that place. The next Deploy is the first to use it.
+  there by hand; the papers and the Deploy's own error now send a reader to that place. Deploy `53155378740` was the first to use it.
 - **The rule for comments (ADR-254, 2027-01-01): one or two plain lines above every piece of code, saying what it is for.** No code
   changed with it. The road to the hosting provider is the first area brought up to it: the gateway's sources, scripts, units and
   tests, and the heads of five migrations.
-- **The first server of ours is ordered, looked at and ended by a runbook and two scripts (ADR-249, 2027-01-01; not installed yet).**
+- **The first server of ours is ordered, looked at and ended by a runbook and two scripts (ADR-249, 2027-01-01; on the server, shut, since 2027-01-01).**
   Each script checks first and changes nothing when a check fails; `first-server.sh` walks both on a real Postgres, from the wish to
   the gateway's receipt for the order and for the end. Never run against the provider (`W-31`).
-- **The gateway's daily look also tries what an order begins with (2027-01-01; not installed yet):** that the system every server is
+- **The gateway's daily look also tries what an order begins with (2027-01-01; on the server, shut, since 2027-01-01):** that the system every server is
   installed with is listed exactly once, and that a search for a name no server has comes back empty. Either is told by mail before an
   order waits on it. A look that a reading stops says what it had found until then, and that it was not finished.
   `provider-users.mjs` says, before the yes, which powers over a server neither of its two users is for.
@@ -205,8 +213,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   provider's card on `/platform` and eight settings are gone (`CONTABO_*` ×4, `OPS_COMMAND_KEY`, `OPS_RELEASE_KEY`,
   `OPS_REINSTALL`, `OPS_REGISTRY_READER`). `0061` went onto the database before the release that carries this.
 - **Rust Ops asks what became of an order whose answer was lost, and a server that is gone from the provider reads as gone
-  (ADR-249, 2026-12-30; not installed yet).**
-- **What a second review of the gateway settled (ADR-249, 2026-12-30; not installed yet).** An attempt is spent only by a
+  (ADR-249, 2026-12-30; on the server, shut, since 2027-01-01).**
+- **What a second review of the gateway settled (ADR-249, 2026-12-30; on the server, shut, since 2027-01-01).** An attempt is spent only by a
   command that left for the provider; whatever was turned down before that waits and is asked again. A line of the gateway's
   record that a person was told of stays in it, or the gateway does not start. Nobody signs in to a managed server: SSH never
   starts there and no password works. A server stays in the count until its last day has passed. The runbook sets the limits
@@ -252,12 +260,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   stylesheet it builds is the same byte for byte.
 
 ### Fixed
-- **Ordering and ending a server settle on what the provider shows (ADR-249, 2027-01-01; not installed yet).** An end whose answer was
+- **Ordering and ending a server settle on what the provider shows (ADR-249, 2027-01-01; on the server, shut, since 2027-01-01).** An end whose answer was
   lost is sent again when its server still stands without a last day an hour later (`W-243` → `CL-368`), and an allocation is closed
   only once its end was taken and its server is shown no more. A server that stands without the last day it had is counted again. The
   gateway signs in and reads the system before it records a command as sent, so a sign-in that fails gives the attempt back. A new host
   is given its own one-use token and no other secret. A mail says whose price it names, and the unit that mails says so when it fails.
-- **A clip Instagram refuses says so at once, and its second try takes another road (`BUG-32`, 2027-01-01; not deployed yet).** A
+- **A clip Instagram refuses says so at once, and its second try takes another road (`BUG-32`, 2027-01-01; live since 15:17 UTC).** A
   clip of 152.6 seconds was refused twice and read "being prepared" for a day. The second try now goes in a new container, as an
   address Meta fetches the clip from, and a second certain refusal ends the row in that minute. A lost answer is still no refusal, so
   nothing goes up twice. Stories take the same road. Every line that logs a platform's refusal keeps the addresses in it without

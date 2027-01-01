@@ -1,11 +1,15 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
-> ## Update, 2027-01-01 (05:10 Cairo) — everything on `main` is live on both hosts; the repository is public; read this first
+> ## Update, 2027-01-01 (evening, Cairo) — everything on `main` is live on both hosts; the repository is public; read this first
 >
-> - **Live on both hosts: `f0faf5ef`** (PRs 182 to 184): the public site since 04:44 Cairo on 1 January (Deploy `53076015416`, all
->   twelve jobs green), the dashboard and the API since 05:01, swapped in 11 seconds (the way back is `f5f53e8c`, by
->   `./install.sh --back`). It takes the code of the database's move out (ADR-251). 48 looks after it, no finding.
-> - **Before it: `f5f53e8c`** (PR 181, the site's half of ordering servers, ADR-249), since 16:43 Cairo on 31 December. The ordering
+> - **Live on both hosts: `42f984ba`** (PR 186): the public site since 17:12 Cairo on 1 January (Deploy `53155378740`, all twelve jobs
+>   green, the first with the publishing token in its new place), the dashboard and the API since 17:17, swapped in 13 seconds (the
+>   way back is `f0faf5ef`, by `./install.sh --back`). A clip Instagram refuses says so at once, and its second try goes as an address
+>   Meta fetches it from (`BUG-32`). 48 looks after it, no finding. The clip that showed the fault, clip 1 of run 1424, is sent again
+>   only at the owner's word, and that send is the proof still owed.
+> - **Before it: `f0faf5ef`** (PRs 182 to 184): the public site since 04:44 Cairo on 1 January (Deploy `53076015416`, all
+>   twelve jobs green), the dashboard and the API since 05:01, swapped in 11 seconds. It takes the code of the database's move out (ADR-251). 48 looks after it, no finding.
+> - **Under that: `f5f53e8c`** (PR 181, the site's half of ordering servers, ADR-249), since 16:43 Cairo on 31 December. The ordering
 >   program stands on the server since 16:46 as that release built it, shut: no key, nothing ordered. What PRs 182 and 184 changed in
 >   it goes on with its next install, before its keys.
 > - **Under that one: `f7c253dc`** (PRs 176 and 180): the public site since 05:41 Cairo on 31 December from Cloudflare (Deploy
@@ -35,12 +39,11 @@
 >   Switch workflow, the quick way back of the API, runs on the same machines and has not been tried since 26 December.
 > - **Who writes:** since 29 December, 17:57 Cairo, the owner has the work in one place again, and that seat pushes, merges and
 >   deploys. The Deploy another chat had set for 1 January was cancelled by the owner that day.
-> - **On the server and shut:** the program that alone holds the hosting provider's keys (ADR-249). Its next version is built and not
->   installed (`claude/provider-first-order`, 1 January): what an end, a count and a sign-in settle on, and a runbook with two scripts for
->   the first server. It is read once more, then installed shut by the thread on the owner's PC; its keys and the first order are the
->   owner's word, each on its own. `provider-users.mjs` changed with it, so the older copy is not the one to run.
-> - **Mended in the code and not deployed (1 January):** a clip Instagram refuses says so at once, and its second try goes as an address
->   Meta fetches it from (`BUG-32`). The clip that showed it, clip 1 of run 1424, is not sent again without the owner's word.
+> - **On the server and shut:** the program that alone holds the hosting provider's keys (ADR-249). The version of
+>   PR 187 (`f3417aa9`) stands there since 1 January, 17:24 Cairo, at the owner's press: what an end, a count and a sign-in settle on, and a
+>   runbook with two scripts for the first server. Rust Ops runs its new program; the gateway's units are off, it holds no key and no limits,
+>   and nothing was ordered. Its keys and the first order are the owner's word, each on its own. `provider-users.mjs` changed with it, so the
+>   older copy is not the one to run.
 > - **Goal (the owner's order, 24 December; carried out, live since 12:01 Cairo on 26 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
 >   anything is filmed or sent to Google. Never say the plan is applied for what is only built, and never ask them to
 >   explain it again. **How to choose, and how to take a request:** `CLAUDE.md` §14 and §16, the three principle files
