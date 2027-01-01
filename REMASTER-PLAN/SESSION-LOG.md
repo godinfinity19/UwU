@@ -26670,3 +26670,59 @@ entries:
       An echo service received %28x%29 from the browser and (x) from curl, for one address. With the files fetched by Node the
       same 48 looks found nothing.
 ```
+
+## 2027-01-01 · claude/instagram-refused-file · a clip Instagram refused, and the day the dashboard would have said "being prepared"
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A clip whose file Instagram refuses goes once more in a new container, as an address Meta fetches it from, and a second
+      certain refusal ends the row at once (BUG-32, ADR-108 amended).
+    why: >-
+      Both refusals came from the door that processes the file inside the upload request. Sending to the same door again gave the
+      same answer, and leaving the row to a container that never got its file leaves the person reading "being prepared" for a day.
+    evidence: >-
+      Two refusals in about 73 seconds for a clip of 152.6 seconds, while Facebook and YouTube took it. Thirteen guards broken on
+      purpose, each caught by a test; 1,947 tests pass.
+  - kind: rejected
+    what: >-
+      A limit on how long a clip for Instagram may be.
+    why: >-
+      Meta's own page allows fifteen minutes. Two long clips and another product's report make a likely cause, never a rule to put
+      on customers.
+    evidence: >-
+      The IG User Media reference, updated 28 September 2026: 3 seconds to 15 minutes, 300 MB.
+  - kind: rejected
+    what: >-
+      Sending every Instagram clip as an address from the start.
+    why: >-
+      Forty-seven of fifty-three went up as bytes since 23 November, and the address has not yet been seen to end well live.
+      What works keeps its road; the new one is tried only where the first has already failed.
+    evidence: >-
+      The publications of 23 November to 31 December, read on the server; W-201 is still open.
+  - kind: mistake
+    what: >-
+      Since 16 November a clip refused twice was left to its container's status, and nobody asked how long that status takes (ME-435).
+    why: >-
+      The sentence "its own status decides" read like an end. A container that never got its file decides nothing until it
+      expires. The cause was met again on 18 December, and its cure was given only to clips past 95 MiB.
+    evidence: >-
+      The row of 31 December was still processing hours after Meta's second refusal.
+```
+
+## 2027-01-01 · claude/instagram-refused-file · what a log keeps of a platform's own sentence
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Every line that logs a platform's refusal drops the query of any address in it, for every kind of refusal and for a file
+      refused while it is processed (platformLogLine and tellRefused).
+    why: >-
+      More clips now go to Meta as an address, and a platform that cannot fetch one may name it in its answer. One rule in the
+      function that writes the line is simpler than one rule for each kind.
+    evidence: >-
+      Eight new checks failed first and pass now. Breaking the second guard turns its test red. 1,998 tests pass in the
+      publishing suites.
+```

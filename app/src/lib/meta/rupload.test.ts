@@ -32,7 +32,8 @@ const NOT_PROCESSED = { debug_info: { retriable: false, type: 'ProcessingFailedE
 /** An address of ours a clip is fetched from; its ticket rides in the query. */
 const ADDRESS = 'https://dashboard.example.com/api/clip-fetch/clip-1.mp4?t=v1.claims.signature'
 
-const bytes = (clip: ClipBytes, reopen: Reopen = noReopen): MetaSource => ({ kind: 'bytes', clip, reopen })
+/** A clip sent as its bytes; an upload never asks for its address, which is for a send after a refusal (`reels.ts`). */
+const bytes = (clip: ClipBytes, reopen: Reopen = noReopen): MetaSource => ({ kind: 'bytes', clip, reopen, address: async () => null })
 const address: MetaSource = { kind: 'address', url: ADDRESS }
 
 /** A clip whose bytes are all there. */

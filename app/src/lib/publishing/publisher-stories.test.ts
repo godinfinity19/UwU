@@ -189,6 +189,16 @@ describe('a stories run’s clip, published (StoryX)', () => {
     expect(publications()[0]).toMatchObject({ status: 'published', external_id: '1790' });
   });
 
+  it('says at once that Instagram refused its file, and is not left as being prepared for a day (BUG-32)', async () => {
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const refusal = { kind: 'rejected', status: 400, code: null, detail: 'ProcessingFailedError: Request processing failed' };
+    state.stories.startInstagramStory.mockResolvedValue({ ok: true, value: { containerId: '9002', refused: [{ containerId: '9001', error: refusal }, { containerId: '9002', error: refusal }], delivered: false } });
+    state.reels.instagramContainerStatus.mockResolvedValue({ ok: true, value: { code: 'IN_PROGRESS', detail: null } });
+    expect(await publishTo(who, instagramAccount, clip(), delivery(), NOW)).toEqual({ accountId: INSTAGRAM, status: 'failed', key: 'pub.err.rejected' });
+    expect(publications()).toEqual([expect.objectContaining({ status: 'failed', error: 'pub.err.rejected' })]);
+    log.mockRestore();
+  });
+
   it('is published once when Meta’s answer to its publishing is lost', async () => {
     const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await publishTo(who, instagramAccount, clip(), delivery(), NOW);

@@ -7,6 +7,7 @@ import { metaSettings } from '@/lib/env';
 import type { MessageKey } from '@/lib/messages';
 import type { MetaAuth } from '@/lib/meta/graph';
 import type { MetaSource } from '@/lib/meta/rupload';
+import { stripQueries } from '@/lib/observability/error-reporting';
 import { reportServerTrouble } from '@/lib/observability/server';
 import { askForClip, MAX_CLIP_BYTES } from '@/lib/templates/content-repost/engine';
 
@@ -55,20 +56,21 @@ export async function openClip(clip: Clip): Promise<ClipBytes | null> {
 }
 
 /**
- * A clip as Meta's upload takes it (ADR-172). One a request can carry goes as its bytes, opened from the engine, and
- * opened again for a second send. A larger one goes as an address Meta fetches it from itself, the engine not opened
- * here: no request of ours may carry more than 95 MiB, and Meta keeps no byte of one the Worker cuts (BUG-61). Its
- * size is the one the run reported; a clip whose run reported none goes as bytes, at the length the engine gives. Null
- * when the clip cannot be opened or no address can be made; the server's log says why.
+ * A clip as Meta's upload takes it (ADR-172). One a request can carry goes as its bytes, opened from the engine, with
+ * its address at hand for a second send (`sourceAgain`, BUG-32). A larger one goes as an address Meta fetches it from
+ * itself, the engine not opened here: no request of ours may carry more than 95 MiB, and Meta keeps no byte of one the
+ * Worker cuts (BUG-61). Its size is the one the run reported; a clip whose run reported none goes as bytes, at the
+ * length the engine gives. Null when the clip cannot be opened or no address can be made; the server's log says why.
  */
 export async function metaSourceFor({ orgId, clip, publicationId }: Pick<SendStep, 'orgId' | 'clip' | 'publicationId'>): Promise<MetaSource | null> {
+  const addressOf = (bytes: number): Promise<string | null> => clipAddress({ orgId, publicationId, n: clip.n, bytes });
   const size = declarable(clip.reportedBytes);
   if (size !== null && size > REQUEST_BYTES_MAX) {
-    const url = await clipAddress({ orgId, publicationId, n: clip.n, bytes: size });
+    const url = await addressOf(size);
     return url ? { kind: 'address', url } : null;
   }
-  const bytes = await openClip(clip);
-  return bytes ? { kind: 'bytes', clip: bytes, reopen: () => openClip(clip) } : null;
+  const opened = await openClip(clip);
+  return opened ? { kind: 'bytes', clip: opened, reopen: () => openClip(clip), address: () => addressOf(opened.length) } : null;
 }
 
 /** Why a publication ended that is told where it was met: a sign-in to renew, an account that is gone, a platform not set up here. */
@@ -133,9 +135,12 @@ type RefusalKind = PlatformError['kind'] | 'processing';
 /** Refusals that are the person's to know (a limit, a permission, a sign-in to renew, the platform's word about the account): the tracker hears them as warnings. */
 const PERSONS_TO_KNOW: ReadonlySet<RefusalKind> = new Set<RefusalKind>(['limit', 'permission', 'refused', 'expired']);
 
-/** A platform's refusal of a clip, written to the log and told to the error tracker in the same line, the platform's own words (W-199). */
+/**
+ * A platform's refusal of a clip, written to the log and told to the error tracker in the same line, the platform's own
+ * words (W-199), with any address in them cut at its query: one it could not fetch from carries its ticket there.
+ */
 function tellRefused({ platform }: Pick<ReachableAccount, 'platform'>, kind: RefusalKind, said: string): void {
-  reportServerTrouble('publish.refused', `[publishing] ${said}`, PERSONS_TO_KNOW.has(kind) ? 'warning' : 'error', { platform, kind });
+  reportServerTrouble('publish.refused', `[publishing] ${stripQueries(said)}`, PERSONS_TO_KNOW.has(kind) ? 'warning' : 'error', { platform, kind });
 }
 
 /** What a platform's refusal leaves behind it, wherever it was met: an ended sign-in marks the account, anything else is told. */

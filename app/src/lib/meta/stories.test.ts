@@ -12,8 +12,8 @@ import { publishPageStory, startInstagramStory } from './stories'
  * AI label only when asked, nothing sent after a refusal, and a clip that will not be sent let go.
  */
 
-/** A clip's bytes as Meta's upload takes them (ADR-172), and the same clip opened again. */
-const bytes = (clip: ClipBytes, reopen: Reopen): MetaSource => ({ kind: 'bytes', clip, reopen })
+/** A clip's bytes as Meta's upload takes them (ADR-172), the same clip opened again, and no address to fetch it from. */
+const bytes = (clip: ClipBytes, reopen: Reopen): MetaSource => ({ kind: 'bytes', clip, reopen, address: async () => null })
 
 type Call = { url: URL; body: string | Uint8Array | null; init: RequestInit | undefined }
 let calls: Call[]

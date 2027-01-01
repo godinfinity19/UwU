@@ -26,13 +26,30 @@ import type { AdvanceStep, ContainerStep, Delivery, Prepared, PublishingChannel,
  * minute.
  */
 
+/** Each time Meta refused the clip's file, and in which container, in Meta's own words, for the server's log. */
+function logRefusals({ refused: refusals }: InstagramStart): void {
+  for (const { containerId, error } of refusals) console.warn(`[publishing] Instagram container ${containerId} refused a send of its file: ${platformLogLine(error)}`);
+}
+
+/** Whether Meta has the file after all, asked once after it refused one. Silence is not a yes: the refusal stands. */
+async function tookFileAfterAll(containerId: string, auth: MetaAuth): Promise<boolean> {
+  const status = await instagramContainerStatus(containerId, auth);
+  return status.ok && status.value.code === 'FINISHED';
+}
+
 /**
- * Meta's refusals of an Instagram container's file, for the server's log; the container stays and its own status
- * decides (BUG-32). A Reel's container and a story's (`stories.ts`) alike.
+ * What an Instagram clip comes to once it was sent, a Reel and a story (`stories.ts`) alike. A file Meta took is being
+ * prepared, and one nobody can say Meta has or not is waited for. A file Meta itself refused ends here, so the person
+ * reads it now: left to the container, they would wait until Meta ends it a day later (BUG-32). Sent again, the clip
+ * cannot go up twice: a container is only ever published by our own asking, and nobody asks for one whose publication
+ * has failed.
  */
-export function logRefusals({ containerId, refused: refusals, delivered }: InstagramStart): void {
-  for (const error of refusals) console.warn(`[publishing] Instagram container ${containerId} refused a send of its file: ${platformLogLine(error)}`);
-  if (!delivered) console.warn(`[publishing] Instagram container ${containerId} took no file; its own status decides`);
+export async function settleSent({ orgId, account, publicationId, settle }: SendStep, auth: MetaAuth, start: InstagramStart): Promise<PublishOutcome> {
+  logRefusals(start);
+  const { containerId, delivered } = start;
+  const last = delivered ? undefined : start.refused.at(-1)?.error;
+  if (last && saidNo(last) && !(await tookFileAfterAll(containerId, auth))) return ended(orgId, publicationId, refused(orgId, account, last, settle));
+  return settle('processing', null, { container_id: containerId });
 }
 
 /** An Instagram Reel's container, made and sent; publishing it follows once Meta has processed it. */
@@ -60,8 +77,7 @@ async function sendToInstagram(step: SendStep, options: InstagramOptions, words:
     aiLabel: options.aiLabel,
   });
   if (!sent.ok) return ended(orgId, publicationId, refused(orgId, account, sent.error, settle));
-  logRefusals(sent.value);
-  return settle('processing', null, { container_id: sent.value.containerId });
+  return settleSent(step, auth, sent.value);
 }
 
 /** The cover Instagram is handed, when it is a picture: a JPEG only, the one kind `cover_url` takes. */

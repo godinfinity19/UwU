@@ -19,8 +19,11 @@ import type { ClipBytes, Reopen } from '@/lib/publishing/clip-bytes'
  * token, nothing sent after a refusal, and a clip that will not be sent let go so the engine's read of it ends.
  */
 
-/** A clip's bytes as Meta's upload takes them (ADR-172), and the same clip opened again. */
-const bytes = (clip: ClipBytes, reopen: Reopen): MetaSource => ({ kind: 'bytes', clip, reopen })
+/** An address no one can make: a deployment that names no dashboard address, so a second send is bytes again. */
+const noAddress = () => Promise.resolve(null)
+
+/** A clip's bytes as Meta's upload takes them (ADR-172), the same clip opened again, and the address Meta could fetch it from. */
+const bytes = (clip: ClipBytes, reopen: Reopen, address: () => Promise<string | null> = noAddress): MetaSource => ({ kind: 'bytes', clip, reopen, address })
 
 type Call = { url: URL; init: RequestInit | undefined; body: string | Uint8Array | null }
 let calls: Call[]
@@ -223,9 +226,10 @@ describe('pageReelProgress', () => {
 const NOT_PROCESSED = { debug_info: { retriable: false, type: 'ProcessingFailedError', message: 'Request processing failed' } }
 const notProcessed = { kind: 'rejected', status: 400, code: null, detail: 'ProcessingFailedError: Request processing failed' }
 
-/** Meta answering the container first, then each upload in turn with the next of `uploads`. */
+/** Meta making the containers 9001, 9002 and so on as they are asked for, and answering each upload with the next of `uploads`. */
 function instagramAnswers(...uploads: Response[]) {
-  respond((url) => (url.hostname === 'rupload.facebook.com' ? (uploads.shift() ?? json({ success: true })) : json({ id: '9001' })))
+  let made = 9000
+  respond((url) => (url.hostname === 'rupload.facebook.com' ? (uploads.shift() ?? json({ success: true })) : json({ id: String((made += 1)) })))
 }
 
 describe('an Instagram Reel', () => {
@@ -263,32 +267,73 @@ describe('an Instagram Reel', () => {
     expect([container.get('media_type'), container.get('video_url'), container.get('upload_type'), container.get('caption')]).toEqual(['REELS', address, null, 'caption #tag'])
   })
 
-  it('sends the clip again to the same container when Meta refuses its file, and keeps the second send', async () => {
+  /**
+   * Clip 1 of run 1424 (152.6 seconds) was refused twice by the resumable upload, which processes a file inside the
+   * upload request (31 December 2026, BUG-32). The second send leaves that door: Meta fetches the clip and processes it
+   * in the background.
+   */
+  it('hands Meta the clip’s address in a new container when it refuses the file we sent, and uploads it no second time', async () => {
+    instagramAnswers(json(NOT_PROCESSED, 400))
+    const address = 'https://dashboard.example.com/api/clip-fetch/clip-1.mp4?t=a-ticket'
+    const reopen = vi.fn(() => Promise.resolve(clipOf([7, 8, 9])))
+    const source = bytes(clipOf([7, 8, 9]), reopen, () => Promise.resolve(address))
+    const answer = await startInstagramReel({ instagramId: '17841', auth, source, caption: 'caption #tag' })
+    expect(answer).toEqual({ ok: true, value: { containerId: '9002', refused: [{ containerId: '9001', error: notProcessed }], delivered: true } })
+    expect(calls.map((call) => call.url.href)).toEqual([
+      'https://graph.facebook.com/v25.0/17841/media',
+      'https://rupload.facebook.com/ig-api-upload/v25.0/9001',
+      'https://graph.facebook.com/v25.0/17841/media',
+    ])
+    const second = formOf(calls[2])
+    expect([second.get('media_type'), second.get('video_url'), second.get('upload_type'), second.get('caption')]).toEqual(['REELS', address, null, 'caption #tag'])
+    expect(reopen).not.toHaveBeenCalled()
+  })
+
+  it('makes no address for a clip Meta takes the first time', async () => {
+    instagramAnswers(json({ success: true }))
+    const address = vi.fn(noAddress)
+    await startInstagramReel({ instagramId: '17841', auth, source: bytes(clipOf([7]), unused, address), caption: '' })
+    expect(address).not.toHaveBeenCalled()
+  })
+
+  it('sends the clip’s bytes again in a new container when no address can be made for it', async () => {
     instagramAnswers(json(NOT_PROCESSED, 400), json({ success: true, message: 'Upload successful.' }))
     const reopen = vi.fn(() => Promise.resolve(clipOf([7, 8, 9])))
-    const answer = await startInstagramReel({ instagramId: '17841', auth, source: bytes(clipOf([7, 8, 9]), reopen), caption: '' })
-    expect(answer).toEqual({ ok: true, value: { containerId: '9001', refused: [notProcessed], delivered: true } })
+    const answer = await startInstagramReel({ instagramId: '17841', auth, source: bytes(clipOf([7, 8, 9]), reopen), caption: 'caption #tag' })
+    expect(answer).toEqual({ ok: true, value: { containerId: '9002', refused: [{ containerId: '9001', error: notProcessed }], delivered: true } })
     expect(reopen).toHaveBeenCalledTimes(1)
     expect(calls.map((call) => call.url.href)).toEqual([
       'https://graph.facebook.com/v25.0/17841/media',
       'https://rupload.facebook.com/ig-api-upload/v25.0/9001',
-      'https://rupload.facebook.com/ig-api-upload/v25.0/9001',
+      'https://graph.facebook.com/v25.0/17841/media',
+      'https://rupload.facebook.com/ig-api-upload/v25.0/9002',
     ])
-    expect(calls[2]?.body).toEqual(new Uint8Array([7, 8, 9]))
+    expect(calls[2]?.body).toEqual(calls[0]?.body)
+    expect(calls[3]?.body).toEqual(new Uint8Array([7, 8, 9]))
   })
 
-  it('keeps the container when Meta refuses its file twice, so the container’s own status decides', async () => {
+  it('says which container refused the file each time when the new one refuses it too, and tries no third', async () => {
     instagramAnswers(json(NOT_PROCESSED, 400), json(NOT_PROCESSED, 400))
     const answer = await startInstagramReel({ instagramId: '17841', auth, source: bytes(clipOf([1]), () => Promise.resolve(clipOf([1]))), caption: '' })
-    expect(answer).toEqual({ ok: true, value: { containerId: '9001', refused: [notProcessed, notProcessed], delivered: false } })
-    expect(calls).toHaveLength(3)
+    const refused = ['9001', '9002'].map((containerId) => ({ containerId, error: notProcessed }))
+    expect(answer).toEqual({ ok: true, value: { containerId: '9002', refused, delivered: false } })
+    expect(calls).toHaveLength(4)
   })
 
-  it('keeps the container with Meta’s refusal when the clip cannot be opened again', async () => {
+  it('answers with Meta’s refusal when the clip cannot be opened again, and makes no container for nothing', async () => {
     instagramAnswers(json(NOT_PROCESSED, 400))
     const answer = await startInstagramReel({ instagramId: '17841', auth, source: bytes(clipOf([1]), unused), caption: '' })
-    expect(answer).toEqual({ ok: true, value: { containerId: '9001', refused: [notProcessed], delivered: false } })
+    expect(answer).toEqual({ ok: true, value: { containerId: '9001', refused: [{ containerId: '9001', error: notProcessed }], delivered: false } })
     expect(calls).toHaveLength(2)
+  })
+
+  it('keeps the refusal of the file, and says why no new container was made for it', async () => {
+    const answers = [json({ id: '9001' }), json(NOT_PROCESSED, 400), json({ error: { message: 'Application request limit reached', code: 4 } }, 400)]
+    respond(() => answers.shift() ?? json({ success: true }))
+    const answer = await startInstagramReel({ instagramId: '17841', auth, source: bytes(clipOf([1]), () => Promise.resolve(clipOf([1]))), caption: '' })
+    const error = { ...notProcessed, detail: 'ProcessingFailedError: Request processing failed; no new container: Application request limit reached' }
+    expect(answer).toEqual({ ok: true, value: { containerId: '9001', refused: [{ containerId: '9001', error }], delivered: false } })
+    expect(calls).toHaveLength(3)
   })
 
   it('sends once only when Meta refuses for a reason that is not the file', async () => {

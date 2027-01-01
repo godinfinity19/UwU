@@ -41,8 +41,8 @@ product sees one kind of publication.
   that does (`app/src/lib/publishing/chosen-by-person.ts`, ADR-156).
 - **A kept cover never fails a publication** unless the platform cannot do without it, and it is deleted when the
   publication ends (ADR-151, ADR-156).
-- **Every platform error reaches the log through `platformLogLine`,** and the page through our words. A platform's
-  address can carry a token in its query.
+- **Every platform error reaches the log through `platformLogLine`,** which cuts every address at its query, since a
+  platform's address can carry a token there, and the page through our words.
 - **A token is sealed, renewed by its own provider, and revoked at disconnect** where the platform offers it (ADR-118).
 - **X bills us for each post,** so it is counted before it is sent, `takeXPost` (ADR-205).
 - **A story is a story.** A stories run's clips leave through the story channels alone (ADR-141).

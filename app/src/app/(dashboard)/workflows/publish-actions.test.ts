@@ -500,22 +500,58 @@ describe('publishClip', () => {
     expect(JSON.stringify(rowsOf('publications'))).not.toContain('supported');
   });
 
-  it('keeps an Instagram container whose file Meta refused as processing, with Meta’s words in the server’s log only (BUG-32)', async () => {
-    const logged = serverLog();
-    const refusal = {
-      kind: 'rejected',
-      status: 400,
-      code: null,
-      detail: '{"debug_info":{"retriable":false,"type":"ProcessingFailedError","message":"Request processing failed"}}',
+  /**
+   * Clip 1 of 31 December 2026: Meta refused its file twice within a minute and left the container `IN_PROGRESS`, which
+   * it ends only a day later, so the person read "being prepared" all that day (BUG-32).
+   */
+  describe('when Meta refuses the file of an Instagram clip (BUG-32)', () => {
+    const certain = { kind: 'rejected', status: 400, code: null, detail: 'ProcessingFailedError: Request processing failed' };
+    /** a send whose last answer from Meta is `last`, and what Meta says of its container when it is asked */
+    const refusedWith = (last: object, container: object) => {
+      state.meta.startInstagramReel.mockResolvedValueOnce({ ok: true, value: { containerId: '9002', refused: [{ containerId: '9001', error: certain }, { containerId: '9002', error: last }], delivered: false } });
+      state.meta.instagramContainerStatus.mockResolvedValue(container);
+      return publishClip(request({ clip: 1, accountIds: [INSTAGRAM], caption: '' }));
     };
-    state.meta.startInstagramReel.mockResolvedValueOnce({ ok: true, value: { containerId: '9001', refused: [refusal, refusal], delivered: false } });
-    const res = await publishClip(request({clip: 1, accountIds: [INSTAGRAM], caption: '' }));
-    expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: INSTAGRAM, status: 'processing', key: null }] } });
-    expect(rowsOf('publications')).toEqual([expect.objectContaining({ account_id: INSTAGRAM, status: 'processing', container_id: '9001', error: null })]);
-    const lines = logged();
-    expect(lines.match(/container 9001 refused a send of its file: rejected \(HTTP 400\): .*ProcessingFailedError/g)).toHaveLength(2);
-    expect(lines).toMatch(/container 9001 took no file; its own status decides/);
-    expect(JSON.stringify(rowsOf('publications'))).not.toContain('ProcessingFailedError');
+    const stillPreparing = { ok: true, value: { code: 'IN_PROGRESS', detail: null } };
+
+    it('says so at once, and tells the error tracker in Meta’s words', async () => {
+      const res = await refusedWith(certain, stillPreparing);
+      expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: INSTAGRAM, status: 'failed', key: 'pub.err.rejected' }] } });
+      expect(rowsOf('publications')).toEqual([expect.objectContaining({ account_id: INSTAGRAM, status: 'failed', error: 'pub.err.rejected', container_id: null })]);
+      expect(state.told).toEqual([['publish.refused', expect.stringMatching(/not sent to instagram: rejected \(HTTP 400\): ProcessingFailedError/), 'error', { platform: 'instagram', kind: 'rejected' }]]);
+      expect(JSON.stringify(rowsOf('publications'))).not.toContain('ProcessingFailedError');
+    });
+
+    it('says so at once when Meta’s word on its container cannot be read either', async () => {
+      const res = await refusedWith(certain, { ok: false, error: { kind: 'unreachable', detail: 'timeout' } });
+      expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: INSTAGRAM, status: 'failed', key: 'pub.err.rejected' }] } });
+    });
+
+    it('lets it be sent again at once: the earlier container is never asked to be published', async () => {
+      await refusedWith(certain, stillPreparing);
+      const res = await publishClip(request({ clip: 1, accountIds: [INSTAGRAM], caption: '' }));
+      expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: INSTAGRAM, status: 'processing', key: null }] } });
+      expect(state.meta.publishInstagramContainer).not.toHaveBeenCalled();
+    });
+
+    it('is being prepared when Meta took it the second time, and nothing is called refused', async () => {
+      state.meta.startInstagramReel.mockResolvedValueOnce({ ok: true, value: { containerId: '9002', refused: [{ containerId: '9001', error: certain }], delivered: true } });
+      const res = await publishClip(request({ clip: 1, accountIds: [INSTAGRAM], caption: '' }));
+      expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: INSTAGRAM, status: 'processing', key: null }] } });
+      expect(rowsOf('publications')).toEqual([expect.objectContaining({ status: 'processing', container_id: '9002', error: null })]);
+      expect(state.told).toEqual([]);
+    });
+
+    it.each([
+      ['Meta broke on the last send', { kind: 'rejected', status: 503, code: null, detail: 'Service unavailable' }, stillPreparing],
+      ['the answer to the last send was lost', { kind: 'unreachable', detail: 'socket hang up' }, stillPreparing],
+      ['Meta says it has the file after all', certain, { ok: true, value: { code: 'FINISHED', detail: null } }],
+    ])('waits for the container when %s, and calls nothing failed', async (_when, last, container) => {
+      const res = await refusedWith(last, container);
+      expect(res).toEqual({ ok: true, value: { outcomes: [{ accountId: INSTAGRAM, status: 'processing', key: null }] } });
+      expect(rowsOf('publications')).toEqual([expect.objectContaining({ status: 'processing', container_id: '9002', error: null })]);
+      expect(state.told).toEqual([]);
+    });
   });
 
   it('opens the clip from the engine again when Instagram is sent it a second time', async () => {

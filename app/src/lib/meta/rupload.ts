@@ -37,11 +37,13 @@ const UPLOAD_TIMEOUT_MS = 10 * 60_000;
 export type UploadDoor = 'video-upload' | 'ig-api-upload';
 
 /**
- * What a Meta upload sends (ADR-172): a clip's bytes from the engine, with the same clip opened again for a second send
- * or to go on from what Meta holds; or an address Meta fetches the clip from itself (`clip-fetch.ts`).
+ * What a Meta upload sends (ADR-172): a clip's bytes from the engine, with the same clip opened again to go on from what
+ * Meta holds; or an address Meta fetches the clip from itself (`clip-fetch.ts`). Bytes also know how to become that
+ * address, for a file Meta refused on this door (`sourceAgain`); it is made only when asked for, since it lasts half an
+ * hour.
  */
 export type MetaSource =
-  | { readonly kind: 'bytes'; readonly clip: ClipBytes; readonly reopen: Reopen }
+  | { readonly kind: 'bytes'; readonly clip: ClipBytes; readonly reopen: Reopen; readonly address: () => Promise<string | null> }
   | { readonly kind: 'address'; readonly url: string };
 
 /** A source let go of without being sent: a clip's stream is cancelled; an address holds nothing open. */
@@ -49,11 +51,18 @@ export async function releaseSource(source: MetaSource): Promise<void> {
   if (source.kind === 'bytes') await release(source.clip);
 }
 
-/** The same source for a second send: the clip opened again from the engine, or the same address; null when it cannot be. */
+/**
+ * A clip for its second send, after Meta refused its file here. It goes as an address where one can be made: this door
+ * processes a file inside the upload request and refused a clip of 152 seconds twice in a little over a minute (31
+ * December 2026, BUG-32), while an address is fetched and processed in the background. Without one, the clip is opened
+ * from the engine again; null when that cannot be done either.
+ */
 export async function sourceAgain(source: MetaSource): Promise<MetaSource | null> {
   if (source.kind === 'address') return source;
+  const url = await source.address();
+  if (url) return { kind: 'address', url };
   const clip = await source.reopen();
-  return clip ? { kind: 'bytes', clip, reopen: source.reopen } : null;
+  return clip ? { ...source, clip } : null;
 }
 
 /** How long a lost request waits on Meta: a read of what it holds after each of `readWaitsMs`, until it holds the clip (`lost-answer.ts`). */

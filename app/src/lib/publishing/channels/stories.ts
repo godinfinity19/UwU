@@ -7,7 +7,7 @@ import { storyOptionsSchema } from '../options/schema';
 import type { StoryDelivery, StoryOptions } from '../options/types';
 
 import { facebookChannel } from './facebook';
-import { instagramChannel, logRefusals } from './instagram';
+import { instagramChannel, settleSent } from './instagram';
 import { keptUnder, metaAuthFor, metaSourceFor, refused } from './shared';
 import type { Prepared, PublishingChannel, PublishOutcome, SendStep } from './types';
 
@@ -73,8 +73,7 @@ async function sendInstagramStory(step: SendStep, options: StoryOptions): Promis
   if (!source) return settle('failed', 'pub.err.clip');
   const sent = await startInstagramStory({ instagramId: account.externalId, auth, source, aiLabel: options.aiLabel });
   if (!sent.ok) return refused(orgId, account, sent.error, settle);
-  logRefusals(sent.value);
-  return settle('processing', null, { container_id: sent.value.containerId });
+  return settleSent(step, auth, sent.value);
 }
 
 export const facebookStoryChannel = storyChannel((stories) => stories.facebook, sendPageStory, facebookChannel);
