@@ -52,6 +52,8 @@ const USAGE_IS: &str =
     "usage: uwu-provider run | uwu-provider open-record | uwu-provider compare | uwu-provider untold <record> <mark>";
 /// Who alone may write the limits file.
 const ROOT: u32 = 0;
+/// How often the running gateway is asked whether its record can still be written.
+const WATCHED_EVERY: Duration = Duration::from_secs(1);
 /// How long the answer of the command that stopped the gateway has to leave.
 const LAST_WORD: Duration = Duration::from_secs(1);
 
@@ -189,15 +191,15 @@ fn answer(
     let door = Arc::new(Door::new(gate, config.ops, Arc::clone(log), Box::new(now_ms)));
     let watched = Arc::clone(&door);
     let watch = move || loop {
-        thread::sleep(LAST_WORD);
+        thread::sleep(WATCHED_EVERY);
         if watched.is_stopped() {
             thread::sleep(LAST_WORD);
             process::exit(i32::from(IO_ERROR));
         }
     };
-    thread::Builder::new().spawn(watch)?;
-    serve(listener, MANNERS, move |request| door.answer(request))?;
-    Ok(())
+    let unserved = |error: io::Error| stop(IO_ERROR, "listening", error.to_string());
+    thread::Builder::new().spawn(watch).map_err(unserved)?;
+    serve(listener, MANNERS, move |request| door.answer(request)).map_err(unserved)
 }
 
 fn open_record() -> Result<ExitCode, Stop> {
