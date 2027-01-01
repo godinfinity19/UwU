@@ -28,7 +28,7 @@ impl<J: Journal, P: Provider> Gate<J, P> {
         match read {
             Ok(seen) => Said::Seen(seen),
             Err(trouble) => {
-                self.trouble("provider", allocation, trouble.words());
+                self.trouble("provider", allocation, &trouble.words());
                 Said::Unread
             }
         }

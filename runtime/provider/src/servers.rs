@@ -4,6 +4,7 @@
 use std::net::Ipv4Addr;
 
 use crate::limits::Terms;
+use crate::log::hidden;
 use crate::wire::Status;
 use crate::Day;
 
@@ -74,9 +75,10 @@ pub enum Trouble {
 }
 
 impl Trouble {
-    pub fn words(&self) -> &str {
+    /// The reason as anybody may read it: every log, mail and terminal takes it from here.
+    pub fn words(&self) -> String {
         match self {
-            Trouble::Refused(words) | Trouble::Lost(words) => words,
+            Trouble::Refused(words) | Trouble::Lost(words) => hidden(words),
         }
     }
 }

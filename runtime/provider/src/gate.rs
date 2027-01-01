@@ -240,9 +240,9 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
 
     /// What the provider said no to, or left without an answer, after the record said it left.
     fn failed(&mut self, trouble: &Trouble) -> Answer {
-        self.gate.trouble("provider", &self.order.allocation, trouble.words());
+        self.gate.trouble("provider", &self.order.allocation, &trouble.words());
         let order = self.order.clone();
-        let why: String = hidden(trouble.words()).chars().take(WORDS_MAX).collect();
+        let why: String = trouble.words().chars().take(WORDS_MAX).collect();
         match trouble {
             Trouble::Refused(_) => match self.write(Entry::Refused { order, why }) {
                 Ok(()) => self.refused(),
@@ -258,7 +258,7 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
 
     /// The provider could not be asked, or signed in to, before the command: nothing was sent.
     fn unreachable(&self, trouble: &Trouble) -> Refusal {
-        self.gate.trouble("provider", &self.order.allocation, trouble.words());
+        self.gate.trouble("provider", &self.order.allocation, &trouble.words());
         Refusal::ProviderUnreachable
     }
 

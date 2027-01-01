@@ -137,7 +137,7 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
     }
 
     fn still_unknown(&self, trouble: &Trouble) -> Answer {
-        self.gate.trouble("provider", &self.order.allocation, trouble.words());
+        self.gate.trouble("provider", &self.order.allocation, &trouble.words());
         Answer::Unknown
     }
 }
