@@ -232,10 +232,11 @@ fn written() -> BTreeMap<String, Value> {
         .collect()
 }
 
-/// What the units are handed from the host's own settings is what the first boot left there, and Root's alone to read.
-/// The agent is handed one of them, which lets it in, and never the sign-in to the company's registry.
+/// What the first boot leaves among the host's settings is the one file that lets it in, Root's alone to read, and the
+/// agent is handed nothing beside it. Root's two units also read a sign-in to an image registry, and go on without one
+/// where it was never written, as after every first boot.
 #[test]
-fn the_first_boot_writes_every_setting_the_units_are_handed() {
+fn the_units_are_handed_what_the_first_boot_wrote_and_a_sign_in_only_where_there_is_one() {
     let mut written = written();
     written.retain(|path, _| path.starts_with("/etc/uwu-agent/"));
     let laid = laid();
@@ -246,11 +247,14 @@ fn the_first_boot_writes_every_setting_the_units_are_handed() {
             .filter(|path| path.starts_with("/etc/"))
             .collect()
     };
-    assert_eq!(handed(INSTALL), written.keys().cloned().collect());
-    assert_eq!(
-        handed(AGENT),
-        BTreeSet::from(["/etc/uwu-agent/enrollment.json".to_owned()])
-    );
+    let lets_it_in = BTreeSet::from(["/etc/uwu-agent/enrollment.json".to_owned()]);
+    assert_eq!(written.keys().cloned().collect::<BTreeSet<_>>(), lets_it_in);
+    assert_eq!(handed(AGENT), lets_it_in);
+    for unit in [FETCH, INSTALL] {
+        let beside: Vec<String> = handed(unit).difference(&lets_it_in).cloned().collect();
+        assert_eq!(beside, ["/etc/uwu-agent/registry.json"], "{unit}");
+        assert_eq!(values(&laid[unit], "SetCredential"), ["config.json:{}"], "{unit}");
+    }
     for (path, file) in written {
         assert_eq!(
             (&file["owner"], &file["permissions"]),

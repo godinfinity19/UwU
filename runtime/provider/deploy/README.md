@@ -72,20 +72,13 @@ refused there, and so are the two the wrong way round:
 /opt/uwu/provider/seal-users.py
 ```
 
-What else there is:
+The one other secret is the journal's password. It is made here and leaves this machine only as its verifier. Rust Ops
+keeps a password of its own under `journal-password` in the same folder, so this one lies beside it under another name:
 
 ```sh
 umask 077; install -d -m 0700 /etc/credstore.encrypted
-seal() { systemd-creds encrypt --name="$1" - "/etc/credstore.encrypted/$2"; }   # reads the secret, ends with Ctrl+D
-seal registry-reader registry-reader           # only if new servers read our images: what the registry gave, as it is
-```
-
-The journal's password is made here and leaves this machine only as its verifier. Rust Ops keeps a password of its own
-under `journal-password` in the same folder, so this one lies beside it under another name:
-
-```sh
 D=$(mktemp -d -p /run); openssl rand -base64 32 | tr -d '\n' > "$D/p"
-seal journal-password provider-journal-password < "$D/p"
+systemd-creds encrypt --name=journal-password "$D/p" /etc/credstore.encrypted/provider-journal-password
 python3 -I /usr/local/share/uwu-ops/scram-verifier.py < "$D/p"; rm -r "$D"
 # as the database's owner:  alter role uwu_provider login password '<the line above>';
 ```

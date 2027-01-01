@@ -17,7 +17,6 @@ mod reinstall;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
-use crate::first_boot::Reader;
 use crate::journal::{Dispatch, Fault, Journal, On, Settled};
 use crate::ledger::{Entry, Ledger};
 use crate::limits::Limits;
@@ -62,7 +61,6 @@ pub type Clock = Box<dyn Fn() -> u64 + Send + Sync>;
 /// What the gate is built of.
 pub struct Parts<J, P> {
     pub limits: Limits,
-    pub reader: Option<Reader>,
     pub journal: J,
     pub ledger: Ledger,
     pub provider: P,
@@ -72,7 +70,6 @@ pub struct Parts<J, P> {
 
 pub struct Gate<J, P> {
     limits: Limits,
-    reader: Option<Reader>,
     provider: P,
     log: Arc<Log>,
     clock: Clock,
@@ -86,7 +83,6 @@ impl<J: Journal, P: Provider> Gate<J, P> {
     pub fn new(parts: Parts<J, P>) -> Self {
         Gate {
             limits: parts.limits,
-            reader: parts.reader,
             provider: parts.provider,
             log: parts.log,
             clock: parts.clock,

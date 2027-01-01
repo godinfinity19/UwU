@@ -179,7 +179,6 @@ fn answer(
     });
     let gate = Gate::new(Parts {
         limits: config.common.limits,
-        reader: config.registry,
         journal,
         ledger,
         provider: Contabo::new(config.accounts, Some(config.common.exit)),

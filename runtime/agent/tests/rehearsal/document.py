@@ -20,6 +20,10 @@ HERE = pathlib.Path(__file__).parent
 SIGNER = HERE / "../../../ops/tests/contract/hosting/rfc8032-test-1.json"
 ON_HOST = "/opt/uwu-rehearsal"
 OURS = ("door.py", "release.py", "work.py", "images.sh", "variants.py", "stand.sh", "look.sh")
+# The sign-in this one host brings its images with, in the file Root's two units read. The first boot of a real server
+# writes none: the rehearsal puts it there to see the units use one.
+READER = {"registry": "registry.example.test", "user": "uwu-reader", "token": "images-of-a-test"}
+SIGN_IN = "/etc/uwu-agent/registry.json"
 PATIENCE = "/etc/systemd/system/uwu-agent.service.d/patience.conf"
 
 
@@ -28,14 +32,22 @@ def on_host(name: str, content: bytes) -> dict:
     return {"path": f"{ON_HOST}/{name}", "owner": "root:root", "permissions": "0644", "encoding": "gz+b64", "content": packed}
 
 
+def sign_in() -> dict:
+    """Docker's own file of sign-ins, for Root alone."""
+    basic = base64.b64encode(f"{READER['user']}:{READER['token']}".encode()).decode()
+    told = json.dumps({"auths": {READER["registry"]: {"auth": basic}}})
+    return {"path": SIGN_IN, "owner": "root:root", "permissions": "0600", "content": told}
+
+
 def document(program: bytes, patience: str | None = None) -> dict:
     fixture = json.loads((HERE / "../contract/first-boot/prepared.json").read_text())
     given = fixture["given"]
     digest = hashlib.sha256(program).hexdigest()
     product = json.loads(fixture["document"].removeprefix("#cloud-config\n").replace(given["program"], digest))
-    names = f"{given['door'].removeprefix('https://')} {given['reader']['registry']}"
-    known = given | {"seedHex": json.loads(SIGNER.read_text())["seedHex"]}
+    names = f"{given['door'].removeprefix('https://')} {READER['registry']}"
+    known = given | {"reader": READER, "seedHex": json.loads(SIGNER.read_text())["seedHex"]}
     ours = [
+        sign_in(),
         *(on_host(name, (HERE / name).read_bytes()) for name in OURS),
         on_host("given.json", json.dumps(known).encode()),
         on_host(f"uwu-agent-{digest}", program),

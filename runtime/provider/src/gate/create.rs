@@ -93,8 +93,7 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
 
     fn document(&self, token: &HostToken) -> Result<String, Answer> {
         let agent = &self.gate.limits.agent;
-        first_boot::document(&self.order.allocation, token, agent, self.gate.reader.as_ref())
-            .map_err(|_| self.turned_down(Refusal::Unrecorded))
+        first_boot::document(&self.order.allocation, token, agent).map_err(|_| self.turned_down(Refusal::Unrecorded))
     }
 
     /// The provider did it. The record says so before the database does.

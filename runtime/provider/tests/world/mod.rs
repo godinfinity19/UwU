@@ -570,7 +570,6 @@ fn gate(
     let time = Arc::clone(books);
     Gate::new(Parts {
         limits: Limits::parse(limits.as_bytes()).unwrap(),
-        reader: None,
         journal: Database(Arc::clone(books)),
         ledger: Ledger::over(Box::new(Sheet(Arc::clone(disk))), &bytes).unwrap(),
         provider: Provided {

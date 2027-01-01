@@ -179,7 +179,6 @@ fn gateway(limits: Limits, shop: &Shop) -> Endpoint {
     let log = Arc::new(Log::new(std::io::sink()));
     let gate = Gate::new(Parts {
         limits,
-        reader: None,
         journal: GatewayJournal::<NoTls>::connect_local(&format!("{} user=uwu_provider", database()), None).unwrap(),
         ledger: Ledger::create(&record, now_ms(), Vec::new()).unwrap(),
         provider: shop.clone(),

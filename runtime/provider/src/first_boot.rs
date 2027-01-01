@@ -14,15 +14,12 @@
 //! Whose releases the host applies is in that file too, as the signer's public key. It is said here and never by the
 //! door: an answer that carried a release and the key it is checked with would prove nothing.
 //!
-//! The company's private images are read with a sign-in of its own, in a second file: Root's install hands it to
-//! Docker, and the agent, which has no use for it, is never told of it.
+//! The token that lets this one host in is the only secret it is given. Nothing the company uses for more than one
+//! server is ever written here, a sign-in to an image registry included.
 
-mod reader;
 mod script;
 
 use serde::Serialize;
-
-pub use reader::Reader;
 
 use crate::journal::HostToken;
 use crate::limits::Agent;
@@ -30,8 +27,6 @@ use crate::wire::Allocation;
 
 /// Where the agent finds what its server was prepared with.
 const ENROLLMENT_FILE: &str = "/etc/uwu-agent/enrollment.json";
-/// Where Root's install finds Docker's sign-in (`runtime/agent/deploy/uwu-install@.service`).
-const REGISTRY_FILE: &str = "/etc/uwu-agent/registry.json";
 /// Read by containerd, which keeps Docker's images, from its first start on: a layer's files are on the disk before
 /// its books say the layer is there. Left to itself it does not wait for them, and a power cut during a pull, or within
 /// about half a minute of one, leaves an image that is there, is never brought again and does not run.
@@ -39,12 +34,7 @@ const IMAGES_FILE: &str = "/etc/containerd/config.toml";
 const IMAGES_ON_DISK: &str = "version = 3\n\n[plugins.'io.containerd.service.v1.diff-service']\n  sync_fs = true\n";
 
 /// The provider's first-boot data for the host of `server`: a cloud-config in JSON, which YAML reads as it stands.
-pub fn document(
-    server: &Allocation,
-    token: &HostToken,
-    agent: &Agent,
-    reader: Option<&Reader>,
-) -> Result<String, serde_json::Error> {
+pub fn document(server: &Allocation, token: &HostToken, agent: &Agent) -> Result<String, serde_json::Error> {
     let enrollment = Enrollment {
         v: 1,
         server: server.as_str(),
@@ -52,15 +42,14 @@ pub fn document(
         door: &agent.door,
         signer: &agent.signer,
     };
-    let mut files = vec![RootsFile::secret(ENROLLMENT_FILE, serde_json::to_string(&enrollment)?)];
-    if let Some(reader) = reader {
-        files.push(RootsFile::secret(REGISTRY_FILE, reader.sign_in()?));
-    }
-    files.push(RootsFile::secret(IMAGES_FILE, IMAGES_ON_DISK.to_owned()));
-    files.push(RootsFile::secret(script::FILE, script::prepares_host(agent)));
-    // systemd warns of a unit that others may not read
-    files.push(RootsFile::open(script::UNIT_FILE, script::until_ready()));
-    files.push(RootsFile::open(script::BOOT_FILE, script::at_every_boot()));
+    let files = vec![
+        RootsFile::secret(ENROLLMENT_FILE, serde_json::to_string(&enrollment)?),
+        RootsFile::secret(IMAGES_FILE, IMAGES_ON_DISK.to_owned()),
+        RootsFile::secret(script::FILE, script::prepares_host(agent)),
+        // systemd warns of a unit that others may not read
+        RootsFile::open(script::UNIT_FILE, script::until_ready()),
+        RootsFile::open(script::BOOT_FILE, script::at_every_boot()),
+    ];
     let told = Told {
         bootcmd: [script::first_of_all()],
         ssh_pwauth: false,

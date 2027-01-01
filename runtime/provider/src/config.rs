@@ -8,7 +8,6 @@ use uwu_protocol::{Proxy, PublicKey};
 use uwu_settings::{credentials, read_rules, read_secret, refused, text, JournalAccess, JournalNames, Refused};
 
 use crate::contabo::{Account, Accounts};
-use crate::first_boot::Reader;
 use crate::ledger::Mark;
 use crate::limits::Limits;
 
@@ -26,7 +25,6 @@ const STATE: &str = "STATE_DIRECTORY";
 const READER: &str = "contabo-reader";
 const ORDERER: &str = "contabo-orderer";
 const WIPER: &str = "contabo-wiper";
-const REGISTRY: &str = "registry-reader";
 
 const PORT_RULE: &str = "a port of this machine, 1024 to 65535";
 /// The provider this program speaks to: the limits file has to mean the same one.
@@ -54,8 +52,6 @@ pub struct Config {
     /// Rust Ops' public key: who may command.
     pub ops: PublicKey,
     pub accounts: Accounts,
-    /// What a new host reads the agent's image with, where the registry asks for it.
-    pub registry: Option<Reader>,
 }
 
 impl Common {
@@ -113,7 +109,6 @@ impl Config {
             journal: JournalAccess::load(variable, JOURNAL, &handed)?,
             ops,
             accounts,
-            registry: registry(&handed)?,
         })
     }
 }
@@ -161,13 +156,5 @@ fn account(handed: &Path, what: &'static str) -> Result<Option<Account>, Refused
     let rule = "one user of the provider's API as JSON: clientId, clientSecret, user and password, nothing else";
     read_secret(&handed.join(what), what)?
         .map(|bytes| Account::parse(&bytes).ok_or(refused(what, rule)))
-        .transpose()
-}
-
-fn registry(handed: &Path) -> Result<Option<Reader>, Refused> {
-    let rule = "a registry, a user and a read-only token, with one space between them";
-    let read = |bytes: Vec<u8>| Reader::parse(String::from_utf8(bytes).ok()?.trim_end());
-    read_secret(&handed.join(REGISTRY), REGISTRY)?
-        .map(|bytes| read(bytes).ok_or(refused(REGISTRY, rule)))
         .transpose()
 }

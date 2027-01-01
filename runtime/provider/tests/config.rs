@@ -114,7 +114,7 @@ fn reads_everything_the_gateway_runs_with() {
     let exit = &config.common.exit;
     assert_eq!((exit.host(), exit.port()), ("127.0.0.1", 7802));
     assert!(config.accounts.orderer.is_some() && config.accounts.wiper.is_none());
-    assert!(config.registry.is_none() && config.journal.root.is_none());
+    assert!(config.journal.root.is_none());
 }
 
 #[test]
@@ -173,13 +173,15 @@ fn holds_the_user_that_wipes_only_while_a_wipe_is_allowed() {
     assert!(open.account("contabo-wiper").load().unwrap().accounts.wiper.is_some());
 }
 
+/// `deploy/uwu-provider-gate.service`. A secret it is not handed is one that no server it orders can be told.
 #[test]
-fn reads_who_reads_the_private_images_where_he_is_handed() {
-    let handed = Handed::new("registry").secret("registry-reader", "ghcr.io uwu-reader a-token\n");
-    assert!(handed.load().unwrap().registry.is_some());
-    Handed::new("registry-wrong")
-        .secret("registry-reader", SECRET)
-        .refuses("registry-reader");
+fn is_handed_its_two_users_and_the_journals_password_and_nothing_beside() {
+    let handed: Vec<&str> = include_str!("../deploy/uwu-provider-gate.service")
+        .lines()
+        .filter_map(|line| line.strip_prefix("LoadCredentialEncrypted="))
+        .map(|secret| secret.split_once(':').map_or(secret, |(name, _)| name))
+        .collect();
+    assert_eq!(handed, ["journal-password", "contabo-reader", "contabo-orderer"]);
 }
 
 #[test]

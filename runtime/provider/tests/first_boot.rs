@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use serde_json::Value;
-use uwu_provider::first_boot::{document, Reader};
+use uwu_provider::first_boot::document;
 use uwu_provider::journal::HostToken;
 use uwu_provider::limits::Agent;
 use uwu_provider::wire::Allocation;
@@ -17,26 +17,15 @@ fn prepared() -> Value {
     serde_json::from_str(PREPARED).unwrap()
 }
 
-fn given(prepared: &Value) -> (Allocation, HostToken, Agent, Reader) {
+fn given(prepared: &Value) -> (Allocation, HostToken, Agent) {
     let text = |at: &str| prepared.pointer(at).and_then(Value::as_str).unwrap().to_owned();
     let agent = Agent {
         door: text("/given/door"),
         program: text("/given/program"),
         signer: text("/given/signer"),
     };
-    let reader = format!(
-        "{} {} {}",
-        text("/given/reader/registry"),
-        text("/given/reader/user"),
-        text("/given/reader/token")
-    );
     let token = HostToken::parse(&text("/given/token")).unwrap();
-    (
-        Allocation::parse(&text("/given/server")).unwrap(),
-        token,
-        agent,
-        Reader::parse(&reader).unwrap(),
-    )
+    (Allocation::parse(&text("/given/server")).unwrap(), token, agent)
 }
 
 /// The files `document` has cloud-init write.
@@ -48,54 +37,22 @@ fn files(document: &str) -> Vec<Value> {
 #[test]
 fn is_the_document_the_agents_tests_read_byte_for_byte() {
     let prepared = prepared();
-    let (server, token, agent, reader) = given(&prepared);
-    let written = document(&server, &token, &agent, Some(&reader)).unwrap();
+    let (server, token, agent) = given(&prepared);
+    let written = document(&server, &token, &agent).unwrap();
     assert_eq!(written, prepared["document"].as_str().unwrap());
 }
 
 #[test]
-fn brings_no_sign_in_to_a_registry_while_there_is_none() {
-    let (server, token, agent, _) = given(&prepared());
-    let written = document(&server, &token, &agent, None).unwrap();
-    let paths: Vec<Value> = files(&written).iter().map(|file| file["path"].clone()).collect();
-    assert!(!paths.contains(&Value::from("/etc/uwu-agent/registry.json")));
-    assert_eq!(paths.len(), 5);
-}
-
-#[test]
-fn names_dockers_own_hub_as_docker_does() {
-    let (server, token, agent, _) = given(&prepared());
-    // in base64 these words hold both letters the URL's alphabet writes another way, and end in a padding
-    let hub = Reader::parse("docker.io a ~~~?>>").unwrap();
-    let written = document(&server, &token, &agent, Some(&hub)).unwrap();
-    let sign_in = files(&written)[1]["content"].as_str().unwrap().to_owned();
-    assert_eq!(
-        sign_in,
-        r#"{"auths":{"https://index.docker.io/v1/":{"auth":"YTp+fn4/Pj4="}}}"#
-    );
-}
-
-#[test]
-fn takes_only_a_reader_that_names_somebody() {
-    assert!(Reader::parse("registry-1.example.test uwu-reader t0ken+/=").is_some());
-    let refused = [
-        "",
-        "registry.example.test uwu-reader",
-        "registry.example.test uwu-reader one two",
-        "registry.example.test uwu:reader token",
-        "registry.example.test  token",
-        "registry uwu-reader token",
-        "Registry.example.test uwu-reader token",
-        "https://registry.example.test uwu-reader token",
-        "-registry.example.test uwu-reader token",
-        "registry..test uwu-reader token",
-        "registry.example.t uwu-reader token",
-        "registry.example.test uwu-reader t\u{e9}ken",
-        "registry.example.test uwu-reader token\n",
-    ];
-    for text in refused {
-        assert!(Reader::parse(text).is_none(), "{text:?}");
-    }
+fn gives_a_host_the_token_that_lets_it_in_and_no_other_secret() {
+    let (server, token, agent) = given(&prepared());
+    let written = document(&server, &token, &agent).unwrap();
+    let under = "/etc/uwu-agent/";
+    let settings: Vec<Value> = files(&written)
+        .iter()
+        .map(|file| file["path"].clone())
+        .filter(|path| path.as_str().unwrap().starts_with(under))
+        .collect();
+    assert_eq!(settings, ["/etc/uwu-agent/enrollment.json"]);
 }
 
 #[test]
@@ -108,12 +65,6 @@ fn takes_only_a_token_the_database_opens() {
         !format!("{token:?}").contains("a1a1"),
         "the token shows in a debug line"
     );
-}
-
-#[test]
-fn says_no_token_of_a_reader_in_a_debug_line() {
-    let reader = Reader::parse("registry.example.test uwu-reader s3cret").unwrap();
-    assert!(!format!("{reader:?}").contains("s3cret"));
 }
 
 #[test]
