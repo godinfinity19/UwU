@@ -55,20 +55,21 @@ export async function openClip(clip: Clip): Promise<ClipBytes | null> {
 }
 
 /**
- * A clip as Meta's upload takes it (ADR-172). One a request can carry goes as its bytes, opened from the engine, and
- * opened again for a second send. A larger one goes as an address Meta fetches it from itself, the engine not opened
- * here: no request of ours may carry more than 95 MiB, and Meta keeps no byte of one the Worker cuts (BUG-61). Its
- * size is the one the run reported; a clip whose run reported none goes as bytes, at the length the engine gives. Null
- * when the clip cannot be opened or no address can be made; the server's log says why.
+ * A clip as Meta's upload takes it (ADR-172). One a request can carry goes as its bytes, opened from the engine, with
+ * its address at hand for a second send (`sourceAgain`, BUG-32). A larger one goes as an address Meta fetches it from
+ * itself, the engine not opened here: no request of ours may carry more than 95 MiB, and Meta keeps no byte of one the
+ * Worker cuts (BUG-61). Its size is the one the run reported; a clip whose run reported none goes as bytes, at the
+ * length the engine gives. Null when the clip cannot be opened or no address can be made; the server's log says why.
  */
 export async function metaSourceFor({ orgId, clip, publicationId }: Pick<SendStep, 'orgId' | 'clip' | 'publicationId'>): Promise<MetaSource | null> {
+  const addressOf = (bytes: number): Promise<string | null> => clipAddress({ orgId, publicationId, n: clip.n, bytes });
   const size = declarable(clip.reportedBytes);
   if (size !== null && size > REQUEST_BYTES_MAX) {
-    const url = await clipAddress({ orgId, publicationId, n: clip.n, bytes: size });
+    const url = await addressOf(size);
     return url ? { kind: 'address', url } : null;
   }
-  const bytes = await openClip(clip);
-  return bytes ? { kind: 'bytes', clip: bytes, reopen: () => openClip(clip) } : null;
+  const opened = await openClip(clip);
+  return opened ? { kind: 'bytes', clip: opened, reopen: () => openClip(clip), address: () => addressOf(opened.length) } : null;
 }
 
 /** Why a publication ended that is told where it was met: a sign-in to renew, an account that is gone, a platform not set up here. */

@@ -37,6 +37,8 @@
 >   deploys. The Deploy another chat had set for 1 January was cancelled by the owner that day.
 > - **On the server and shut:** the program that alone holds the hosting provider's keys (ADR-249). Its keys and the first order are
 >   the owner's word, after the last review of that road.
+> - **Mended in the code and not deployed (1 January):** a clip Instagram refuses says so at once, and its second try goes as an address
+>   Meta fetches it from (`BUG-32`). The clip that showed it, clip 1 of run 1424, is not sent again without the owner's word.
 > - **Goal (the owner's order, 24 December; carried out, live since 12:01 Cairo on 26 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
 >   anything is filmed or sent to Google. Never say the plan is applied for what is only built, and never ask them to
 >   explain it again. **How to choose, and how to take a request:** `CLAUDE.md` §14 and §16, the three principle files

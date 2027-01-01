@@ -167,6 +167,17 @@ describe('metaSourceFor', () => {
     expect(addresses.clipAddress).not.toHaveBeenCalled();
   });
 
+  /** Instagram's second send of a clip whose bytes it refused goes as this address (`reels.ts`, BUG-32). */
+  it('makes an address of this publication’s clip for one sent as bytes only when it is asked for, at the length sent', async () => {
+    engine.askForClip.mockResolvedValue({ ok: true, value: { body: stream(), length: 2048 } });
+    const source = await metaSourceFor(step(1024));
+    expect(addresses.clipAddress).not.toHaveBeenCalled();
+    if (source?.kind !== 'bytes') throw new Error('not bytes');
+    expect(await source.address()).toBe('https://dashboard.example.com/api/clip-fetch/clip-1.mp4?t=ticket');
+    expect(addresses.clipAddress).toHaveBeenCalledWith({ orgId: 'org-1', publicationId: 'publication-1', n: 1, bytes: 2048 });
+    expect(engine.askForClip).toHaveBeenCalledTimes(1);
+  });
+
   it('hands a larger clip over as an address of this publication’s clip, without opening the engine', async () => {
     const source = await metaSourceFor(step(144_079_417));
     expect(source).toEqual({ kind: 'address', url: 'https://dashboard.example.com/api/clip-fetch/clip-1.mp4?t=ticket' });

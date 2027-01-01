@@ -82,7 +82,7 @@ describe('an Instagram container', () => {
   it('opens a resumable upload for the bytes we send, and names a clip Meta fetches itself by its address (ADR-172)', () => {
     const params = instagramContainerParams('Hi', {})
     const clip = { body: new ReadableStream<Uint8Array>(), length: 3 }
-    expect(containerForm(params, { kind: 'bytes', clip, reopen: async () => null })).toEqual({ ...params, upload_type: 'resumable' })
+    expect(containerForm(params, { kind: 'bytes', clip, reopen: async () => null, address: async () => null })).toEqual({ ...params, upload_type: 'resumable' })
     const url = 'https://dashboard.example.com/api/clip-fetch/clip-1.mp4?t=a-ticket'
     expect(containerForm(params, { kind: 'address', url })).toEqual({ ...params, video_url: url })
   })

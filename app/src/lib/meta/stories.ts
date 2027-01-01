@@ -52,7 +52,7 @@ export async function publishPageStory(input: PageStoryInput): Promise<MetaResul
 export type InstagramStoryInput = {
   readonly instagramId: string;
   readonly auth: MetaAuth;
-  /** the clip as Meta's upload takes it; sent once more when Meta refuses the file (BUG-32) */
+  /** the clip as Meta's upload takes it; sent once more, in a new container, when Meta refuses the file (BUG-32) */
   readonly source: MetaSource;
   readonly aiLabel?: boolean;
 };

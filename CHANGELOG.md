@@ -244,6 +244,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   stylesheet it builds is the same byte for byte.
 
 ### Fixed
+- **A clip Instagram refuses says so at once, and its second try takes another road (`BUG-32`, 2027-01-01; not deployed yet).** A
+  clip of 152.6 seconds was refused twice and read "being prepared" for a day. The second try now goes in a new container, as an
+  address Meta fetches the clip from, and a second certain refusal ends the row in that minute. A lost answer is still no refusal, so
+  nothing goes up twice. Stories take the same road. Not seen live: Meta taking a clip from its address.
 
 - **Our server's front hears its connection to the app to the end (`BUG-129` → `CL-365`, 2026-12-31).** An answer that was over
   before the last of the request had been written left that write with nobody to hear it fail.

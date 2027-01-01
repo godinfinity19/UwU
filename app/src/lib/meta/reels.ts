@@ -245,7 +245,7 @@ export type InstagramReelFields = {
 export type InstagramReelInput = InstagramReelFields & {
   readonly instagramId: string;
   readonly auth: MetaAuth;
-  /** The clip as Meta's upload takes it; sent once more when Meta refuses the file (ISSUES BUG-32). */
+  /** The clip as Meta's upload takes it; sent once more, in a new container, when Meta refuses the file (ISSUES BUG-32). */
   readonly source: MetaSource;
   readonly caption: string;
 };
@@ -269,11 +269,15 @@ export function instagramContainerParams(caption: string, fields: InstagramReelF
   return params;
 }
 
+/** A file Meta refused, and the container it was sent to: the clip's second send goes to a container of its own. */
+export type RefusedFile = { readonly containerId: string; readonly error: MetaError };
+
 /**
- * The container Meta made, every refusal of its file in order, and whether a send was taken. A container whose file
- * was refused is kept: its own status then says whether Meta has the file after all (`FINISHED`) or why not (`ERROR`).
+ * What came of sending a clip to Instagram: the container to follow, every refusal of its file in order, and whether
+ * Meta took it in the end. With nothing delivered, whoever asked decides from the last refusal what the person reads
+ * (`publishing/channels/instagram.ts`, `settleSent`).
  */
-export type InstagramStart = { readonly containerId: string; readonly refused: readonly MetaError[]; readonly delivered: boolean };
+export type InstagramStart = { readonly containerId: string; readonly refused: readonly RefusedFile[]; readonly delivered: boolean };
 
 /** A clip into an Instagram Reel container, shown in the feed as well as the Reels tab (`startInstagramContainer`). */
 export async function startInstagramReel(input: InstagramReelInput): Promise<MetaResult<InstagramStart>> {
@@ -291,37 +295,59 @@ export function containerForm(params: Record<string, string>, source: MetaSource
   return source.kind === 'address' ? { ...params, video_url: source.url } : { ...params, upload_type: 'resumable' };
 }
 
+/** Where an Instagram container goes: the account, the right to post on it, and the clip. */
+type ContainerInput = { readonly instagramId: string; readonly auth: MetaAuth; readonly source: MetaSource };
+
+/** One container made for a clip, and why Meta would not take the file sent to it; null once it has it. */
+type Filled = { readonly containerId: string; readonly refusal: MetaError | null };
+
 /**
- * A clip into a new Instagram container made with `params` (a Reel's, or a story's in `stories.ts`). Publishing it
- * follows once Meta has processed it. A clip Meta fetches itself is in the container from its making (`containerForm`).
- * When Meta refuses the file we send (a `rejected` upload, such as `ProcessingFailedError`, BUG-32), the clip is sent
- * once more to the same container: developers report Meta's ingest taking the same file on a second send. Any other
+ * Makes one Instagram container and puts the clip in it. A clip Meta fetches itself is in the container from its
+ * making (`containerForm`): nothing is uploaded, and the container's status decides.
+ */
+async function fillNewContainer({ instagramId, auth, source }: ContainerInput, params: Record<string, string>): Promise<MetaResult<Filled>> {
+  const created = await graphCall({ method: 'POST', path: `/${instagramId}/media`, params: containerForm(params, source), auth }, containerAnswer);
+  if (!created.ok) {
+    await releaseSource(source);
+    return created;
+  }
+  const containerId = created.value.id;
+  if (source.kind === 'address') return metaOk({ containerId, refusal: null });
+  const sent = await uploadClip('ig-api-upload', containerId, auth, source);
+  return metaOk({ containerId, refusal: sent.ok ? null : sent.error });
+}
+
+/**
+ * Sends a clip to Instagram as a Reel or, from `stories.ts`, a story; `params` says which. Publishing it follows once
+ * Meta has processed it. When Meta refuses the file we send (`ProcessingFailedError`, BUG-32), the clip goes once more,
+ * in a new container as Meta's error page asks, and as an address Meta fetches it from (`sourceAgain`). Any other
  * refusal (an expired token, a permission, a limit, an unreachable Meta) ends it.
  */
-export async function startInstagramContainer(
-  input: { readonly instagramId: string; readonly auth: MetaAuth; readonly source: MetaSource },
-  params: Record<string, string>,
-): Promise<MetaResult<InstagramStart>> {
+export async function startInstagramContainer(input: ContainerInput, params: Record<string, string>): Promise<MetaResult<InstagramStart>> {
   if (!GRAPH_ID.test(input.instagramId)) {
     await releaseSource(input.source);
     return metaFail({ kind: 'malformed', detail: 'An Instagram id was not one.' });
   }
-  const form = containerForm(params, input.source);
-  const created = await graphCall({ method: 'POST', path: `/${input.instagramId}/media`, params: form, auth: input.auth }, containerAnswer);
-  if (!created.ok) {
-    await releaseSource(input.source);
-    return created;
+  const first = await fillNewContainer(input, params);
+  if (!first.ok) return first;
+  const { containerId, refusal } = first.value;
+  if (!refusal) return metaOk({ containerId, refused: [], delivered: true });
+  if (refusal.kind !== 'rejected') return metaFail(refusal);
+  return sendAgain(input, params, { containerId, error: refusal });
+}
+
+/** The clip's second and last send, after `first`. When it cannot be made, the first refusal stands and says why. */
+async function sendAgain(input: ContainerInput, params: Record<string, string>, first: RefusedFile): Promise<MetaResult<InstagramStart>> {
+  const clip = await sourceAgain(input.source);
+  if (!clip) return metaOk({ containerId: first.containerId, refused: [first], delivered: false });
+  const second = await fillNewContainer({ ...input, source: clip }, params);
+  if (!second.ok) {
+    const error = { ...first.error, detail: `${first.error.detail}; no new container: ${second.error.detail}` };
+    return metaOk({ containerId: first.containerId, refused: [{ ...first, error }], delivered: false });
   }
-  const containerId = created.value.id;
-  // Meta fetches a clip from its address in the background: nothing is uploaded, and the container's status decides
-  if (input.source.kind === 'address') return metaOk({ containerId, refused: [], delivered: true });
-  const first = await uploadClip('ig-api-upload', containerId, input.auth, input.source);
-  if (first.ok) return metaOk({ containerId, refused: [], delivered: true });
-  if (first.error.kind !== 'rejected') return metaFail(first.error);
-  const again = await sourceAgain(input.source);
-  if (!again) return metaOk({ containerId, refused: [first.error], delivered: false });
-  const second = await uploadClip('ig-api-upload', containerId, input.auth, again);
-  return metaOk({ containerId, refused: second.ok ? [first.error] : [first.error, second.error], delivered: second.ok });
+  const { containerId, refusal } = second.value;
+  const refused = refusal ? [first, { containerId, error: refusal }] : [first];
+  return metaOk({ containerId, refused, delivered: !refusal });
 }
 
 const CONTAINER_CODES = ['IN_PROGRESS', 'FINISHED', 'ERROR', 'EXPIRED', 'PUBLISHED'] as const;
