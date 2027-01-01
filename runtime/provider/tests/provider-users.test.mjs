@@ -1,3 +1,4 @@
+// The program that makes the gateway's two users at the provider, run against a stand-in that keeps what it is sent.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, symlinkSync } from 'node:fs'
@@ -7,15 +8,20 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { USERS, makeUsers } from '../deploy/provider-users.mjs'
 
+/** The file itself, for the tests that start it as a person does. */
 const PROGRAM = fileURLToPath(new URL('../deploy/provider-users.mjs', import.meta.url))
+// The provider's names for the calls the two users are for.
 const INSTANCES = '/v1/compute/instances'
 const ONE = `${INSTANCES}/{instanceId}`
 const CANCEL = `${ONE}/cancel`
+/** What the owner of the account types, secrets that must be seen nowhere but in the sign-in. */
 const OWNER = { clientId: 'client', clientSecret: 's3cret-of-client', user: 'owner@company.example', password: 'p4ss-of-owner' }
+/** Where each user gets the link its password is set by. */
 const MAILBOXES = { reader: 'reader@company.example', orderer: 'orderer@company.example' }
 
 /** Every name the provider lists, each with the four actions, unless a test says otherwise. */
 const named = (...names) => names.map((apiName) => ({ apiName, actions: ['CREATE', 'READ', 'UPDATE', 'DELETE'] }))
+// Every call our users need, and two that they must not be given.
 const WHOLE_LIST = named(INSTANCES, ONE, `${INSTANCES}/audits`, '/v1/compute/images', CANCEL, '/v1/users', '/v1/roles')
 
 /**
@@ -25,23 +31,28 @@ const WHOLE_LIST = named(INSTANCES, ONE, `${INSTANCES}/audits`, '/v1/compute/ima
 function provider({ offered = WHOLE_LIST, largestPage = 100, unseen = 0, countsOn = () => true, roles = [], users = [], refuse = () => null, keeps = (one) => one } = {}) {
   const sent = []
   const there = { roles: [...roles], users: [...users] }
+  // One page of a list, as large as the provider lets it be.
   const page = (all, url) => {
     const [number, size] = [Number(url.searchParams.get('page')), Math.min(Number(url.searchParams.get('size')), largestPage)]
     return all.slice((number - 1) * size, number * size)
   }
+  // The same with the count of the whole, on the pages that carry one.
   const counted = (all, url) => {
     const data = page(all, url)
     return countsOn(Number(url.searchParams.get('page'))) ? { data, _pagination: { totalElements: all.length + unseen } } : { data }
   }
+  // A role is kept as it came and gets the next number.
   const keepRole = (role) => {
     const roleId = 101 + there.roles.length
     there.roles.push(keeps({ ...role, roleId }))
     return { data: [{ roleId }] }
   }
+  // A user is kept with the numbers of its roles, as the provider lists it.
   const keepUser = ({ roles: held, ...user }) => {
     there.users.push(keeps({ ...user, owner: false, roles: held.map((roleId) => ({ roleId })) }))
     return { data: [{ userId: 'a-user' }] }
   }
+  // What each address is answered with. One that nobody asked for before fails the test.
   const answer = (method, url, body) => {
     if (url.host === 'auth.contabo.com') return { access_token: 't0ken-of-owner', expires_in: 300 }
     if (method === 'POST' && url.pathname === '/v1/roles') return keepRole(body)
@@ -51,6 +62,7 @@ function provider({ offered = WHOLE_LIST, largestPage = 100, unseen = 0, countsO
     if (url.pathname === '/v1/users') return counted(there.users, url)
     throw new Error(`nobody answers ${method} ${url}`)
   }
+  // Stands where the program's own `fetch` does, and notes every request before it is answered or refused.
   const fetch = async (address, { method = 'GET', headers, body, redirect, signal } = {}) => {
     const url = new URL(address)
     const read = body instanceof URLSearchParams ? Object.fromEntries(body) : body && JSON.parse(body)
@@ -61,10 +73,12 @@ function provider({ offered = WHOLE_LIST, largestPage = 100, unseen = 0, countsO
   }
   const isWritten = (path) => ({ method, url }) =>
     method === 'POST' && url.host === 'api.contabo.com' && url.pathname.startsWith(path)
+  // What was sent to be made under a path, or anywhere at the provider's API.
   const written = (path = '') => sent.filter(isWritten(path)).map(({ body }) => body)
   return { fetch, sent, written, there }
 }
 
+/** The program with its questions answered: how it ended, what it said, and what had been done by the time it asked. */
 async function run(there, { owner = OWNER, mailboxes = MAILBOXES, agrees = true } = {}) {
   const said = []
   const asked = []
@@ -256,6 +270,7 @@ test('a list shorter than its own count is not taken for the whole one', async (
   assert.deepEqual(there.written(), [])
 })
 
+/** The reader's role as an earlier try left it, in the provider's own order and with a member we never sent. */
 const READER_ROLE = {
   roleId: 7,
   name: 'uwu-reader',
@@ -300,6 +315,7 @@ for (const [how, role] of Object.entries({
   })
 }
 
+/** A user that holds that role and no other. */
 const HOLDS_OURS = [{ roleId: READER_ROLE.roleId }]
 for (const [how, user] of Object.entries({
   'another role': { email: MAILBOXES.reader, roles: [{ roleId: 1 }] },

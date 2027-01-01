@@ -17,6 +17,7 @@ use uwu_provider::servers::{Named, NewServer, Ordered, Provider, Server, Trouble
 use uwu_provider::wire::Status;
 use uwu_provider::Day;
 
+// What the adapter asks for, word by word: the method, the address and its query.
 const IMAGES: &str = "GET /v1/compute/images?standardImage=true&name=ubuntu-24.04&page=1&size=100";
 const ORDER: &str = "POST /v1/compute/instances";
 const ALL: &str = "GET /v1/compute/instances?page=1&size=100";
@@ -24,8 +25,10 @@ const NAMED: &str = "GET /v1/compute/instances?displayName=uwu-prod-1&page=1&siz
 const ONE: &str = "GET /v1/compute/instances/42";
 const CANCEL: &str = "POST /v1/compute/instances/42/cancel";
 const WIPE: &str = "PUT /v1/compute/instances/42";
+// The id a wipe carries, so that it can be found again in the provider's history.
 const REQUEST: &str = "5f3b0c1e-9a57-4d0e-8c55-2f6d9d0f1a11";
 
+/// What the orders of these tests ask for.
 fn terms() -> Terms {
     Terms {
         product: "V153".to_owned(),
@@ -34,6 +37,7 @@ fn terms() -> Terms {
     }
 }
 
+/// One image as the provider lists it, its own or one that the customer uploaded.
 fn image(id: &str, name: &str, is_standard: bool) -> Value {
     json!({ "imageId": id, "name": name, "standardImage": is_standard })
 }
@@ -54,6 +58,7 @@ fn api() -> Api {
     api
 }
 
+/// One order, signed in first as the gate does it.
 fn order(api: &Api) -> Result<Ordered, Trouble> {
     let new = NewServer {
         name: "uwu-prod-1",
@@ -63,10 +68,12 @@ fn order(api: &Api) -> Result<Ordered, Trouble> {
     api.contabo.order(api.contabo.orderer().unwrap(), &new)
 }
 
+/// One end, signed in first as the gate does it.
 fn cancel(api: &Api, id: &str) -> Result<Day, Trouble> {
     api.contabo.cancel(api.contabo.ender().unwrap(), id)
 }
 
+/// One wipe of server 42, signed in first as the gate does it.
 fn wipe(api: &Api) -> Result<(), Trouble> {
     let wipe = Wipe {
         server: "42",
@@ -76,14 +83,17 @@ fn wipe(api: &Api) -> Result<(), Trouble> {
     api.contabo.wipe(api.contabo.wiper().unwrap(), &wipe)
 }
 
+/// The provider said no.
 fn is_refused<T>(answer: &Result<T, Trouble>) -> bool {
     matches!(answer, Err(Trouble::Refused(_)))
 }
 
+/// Nobody can say what the provider did.
 fn is_lost<T: std::fmt::Debug>(answer: &Result<T, Trouble>) -> bool {
     matches!(answer, Err(Trouble::Lost(_)))
 }
 
+/// The shape the provider asks of a request's id.
 fn is_uuid_4(id: &str) -> bool {
     let is_part = |part: &str, length| part.len() == length && part.bytes().all(|b| b.is_ascii_hexdigit());
     let parts: Vec<&str> = id.split('-').collect();

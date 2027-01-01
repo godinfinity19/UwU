@@ -9,16 +9,19 @@ use uwu_provider::limits::Terms;
 use uwu_provider::wire::{Answer, Kind, Order, Refusal};
 use world::{accepted, allocation, day, limits, name, order, server, taken, terms, Takes, World, DAY, HOUR, TOKEN};
 
+/// A file with room for ten servers, so that another limit is the one that answers.
 const TEN_SERVERS: fn(&mut serde_json::Value) = |file| {
     file["servers"] = 10.into();
     file["monthlyCents"] = 10_000.into();
     file["ordersADay"] = 10.into();
 };
 
+/// The gate's own refusal: nothing left.
 fn turned_down(why: Refusal) -> Answer {
     Answer::TurnedDown(why)
 }
 
+/// The command's next try.
 fn second(order: &Order) -> Order {
     Order {
         attempt: order.attempt + 1,

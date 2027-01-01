@@ -32,8 +32,10 @@ use uwu_provider::Day;
 /// One row holds the database's limits for them all, so these tests take turns.
 static LIMITS: Mutex<()> = Mutex::new(());
 
+/// The seed of the key Rust Ops signs with here, whose public half the gateway's door knows.
 const RUST_OPS: [u8; 32] = [7; 32];
 
+/// What the provider has and what it was asked.
 #[derive(Default)]
 struct Shelf {
     servers: Vec<Server>,
@@ -47,14 +49,17 @@ struct Shelf {
 struct Shop(Arc<Mutex<Shelf>>);
 
 impl Shop {
+    /// The shelf, to read or to change.
     fn shelf(&self) -> MutexGuard<'_, Shelf> {
         self.0.lock().unwrap()
     }
 
+    /// The commands that reached it, in order.
     fn sent(&self) -> Vec<String> {
         self.shelf().sent.clone()
     }
 
+    /// The answer, or none of it where the shop goes unheard.
     fn heard<T>(shelf: &Shelf, answer: T) -> Result<T, Trouble> {
         if shelf.is_unheard {
             return Err(Trouble::Lost("no answer".to_owned()));
@@ -63,6 +68,7 @@ impl Shop {
     }
 }
 
+/// Everything it is asked for it does at once, whoever asks: what may be asked is the gateway's to say.
 impl Provider for Shop {
     type Orderer = ();
     type Ender = ();
@@ -150,6 +156,7 @@ fn provider_id() -> String {
     nanos.to_string()
 }
 
+/// The controller's own clock, in milliseconds.
 fn now_ms() -> u64 {
     At::<uwu_ops::OnController>::now().ms()
 }
@@ -197,6 +204,7 @@ fn gateway(limits: Limits, shop: &Shop) -> Endpoint {
     Endpoint::parse(&format!("http://127.0.0.1:{port}")).unwrap()
 }
 
+/// Rust Ops, the gateway and the real database in one place, with a provider that is only ours.
 struct Stage {
     admin: Admin,
     shop: Shop,
@@ -236,6 +244,7 @@ impl Stage {
         );
     }
 
+    /// How many orders left in the last day, a refused one left out.
     fn orders_of_today(&self) -> i64 {
         let rows = self.admin.run(
             "select count(*) from public.ops_dispatches
@@ -245,12 +254,14 @@ impl Stage {
         rows[0].get(0)
     }
 
+    /// A server of ours that nobody has asked for yet.
     fn adopted(&self) -> AllocationId {
         let server = self.admin.server();
         self.admin.run("select public.ops_adopt($1::text::uuid)", &[&server.0]);
         server
     }
 
+    /// A server of ours that is wanted running.
     fn wanted(&self) -> AllocationId {
         let server = self.adopted();
         assert_eq!(self.admin.wants(&server, 1, "running"), "written");
@@ -296,10 +307,12 @@ impl Stage {
     }
 }
 
+/// The gateway's own refusal, in its word.
 fn turned_down(why: &str) -> Answer {
     Answer::TurnedDown(why.to_owned())
 }
 
+/// What was sent in a step, and the answer to it.
 fn said(step: &Step) -> (CommandKind, &Answer) {
     match step {
         Step::Sent { intent, answer, .. } => (intent.kind, answer),
@@ -307,10 +320,12 @@ fn said(step: &Step) -> (CommandKind, &Answer) {
     }
 }
 
+/// The name a server of ours carries at the provider.
 fn name(server: &AllocationId) -> String {
     format!("uwu-prod-{}", server.0)
 }
 
+/// One line of `Stage::written`.
 fn row(kind: &str, outcome: &str, answer: Option<&str>) -> (String, String, Option<String>) {
     (kind.to_owned(), outcome.to_owned(), answer.map(str::to_owned))
 }

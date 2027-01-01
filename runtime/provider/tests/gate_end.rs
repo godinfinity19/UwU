@@ -11,12 +11,15 @@ use uwu_provider::wire::{Answer, Kind, Order, Refusal, Seen, Status};
 use uwu_provider::Day;
 use world::{accepted, allocation, day, limits, name, order, server, taken, Takes, World, DAY, HOUR, NOON};
 
+/// The day the provider of these tests ends a server on.
 const END: &str = "2027-01-30";
 
+/// The gate's own refusal: nothing left.
 fn turned_down(why: Refusal) -> Answer {
     Answer::TurnedDown(why)
 }
 
+/// How the database closes an end that was accepted.
 fn ends(server: &str, on: &str) -> Option<Settled> {
     Some(Settled::Accepted {
         server: server.to_owned(),
@@ -36,6 +39,7 @@ fn with_a_server(world: World) -> World {
     world
 }
 
+/// Changes the one server at the provider, as a person could in its panel.
 fn change(world: &World, change: impl Fn(&mut Server)) {
     change(&mut world.account().servers[0]);
 }

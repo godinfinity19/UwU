@@ -15,23 +15,28 @@ use uwu_provider::standing::{compare, opening, Difference, Unfinished, Unpriced}
 use uwu_provider::wire::{Allocation, Kind, Order, Status};
 use uwu_provider::Day;
 
+/// Two allocations, by their last figure.
 const FIRST: &str = "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13";
 const SECOND: &str = "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f14";
 /// 2026-12-21, in milliseconds since 1970.
 const NOW: u64 = 1_766_300_000_000 + 365 * 86_400_000;
 
+/// The limits of a trial, as the gate's tests have them.
 fn limits() -> Limits {
     Limits::parse(world::limits(|_| {}).as_bytes()).unwrap()
 }
 
+/// An allocation from its words.
 fn allocation(text: &str) -> Allocation {
     Allocation::parse(text).unwrap()
 }
 
+/// A day from its words.
 fn day(text: &str) -> Day {
     Day::parse(text).unwrap()
 }
 
+/// What the servers of these tests were asked for.
 fn terms() -> Terms {
     Terms {
         product: "V153".to_owned(),
@@ -40,6 +45,7 @@ fn terms() -> Terms {
     }
 }
 
+/// A server of any name, on the terms above and with no end date.
 fn server(id: &str, name: &str) -> Server {
     Server {
         id: id.to_owned(),
@@ -53,10 +59,12 @@ fn server(id: &str, name: &str) -> Server {
     }
 }
 
+/// A server named as the gateway names one it ordered.
 fn ours(id: &str, of: &str) -> Server {
     server(id, &format!("uwu-prod-{of}"))
 }
 
+/// The record's line for a server it holds.
 fn found(id: &str, of: &str) -> Entry {
     Entry::Found {
         allocation: allocation(of),
@@ -66,6 +74,7 @@ fn found(id: &str, of: &str) -> Entry {
     }
 }
 
+/// The record's line for a server that will end.
 fn ends(id: &str, on: &str) -> Entry {
     Entry::Ends {
         server: id.to_owned(),
@@ -85,6 +94,7 @@ struct List {
     is_wide: bool,
 }
 
+/// It panics on anything but reading, which is all a comparison may do.
 impl Provider for List {
     type Orderer = Infallible;
     type Ender = Infallible;
@@ -140,15 +150,18 @@ impl Provider for List {
     }
 }
 
+/// A record on the disk, gone when its test ends.
 struct Record(PathBuf);
 
 impl Record {
+    /// Opened with the servers in `stands`.
     fn of(name: &str, stands: Vec<Entry>) -> Self {
         let path = std::env::temp_dir().join(format!("uwu-standing-{}-{name}", std::process::id()));
         drop(Ledger::create(&path, NOW, stands).unwrap());
         Record(path)
     }
 
+    /// The record beside a provider that lists these servers.
     fn holds(&self, servers: Vec<Server>) -> Vec<Difference> {
         let list = List {
             servers,
@@ -157,21 +170,25 @@ impl Record {
         self.against(&list)
     }
 
+    /// The record beside `list`.
     fn against(&self, list: &List) -> Vec<Difference> {
         compare(&limits(), list, &self.0, at(NOW)).unwrap()
     }
 }
 
+/// Takes the file away, a failed test's too.
 impl Drop for Record {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
     }
 }
 
+/// The clock's time, from milliseconds since 1970.
 fn at(ms: u64) -> SystemTime {
     UNIX_EPOCH + Duration::from_millis(ms)
 }
 
+/// What a new record begins with when the provider shows `servers`.
 fn opens_with(servers: &[Server]) -> Result<Vec<Entry>, Unpriced> {
     opening(&limits(), servers, &day("2026-12-21"))
 }

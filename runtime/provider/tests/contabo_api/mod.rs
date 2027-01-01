@@ -10,8 +10,10 @@ use serde_json::{json, Value};
 use uwu_listener::{serve, Manners, Request, Response};
 use uwu_provider::contabo::{Account, Accounts, Contabo, Places};
 
+/// Where it signs its users in: one path of its own among the others.
 const SIGN_IN: &str = "/sign-in";
 
+/// One request as it arrived.
 #[derive(Clone, Debug)]
 pub struct Heard {
     /// The method and the address with its query.
@@ -22,18 +24,21 @@ pub struct Heard {
     pub body: String,
 }
 
+/// What it will answer and what it has heard.
 #[derive(Default)]
 struct Kept {
     answers: HashMap<String, (u16, String)>,
     heard: Vec<Heard>,
 }
 
+/// The stand-in, and the adapter that speaks to it.
 pub struct Api {
     pub contabo: Contabo,
     kept: Arc<Mutex<Kept>>,
 }
 
 impl Api {
+    /// With all three users.
     pub fn new() -> Api {
         Api::of(Accounts {
             reader: account("reader"),
@@ -42,6 +47,7 @@ impl Api {
         })
     }
 
+    /// With these users alone.
     pub fn of(accounts: Accounts) -> Api {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
@@ -73,6 +79,7 @@ impl Api {
         self
     }
 
+    /// The same with a body that need not be JSON.
     pub fn says_text(&self, what: &str, status: u16, body: &str) -> &Self {
         self.lock().answers.insert(what.to_owned(), (status, body.to_owned()));
         self
@@ -88,18 +95,21 @@ impl Api {
             .collect()
     }
 
+    /// The forms it was signed in with, in order.
     pub fn sign_ins(&self) -> Vec<String> {
         let kept = self.lock();
         let sign_ins = kept.heard.iter().filter(|heard| heard.what.contains(SIGN_IN));
         sign_ins.map(|heard| heard.body.clone()).collect()
     }
 
+    /// What it holds, for the test or for a request.
     fn lock(&self) -> MutexGuard<'_, Kept> {
         self.kept.lock().unwrap()
     }
 }
 
 impl Kept {
+    /// The answer a test wrote, or a sign-in for whoever asks for one, or that nothing is there.
     fn answer(&mut self, request: &Request) -> Response {
         let what = format!("{} {}", request.method, request.path);
         let header = |name| request.header(name).unwrap_or_default().to_owned();
@@ -121,10 +131,12 @@ impl Kept {
     }
 }
 
+/// A whole answer from its two halves.
 fn answer(status: u16, body: String) -> Response {
     Response { status, body }
 }
 
+/// A user's sign-in, with letters in it that a form has to write another way.
 pub fn account(user: &str) -> Account {
     let file = json!({ "clientId": "INT-1", "clientSecret": "a+b&c", "user": user, "password": "p ä%s" });
     Account::parse(file.to_string().as_bytes()).unwrap()

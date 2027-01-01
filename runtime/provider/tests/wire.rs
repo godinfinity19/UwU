@@ -7,15 +7,18 @@ use uwu_protocol::{NotSigned, PublicKey, HOSTING};
 use uwu_provider::wire::{parse, Answer, Command, Kind, Order, Refusal, Seen, Status};
 use uwu_provider::Day;
 
+/// What Rust Ops sends and what it reads back, from its own tests.
 const REQUESTS: &str = include_str!("../../ops/tests/contract/hosting/requests.json");
 const ANSWERS: &str = include_str!("../../ops/tests/contract/hosting/answers.json");
 /// RFC 8032's first test key, which signed the fixtures.
 const SIGNER: &str = "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo";
 
+/// The requests among them.
 fn requests() -> Value {
     serde_json::from_str(REQUESTS).unwrap()
 }
 
+/// One word of a case.
 fn text<'a>(case: &'a Value, field: &str) -> &'a str {
     case[field].as_str().unwrap()
 }

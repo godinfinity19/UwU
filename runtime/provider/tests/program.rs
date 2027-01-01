@@ -12,27 +12,33 @@ use uwu_provider::ledger::{look, Entry, Ledger};
 use uwu_provider::told::untold;
 use uwu_provider::wire::Allocation;
 
+/// The two programs, as cargo built them for this run.
 const GATEWAY: &str = env!("CARGO_BIN_EXE_uwu-provider");
 const EXIT: &str = env!("CARGO_BIN_EXE_uwu-provider-exit");
+/// The allocation the record of these tests speaks of.
 const OF: &str = "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13";
 /// 2025-12-21 06:53:20 UTC.
 const NOW: u64 = 1_766_300_000_000;
 
+/// A program about to start with these words and these settings, and nothing of this machine's own.
 fn started(program: &str, words: &[&str], settings: &[(&str, &str)]) -> Command {
     let mut command = Command::new(program);
     command.args(words).env_clear().envs(settings.iter().copied());
     command
 }
 
+/// How a program ended, what it said and what it complained of.
 fn ended(program: &str, words: &[&str], settings: &[(&str, &str)]) -> (Option<i32>, String, String) {
     let Output { status, stdout, stderr } = started(program, words, settings).output().unwrap();
     let text = |bytes| String::from_utf8(bytes).unwrap();
     (status.code(), text(stdout), text(stderr))
 }
 
+/// A record with one line after its opening, gone when its test ends.
 struct Record(PathBuf);
 
 impl Record {
+    /// Its line lets go of a lost order.
     fn new(name: &str) -> Self {
         let path = std::env::temp_dir().join(format!("uwu-program-{}-{name}", std::process::id()));
         let lost = Entry::Lost {
@@ -42,6 +48,7 @@ impl Record {
         Record(path)
     }
 
+    /// Its path, as a command line takes it.
     fn at(&self) -> &str {
         self.0.to_str().unwrap()
     }
@@ -52,6 +59,7 @@ impl Record {
     }
 }
 
+/// Takes the file away, a failed test's too.
 impl Drop for Record {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);

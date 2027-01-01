@@ -9,14 +9,17 @@ use uwu_provider::journal::HostToken;
 use uwu_provider::limits::Agent;
 use uwu_provider::wire::Allocation;
 
+/// The first boot both sides are held to: what it is made from, and the words that come of it.
 const PREPARED: &str = include_str!("../../agent/tests/contract/first-boot/prepared.json");
 /// The system the provider's image is asked for, which the agent is built for (`app/scripts/agent-programs.mjs`).
 const PROGRAMS: &str = include_str!("../../../app/scripts/agent-programs.mjs");
 
+/// Those fixtures, read.
 fn prepared() -> Value {
     serde_json::from_str(PREPARED).unwrap()
 }
 
+/// What the gateway knows when it writes a first boot.
 fn given(prepared: &Value) -> (Allocation, HostToken, Agent) {
     let text = |at: &str| prepared.pointer(at).and_then(Value::as_str).unwrap().to_owned();
     let agent = Agent {

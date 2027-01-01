@@ -8,14 +8,17 @@ use uwu_provider::told::untold;
 use uwu_provider::wire::{Allocation, Kind, Order};
 use uwu_provider::Day;
 
+/// The one allocation these records speak of.
 const OF: &str = "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13";
 /// 2025-12-21 06:53:20 UTC.
 const NOW: u64 = 1_766_300_000_000;
 
+/// It, as the record holds it.
 fn allocation() -> Allocation {
     Allocation::parse(OF).unwrap()
 }
 
+/// Six euro and five cents a month, so that the cents show in the sentence.
 fn terms() -> Terms {
     Terms {
         product: "V153".to_owned(),
@@ -24,6 +27,7 @@ fn terms() -> Terms {
     }
 }
 
+/// A second try, which is the one the sentences speak of.
 fn order(kind: Kind) -> Order {
     Order {
         kind,
@@ -115,12 +119,14 @@ fn says_every_line_in_a_sentence() {
     assert_eq!(told[1..], rest);
 }
 
+/// A line that says a lost order came to nothing.
 fn lost() -> Entry {
     Entry::Lost {
         allocation: allocation(),
     }
 }
 
+/// That line as a person reads it.
 const NOTHING_CAME: &str = "2025-12-21 06:54 UTC  Nothing came of the order for 6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13.";
 
 #[test]

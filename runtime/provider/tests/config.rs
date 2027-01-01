@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 use uwu_provider::config::{load_reader, Common, Config};
 
+/// A public key as the settings and the limits write one.
 const OPS_KEY: &str = "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo";
 /// Never to be read in a refusal.
 const SECRET: &str = "a-secret-nobody-may-read";
@@ -23,6 +24,7 @@ struct Handed {
 }
 
 impl Handed {
+    /// All of it in order, in a folder named after the test.
     fn new(name: &str) -> Self {
         let folder = std::env::temp_dir().join(format!("uwu-provider-config-{}-{name}", std::process::id()));
         fs::create_dir_all(folder.join("secrets")).unwrap();
@@ -41,6 +43,7 @@ impl Handed {
         handed.account("contabo-reader").account("contabo-orderer")
     }
 
+    /// Writes the limits file, with what `change` does to it.
     fn limits(&self, change: impl Fn(&mut Value)) {
         let mut file = json!({
             "v": 1, "provider": "contabo", "environment": "prod",
@@ -52,41 +55,49 @@ impl Handed {
         self.write("limits.json", &file.to_string(), 0o644);
     }
 
+    /// A file in the folder, under the rights `mode` gives it.
     fn write(&self, name: &str, text: &str, mode: u32) {
         let path = self.folder.join(name);
         fs::write(&path, text).unwrap();
         fs::set_permissions(&path, Permissions::from_mode(mode)).unwrap();
     }
 
+    /// A secret as systemd hands it over, for its owner's eyes alone.
     fn secret(self, name: &str, text: &str) -> Self {
         self.write(&format!("secrets/{name}"), text, 0o400);
         self
     }
 
+    /// A user's sign-in at the provider, as `seal-users.py` seals it.
     fn account(self, name: &str) -> Self {
         let account = json!({ "clientId": "INT-1", "clientSecret": SECRET, "user": name, "password": SECRET });
         self.secret(name, &account.to_string())
     }
 
+    /// The same without one of its secrets.
     fn without(self, name: &str) -> Self {
         fs::remove_file(self.folder.join("secrets").join(name)).unwrap();
         self
     }
 
+    /// The same with one setting changed.
     fn set(mut self, name: &'static str, value: &str) -> Self {
         self.settings.insert(name, value.into());
         self
     }
 
+    /// The same with one setting missing.
     fn unset(mut self, name: &str) -> Self {
         self.settings.remove(name);
         self
     }
 
+    /// Who owns the files here, where Root owns them on the server.
     fn owner(&self) -> u32 {
         fs::metadata(&self.folder).unwrap().uid()
     }
 
+    /// Starts from what was handed over. A refusal is told by what it is about, and never holds the secret.
     fn load(&self) -> Result<Config, String> {
         Config::load(&|name| self.settings.get(name).cloned(), self.owner()).map_err(|refused| {
             assert!(!refused.why.contains(SECRET));
@@ -94,11 +105,13 @@ impl Handed {
         })
     }
 
+    /// It does not start, and says that `what` is the reason.
     fn refuses(&self, what: &str) {
         assert_eq!(self.load().err().as_deref(), Some(what));
     }
 }
 
+/// Takes the folder away, a failed test's too.
 impl Drop for Handed {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.folder);

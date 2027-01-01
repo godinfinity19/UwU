@@ -14,13 +14,17 @@ use uwu_provider::door::Door;
 use uwu_provider::log::Log;
 use world::{Database, Paper, Provided, World};
 
+/// The public half of the key that signed the shared requests.
 const SIGNER: &str = "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo";
+/// The door's one address.
 const PATH: &str = "/api/ops/hosting";
 
+/// The requests Rust Ops' own tests are held to as well.
 fn requests() -> Value {
     serde_json::from_str(include_str!("../../ops/tests/contract/hosting/requests.json")).unwrap()
 }
 
+/// One of them as it reaches the listener.
 fn request(case: &Value) -> Request {
     let headers = [
         ("x-uwu-ops-timestamp", "timestamp"),
@@ -37,6 +41,7 @@ fn request(case: &Value) -> Request {
     }
 }
 
+/// A door with its clock and its log in the test's hand.
 struct Opened {
     door: Door<Database, Provided>,
     now: Arc<AtomicU64>,
@@ -44,6 +49,7 @@ struct Opened {
 }
 
 impl Opened {
+    /// The door of `world` at the moment `now`.
     fn at(now: u64, world: World) -> Self {
         let clock = Arc::new(AtomicU64::new(now));
         let reads = Arc::clone(&clock);
@@ -58,10 +64,12 @@ impl Opened {
     }
 }
 
+/// A door at the moment the shared requests were signed.
 fn opened(requests: &Value) -> Opened {
     Opened::at(requests["now"].as_u64().unwrap(), World::new())
 }
 
+/// The one request a test may repeat without ordering anything.
 fn signed_lookup(requests: &Value) -> &Value {
     let valid = requests["valid"].as_array().unwrap();
     valid.iter().find(|case| case["name"] == "lookup").unwrap()

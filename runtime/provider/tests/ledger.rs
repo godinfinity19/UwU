@@ -16,11 +16,14 @@ use uwu_provider::Day;
 
 /// 2026-12-30 at noon, UTC.
 const NOON: u64 = 1_798_632_000_000;
+/// In milliseconds.
 const HOUR: u64 = 3_600_000;
 
+/// A folder for one test's record, gone when the test ends.
 struct Folder(PathBuf);
 
 impl Folder {
+    /// Under the build's own folder, and another for every call.
     fn new() -> Self {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let name = format!("ledger-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
@@ -29,21 +32,25 @@ impl Folder {
         Folder(folder)
     }
 
+    /// Where the record lies in it.
     fn file(&self) -> PathBuf {
         self.0.join("ledger.jsonl")
     }
 }
 
+/// Takes the folder away, a failed test's too.
 impl Drop for Folder {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
 
+/// An allocation that differs from the others in its last two figures.
 fn allocation(last: u8) -> Allocation {
     Allocation::parse(&format!("3f0c1f0e-9b7a-4c55-8a53-0e4f0f6f2b{last:02x}")).unwrap()
 }
 
+/// The first try of a command.
 fn order(kind: Kind, last: u8) -> Order {
     Order {
         kind,
@@ -53,6 +60,7 @@ fn order(kind: Kind, last: u8) -> Order {
     }
 }
 
+/// One product in one region, at the price a test names.
 fn terms(monthly_cents: u32) -> Terms {
     Terms {
         product: "V153".to_owned(),
@@ -61,6 +69,7 @@ fn terms(monthly_cents: u32) -> Terms {
     }
 }
 
+/// The line kept before an order leaves.
 fn created(last: u8, monthly_cents: u32) -> Entry {
     Entry::Sent {
         order: order(Kind::Create, last),
@@ -69,6 +78,7 @@ fn created(last: u8, monthly_cents: u32) -> Entry {
     }
 }
 
+/// The line kept once the provider named the server.
 fn accepted(last: u8, server: &str) -> Entry {
     Entry::Accepted {
         order: order(Kind::Create, last),
@@ -77,12 +87,14 @@ fn accepted(last: u8, server: &str) -> Entry {
     }
 }
 
+/// The line that lets go of the second allocation's order.
 fn lost() -> Entry {
     Entry::Lost {
         allocation: allocation(2),
     }
 }
 
+/// A day from its words.
 fn day(text: &str) -> Day {
     Day::parse(text).unwrap()
 }
@@ -463,12 +475,14 @@ fn opens_no_record_that_lost_a_line_a_person_was_told_of() {
 
 #[test]
 fn stops_for_good_once_a_line_could_not_be_written() {
+    /// A disk with no room from the start.
     struct Full;
     impl Page for Full {
         fn keep(&mut self, _line: &[u8]) -> io::Result<()> {
             Err(io::Error::from(io::ErrorKind::StorageFull))
         }
     }
+    /// A disk that fails one line and takes the next.
     struct Once(bool);
     impl Page for Once {
         fn keep(&mut self, _line: &[u8]) -> io::Result<()> {
