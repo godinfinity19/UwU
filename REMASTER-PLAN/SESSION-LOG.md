@@ -26838,3 +26838,31 @@ entries:
       runtime/provider/src/standing.rs, and two tests in tests/standing.rs that were seen to fail first, one for each of the four
       readings and one for the words.
 ```
+
+## 2027-01-01 · claude/records-1-january · the release of 42f984ba, and the merge of the batch before the first server
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      A clip Instagram refuses says so at once, live on both hosts, 42f984ba.
+    why: >-
+      The release is judged by what stands afterwards, and by what nobody has looked at yet, so both are written down.
+    evidence: >-
+      Deploy run 53155378740, twelve jobs green. The swap on our server took 13 seconds with 78 requests and no wrong answer.
+      48 looks at 12 pages, both languages, two widths, no finding. Not looked at, a signed-in page.
+  - kind: measurement
+    what: >-
+      The publishing token works from its new place, the environment that only the publishing job is handed.
+    why: >-
+      It was moved by hand the same morning and nothing but a real release could show that Cloudflare takes it.
+    evidence: >-
+      The deploy job of run 53155378740 signed in and published the Worker at 15:12 UTC.
+  - kind: decision
+    what: >-
+      The clip that showed the fault is not sent again with the release. It waits for a question of its own.
+    why: >-
+      It is a public post on a real account, and two other platforms already have it, so the yes to a release is not a yes to it.
+    evidence: >-
+      BUG-32 stays open in ISSUES.md until a clip longer than two minutes has landed on Instagram.
+```
