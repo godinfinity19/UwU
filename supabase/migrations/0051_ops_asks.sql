@@ -3,7 +3,7 @@
 --
 -- Of a server's authority, four moves are its owner's alone: a handover asked, a handover or a return called off, a
 -- return approved, and management resumed. One more is an operator's: a step of Rust Ops' that failed is looked at, and
--- goes on. Until now `ops_move`, which Rust Ops holds, would have made any of them, and nobody else had a way to. Here:
+-- goes on. Here each has its door:
 --   · `ops_ask` is the owner's door. It is called with the owner's own session, so the database itself reads who asks:
 --     an owner of the server's organization, signed in within ten minutes for whatever begins something. The move is
 --     made in that one call, under the same lock, diagram and guards as every other, and who asked is kept with it;

@@ -9,6 +9,9 @@ use crate::wire::{Answer, Kind, Order, Refusal};
 /// How much later than the record's first line a receipt has to be for the record to have known its command.
 const CLOCKS_APART_MS: u64 = 60_000;
 
+/// How long an end the provider took may go without its last day on the server. Past it the end never arrived.
+const SHOWS_ITS_END_WITHIN_MS: u64 = 3_600_000;
+
 impl<J: Journal, P: Provider> Gate<J, P> {
     /// Asks and never sends. Waits for the command itself if that is still being taken.
     pub(super) fn outcome(&self, order: &Order) -> Answer {
@@ -51,6 +54,8 @@ impl<J: Journal, P: Provider> Gate<J, P> {
 }
 
 impl<J: Journal, P: Provider> Turn<'_, J, P> {
+    /// Finds out what became of a command nobody heard the end of, first from our own record and then from the
+    /// provider.
     fn found_out(&mut self, sent: Option<&Sent>, receipt: &Receipt, sendings: &[Sending]) -> Answer {
         let Some(sent) = sent else {
             let opened_at = self.ledger.book().opened_at();
@@ -71,6 +76,7 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         }
     }
 
+    /// Was the server bought? If one stands under the name it was ordered by, it was, and its id is kept now.
     fn ordered(&mut self, sent: &Sent) -> Answer {
         if let Fate::Accepted(server) = &sent.fate {
             return self.accepted(server, None);
@@ -86,20 +92,29 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         }
     }
 
+    /// An end is read off the server itself. One that stands on past its time with no last day was not ended, so this
+    /// try is closed as refused and Rust Ops sends the next; `cancel` looks for a last day before it sends, so an end
+    /// that only came late is not sent twice. A server that is not shown says nothing of its end: a person looks.
     fn ended(&mut self, sent: &Sent) -> Answer {
         let Some(server) = sent.server.clone() else {
             return Answer::Unknown;
         };
-        match self.gate.provider.server(&server) {
-            // a server that is not shown says nothing of its end: a person looks
-            Ok(seen) => match seen.and_then(|seen| seen.ends_on) {
-                Some(on) => self.done(server, true, Some(on)),
-                None => Answer::Unknown,
-            },
-            Err(trouble) => self.still_unknown(&trouble),
+        let seen = match self.gate.provider.server(&server) {
+            Ok(Some(seen)) => seen,
+            Ok(None) => return Answer::Unknown,
+            Err(trouble) => return self.still_unknown(&trouble),
+        };
+        match seen.ends_on {
+            Some(on) => self.done(server, true, Some(on)),
+            None if (self.gate.clock)().saturating_sub(sent.at) > SHOWS_ITS_END_WITHIN_MS => {
+                self.failed(&Trouble::Refused("the provider shows no end of it".to_owned()))
+            }
+            None => Answer::Unknown,
         }
     }
 
+    /// Was the server wiped? Either the system that the wipe installed has called in, or the provider's history holds
+    /// the wipe.
     fn wiped(&mut self, sent: &Sent, sendings: &[Sending]) -> Answer {
         let Some(server) = sent.server.clone() else {
             return Answer::Unknown;
@@ -126,8 +141,9 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         }
     }
 
+    /// The provider could not be asked just now. That says nothing about the command, so the question stays open.
     fn still_unknown(&self, trouble: &Trouble) -> Answer {
-        self.gate.trouble("provider", &self.order.allocation, trouble.words());
+        self.gate.trouble("provider", &self.order.allocation, &trouble.words());
         Answer::Unknown
     }
 }

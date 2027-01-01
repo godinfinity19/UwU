@@ -1,5 +1,5 @@
 //! What stands at the provider, held against the gateway's own record: what a new record begins with, and what a daily
-//! look finds there that the record does not explain (ADR-249).
+//! look finds there that the record does not explain, or that the next order would stop at (ADR-249).
 
 use std::fmt;
 use std::path::Path;
@@ -7,11 +7,13 @@ use std::time::{Duration, SystemTime};
 
 use crate::ledger::{look, Book, Entry, Standing, Unreadable};
 use crate::limits::{Limits, Terms};
-use crate::servers::{Provider, Server, Trouble};
+use crate::servers::{Named, Provider, Server, Trouble};
 use crate::Day;
 
 /// How long after its last day a server may still be shown before a person is told.
 const LEAVES_WITHIN: Duration = Duration::from_secs(3 * 86_400);
+/// A name no server has: ours begin with the environment's own words and end with an allocation.
+const NOBODYS_NAME: &str = "uwu-nobody";
 
 /// A server of ours whose product and region the limits name no price for, so no ceiling can count it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,7 +55,8 @@ fn priced(limits: &Limits, server: &Server) -> Option<Terms> {
     (limits.sells(&limits.provider, &terms) && server.is_on(&terms)).then_some(terms)
 }
 
-/// One thing at the provider that the record does not explain.
+/// One thing at the provider that a person has to look at: the record does not explain it, or the next order would stop
+/// at it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Difference {
     /// Neither ordered here nor named as one to leave alone.
@@ -70,8 +73,13 @@ pub enum Difference {
     Overdue { server: String, on: Day },
     /// The provider shows it no more, and it was not to end by today.
     Missing { server: String },
+    /// The system a new server is installed with is not there to be had, or is there more than once.
+    NoSystem,
+    /// A name no server has is found all the same, so it cannot be told whether an allocation has a server already.
+    WideSearch,
 }
 
+/// Each of them as the sentence that is mailed.
 impl fmt::Display for Difference {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -105,6 +113,13 @@ impl fmt::Display for Difference {
                     "server {server} is not at the provider, and the record has no end of it by today"
                 )
             }
+            Difference::NoSystem => {
+                write!(
+                    f,
+                    "the system our servers are installed with is not listed there exactly once"
+                )
+            }
+            Difference::WideSearch => write!(f, "a search for a name no server has does not come back empty"),
         }
     }
 }
@@ -118,33 +133,84 @@ pub enum Unfinished {
     Clock,
 }
 
-/// Holds everything the provider has against the record at `record`, which the gateway may be writing in meanwhile.
-pub fn compare(
+/// The provider did not answer, or said no to a reading.
+impl From<Trouble> for Unfinished {
+    fn from(trouble: Trouble) -> Self {
+        Unfinished::Provider(trouble)
+    }
+}
+
+/// The gateway's record is not there, or is not as it was written.
+impl From<Unreadable> for Unfinished {
+    fn from(unreadable: Unreadable) -> Self {
+        Unfinished::Record(unreadable)
+    }
+}
+
+/// What one look found, and what stopped it when it did not get to its end.
+#[derive(Debug)]
+pub struct Look {
+    pub found: Vec<Difference>,
+    pub stopped: Option<Unfinished>,
+}
+
+/// The look as it is mailed, a line for each thing. Only one that got to its end may say that all is well.
+impl fmt::Display for Look {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for difference in &self.found {
+            writeln!(f, "{difference}")?;
+        }
+        match self.stopped {
+            Some(_) => writeln!(f, "The look was not finished: there may be more than is said here."),
+            None if self.found.is_empty() => writeln!(f, "Everything at the provider is as the record holds it."),
+            None => Ok(()),
+        }
+    }
+}
+
+/// Holds everything the provider has against the record at `record`, which the gateway may be writing in meanwhile. What
+/// was found before a reading failed is kept: a person who is told of the failure is told of that too.
+pub fn compare(limits: &Limits, provider: &impl Provider, record: &Path, now: SystemTime) -> Look {
+    let mut found = Vec::new();
+    let stopped = look_through(limits, provider, record, now, &mut found).err();
+    Look { found, stopped }
+}
+
+/// The look itself: each difference goes into `found` as it is seen, and the first thing that cannot be read ends it.
+fn look_through(
     limits: &Limits,
     provider: &impl Provider,
     record: &Path,
     now: SystemTime,
-) -> Result<Vec<Difference>, Unfinished> {
+    found: &mut Vec<Difference>,
+) -> Result<(), Unfinished> {
     let day = |at: Option<SystemTime>| at.and_then(Day::at).ok_or(Unfinished::Clock);
     let (today, overdue) = (day(Some(now))?, day(now.checked_sub(LEAVES_WITHIN))?);
     // the list first: a server ordered in between is then in the record, and is asked for by its id
-    let servers = provider.servers().map_err(Unfinished::Provider)?;
-    let (book, _) = look(record).map_err(Unfinished::Record)?;
-    let mut found: Vec<Difference> = servers
-        .iter()
-        .filter(|server| !limits.protects(&server.id))
-        .flat_map(|server| differences(limits, &book, server, &today, &overdue))
-        .collect();
+    let servers = provider.servers()?;
+    let (book, _) = look(record)?;
+    for server in servers.iter().filter(|server| !limits.protects(&server.id)) {
+        found.extend(differences(limits, &book, server, &today, &overdue));
+    }
     for stood in book.standing(&today) {
         let Some(id) = &stood.server else { continue };
         let is_expected = servers.iter().any(|server| server.id == *id) || stood.ends_on.as_ref() == Some(&today);
-        if !is_expected && provider.server(id).map_err(Unfinished::Provider)?.is_none() {
+        if !is_expected && provider.server(id)?.is_none() {
             found.push(Difference::Missing { server: id.clone() });
         }
     }
-    Ok(found)
+    // what would stop the next order, looked for while there is none: the two readings every order begins with
+    if !provider.has_system()? {
+        found.push(Difference::NoSystem);
+    }
+    if provider.named(NOBODYS_NAME)? != Named::Nothing {
+        found.push(Difference::WideSearch);
+    }
+    Ok(())
 }
 
+/// Compares one server at the provider with what the record counts for it. One that was ordered a moment ago, and
+/// whose answer is not written down yet, is left for the next look.
 fn differences(limits: &Limits, book: &Book, server: &Server, today: &Day, overdue: &Day) -> Vec<Difference> {
     let id = || server.id.clone();
     let Some(stood) = book.server(&server.id) else {

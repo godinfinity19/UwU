@@ -10,8 +10,10 @@ use serde_json::{json, Value};
 use uwu_provider::limits::{Limits, Terms};
 use uwu_provider::wire::Allocation;
 
+/// The SHA-256 a limits file names the agent's program by.
 const DIGEST: &str = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
 
+/// A whole limits file, for a test to spoil one thing of.
 fn file() -> Value {
     json!({
         "v": 1,
@@ -33,10 +35,12 @@ fn file() -> Value {
     })
 }
 
+/// The file read as the gateway reads it, or none.
 fn parse(file: &Value) -> Option<Limits> {
     Limits::parse(file.to_string().as_bytes()).ok()
 }
 
+/// What an order asks for.
 fn terms(product: &str, region: &str, monthly_cents: u32) -> Terms {
     Terms {
         product: product.to_owned(),

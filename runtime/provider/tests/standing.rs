@@ -4,33 +4,39 @@
 
 mod world;
 
+use std::convert::Infallible;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use uwu_provider::ledger::{Entry, Ledger};
 use uwu_provider::limits::{Limits, Terms};
 use uwu_provider::servers::{Named, NewServer, Ordered, Provider, Server, Trouble, Wipe};
-use uwu_provider::standing::{compare, opening, Difference, Unfinished, Unpriced};
+use uwu_provider::standing::{compare, opening, Difference, Look, Unfinished, Unpriced};
 use uwu_provider::wire::{Allocation, Kind, Order, Status};
 use uwu_provider::Day;
 
+/// Two allocations, by their last figure.
 const FIRST: &str = "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f13";
 const SECOND: &str = "6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f14";
 /// 2026-12-21, in milliseconds since 1970.
 const NOW: u64 = 1_766_300_000_000 + 365 * 86_400_000;
 
+/// The limits of a trial, as the gate's tests have them.
 fn limits() -> Limits {
     Limits::parse(world::limits(|_| {}).as_bytes()).unwrap()
 }
 
+/// An allocation from its words.
 fn allocation(text: &str) -> Allocation {
     Allocation::parse(text).unwrap()
 }
 
+/// A day from its words.
 fn day(text: &str) -> Day {
     Day::parse(text).unwrap()
 }
 
+/// What the servers of these tests were asked for.
 fn terms() -> Terms {
     Terms {
         product: "V153".to_owned(),
@@ -39,6 +45,7 @@ fn terms() -> Terms {
     }
 }
 
+/// A server of any name, on the terms above and with no end date.
 fn server(id: &str, name: &str) -> Server {
     Server {
         id: id.to_owned(),
@@ -52,10 +59,12 @@ fn server(id: &str, name: &str) -> Server {
     }
 }
 
+/// A server named as the gateway names one it ordered.
 fn ours(id: &str, of: &str) -> Server {
     server(id, &format!("uwu-prod-{of}"))
 }
 
+/// The record's line for a server it holds.
 fn found(id: &str, of: &str) -> Entry {
     Entry::Found {
         allocation: allocation(of),
@@ -65,11 +74,21 @@ fn found(id: &str, of: &str) -> Entry {
     }
 }
 
+/// The record's line for a server that will end.
 fn ends(id: &str, on: &str) -> Entry {
     Entry::Ends {
         server: id.to_owned(),
         on: day(on),
     }
+}
+
+/// The readings of a comparison, in the order they are made.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Reading {
+    List,
+    OneServer,
+    System,
+    Search,
 }
 
 /// A provider that is only read.
@@ -78,35 +97,72 @@ struct List {
     servers: Vec<Server>,
     /// Shown by their id alone: a list may be behind.
     unlisted: Vec<Server>,
-    is_down: bool,
+    /// The one reading it says no to.
+    refuses: Option<Reading>,
+    lacks_the_system: bool,
+    /// Its search by name brings more than it was asked for.
+    is_wide: bool,
 }
 
-impl Provider for List {
-    fn servers(&self) -> Result<Vec<Server>, Trouble> {
-        match self.is_down {
-            true => Err(Trouble::Lost("down".to_owned())),
-            false => Ok(self.servers.clone()),
+impl List {
+    /// Stops a reading that this provider refuses.
+    fn read(&self, reading: Reading) -> Result<(), Trouble> {
+        match self.refuses == Some(reading) {
+            true => Err(Trouble::Refused("HTTP 403".to_owned())),
+            false => Ok(()),
         }
+    }
+}
+
+/// It panics on anything but reading, which is all a comparison may do.
+impl Provider for List {
+    type Orderer = Infallible;
+    type Ender = Infallible;
+    type Wiper = Infallible;
+
+    fn orderer(&self) -> Result<Infallible, Trouble> {
+        unreachable!()
+    }
+
+    fn ender(&self) -> Result<Infallible, Trouble> {
+        unreachable!()
+    }
+
+    fn wiper(&self) -> Result<Infallible, Trouble> {
+        unreachable!()
+    }
+
+    fn servers(&self) -> Result<Vec<Server>, Trouble> {
+        self.read(Reading::List)?;
+        Ok(self.servers.clone())
     }
 
     fn server(&self, id: &str) -> Result<Option<Server>, Trouble> {
+        self.read(Reading::OneServer)?;
         let mut all = self.servers.iter().chain(&self.unlisted);
         Ok(all.find(|server| server.id == id).cloned())
     }
 
-    fn named(&self, _: &str) -> Result<Named, Trouble> {
+    fn named(&self, name: &str) -> Result<Named, Trouble> {
+        assert!(!name.starts_with("uwu-prod-"), "a name that may be a server's");
+        self.read(Reading::Search)?;
+        Ok(if self.is_wide { Named::Several } else { Named::Nothing })
+    }
+
+    fn has_system(&self) -> Result<bool, Trouble> {
+        self.read(Reading::System)?;
+        Ok(!self.lacks_the_system)
+    }
+
+    fn order(&self, _: Infallible, _: &NewServer<'_>) -> Result<Ordered, Trouble> {
         unreachable!()
     }
 
-    fn order(&self, _: &NewServer<'_>) -> Result<Ordered, Trouble> {
+    fn cancel(&self, _: Infallible, _: &str) -> Result<Day, Trouble> {
         unreachable!()
     }
 
-    fn cancel(&self, _: &str) -> Result<Day, Trouble> {
-        unreachable!()
-    }
-
-    fn wipe(&self, _: &Wipe<'_>) -> Result<(), Trouble> {
+    fn wipe(&self, _: Infallible, _: &Wipe<'_>) -> Result<(), Trouble> {
         unreachable!()
     }
 
@@ -115,15 +171,18 @@ impl Provider for List {
     }
 }
 
+/// A record on the disk, gone when its test ends.
 struct Record(PathBuf);
 
 impl Record {
+    /// Opened with the servers in `stands`.
     fn of(name: &str, stands: Vec<Entry>) -> Self {
         let path = std::env::temp_dir().join(format!("uwu-standing-{}-{name}", std::process::id()));
         drop(Ledger::create(&path, NOW, stands).unwrap());
         Record(path)
     }
 
+    /// The record beside a provider that lists these servers.
     fn holds(&self, servers: Vec<Server>) -> Vec<Difference> {
         let list = List {
             servers,
@@ -132,21 +191,32 @@ impl Record {
         self.against(&list)
     }
 
+    /// The record beside `list`, looked through to the end.
     fn against(&self, list: &List) -> Vec<Difference> {
-        compare(&limits(), list, &self.0, at(NOW)).unwrap()
+        let look = self.looked_at_beside(list);
+        assert!(look.stopped.is_none(), "{look:?}");
+        look.found
+    }
+
+    /// The record beside `list`, however far the look gets.
+    fn looked_at_beside(&self, list: &List) -> Look {
+        compare(&limits(), list, &self.0, at(NOW))
     }
 }
 
+/// Takes the file away, a failed test's too.
 impl Drop for Record {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
     }
 }
 
+/// The clock's time, from milliseconds since 1970.
 fn at(ms: u64) -> SystemTime {
     UNIX_EPOCH + Duration::from_millis(ms)
 }
 
+/// What a new record begins with when the provider shows `servers`.
 fn opens_with(servers: &[Server]) -> Result<Vec<Entry>, Unpriced> {
     opening(&limits(), servers, &day("2026-12-21"))
 }
@@ -304,16 +374,77 @@ fn finds_a_server_that_is_gone_once_the_provider_says_so_of_it() {
 }
 
 #[test]
-fn a_look_that_could_not_be_finished_finds_nothing_and_says_so() {
-    let record = Record::of("down", vec![]);
-    let down = List {
-        is_down: true,
+fn finds_what_would_stop_the_next_order_before_there_is_one() {
+    let record = Record::of("next-order", vec![]);
+    let lacking = List {
+        lacks_the_system: true,
         ..List::default()
     };
-    let looked = compare(&limits(), &down, &record.0, at(NOW));
-    assert!(matches!(looked, Err(Unfinished::Provider(_))));
-    let nowhere = compare(&limits(), &List::default(), &record.0.with_extension("none"), at(NOW));
-    assert!(matches!(nowhere, Err(Unfinished::Record(_))));
+    assert_eq!(record.against(&lacking), [Difference::NoSystem]);
+    let wide = List {
+        is_wide: true,
+        ..List::default()
+    };
+    assert_eq!(record.against(&wide), [Difference::WideSearch]);
+}
+
+#[test]
+fn a_look_that_is_stopped_keeps_what_it_had_found() {
+    let record = Record::of("stopped", vec![found("42", FIRST)]);
+    let stranger = Difference::Stranger {
+        server: "99".to_owned(),
+        name: "miner".to_owned(),
+    };
+    let missing = Difference::Missing {
+        server: "42".to_owned(),
+    };
+    let cases = [
+        (Reading::List, vec![]),
+        (Reading::OneServer, vec![stranger.clone()]),
+        (Reading::System, vec![stranger.clone(), missing.clone()]),
+        (Reading::Search, vec![stranger, missing, Difference::NoSystem]),
+    ];
+    for (refused, until_then) in cases {
+        let look = record.looked_at_beside(&List {
+            servers: vec![server("99", "miner")],
+            lacks_the_system: true,
+            refuses: Some(refused),
+            ..List::default()
+        });
+        assert_eq!(look.found, until_then, "{refused:?}");
+        assert!(matches!(look.stopped, Some(Unfinished::Provider(_))), "{refused:?}");
+    }
+}
+
+#[test]
+fn a_look_beside_no_record_says_that_it_was_stopped() {
+    let record = Record::of("nowhere", vec![]);
+    let look = compare(&limits(), &List::default(), &record.0.with_extension("none"), at(NOW));
+    assert!(matches!(look.stopped, Some(Unfinished::Record(_))), "{look:?}");
+}
+
+#[test]
+fn says_all_is_well_only_after_a_look_that_got_to_its_end() {
+    let record = Record::of("words", vec![]);
+    let said = |servers: &[Server], refuses| {
+        let servers = servers.to_vec();
+        let look = record.looked_at_beside(&List {
+            servers,
+            refuses,
+            ..List::default()
+        });
+        look.to_string()
+    };
+    let stranger = "server 99, named \"miner\", was not ordered by the gateway\n";
+    let stopped = "The look was not finished: there may be more than is said here.\n";
+    let nobodys = [server("99", "miner")];
+    assert_eq!(
+        said(&[], None),
+        "Everything at the provider is as the record holds it.\n"
+    );
+    assert_eq!(said(&nobodys, None), stranger);
+    assert_eq!(said(&[], Some(Reading::System)), stopped);
+    assert_eq!(said(&nobodys, Some(Reading::System)), format!("{stranger}{stopped}"));
 }
 
 #[test]

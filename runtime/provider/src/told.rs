@@ -6,6 +6,7 @@ use crate::ledger::{Entry, Line, Mark};
 use crate::limits::Terms;
 use crate::wire::{Kind, Order};
 
+/// A minute, in the unit the lines carry.
 const A_MINUTE_MS: u64 = 60_000;
 
 /// The lines after `mark`, each a sentence, and the mark that stands after them. A record that was opened anew is told
@@ -25,6 +26,7 @@ pub fn untold(lines: &[Line], mark: Option<&Mark>) -> (Vec<String>, Mark) {
     }
 }
 
+/// The warning a mail begins with when a line that was told before is no longer in the record.
 fn went_back(mark: &Mark) -> String {
     format!(
         "THE RECORD WENT BACK: line {} was told and is not in it. The gateway starts on it no more. All it holds now:",
@@ -32,6 +34,7 @@ fn went_back(mark: &Mark) -> String {
     )
 }
 
+/// One line of the record as a person reads it: when, and what.
 fn sentence(line: &Line) -> String {
     format!("{}  {}", moment(line.at), said(&line.entry))
 }
@@ -46,6 +49,7 @@ fn moment(at: u64) -> String {
     format!("{day} {:02}:{:02} UTC", minutes / 60, minutes % 60)
 }
 
+/// What happened, in words. What a person must not read past is in capitals.
 fn said(entry: &Entry) -> String {
     match entry {
         Entry::Opened => "The record was opened.".to_owned(),
@@ -82,6 +86,7 @@ fn said(entry: &Entry) -> String {
     }
 }
 
+/// What was sent off: the terms for an order, the server for an end or a wipe.
 fn sent(order: &Order, server: Option<&str>, terms: Option<&Terms>) -> String {
     let what = match (terms, server) {
         (Some(terms), _) => on(terms),
@@ -91,6 +96,7 @@ fn sent(order: &Order, server: Option<&str>, terms: Option<&Terms>) -> String {
     format!("{} was sent: {what}.", named(order))
 }
 
+/// Which command it was, with the numbers by which it is found in the database.
 fn named(order: &Order) -> String {
     let kind = match order.kind {
         Kind::Create => "ORDER of a server",
@@ -106,6 +112,8 @@ fn named(order: &Order) -> String {
     format!("{kind} for {allocation} (generation {generation}, attempt {attempt})")
 }
 
+/// What a server is and what a month of it costs. The price is the one written in our limits: the provider says none when
+/// it takes an order, so the mail says whose number it is.
 fn on(terms: &Terms) -> String {
     let Terms {
         product,
@@ -113,7 +121,7 @@ fn on(terms: &Terms) -> String {
         monthly_cents,
     } = terms;
     format!(
-        "{product} in {region}, {}.{:02} a month",
+        "{product} in {region}, {}.{:02} euro a month by our limits",
         monthly_cents / 100,
         monthly_cents % 100
     )

@@ -1,5 +1,5 @@
-# Holds everything at the provider against the gateway's record. A difference ends it with 1, and a person is told every
-# day until it is settled (README.md).
+# Holds everything at the provider against the gateway's record, and tries the readings an order begins with. Anything to
+# look at ends it with 1, and a person is told every day until it is settled (README.md).
 
 [Unit]
 Description=UwUMat9 provider gateway: compare the provider with the record

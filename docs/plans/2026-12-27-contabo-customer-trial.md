@@ -49,8 +49,8 @@ built first, so that the owner chooses how far to go.
 1. **For E:** the owner's page for their five moves (proposed first, since a customer reads it), `lib/ops/ask.ts`, and the
    migration that grants `ops_ask` (`W-220` (1)). A person for an unknown reinstall (`W-276`).
 2. **For F:** the engine's first connection without a person (`W-337` (1)): its owner, its API key, the workflow, the keys
-   and the tunnel; `managed_servers.connection_id` written by code (`W-263`); the media image in a store the agent can read
-   (the gateway's `registry-reader`).
+   and the tunnel; `managed_servers.connection_id` written by code (`W-263`); the media image in a store each host
+   signs in to with a sign-in of its own, which the gateway never holds.
 3. **For G:** the rest of the product's steps of a handover (`W-220` (3)).
 
 Each is a task of its own with its own plan. None is started by this file.
@@ -61,6 +61,10 @@ It was bought before the journal existed, so it has no order there. The door ref
 address (`ops_dispatch_once`), and the gateway finds a server by the name the journal gives it. So the way in is a record for a test organization and that name given to the server in Contabo's panel
 by the owner; then a lookup, never an order. **To be confirmed in stage A against the code and the fake provider before
 anyone renames anything.**
+
+**Settled on 1 January 2027: this way is not taken.** The first server is ordered new, by the gateway, and the one that was
+bought by hand keeps its own name in the panel: a name of ours on a server the record does not have holds every later order.
+The steps are in `runtime/provider/deploy/README.md`, "The first server".
 
 ## Proof, per stage
 

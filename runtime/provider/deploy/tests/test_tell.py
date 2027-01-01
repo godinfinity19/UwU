@@ -1,3 +1,4 @@
+# What a person is mailed of the gateway's work, and how the gateway's units hold together.
 import json
 import os
 import pathlib
@@ -8,10 +9,12 @@ import tempfile
 import unittest
 from unittest import mock
 
+# The programs stand a folder above their tests, and the stand-in for a server is the database stack's.
 DEPLOY = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(DEPLOY.parents[2] / 'infra/database/stack/tests'))
 from server import run_script  # noqa: E402
 
+# The two programs it starts: the one that reads the record, and the server's own that sends a mail.
 GATEWAY, MAIL = '/usr/local/bin/uwu-provider', '/opt/uwu/data/trouble.py'
 
 
@@ -19,12 +22,14 @@ class Tell(unittest.TestCase):
     """tell.py whole, with a stand-in for every program it starts."""
 
     def setUp(self):
+        """A mark of this test's own, and a mail program that works until it is told not to."""
         self.folder = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.folder)
         self.mark = self.folder / 'mark'
         self.says, self.mails, self.started, self.mail_works = '', [], [], True
 
     def run_it(self, command, **how):
+        """Every program it starts lands here: the mail is kept, and the rest say what the test wrote in `says`."""
         self.started.append((command, how))
         if command[0] == MAIL:
             if not self.mail_works:
@@ -33,10 +38,12 @@ class Tell(unittest.TestCase):
         return subprocess.CompletedProcess(command, 0, self.says(command) if callable(self.says) else self.says)
 
     def tell(self, *argv, environment=None):
+        """Runs the whole program with these words."""
         with mock.patch.object(subprocess, 'run', self.run_it), mock.patch.dict(os.environ, environment or {}):
             return run_script(DEPLOY / 'tell.py', list(argv))[0]
 
     def tell_record(self):
+        """Tells the record as its timer does."""
         return self.tell('record', '/record', str(self.mark))
 
     def test_a_new_line_is_mailed_and_the_mark_moves(self):
@@ -100,6 +107,7 @@ class Units(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        """Lays the units in a root of their own, with empty stand-ins for the programs they start."""
         cls.root = pathlib.Path(tempfile.mkdtemp())
         cls.addClassCleanup(shutil.rmtree, cls.root)
         cls.units = cls.root / 'etc/systemd/system'
@@ -118,6 +126,7 @@ class Units(unittest.TestCase):
             place.chmod(0o755)
 
     def analyze(self, verb, *words):
+        """Asks systemd about the units in that root."""
         return subprocess.run(['systemd-analyze', f'--root={self.root}', '--man=no', verb, *words], capture_output=True, text=True, timeout=60)
 
     def test_systemd_finds_nothing_to_say(self):
@@ -126,6 +135,20 @@ class Units(unittest.TestCase):
         said = self.analyze('verify', *names)
         about_ours = [line for line in said.stderr.splitlines() if 'uwu-' in line]
         self.assertEqual(about_ours, [])
+
+    def test_a_person_hears_of_every_unit_that_fails_by_itself(self):
+        """Opening a record is left out: a person starts it and sees how it ends."""
+        by_themselves = {unit.name: unit.read_text(encoding='ascii') for unit in self.units.glob('uwu-*.service')}
+        for name in ('uwu-provider-open-record.service', 'uwu-tell-failed@.service'):
+            by_themselves.pop(name)
+        self.assertEqual(len(by_themselves), 4)
+        for name, words in by_themselves.items():
+            self.assertIn('\nOnFailure=uwu-tell-failed@%n.service\n', words, name)
+
+    def test_a_unit_that_goes_on_failing_does_not_fill_the_mailbox(self):
+        """The record is told every ten minutes, so a failure of that would be a mail each time."""
+        words = (self.units / 'uwu-tell-failed@.service').read_text(encoding='ascii')
+        self.assertIn('\nStartLimitIntervalSec=6h\nStartLimitBurst=3\n', words)
 
     def test_a_try_that_will_be_made_again_is_not_told_of(self):
         """Without it, systemd 255 tells of every try: a journal away for ten minutes would be ten mails."""
@@ -144,6 +167,7 @@ class Units(unittest.TestCase):
     def test_no_secret_lies_where_rust_ops_keeps_its_own(self):
         """Both are installed on one machine and share its credstore: `systemd-creds encrypt` writes over what is there."""
         def kept_at(units):
+            """The places in the credstore that these units read."""
             loads = [line.split('=', 1)[1] for unit in units for line in unit.read_text(encoding='utf-8').splitlines()
                      if line.startswith('LoadCredentialEncrypted=')]
             return {pathlib.PurePosixPath(load.partition(':')[2] or load).name for load in loads}

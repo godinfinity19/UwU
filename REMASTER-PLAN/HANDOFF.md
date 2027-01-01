@@ -35,8 +35,10 @@
 >   Switch workflow, the quick way back of the API, runs on the same machines and has not been tried since 26 December.
 > - **Who writes:** since 29 December, 17:57 Cairo, the owner has the work in one place again, and that seat pushes, merges and
 >   deploys. The Deploy another chat had set for 1 January was cancelled by the owner that day.
-> - **On the server and shut:** the program that alone holds the hosting provider's keys (ADR-249). Its keys and the first order are
->   the owner's word, after the last review of that road.
+> - **On the server and shut:** the program that alone holds the hosting provider's keys (ADR-249). Its next version is built and not
+>   installed (`claude/provider-first-order`, 1 January): what an end, a count and a sign-in settle on, and a runbook with two scripts for
+>   the first server. It is read once more, then installed shut by the thread on the owner's PC; its keys and the first order are the
+>   owner's word, each on its own. `provider-users.mjs` changed with it, so the older copy is not the one to run.
 > - **Mended in the code and not deployed (1 January):** a clip Instagram refuses says so at once, and its second try goes as an address
 >   Meta fetches it from (`BUG-32`). The clip that showed it, clip 1 of run 1424, is not sent again without the owner's word.
 > - **Goal (the owner's order, 24 December; carried out, live since 12:01 Cairo on 26 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before

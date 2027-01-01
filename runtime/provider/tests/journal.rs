@@ -18,6 +18,7 @@ use uwu_provider::Day;
 /// One row holds the limits for them all, so these tests take turns.
 static LIMITS: Mutex<()> = Mutex::new(());
 
+/// One server in the real database, and the gateway's own way into it.
 struct Stage {
     admin: Admin,
     journal: PostgresJournal<NoTls>,
@@ -47,6 +48,7 @@ impl Stage {
         Stage { allocation, ..stage }
     }
 
+    /// Sets how many orders may leave in a day, over limits nothing here reaches.
     fn orders_a_day(&self, most: i32) {
         self.admin.run(
             "insert into public.ops_limits
@@ -59,6 +61,7 @@ impl Stage {
         );
     }
 
+    /// The server's first try of a command.
     fn order(&self, kind: Kind) -> Order {
         Order {
             kind,
@@ -105,6 +108,7 @@ impl Stage {
     }
 }
 
+/// What the gateway closes a receipt with.
 fn taken(server: &str, ends_on: Option<&str>) -> Settled {
     Settled::Accepted {
         server: server.to_owned(),

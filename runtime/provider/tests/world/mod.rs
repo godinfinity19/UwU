@@ -15,16 +15,21 @@ use uwu_provider::servers::{Named, NewServer, Ordered, Provider, Server, Trouble
 use uwu_provider::wire::{Allocation, Answer, Command, Kind, Order, Refusal, Seen, Status};
 use uwu_provider::Day;
 
+/// The one-use token the database hands out for a new host. Tests look for it where it may stand and where it may
+/// not.
 pub const TOKEN: &str = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
 /// Noon of 30 December 2026.
 pub const NOON: u64 = 1_798_632_000_000;
+/// In milliseconds, as every clock here counts.
 pub const HOUR: u64 = 3_600_000;
 pub const DAY: u64 = 24 * HOUR;
 
+/// An allocation that differs from the others in its last two figures.
 pub fn allocation(last: u8) -> Allocation {
     Allocation::parse(&format!("6f1d3c2a-8b4e-4c1f-9a7d-2e5b8c9d0f{last:02x}")).unwrap()
 }
 
+/// The first try of a command, in the allocation's first generation.
 pub fn order(kind: Kind, last: u8) -> Order {
     Order {
         kind,
@@ -34,10 +39,12 @@ pub fn order(kind: Kind, last: u8) -> Order {
     }
 }
 
+/// The name an allocation's server carries at the provider.
 pub fn name(last: u8) -> String {
     format!("uwu-prod-{}", allocation(last))
 }
 
+/// What the database asks for unless a test changes it: inside the trial's limits, at the price they name.
 pub fn terms() -> Terms {
     Terms {
         product: "V153".to_owned(),
@@ -46,6 +53,7 @@ pub fn terms() -> Terms {
     }
 }
 
+/// A day as the wire writes it, "2027-01-30".
 pub fn day(text: &str) -> Day {
     Day::parse(text).unwrap()
 }
@@ -64,6 +72,7 @@ pub fn server(id: &str, name: &str) -> Server {
     }
 }
 
+/// One command in the database: reserved, then given its receipt, then closed.
 pub struct Row {
     pub order: Order,
     pub is_reserved: bool,
@@ -87,9 +96,11 @@ pub struct Books {
     pub now: u64,
 }
 
+/// The database the gate speaks to. It counts nothing: a refusal of its own is set in `Books::dispatch`.
 pub struct Database(Arc<Mutex<Books>>);
 
 impl Database {
+    /// Notes the call, and fails it where a test said it is down.
     fn call(&self, name: &'static str) -> Result<MutexGuard<'_, Books>, Fault> {
         let mut books = self.0.lock().unwrap();
         books.calls.push(name);
@@ -100,6 +111,8 @@ impl Database {
     }
 }
 
+/// A receipt is given once for a command, and an end or a wipe is told the server of the allocation's last accepted
+/// order.
 impl Journal for Database {
     fn dispatch(&mut self, order: &Order) -> Result<Dispatch, Fault> {
         let mut books = self.call("dispatch")?;
@@ -213,6 +226,7 @@ pub enum Takes {
     Nothing,
 }
 
+/// What the provider holds, and everything it was sent.
 pub struct Account {
     pub servers: Vec<Server>,
     /// Left out of the list, and there when asked for by id.
@@ -226,12 +240,14 @@ pub struct Account {
     next: u32,
 }
 
+/// The provider the gate speaks to. It sees the disk, to check that a command was written down before it left.
 pub struct Provided {
     account: Arc<Mutex<Account>>,
     disk: Arc<Mutex<Disk>>,
 }
 
 impl Provided {
+    /// The account, unless a test said that this call goes unanswered.
     fn read(&self, name: &'static str) -> Result<MutexGuard<'_, Account>, Trouble> {
         let account = self.account.lock().unwrap();
         if account.down.contains(&name) {
@@ -259,7 +275,29 @@ impl Provided {
     }
 }
 
+/// An order makes a server, an end dates it and a wipe is kept under its request, whenever `Account::takes` says it
+/// was done.
 impl Provider for Provided {
+    type Orderer = ();
+    type Ender = ();
+    type Wiper = ();
+
+    fn orderer(&self) -> Result<(), Trouble> {
+        self.read("sign_in").map(drop)
+    }
+
+    fn ender(&self) -> Result<(), Trouble> {
+        self.read("sign_in").map(drop)
+    }
+
+    fn wiper(&self) -> Result<(), Trouble> {
+        self.read("sign_in").map(drop)
+    }
+
+    fn has_system(&self) -> Result<bool, Trouble> {
+        Ok(true)
+    }
+
     fn named(&self, name: &str) -> Result<Named, Trouble> {
         let account = self.read("named")?;
         let mut named = account.servers.iter().filter(|server| server.name == name);
@@ -284,7 +322,7 @@ impl Provider for Provided {
         Ok(listed.cloned().collect())
     }
 
-    fn order(&self, new: &NewServer<'_>) -> Result<Ordered, Trouble> {
+    fn order(&self, (): (), new: &NewServer<'_>) -> Result<Ordered, Trouble> {
         let (mut account, answer) = self.write(format!("order {}", new.name), "create");
         account.first_boots.push(new.first_boot.to_owned());
         let id = account.next.to_string();
@@ -301,7 +339,7 @@ impl Provider for Provided {
         answer.map(|()| Ordered { server: id, as_asked })
     }
 
-    fn cancel(&self, id: &str) -> Result<Day, Trouble> {
+    fn cancel(&self, (): (), id: &str) -> Result<Day, Trouble> {
         let (mut account, answer) = self.write(format!("cancel {id}"), "cancel");
         let on = day("2027-01-30");
         if !matches!(account.takes, Takes::Not | Takes::Nothing) {
@@ -311,7 +349,7 @@ impl Provider for Provided {
         answer.map(|()| on)
     }
 
-    fn wipe(&self, wipe: &Wipe<'_>) -> Result<(), Trouble> {
+    fn wipe(&self, (): (), wipe: &Wipe<'_>) -> Result<(), Trouble> {
         let (mut account, answer) = self.write(format!("wipe {}", wipe.server), "reinstall");
         account.first_boots.push(wipe.first_boot.to_owned());
         if !matches!(account.takes, Takes::Not | Takes::Nothing) {
@@ -326,6 +364,7 @@ impl Provider for Provided {
     }
 }
 
+/// The file the record is kept in.
 #[derive(Default)]
 pub struct Disk {
     pub bytes: Vec<u8>,
@@ -333,8 +372,10 @@ pub struct Disk {
     pub room: Option<usize>,
 }
 
+/// The record's way onto that disk.
 struct Sheet(Arc<Mutex<Disk>>);
 
+/// Takes a line while there is room, and says the disk is full after.
 impl Page for Sheet {
     fn keep(&mut self, line: &[u8]) -> io::Result<()> {
         let mut disk = self.0.lock().unwrap();
@@ -348,6 +389,7 @@ impl Page for Sheet {
     }
 }
 
+/// Where the log goes, for a test to read back.
 #[derive(Clone, Default)]
 pub struct Paper(Arc<Mutex<Vec<u8>>>);
 
@@ -368,6 +410,7 @@ impl io::Write for Paper {
     }
 }
 
+/// A gate with all it stands between, and a hand on each for the test.
 pub struct World {
     pub gate: Gate<Database, Provided>,
     books: Arc<Mutex<Books>>,
@@ -407,6 +450,7 @@ impl World {
         World::with(&limits(|_| {}))
     }
 
+    /// The same under other limits, in the words of the file.
     pub fn with(limits: &str) -> Self {
         let disk = Arc::new(Mutex::new(Disk::default()));
         let first = std::env::temp_dir().join(format!("uwu-gate-{}-{:p}", std::process::id(), Arc::as_ptr(&disk)));
@@ -451,22 +495,27 @@ impl World {
         self.gate = gate(&self.limits, &self.books, &self.account, &self.disk, &self.log);
     }
 
+    /// What the database holds, open to a change.
     pub fn books(&self) -> MutexGuard<'_, Books> {
         self.books.lock().unwrap()
     }
 
+    /// What the provider holds, open to a change.
     pub fn account(&self) -> MutexGuard<'_, Account> {
         self.account.lock().unwrap()
     }
 
+    /// The record's disk, to read, to spoil or to fill.
     pub fn disk(&self) -> MutexGuard<'_, Disk> {
         self.disk.lock().unwrap()
     }
 
+    /// Every line logged so far.
     pub fn log(&self) -> String {
         self.log.text()
     }
 
+    /// Time passes, in milliseconds.
     pub fn later(&self, by: u64) {
         self.books().now += by;
     }
@@ -483,6 +532,7 @@ impl World {
         });
     }
 
+    /// Sends a command as it stands, reserved or not.
     pub fn send(&self, order: &Order) -> Answer {
         self.answer(&Command::Send(order.clone()))
     }
@@ -493,10 +543,12 @@ impl World {
         self.send(order)
     }
 
+    /// Asks what became of a command, as Rust Ops does after a lost answer.
     pub fn outcome(&self, order: &Order) -> Answer {
         self.answer(&Command::Outcome(order.clone()))
     }
 
+    /// What is seen of an allocation's server, or none when it could not be read.
     pub fn lookup(&self, last: u8) -> Option<Seen> {
         match self.gate.take(&Command::Lookup(allocation(last))) {
             Said::Seen(seen) => Some(seen),
@@ -505,6 +557,7 @@ impl World {
         }
     }
 
+    /// Every command that reached the provider, in order.
     pub fn sent(&self) -> Vec<String> {
         self.account().sent.clone()
     }
@@ -535,6 +588,7 @@ impl World {
         kept.lines().skip(1).map(what).collect()
     }
 
+    /// The gate's answer to a command that is no lookup.
     fn answer(&self, command: &Command) -> Answer {
         match self.gate.take(command) {
             Said::Answer(answer) => answer,
@@ -543,6 +597,7 @@ impl World {
     }
 }
 
+/// A gate over what the test holds, its record read from the disk as at a start.
 fn gate(
     limits: &str,
     books: &Arc<Mutex<Books>>,
@@ -554,7 +609,6 @@ fn gate(
     let time = Arc::clone(books);
     Gate::new(Parts {
         limits: Limits::parse(limits.as_bytes()).unwrap(),
-        reader: None,
         journal: Database(Arc::clone(books)),
         ledger: Ledger::over(Box::new(Sheet(Arc::clone(disk))), &bytes).unwrap(),
         provider: Provided {
@@ -566,10 +620,12 @@ fn gate(
     })
 }
 
+/// The answer that names the server.
 pub fn accepted(server: &str) -> Answer {
     Answer::Accepted(server.to_owned())
 }
 
+/// How the database closes an accepted order, which has no end date.
 pub fn taken(server: &str) -> Option<Settled> {
     Some(Settled::Accepted {
         server: server.to_owned(),

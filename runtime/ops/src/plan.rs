@@ -206,8 +206,8 @@ pub(crate) fn next_attempt(
 }
 
 /// No server at the provider for an ended allocation. A runner stops stepping an allocation once it is converged, so one
-/// whose order was taken stays open until the provider itself says that server is gone: a name nobody answers to is no
-/// proof that nothing is paid for.
+/// whose order was taken stays open until the provider both took our end and shows that server no more. Either alone is
+/// no proof that nothing is paid for, and a person is asked.
 fn ended_without_a_server(
     observed: Observed,
     pending: &[Pending<OnController>],
@@ -225,7 +225,6 @@ fn ended_without_a_server(
         // it was there to be ended; one just ordered may not show under its own id yet either
         Some(_) if observed == Observed::Gone && took(pending, CommandKind::Cancel) => Decision::Converged,
         Some(order) if now.since(order.last_at) < policy.shows_within_ms => wait(now, policy.first_wait_ms),
-        Some(_) if observed == Observed::Gone => Decision::Converged,
         Some(_) => Decision::NeedsReview(ReviewReason::OrderNotSeen),
     }
 }

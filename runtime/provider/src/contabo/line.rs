@@ -12,12 +12,16 @@ use super::answers::{Problem, Token};
 use crate::request_id;
 use crate::servers::Trouble;
 
+/// How the gateway names itself to Contabo.
 const USER_AGENT: &str = "uwu-provider";
+/// How long a look may take. Nothing is lost when it is given up: it is simply taken again.
 const READ: Duration = Duration::from_secs(10);
-/// An order is given longer: one that is not heard in time has to be asked about.
+/// How long a change may take, three times as long as a look: a change that was given up on may still have happened, and
+/// then a person or a later look has to find out.
 const WRITE: Duration = Duration::from_secs(30);
-/// The longest list the gateway reads is a page of servers, a few kilobytes each.
+/// The most that is read of one answer. A page of a hundred servers, at a few kilobytes each, is far under it.
 const ANSWER_MAX_BYTES: u64 = 4 * 1024 * 1024;
+/// As much of Contabo's reason as is worth keeping in a log line or a mail.
 const WORDS_MAX: usize = 300;
 
 /// Where Contabo answers.
@@ -27,6 +31,7 @@ pub struct Places {
     pub api: String,
 }
 
+/// Contabo's real addresses. Only the tests name others.
 impl Default for Places {
     fn default() -> Self {
         Places {
@@ -36,6 +41,8 @@ impl Default for Places {
     }
 }
 
+/// Everything that is said to Contabo goes through here. Looks and changes have a line each, since a change is waited
+/// for longer.
 pub struct Line {
     places: Places,
     reads: ureq::Agent,
@@ -56,6 +63,7 @@ pub enum Failure {
     Unheard(String),
 }
 
+/// The failure in words for the log: sent or not, Contabo's number, and its reason.
 impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -93,6 +101,7 @@ pub enum Write<'a> {
 }
 
 impl Line {
+    /// Opens both lines, through the one way out of the machine where there is one.
     pub fn new(places: Places, proxy: Option<Proxy>) -> Self {
         Line {
             places,
@@ -115,6 +124,7 @@ impl Line {
             .map_err(|failure| Trouble::Refused(format!("signing in: {failure}")))
     }
 
+    /// Asks Contabo something and reads the answer. It changes nothing there, so a caller may ask again.
     pub fn read<T: DeserializeOwned>(&self, who: &SignedIn, path: &str, query: &[(&str, &str)]) -> Result<T, Failure> {
         let mut request = self
             .reads
@@ -127,6 +137,8 @@ impl Line {
         read_answer(request.call())
     }
 
+    /// Sends one change to Contabo: an order, an end or a wipe. It goes once and is never tried again here, because a
+    /// second try could buy a second server or wipe one twice.
     pub fn write<T: DeserializeOwned>(&self, who: &SignedIn, write: Write<'_>) -> Result<T, Failure> {
         let (request, id, body) = match write {
             Write::Post { path, body } => (self.writes.post(self.address(path)), fresh_id()?, body),
@@ -140,21 +152,26 @@ impl Line {
         read_answer(sent)
     }
 
+    /// The whole address of what is asked for.
     fn address(&self, path: &str) -> String {
         format!("{}{path}", self.places.api)
     }
 }
 
 impl SignedIn {
+    /// How a signed-in user is shown to Contabo with each request.
     fn bearer(&self) -> String {
         format!("Bearer {}", self.0)
     }
 }
 
+/// Contabo wants a name on every request. Without one nothing is sent.
 fn fresh_id() -> Result<String, Failure> {
     request_id::fresh().map_err(|error| Failure::Unsent(format!("no name for the request: {error}")))
 }
 
+/// Sorts what came back: what was asked for, a request that never left, an answer that is no yes, or nothing that can be
+/// read. The caller concludes from it whether money may have been spent.
 fn read_answer<T: DeserializeOwned>(
     answer: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
 ) -> Result<T, Failure> {
@@ -174,6 +191,7 @@ fn read_answer<T: DeserializeOwned>(
         .map_err(|error| Failure::Unheard(format!("{:?} at {}:{}", error.classify(), error.line(), error.column())))
 }
 
+/// The reason Contabo gives for a no, cut to a length a log line can take.
 fn words(body: &[u8]) -> String {
     let said = serde_json::from_slice(body)
         .ok()

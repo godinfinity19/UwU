@@ -4,6 +4,7 @@
 use std::net::Ipv4Addr;
 
 use crate::limits::Terms;
+use crate::log::hidden;
 use crate::wire::Status;
 use crate::Day;
 
@@ -57,6 +58,7 @@ pub struct Wipe<'a> {
     pub first_boot: &'a str,
 }
 
+/// What the provider says right after an order: the server's id, and whether it is the one we asked for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ordered {
     pub server: String,
@@ -74,14 +76,38 @@ pub enum Trouble {
 }
 
 impl Trouble {
-    pub fn words(&self) -> &str {
+    /// The reason as anybody may read it: every log, mail and terminal takes it from here.
+    pub fn words(&self) -> String {
         match self {
-            Trouble::Refused(words) | Trouble::Lost(words) => words,
+            Trouble::Refused(words) | Trouble::Lost(words) => hidden(words),
         }
     }
 }
 
+/// A hosting provider as the gate uses it. A change takes two calls: the first signs in the user the change is made as
+/// and reads whatever it needs, the second makes it. What goes wrong in the first has changed nothing, and the gate
+/// writes in its record only what it is about to send.
 pub trait Provider: Send + Sync {
+    /// Ready to order a server.
+    type Orderer;
+    /// Ready to end one.
+    type Ender;
+    /// Ready to wipe one.
+    type Wiper;
+
+    /// Signs in the user that orders, and finds the system the new server gets.
+    fn orderer(&self) -> Result<Self::Orderer, Trouble>;
+
+    /// Signs in the user that ends contracts.
+    fn ender(&self) -> Result<Self::Ender, Trouble>;
+
+    /// Signs in the user that wipes, and finds the system the server starts again with.
+    fn wiper(&self) -> Result<Self::Wiper, Trouble>;
+
+    /// Whether the one system every server of ours is installed with is there to be had.
+    fn has_system(&self) -> Result<bool, Trouble>;
+
+    /// What stands under `name`.
     fn named(&self, name: &str) -> Result<Named, Trouble>;
 
     /// The server of this id, none when the provider has it no more.
@@ -90,12 +116,14 @@ pub trait Provider: Send + Sync {
     /// Every server on the account, whole or not at all.
     fn servers(&self) -> Result<Vec<Server>, Trouble>;
 
-    fn order(&self, server: &NewServer<'_>) -> Result<Ordered, Trouble>;
+    /// Orders one server for a month.
+    fn order(&self, orderer: Self::Orderer, server: &NewServer<'_>) -> Result<Ordered, Trouble>;
 
     /// Ends a server at the close of the time that is paid, and answers that day.
-    fn cancel(&self, id: &str) -> Result<Day, Trouble>;
+    fn cancel(&self, ender: Self::Ender, id: &str) -> Result<Day, Trouble>;
 
-    fn wipe(&self, wipe: &Wipe<'_>) -> Result<(), Trouble>;
+    /// Installs a server anew, over everything on it.
+    fn wipe(&self, wiper: Self::Wiper, wipe: &Wipe<'_>) -> Result<(), Trouble>;
 
     /// Whether a wipe of this request's name reached the server.
     fn was_wiped(&self, id: &str, request: &str) -> Result<bool, Trouble>;

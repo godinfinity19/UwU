@@ -9,6 +9,8 @@ use crate::servers::{Provider, Wipe};
 use crate::wire::{Answer, Order, Refusal};
 
 impl<J: Journal, P: Provider> Turn<'_, J, P> {
+    /// Wipes a server and installs it again, as when it comes back from a customer. Everything on it is lost, so the
+    /// provider's history is read first: a wipe that came through once is never sent a second time.
     pub(super) fn reinstall(&mut self, server: &str) -> Answer {
         if self.gate.limits.wipes_a_day == 0 {
             return self.turned_down(Refusal::WipesOff);
@@ -21,14 +23,15 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         match self.gate.provider.was_wiped(server, &request) {
             Ok(false) => {}
             Ok(true) => return self.accepted(server, None),
-            Err(trouble) => {
-                let why = self.unreachable(&trouble);
-                return self.turned_down(why);
-            }
+            Err(trouble) => return self.turned_down(self.unreachable(&trouble)),
         }
         if !self.has_room_today(self.gate.limits.wipes_a_day) {
             return self.turned_down(Refusal::Ceiling);
         }
+        let wiper = match self.gate.provider.wiper() {
+            Ok(wiper) => wiper,
+            Err(trouble) => return self.turned_down(self.unreachable(&trouble)),
+        };
         let first_boot = match self.prepared_host() {
             Ok(document) => document,
             Err(answer) => return answer,
@@ -36,12 +39,12 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         if self.write(self.leaves(server)).is_err() {
             return self.unkept();
         }
-        let wiped = self.gate.provider.wipe(&Wipe {
+        let wipe = Wipe {
             server,
             request: &request,
             first_boot: &first_boot,
-        });
-        match wiped {
+        };
+        match self.gate.provider.wipe(wiper, &wipe) {
             Ok(()) => self.done(server.to_owned(), true, None),
             Err(trouble) => self.failed(&trouble),
         }

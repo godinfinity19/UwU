@@ -5,6 +5,7 @@ use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 
+/// `2027-01-31` has ten characters.
 const LENGTH: usize = 10;
 
 /// Written year first, so the text's order is the calendar's.
@@ -33,11 +34,13 @@ impl Day {
         uwu_listener::day(at).map(Day)
     }
 
+    /// The day as it is written everywhere: in the record, the database and the mails.
     pub fn as_str(&self) -> &str {
         &self.0
     }
 }
 
+/// A day read from the record or a message is checked first, so that 31 February never counts as a server's end.
 impl TryFrom<String> for Day {
     type Error = &'static str;
 
@@ -46,12 +49,14 @@ impl TryFrom<String> for Day {
     }
 }
 
+/// The day on its way out, written the same.
 impl From<Day> for String {
     fn from(day: Day) -> Self {
         day.0
     }
 }
 
+/// Whether the text is a real day of the calendar, and nothing else.
 fn is_day(text: &str) -> bool {
     let mut parts = text.split('-');
     let mut number = |digits: usize| {

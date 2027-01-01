@@ -20,17 +20,22 @@ import urllib.parse
 import urllib.request
 import uuid
 
+# Where systemd finds the sealed secrets it hands to a service.
 SEALED = pathlib.Path('/etc/credstore.encrypted')
+# Where the provider signs a user in, and where it answers one who is signed in.
 SIGN_IN = 'https://auth.contabo.com/auth/realms/contabo/protocol/openid-connect/token'
 API = 'https://api.contabo.com'
+# The two users, under the names the gateway's service unit asks for them by.
 USERS = {'contabo-reader': 'the user that only reads', 'contabo-orderer': 'the user that orders'}
 # what the provider answers each of them. An owner reads both, and nothing binds an owner: no role, no ceiling of ours
 RIGHTS = {'contabo-reader': {'/v1/users': 403, '/v1/compute/instances': 200},
           'contabo-orderer': {'/v1/users': 403, '/v1/compute/instances': 403}}
+# The shortest password taken. Nobody has to remember it, so it can be long.
 LEAST_PASSWORD = 16
 
 
 def leave(why):
+    """Ends the program with its reason, before anything was sealed."""
     sys.exit(f'{why} Nothing was sealed.')
 
 
@@ -53,6 +58,7 @@ def nothing_shown():
 
 
 def typed(what):
+    """Asks one question. An empty answer ends the program."""
     try:
         value = input(f'{what}: ').strip()
         value.encode()
@@ -96,6 +102,7 @@ def send(request, who):
 
 
 def sign_in(who, user):
+    """Signs a user in and gives back the token that the next questions go with."""
     form = {'grant_type': 'password', 'client_id': user['clientId'], 'client_secret': user['clientSecret'],
             'username': user['user'], 'password': user['password']}
     number, words = send(urllib.request.Request(SIGN_IN, data=urllib.parse.urlencode(form).encode(), method='POST'), who)
@@ -136,6 +143,7 @@ def seal(users):
 
 
 def main():
+    """Asks, tries both users at the provider, and seals them only when both are right."""
     with nothing_shown():
         if os.geteuid() != 0:
             leave('Only Root seals here.')

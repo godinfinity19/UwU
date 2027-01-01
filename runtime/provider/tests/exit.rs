@@ -17,6 +17,7 @@ use uwu_provider::log::Log;
 use uwu_provider::servers::{Provider, Trouble};
 use world::Paper;
 
+/// What a caller reads once its tunnel stands.
 const OPENED: &str = "HTTP/1.1 200 Connection established\r\n\r\n";
 
 /// A way out whose every place is one listener of the test's.
@@ -28,10 +29,12 @@ struct Out {
 }
 
 impl Out {
+    /// Which waits on a silent tunnel as long as the real one does.
     fn new() -> Self {
         Out::idle_for(IDLE)
     }
 
+    /// Which closes a tunnel that was silent for `idle`.
     fn idle_for(idle: Duration) -> Self {
         let provider = TcpListener::bind("127.0.0.1:0").unwrap();
         let to = provider.local_addr().unwrap();
@@ -57,6 +60,7 @@ impl Out {
     }
 }
 
+/// The program's own loop on a free port, reaching out through `reach`.
 fn way_out(idle: Duration, reach: impl Fn(&str) -> Option<TcpStream> + Send + Sync + 'static) -> (SocketAddr, Paper) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let (at, paper) = (listener.local_addr().unwrap(), Paper::default());
@@ -65,6 +69,7 @@ fn way_out(idle: Duration, reach: impl Fn(&str) -> Option<TcpStream> + Send + Sy
     (at, paper)
 }
 
+/// A caller that has just said `words`.
 fn asked(at: SocketAddr, words: &str) -> TcpStream {
     let mut caller = TcpStream::connect(at).unwrap();
     caller.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
@@ -72,12 +77,14 @@ fn asked(at: SocketAddr, words: &str) -> TcpStream {
     caller
 }
 
+/// Exactly so many letters.
 fn read(stream: &mut TcpStream, length: usize) -> String {
     let mut bytes = vec![0; length];
     stream.read_exact(&mut bytes).unwrap();
     String::from_utf8(bytes).unwrap()
 }
 
+/// All there is until the other side closes.
 fn read_all(stream: &mut TcpStream) -> String {
     let mut text = String::new();
     stream.read_to_string(&mut text).unwrap();
@@ -205,6 +212,6 @@ fn a_change_that_was_let_out_nowhere_was_not_sent() {
     };
     let proxy = Proxy::new(&format!("http://{}", out.at)).unwrap();
     let contabo = Contabo::at(places, accounts, Some(proxy));
-    assert!(matches!(contabo.cancel("42"), Err(Trouble::Refused(_))));
+    assert!(matches!(contabo.ender(), Err(Trouble::Refused(_))));
     assert!(out.paper.text().contains("sign-in.invalid:443"));
 }

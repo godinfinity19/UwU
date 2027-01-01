@@ -785,7 +785,9 @@ The upkeep that may run on a schedule, its limits and whether it is on: `docs/ag
   by a command that left for the provider, or may have:** a request that never left, a redirect, a 4xx or the gate's own
   `turned-down` gives its attempt back (`Settle::TurnedDown`), and the command is asked for again after longer and longer
   waits while the wish stands; `Refused` is only the provider's no. Whatever may have reached the door unanswered is
-  `Lost`, settled by a lookup, the provider's history or a person, and never sent again. A change to the wire
+  `Lost`, settled by a lookup, the provider's history or a person, and never sent again on a guess; an end alone is sent
+  again, once its server has stood an hour without a last day. The gate signs in and reads before it records a command as
+  sent (`servers.rs`: the two steps are types, and a new kind of change has both). A change to the wire
   changes both programs and their one set of fixtures (`runtime/ops/tests/contract/hosting/`), which both suites read; the
   commands the door takes in a minute are one of them (`limits.json`), and Rust Ops' pace is tested under it.
 - **Who holds a server is kept on its allocation (ADR-197 to ADR-201, `0039` to `0045`):** `stage` and `revision` on

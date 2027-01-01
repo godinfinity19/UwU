@@ -11,9 +11,12 @@ import { createInterface } from 'node:readline/promises'
 import { Writable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 
+/** Where the provider signs a user in, and where it answers one who is signed in. */
 const SIGN_IN = 'https://auth.contabo.com/auth/realms/contabo/protocol/openid-connect/token'
 const API = 'https://api.contabo.com'
+/** Where the provider keeps its servers, which it calls instances. */
 const INSTANCES = '/v1/compute/instances'
+/** How a list is read: a hundred at a time, fifty pages at the most, half a minute for each answer. */
 const [PAGE, MOST_PAGES, PATIENCE_MS] = [100, 50, 30_000]
 
 /** Whom the gateway signs in as, and every call it makes as each (src/contabo.rs). */
@@ -36,8 +39,21 @@ export const USERS = {
   },
 }
 
-/** What gives a server to whoever may do it. The right to order is not to open it, so each needs a name of its own. */
-const TAKES_A_SERVER = ['resetPassword', 'rescue'].map((action) => ['CREATE', `${INSTANCES}/{instanceId}/actions/${action}`])
+/**
+ * What can be done to a server at the provider that neither user is for: to go into it, to stop it, to put an older disk back,
+ * to move it or to change it. Each is looked for under a name of its own, which is what keeps it apart from the right to order.
+ */
+const NEVER_OURS = [
+  'actions/resetPassword',
+  'actions/rescue',
+  'actions/stop',
+  'actions/shutdown',
+  'actions/restart',
+  'snapshots',
+  'snapshots/{snapshotId}/rollback',
+  'regionChange',
+  'upgrade',
+].map((what) => ['CREATE', `${INSTANCES}/{instanceId}/${what}`])
 
 /** Why it stops, in words; with the provider's number for it, where the provider was the one to refuse. */
 class Refused extends Error {
@@ -47,6 +63,7 @@ class Refused extends Error {
   }
 }
 
+/** Two addresses that differ only in capital letters reach one mailbox. */
 const sameAddress = (one, other) => one.toLowerCase() === other.toLowerCase()
 
 /** What was typed is never repeated: a paste that slipped by one question may have put a secret there. */
@@ -77,12 +94,14 @@ async function signIn(fetch, { clientId, clientSecret, user, password }) {
     method: 'POST',
     body: new URLSearchParams(form),
   })
+  // The provider wants a name of its own on every request, so each one is given a new one.
   const headers = () => ({
     authorization: `Bearer ${token}`,
     'content-type': 'application/json',
     'x-request-id': randomUUID(),
   })
   return {
+    // Reads a whole list, page after page. One that does not match its own count is not used.
     async list(path) {
       const all = new Map()
       let count
@@ -104,6 +123,7 @@ async function signIn(fetch, { clientId, clientSecret, user, password }) {
       }
       throw new Refused(`Reading ${path}: the list does not add up to its own count.`)
     },
+    // Makes a role or a user, and gives back what the provider says it made.
     async make(path, body) {
       const request = { method: 'POST', headers: headers(), body: JSON.stringify(body) }
       const { data } = await ask(fetch, `Making "${body.name ?? body.email}"`, `${API}${path}`, request)
@@ -118,8 +138,10 @@ const plain = (path) => path.replaceAll(/\{[^}]*\}/g, '{}')
 /** "/v1/compute/instances": the name of the kind of thing a path is about. */
 const kindOf = (path) => path.split('/').slice(0, 4).join('/')
 
+/** Every name the provider offers for an action. */
 const namesFor = (action, offered) => offered.filter(({ actions }) => actions.includes(action)).map(({ apiName }) => apiName)
 
+/** The name that is for this call alone, where there is one. */
 const ownName = ([action, path], offered) => namesFor(action, offered).find((name) => plain(name) === plain(path))
 
 /**
@@ -172,18 +194,22 @@ function standing({ mailbox, role }, roles, users) {
   return { roleId, isThere: Boolean(user) }
 }
 
+/** The provider's number for a role. A user is given its role by that number. */
 function numberOf({ name, roleId }) {
   if (!Number.isInteger(roleId)) throw new Refused(`The provider gives no number for the role ${name ?? 'it made'}.`)
   return roleId
 }
 
+/** Reads which of the two roles and users stand at the provider already. */
 async function lookAt(provider, wanted) {
   const roles = await provider.list('/v1/roles')
   const users = await provider.list('/v1/users')
   return wanted.map((one) => ({ ...one, ...standing(one, roles, users) }))
 }
 
+/** Makes what is still missing of one user: first the role, then the user who holds it. */
 async function makeOne(provider, { who, mailbox, role, roleId, isThere }, asked) {
+  // Written down before it is asked for: if the answer is lost, the message still says what may have been made.
   const make = (path, name, body) => {
     asked.push(name)
     return provider.make(path, body)
@@ -212,8 +238,8 @@ async function makeAll({ owner, mailboxes, fetch, say, agree }, asked) {
   for (const { mailbox, role, lines, isThere } of before) {
     say([`${mailbox}${isThere ? ', there already' : ''}, may only (${role.name}):`, ...lines].join('\n  '))
   }
-  for (const call of TAKES_A_SERVER.filter((one) => !ownName(one, offered))) {
-    say(`Careful: the provider lists no name of its own for ${call.join(' on ')}. The right to order may open it.`)
+  for (const call of NEVER_OURS.filter((one) => !ownName(one, offered))) {
+    say(`Careful: the provider lists no name of its own for ${call.join(' on ')}. Ask it which right that takes before a yes.`)
   }
   if (before.every(({ isThere }) => isThere)) return say('Both stand at the provider as they should.')
   if (!(await agree())) throw new Refused('That was no yes.')
@@ -243,6 +269,7 @@ function openTerminal() {
   }
   const unseen = new Writable({ write: (_letters, _encoding, done) => done() })
   const line = createInterface({ input: process.stdin, output: unseen, terminal: true, historySize: 0 })
+  // One typed line. Ctrl+C ends the program with a sentence.
   const answered = () => line.question('').catch(() => {
     throw new Refused('Stopped.')
   })

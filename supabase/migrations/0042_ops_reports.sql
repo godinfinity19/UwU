@@ -1,12 +1,10 @@
 -- ============================================================================
--- 0042: a server is handed over on the facts the product reports, never on its mover's word (ADR-198, W-220 (٣),
--- W-257's second half).
+-- 0042: a server is handed over on the facts the product reports (ADR-198, W-220 (٣), W-257's second half).
 --
 -- Of a server's handover the product owns two steps: it freezes its intake, so no new work starts on the server, and
 -- it drains the work in flight, counting the effects it could not settle and building the customer's export, or
--- recording that the owner waived it. Rust Ops alone moves who holds the server (0039), and until now its door took
--- its caller's word for both: `drained` carried a count and an export the door never saw. Now the product reports
--- each fact to the journal, and the door reads it:
+-- recording that the owner waived it. Rust Ops alone moves who holds the server (0039), so the product reports each
+-- fact to the journal, and the door reads it there:
 --   · `ops_reports` keeps one report per server and revision, written only through `ops_report`, against the revision
 --     its writer read, for a fact the server's stage awaits (`intake_frozen` at `handover_requested`, `drained` at
 --     `draining`): the latest within a revision stands, and every revision's is kept, under the server's allocation;

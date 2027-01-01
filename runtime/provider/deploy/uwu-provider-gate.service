@@ -26,7 +26,6 @@ EnvironmentFile=/etc/uwu-provider/uwu-provider.env
 LoadCredentialEncrypted=journal-password:/etc/credstore.encrypted/provider-journal-password
 LoadCredentialEncrypted=contabo-reader
 LoadCredentialEncrypted=contabo-orderer
-LoadCredentialEncrypted=registry-reader
 Restart=on-failure
 # A try that will be made again is not told of: only the last one is.
 RestartMode=direct

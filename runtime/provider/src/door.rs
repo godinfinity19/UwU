@@ -15,6 +15,7 @@ use crate::log::{Line, Log};
 use crate::servers::Provider;
 use crate::wire::{parse, Command, MOST_BODY};
 
+/// The time over which commands are counted.
 const A_MINUTE_MS: u64 = 60_000;
 /// Far more than Rust Ops sends at its own pace, and few enough that a program gone wild does not spend the company's
 /// welcome at its provider.
@@ -29,6 +30,7 @@ pub const MANNERS: Manners = Manners {
     failed: || turned(500, "failed"),
 };
 
+/// The door with what it needs: the gate behind it, the key it knows Rust Ops by, the log and a clock.
 pub struct Door<J, P> {
     gate: Gate<J, P>,
     commander: PublicKey,
@@ -39,6 +41,7 @@ pub struct Door<J, P> {
 }
 
 impl<J: Journal, P: Provider> Door<J, P> {
+    /// Opens the door for whoever signs with `commander`, and for nobody else.
     pub fn new(gate: Gate<J, P>, commander: PublicKey, log: Arc<Log>, clock: Clock) -> Self {
         Door {
             gate,
@@ -49,6 +52,7 @@ impl<J: Journal, P: Provider> Door<J, P> {
         }
     }
 
+    /// Takes one request from Rust Ops: checks it, passes the command to the gate and writes the reply.
     pub fn answer(&self, request: &Request) -> Response {
         match self.command(request) {
             Ok(command) => said(&self.gate.take(&command)),
@@ -64,6 +68,8 @@ impl<J: Journal, P: Provider> Door<J, P> {
         self.gate.is_stopped()
     }
 
+    /// Everything a request has to pass before it counts as a command: the right address, a good signature that is
+    /// not old, no more than the minute allows, and words this gateway knows.
     fn command(&self, request: &Request) -> Result<Command, (u16, &'static str)> {
         if request.path != HOSTING.path {
             return Err((404, "path"));
@@ -82,6 +88,7 @@ impl<J: Journal, P: Provider> Door<J, P> {
         parse(&request.body).ok_or((400, "command"))
     }
 
+    /// Whether there is room for one more in the last minute, which is then counted.
     fn is_within_a_minute(&self, now: u64) -> bool {
         let mut taken = self.taken.lock().unwrap_or_else(PoisonError::into_inner);
         while taken.front().is_some_and(|at| now.saturating_sub(*at) >= A_MINUTE_MS) {
@@ -95,6 +102,7 @@ impl<J: Journal, P: Provider> Door<J, P> {
     }
 }
 
+/// The reason in a word, for the log and the answer.
 fn not_signed(why: NotSigned) -> &'static str {
     match why {
         NotSigned::Unsigned => "unsigned",
@@ -103,6 +111,8 @@ fn not_signed(why: NotSigned) -> &'static str {
     }
 }
 
+/// The gate's answer as a reply. What could not be read is a 503, so that Rust Ops never takes it for "nothing
+/// there".
 fn said(said: &Said) -> Response {
     let body = match said {
         Said::Answer(answer) => answer.body(),
@@ -112,6 +122,7 @@ fn said(said: &Said) -> Response {
     Response { status: 200, body }
 }
 
+/// The reply to a request that was turned away, with its reason.
 fn turned(status: u16, why: &'static str) -> Response {
     Response {
         status,

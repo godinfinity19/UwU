@@ -17,6 +17,7 @@ use uwu_provider::servers::{Named, NewServer, Ordered, Provider, Server, Trouble
 use uwu_provider::wire::Status;
 use uwu_provider::Day;
 
+// What the adapter asks for, word by word: the method, the address and its query.
 const IMAGES: &str = "GET /v1/compute/images?standardImage=true&name=ubuntu-24.04&page=1&size=100";
 const ORDER: &str = "POST /v1/compute/instances";
 const ALL: &str = "GET /v1/compute/instances?page=1&size=100";
@@ -24,8 +25,10 @@ const NAMED: &str = "GET /v1/compute/instances?displayName=uwu-prod-1&page=1&siz
 const ONE: &str = "GET /v1/compute/instances/42";
 const CANCEL: &str = "POST /v1/compute/instances/42/cancel";
 const WIPE: &str = "PUT /v1/compute/instances/42";
+// The id a wipe carries, so that it can be found again in the provider's history.
 const REQUEST: &str = "5f3b0c1e-9a57-4d0e-8c55-2f6d9d0f1a11";
 
+/// What the orders of these tests ask for.
 fn terms() -> Terms {
     Terms {
         product: "V153".to_owned(),
@@ -34,6 +37,7 @@ fn terms() -> Terms {
     }
 }
 
+/// One image as the provider lists it, its own or one that the customer uploaded.
 fn image(id: &str, name: &str, is_standard: bool) -> Value {
     json!({ "imageId": id, "name": name, "standardImage": is_standard })
 }
@@ -54,30 +58,42 @@ fn api() -> Api {
     api
 }
 
+/// One order, signed in first as the gate does it.
 fn order(api: &Api) -> Result<Ordered, Trouble> {
-    api.contabo.order(&NewServer {
+    let new = NewServer {
         name: "uwu-prod-1",
         terms: &terms(),
         first_boot: "#cloud-config\n{}",
-    })
+    };
+    api.contabo.order(api.contabo.orderer().unwrap(), &new)
 }
 
+/// One end, signed in first as the gate does it.
+fn cancel(api: &Api, id: &str) -> Result<Day, Trouble> {
+    api.contabo.cancel(api.contabo.ender().unwrap(), id)
+}
+
+/// One wipe of server 42, signed in first as the gate does it.
 fn wipe(api: &Api) -> Result<(), Trouble> {
-    api.contabo.wipe(&Wipe {
+    let wipe = Wipe {
         server: "42",
         request: REQUEST,
         first_boot: "#cloud-config\n{}",
-    })
+    };
+    api.contabo.wipe(api.contabo.wiper().unwrap(), &wipe)
 }
 
-fn is_refused<T: std::fmt::Debug>(answer: &Result<T, Trouble>) -> bool {
+/// The provider said no.
+fn is_refused<T>(answer: &Result<T, Trouble>) -> bool {
     matches!(answer, Err(Trouble::Refused(_)))
 }
 
+/// Nobody can say what the provider did.
 fn is_lost<T: std::fmt::Debug>(answer: &Result<T, Trouble>) -> bool {
     matches!(answer, Err(Trouble::Lost(_)))
 }
 
+/// The shape the provider asks of a request's id.
 fn is_uuid_4(id: &str) -> bool {
     let is_part = |part: &str, length| part.len() == length && part.bytes().all(|b| b.is_ascii_hexdigit());
     let parts: Vec<&str> = id.split('-').collect();
@@ -180,7 +196,7 @@ fn calls_an_order_refused_only_where_the_provider_certainly_did_not_take_it() {
 }
 
 #[test]
-fn sends_no_order_when_it_cannot_sign_in_or_does_not_know_the_system() {
+fn is_ready_for_no_server_when_it_cannot_sign_in_or_does_not_know_the_system() {
     let own = || image("image-1", "ubuntu-24.04", true);
     let images = [
         list(0, &[]),
@@ -192,15 +208,16 @@ fn sends_no_order_when_it_cannot_sign_in_or_does_not_know_the_system() {
     for listed in images {
         let api = Api::new();
         api.says(IMAGES, 200, &listed);
-        assert!(is_refused(&order(&api)), "{listed}");
-        assert_eq!(api.heard().len(), 1);
+        assert!(is_refused(&api.contabo.orderer()), "{listed}");
+        assert!(is_refused(&api.contabo.wiper()), "{listed}");
+        assert_eq!(api.heard().len(), 2);
     }
     let api = api();
     api.says(IMAGES, 500, &json!({}));
-    assert!(is_refused(&order(&api)));
+    assert!(is_refused(&api.contabo.orderer()) && is_refused(&api.contabo.wiper()));
     api.says("POST /sign-in", 400, &json!({ "error": "invalid_grant" }));
-    let answer = order(&api);
-    assert!(is_refused(&answer), "{answer:?}");
+    assert!(is_refused(&api.contabo.orderer()) && is_refused(&api.contabo.wiper()));
+    assert!(is_refused(&api.contabo.ender()));
     assert!(api.heard().iter().all(|heard| heard.what == IMAGES));
 }
 
@@ -226,6 +243,43 @@ fn finds_a_server_by_its_whole_name_only() {
     );
     assert_eq!(ask(&list(11, &[own])), Ok(Named::Several));
     assert!(ask(&json!({ "data": [] })).is_err());
+}
+
+/// Contabo words a 404 as "no results were found", so a search may end in one and the whole list then decides.
+#[test]
+fn a_search_that_found_nothing_is_believed_once_the_whole_list_says_the_same() {
+    let ask = |status: u16, servers: &Value| {
+        let api = Api::new();
+        api.says(
+            NAMED,
+            404,
+            &json!({ "statusCode": 404, "message": "no results were found" }),
+        );
+        api.says("GET /v1/compute/instances?page=1&size=100", status, servers);
+        api.contabo.named("uwu-prod-1")
+    };
+    let another = instance(41, "uwu-prod-11");
+    assert_eq!(ask(200, &list(1, std::slice::from_ref(&another))), Ok(Named::Nothing));
+    let found = ask(200, &list(2, &[another.clone(), instance(42, "uwu-prod-1")]));
+    assert!(
+        matches!(&found, Ok(Named::One(server)) if server.id == "42"),
+        "{found:?}"
+    );
+    assert!(ask(200, &list(2, &[another])).is_err());
+    assert!(ask(404, &json!({})).is_err());
+}
+
+#[test]
+fn says_whether_the_system_a_server_gets_is_listed_once() {
+    assert_eq!(api().contabo.has_system(), Ok(true));
+    let own = image("image-1", "ubuntu-24.04", true);
+    let api = Api::new();
+    for listed in [list(0, &[]), list(2, &[own.clone(), own])] {
+        api.says(IMAGES, 200, &listed);
+        assert_eq!(api.contabo.has_system(), Ok(false), "{listed}");
+    }
+    api.says(IMAGES, 500, &json!({}));
+    assert!(api.contabo.has_system().is_err());
 }
 
 #[test]
@@ -334,7 +388,7 @@ fn ends_a_servers_contract_and_reads_the_day_it_ends_on() {
         201,
         &answer(json!([{ "instanceId": 42, "cancelDate": "2027-01-30T00:00:00.000Z" }])),
     );
-    assert_eq!(api.contabo.cancel("42"), Ok(Day::parse("2027-01-30").unwrap()));
+    assert_eq!(cancel(&api, "42"), Ok(Day::parse("2027-01-30").unwrap()));
     let heard = api.heard();
     assert_eq!((heard[0].who.as_str(), heard[0].body.as_str()), ("orderer", "{}"));
 
@@ -346,12 +400,12 @@ fn ends_a_servers_contract_and_reads_the_day_it_ends_on() {
         json!([]),
     ] {
         api.says(CANCEL, 201, &answer(unread.clone()));
-        assert!(is_lost(&api.contabo.cancel("42")), "{unread}");
+        assert!(is_lost(&cancel(&api, "42")), "{unread}");
     }
     api.says(CANCEL, 409, &json!({}));
-    assert!(is_lost(&api.contabo.cancel("42")));
+    assert!(is_lost(&cancel(&api, "42")));
     api.says(CANCEL, 403, &json!({}));
-    assert!(is_refused(&api.contabo.cancel("42")));
+    assert!(is_refused(&cancel(&api, "42")));
 }
 
 #[test]
@@ -379,7 +433,7 @@ fn wipes_nothing_without_a_user_for_it() {
         orderer: Some(account("orderer")),
         ..Accounts::only_reading(account("reader"))
     });
-    assert!(is_refused(&wipe(&api)));
+    assert!(is_refused(&api.contabo.wiper()));
     assert!(api.heard().is_empty() && api.sign_ins().is_empty());
 }
 
@@ -402,11 +456,11 @@ fn finds_a_wipe_in_the_servers_history_by_both_its_names() {
 #[test]
 fn asks_nothing_about_what_is_not_an_id() {
     let api = Api::new();
-    for id in ["", "4 2", "42/cancel", "..", "42?x=1", "12345678901234567890"] {
-        assert!(is_refused(&api.contabo.server(id)), "{id}");
-        assert!(is_refused(&api.contabo.cancel(id)), "{id}");
-    }
-    assert!(api.heard().is_empty() && api.sign_ins().is_empty());
+    let no_ids = ["", "4 2", "42/cancel", "..", "42?x=1", "12345678901234567890"];
+    assert!(no_ids.iter().all(|id| is_refused(&api.contabo.server(id))));
+    assert!(api.sign_ins().is_empty());
+    assert!(no_ids.iter().all(|id| is_refused(&cancel(&api, id))));
+    assert!(api.heard().is_empty());
 }
 
 #[test]
@@ -429,8 +483,8 @@ fn takes_an_account_only_whole_and_never_prints_it() {
 #[test]
 fn a_program_that_only_looks_holds_no_user_that_orders_or_wipes() {
     let api = Api::of(Accounts::only_reading(account("reader")));
-    assert!(is_refused(&api.contabo.cancel("42")));
-    assert!(is_refused(&order(&api)) && is_refused(&wipe(&api)));
+    assert!(is_refused(&api.contabo.ender()));
+    assert!(is_refused(&api.contabo.orderer()) && is_refused(&api.contabo.wiper()));
     assert!(api.heard().is_empty() && api.sign_ins().is_empty());
 }
 
@@ -462,8 +516,7 @@ fn leaves_the_machine_only_through_the_way_out_it_was_given() {
         accounts,
         Some(Proxy::new(&format!("http://{address}")).unwrap()),
     );
-    let answer = contabo.cancel("42");
-    assert!(is_refused(&answer), "{answer:?}");
+    assert!(is_refused(&contabo.ender()));
     // ends the wait of a way out that nobody took
     drop(TcpStream::connect(address));
     assert_eq!(asked.join().unwrap(), "CONNECT sign-in.invalid:443 HTTP/1.1");

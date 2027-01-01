@@ -38,10 +38,11 @@ gateway alone speaks to the hosting provider, and Rust Agent sits on the server 
   from its own record. An order, an end or a wipe passes both or is not sent, and a limit nobody wrote allows nothing
   (ADR-249).
 - **A server is counted until the day it ends has passed,** in both. That the provider's list lacks one is no end of it:
-  while nobody ended it, every order waits for a person (`runtime/provider/src/gate/count.rs`, ADR-249).
+  while nobody ended it, every order waits for a person. One that stands without the last day it had counts again, and
+  holds every order until a person has looked (`runtime/provider/src/gate/count.rs`, ADR-249).
 - **A try is spent only by a command that left for the provider, or may have.** Whatever is turned down before it left,
-  for a full limit or a door that did not answer, gives its attempt back and is asked for again, an hour apart at most,
-  until there is room or nobody wants it (ADR-249).
+  for a full limit, a door that did not answer or a provider that did not let the gateway sign in, gives its attempt
+  back and is asked for again, an hour apart at most, until there is room or nobody wants it (ADR-249).
 - **What a person was told of the gateway's record stays in it.** The mark of how far it was mailed is Root's to write
   (`runtime/provider/src/ledger/mark.rs`). A record that lacks a line of it is told whole again, and the gateway starts on
   none but a newer one, which a person opens (ADR-249).
@@ -51,7 +52,10 @@ gateway alone speaks to the hosting provider, and Rust Agent sits on the server 
 - **A wish names what it costs:** the product asks for a server on whole terms, and one that waits or was not met in its
   hour is told to a person by the site's minute (`app/src/lib/ops/undone-wishes.ts`).
 - **What may have reached the provider is never sent again on a guess.** It is looked up, or a person settles it
-  (ADR-190, ADR-209).
+  (ADR-190, ADR-209). An end alone settles without one: a server that still stands without a last day an hour after it was
+  asked to end was not ended, and the end is sent again (`runtime/provider/src/gate/outcome.rs`, ADR-249).
+- **The first server is ordered, looked at and ended by the runbook,** `runtime/provider/deploy/README.md`, and by its two
+  scripts: a wish and its end, never a press in the provider's panel.
 - **Who holds a server is one row, moved through one database door,** from the revision its caller saw, along the
   diagram in `runtime/ops/tests/contract/authority/moves.txt`. A new move changes that file, the Rust machine and the
   SQL function together (ADR-197).

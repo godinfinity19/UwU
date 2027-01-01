@@ -457,15 +457,18 @@ fn keeps_an_ended_allocation_open_while_its_order_may_still_show() {
     }
 }
 
-/// A name nobody answers to is no proof that the server is gone; the provider's word on its own id is.
+/// Neither a name nobody answers to nor a server that is not shown is proof that nothing is paid for: a reader that may
+/// not see a server is answered as if it were gone. The provider's yes to our end is, once the server is gone too.
 #[test]
-fn closes_an_ended_allocation_that_was_ordered_only_once_the_provider_says_its_server_is_gone() {
+fn closes_an_ended_allocation_that_was_ordered_only_once_its_end_was_taken_and_its_server_is_gone() {
     let shown = NOW_MS - POLICY.shows_within_ms;
-    assert_eq!(
-        ended_after_its_order(Observed::NoServer, shown, &[]),
-        Decision::NeedsReview(ReviewReason::OrderNotSeen)
-    );
-    assert_eq!(ended_after_its_order(Observed::Gone, shown, &[]), Decision::Converged);
+    for observed in [Observed::NoServer, Observed::Gone] {
+        assert_eq!(
+            ended_after_its_order(observed, shown, &[]),
+            Decision::NeedsReview(ReviewReason::OrderNotSeen),
+            "{observed:?}"
+        );
+    }
     let cancelled = [pending(CommandKind::Cancel, 1, Outcome::Accepted)];
     assert_eq!(
         ended_after_its_order(Observed::Gone, NOW_MS - 1_000, &cancelled),

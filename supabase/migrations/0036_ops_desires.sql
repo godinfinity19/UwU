@@ -12,12 +12,11 @@
 -- `stale` (the server's generation is not the one the caller saw) or `unadopted` (no such server in the journal under
 -- that organization, so a caller learns nothing of another organization's servers).
 --
--- Who holds it: Rust Ops reads the desired states as `uwu_ops` and writes none, since an executor that chose its own
--- work would be its own authority; the server reads them too. Nobody calls the door yet but the tables' owner, by
--- hand: the product's writer comes with the purchase flow and a cap on what it may spend (W-236). No key a page or the
--- anonymous visitor holds reaches either.
+-- Who holds it: Rust Ops reads the desired states as `uwu_ops` and writes none, since whoever carries the work out does
+-- not choose it; the server reads them too. The door is the tables' owner's, by hand, until the purchase flow has a
+-- writer of its own (W-236). No key a page or the anonymous visitor holds reaches either.
 --
--- Expand only: nothing writes a desired state until the owner does, and the runner runs nowhere yet.
+-- Expand only.
 -- Undo:
 --   drop function public.ops_desire(uuid, uuid, bigint, text); drop table public.ops_desires;
 -- ============================================================================

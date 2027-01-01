@@ -6362,6 +6362,25 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - Unproven until the first supervised order and its end: every request to the provider is built from its published reference
     (`W-31`). The day's number of ends and a mail for each bound a wrong command to end a server, and the provider ends a
     contract only when its paid period does.
+- Amended 2027-01-01: what was settled before the first order. Built and tested on this machine, not installed yet.
+  - **A change at the provider takes two steps, and each is a type of the port** (`runtime/provider/src/servers.rs`). The first
+    signs in the one user the change is made as and, for an order or a wipe, reads the system the server gets; the second sends
+    it. The gate takes the first before it opens a host's token and before it writes that the command leaves. So whatever fails
+    on our side gives the attempt back, and "refused" in the record is the provider's own no to a command that reached it.
+  - **An end is settled by the server it was for.** One that still stands without a last day an hour after the end left was not
+    ended: that try is closed and Rust Ops sends the next. Ending twice does what ending once does, which an order does not, so
+    an order whose answer was lost is still only asked about. A server that is not shown says nothing of its end. Rust Ops closes
+    an allocation only when our end was taken and the server is shown no more.
+  - **A server that stands without the last day it had counts again** (`ledger/book.rs`). The provider's panel can take one back.
+    Later orders are held until a person looked.
+  - **A new host is given one secret, its own one-use token.** An engine's images are public and need no sign-in. A host that is
+    to read a private store gets a sign-in of its own, by its name, when there is one; rejected, one sign-in to a store that
+    every host would share.
+  - **The daily look tries the two readings an order begins with,** by the user that reads alone, so that what would hold the
+    next order is told while nobody waits for one. They come last, and a look that is stopped keeps what it had found. A mail says the price is the one written in our limits, since the provider
+    names none when it takes an order, and the unit that mails says so when it fails.
+  - **The first server is ordered and ended by two scripts,** `1-first-order.sql` and `2-end-it.sql`: each checks first and
+    changes nothing when a check fails. Rejected: a press in the provider's panel, which the record would not know of.
 
 ## ADR-250: the dashboard's session belongs to the dashboard's host alone
 

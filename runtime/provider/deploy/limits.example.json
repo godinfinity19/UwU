@@ -2,7 +2,7 @@
   "v": 1,
   "provider": "contabo",
   "environment": "prod",
-  "products": { "V153": 550 },
+  "products": { "V153": 640 },
   "regions": ["EU"],
   "servers": 1,
   "monthlyCents": 2000,

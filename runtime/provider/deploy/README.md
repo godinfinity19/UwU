@@ -14,6 +14,7 @@ beside Rust Ops and the database, takes commands on 127.0.0.1 alone, and reaches
 | `tell.py` | `/opt/uwu/provider/tell.py` | the mails, through the stack's own `/opt/uwu/data/trouble.py` |
 | `seal-users.py` | `/opt/uwu/provider/seal-users.py` | seals the provider's two users, typed by whoever holds them |
 | `provider-users.mjs` | nowhere here: the account owner's own computer | makes those two users at the provider |
+| `1-first-order.sql`, `2-end-it.sql` | nowhere here: run once by the tables' owner | the wish for the first server, and its end |
 
 Everything is Root's, 0644, and the programs, `tell.py` and `seal-users.py` 0755. Nobody but Root may write any of it: the gateway refuses
 limits that somebody else could change.
@@ -34,15 +35,13 @@ limits that somebody else could change.
 - The database's stack lets `uwu_provider` in through its socket (`infra/database/stack/start/pg_hba.conf`), and has made
   the group `uwu-data-socket`, which opens the socket's folder to the gateway and to Rust Ops alone.
 - At the provider: three users of its API, never the account's owner. The reader reads instances, their history and images;
-  the orderer creates and cancels instances; the wiper reinstalls, and is not made while wipes are shut. The provider's
-  panel offers ready-made roles alone, none of them this narrow, so the first two are made through its API by
-  `provider-users.mjs`, on the computer of whoever owns the account and never here, in a terminal (on Windows,
-  PowerShell). It asks for the owner's sign-in and shows nothing that is typed, says the whole plan and waits for a yes,
-  reads back what was made, keeps nothing, and may be run again. A right to order or cancel is asked for under that call's
-  own name or not at all. A line that begins with "Careful" says the provider has no name of its own for setting a server's
-  password or starting its rescue system: no yes until it is known whether the right to order opens that too. Only after
-  "Both were made" are the passwords chosen, by the link the provider mails to each user: long, generated ones, since these
-  two sign in with a password alone.
+  the orderer creates and cancels instances; the wiper reinstalls, and is not made while wipes are shut. The first two
+  are made by `provider-users.mjs`, on the computer of whoever owns the account and never here, in a terminal (on
+  Windows, PowerShell). It asks for the owner's sign-in and shows nothing that is typed, says the whole plan and waits for
+  a yes, reads back what was made, keeps nothing, and may be run again. A right to order or cancel is asked for
+  under that call's own name or not at all. A line that begins with "Careful" is a question for the provider: the yes waits
+  until it has answered. Only after "Both were made" are the passwords chosen, by the link the provider mails to each user:
+  long, generated ones.
 - The agents' door on our site is open (`OPS_AGENT_DOOR=1`): a server's agent knocks there at its first boot, and a wish
   that waits is told of only while it is.
 - Two free ports: `ss -ltn` shows neither 7801 nor 7802, or the settings name two others.
@@ -50,7 +49,10 @@ limits that somebody else could change.
 ## The settings
 
 - `limits.json`: `neverTouch` holds the provider's own number of every server that is ours already, and the gateway does
-  not start while it is empty. `products` holds what one month of each costs us in euro cents, VAT in it.
+  not start while it is empty. `products` holds what one month of each costs us in euro cents, VAT in it: the sum the
+  provider's own checkout shows for it on the day, looked up as if the server were bought there and left before paying. The
+  provider names no price when it takes an order, so this number is what every mail repeats and what the limits count. The
+  example's 640 is V153's list price on 8 December 2026 without VAT (V154's was 830), and only holds the place.
   `agent.program` is the first digest in the `programs.json` of the release that runs, read from that release's own
   files; `agent.signer` is the public half of the key our releases are signed with.
 - `monthlyCents` and `servers` count months alone. The provider also asks a one-time setup fee for some plans on a contract of
@@ -72,20 +74,16 @@ refused there, and so are the two the wrong way round:
 /opt/uwu/provider/seal-users.py
 ```
 
-What else there is:
+No snapshot and no image of this machine is kept at any provider: its copies are the encrypted ones the data services make.
+Where one was made, every secret here is made anew.
+
+The one other secret is the journal's password. It is made here and leaves this machine only as its verifier. Rust Ops
+keeps a password of its own under `journal-password` in the same folder, so this one lies beside it under another name:
 
 ```sh
 umask 077; install -d -m 0700 /etc/credstore.encrypted
-seal() { systemd-creds encrypt --name="$1" - "/etc/credstore.encrypted/$2"; }   # reads the secret, ends with Ctrl+D
-seal registry-reader registry-reader           # only if new servers read our images: what the registry gave, as it is
-```
-
-The journal's password is made here and leaves this machine only as its verifier. Rust Ops keeps a password of its own
-under `journal-password` in the same folder, so this one lies beside it under another name:
-
-```sh
 D=$(mktemp -d -p /run); openssl rand -base64 32 | tr -d '\n' > "$D/p"
-seal journal-password provider-journal-password < "$D/p"
+systemd-creds encrypt --name=journal-password "$D/p" /etc/credstore.encrypted/provider-journal-password
 python3 -I /usr/local/share/uwu-ops/scram-verifier.py < "$D/p"; rm -r "$D"
 # as the database's owner:  alter role uwu_provider login password '<the line above>';
 ```
@@ -112,23 +110,87 @@ Then Rust Ops is pointed at it: `UWU_OPS_DOOR=http://127.0.0.1:7801` in its sett
 
 ## The first server
 
-Two things the provider's reference does not say are looked at on it, once its agent has asked:
+It is ordered by one wish, which a person writes once: nothing in the product writes one. The wish buys nothing by itself.
+Rust Ops reads it, and the gateway orders it only inside both limits.
 
-- **What answers from outside.** From a machine that is not ours, `nmap -Pn -p- <its address>`: no port is open. SSH never
-  starts on a host of ours (`src/first_boot.rs`), and its components answer on the loopback alone.
+**Before, the same day.** Each of these is looked at, and written down where whoever pays can read it:
+
+- The price of one month, the setup fee, the VAT and the currency, as the provider's checkout shows them for the same
+  server on a contract of one month. The month with its VAT is the product's number in `limits.json`, and the wish has to
+  name that very number, to the cent.
+- `servers` is 1 in both limits. It counts the servers ordered here and no others, so one that was bought by hand before
+  takes no room in it, and the number stays 1 for the trial.
+- No wish waits already. One that does is bought by itself on the day there is room for it, so this is asked before any
+  limit is raised too:
+
+  ```sql
+  select d.server_id, d.product, d.monthly_cents, d.written_at from public.ops_desires d
+   where d.desired = 'running' and d.product is not null and not exists (
+     select 1 from public.ops_intents i
+      where i.server_id = d.server_id and i.kind = 'create' and i.outcome = 'accepted');
+  ```
+
+- The agent's program is still served, and is the one `limits.json` names. The site serves the program of its release and the
+  two before it, so a digest written down long ago is replaced by the first one in `programs.json`:
+
+  ```sh
+  curl -fsS "https://<the door's host>/agent/uwu-agent-<the digest in limits.json>" | sha256sum
+  ```
+
+- The last comparison ended well: `systemctl start uwu-provider-compare`, and its words in the journal.
+
+**The order,** as the tables' owner, on the press of whoever pays. The script checks the limits and that nothing was wished
+for or ordered before, and a check that fails changes nothing:
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -v org=<organization> -v product=<the product on the card> -v cents=<the same number> \
+     -v payment=<the card that was pressed> -f 1-first-order.sql
+```
+
+A mail says what was ordered, and another what the provider answered. When the provider asks for a payment first, or is asked
+too often, its answer leaves the order without a known end, and a person settles it as written below. No second wish is ever
+written to hurry one.
+
+**The hour after it stands:**
+
+- **Its host was let in:** the site's log says `let its host in` with the server's id. When it does not within the hour, the
+  host's own journal is read through the provider's rescue system. What cannot be mended there is ended as below, and the
+  cause is found before another is ordered.
+- **VNC is turned off** in the provider's panel, as its own pages advise, and whether it was on by itself is written down with
+  the rest.
+- **What answers from outside.** From a machine that is not ours, on both its addresses: `nmap -Pn -p- <its IPv4 address>` and
+  `nmap -6 -Pn -p- <its IPv6 address>`. No port is open. SSH never starts on a host of ours (`src/first_boot.rs`), and its
+  components answer on the loopback alone.
+- **The invoice and the contract** in the panel say the sum and the one month that were written down before the order.
 - **Whether a password was mailed,** to the provider's account, for a server nobody asked one for. It opens nothing: the
-  host locks every password before it is ready. If one came, it is written down here, so that nobody wonders later.
+  host locks every password before it is ready. If one came, that is written down too, so that nobody wonders later.
 
 Who has to go in on a host comes by the provider's rescue system, a system of its own that the host's disk is mounted in.
 Nothing is opened on the host for it.
+
+**Its end** is a wish too, and never a press in the panel, so that the journal, the record and the provider all say it:
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -v server=<the id the first script said> -f 2-end-it.sql
+```
+
+A mail says which day the provider ends it on. The same day, after this end and every other, the panel shows that day on the
+server and the provider's own mail has come. Nobody presses "Revoke cancellation" on a server of ours. One whose last day was
+taken back counts against the limits again, and holds every later order until a person has looked; it is then ended again in
+the panel.
 
 ## What it tells of
 
 - Each line of its record, in words, within a minute: an order, an end, a wipe, an answer that never came.
 - A unit that failed, once systemd no longer tries it again by itself: the way out after five minutes, the gateway after
-  half an hour, the comparison after most of an hour. Then somebody starts it, once what the mail names is mended:
+  half an hour, the comparison after most of an hour, these mails themselves at once. One unit is told of three times in six
+  hours at most. Then somebody starts it, once what the mail names is mended:
   `systemctl reset-failed <unit> && systemctl start <unit>`.
-- Once a day whatever the provider and the record do not both say, every day until it is settled.
+- A wish that is not met within its hour, by the site and once. A provider that did not let the gateway sign in, or did not say
+  which system there is, leaves nothing to settle: no command left, and Rust Ops asks again after longer and longer waits.
+- Once a day whatever the provider and the record do not both say, every day until it is settled. The same look tries the
+  two readings every order begins with, by the reader alone: that the system a server gets is listed there exactly once,
+  and that a search for a name no server has comes back empty. What would stop an order is known before one is wanted.
 
 ## A difference, or a record that was lost
 
@@ -147,15 +209,23 @@ systemctl start uwu-provider-open-record && systemctl start uwu-provider-gate
 ```
 
 The provider's servers under our names are in the new record from its first lines, so they still count against the limits.
+When opening it refuses, as over a server whose product or region has no price in `limits.json`, the old record is moved back
+to its place and the gateway started on it: it can end servers while the reason is looked into.
+
+Only a server ordered here carries one of our names, `uwu-<environment>-<an allocation>`. One that was bought by hand is never
+given one in the panel: it would hold every later order.
 
 "Is not at the provider" is said of a server the provider shows no more though nobody ended it, and no order leaves while it
 is said. First ask the panel whether the server stands. If it does, the reader's key lost its sight of it: mend what that
 user may see, and leave the record as it is. If it does not, open the record anew. The database goes on counting it, so its
 limits have to make room for it.
 
-An order or an end that "got no answer and may have happened" is asked about at the provider by itself. Where the provider
-shows nothing of it, it waits for a person, who looks at the panel and writes what they found as the database's owner; the
-receipt and the journal are written at once, with who looked and why:
+An order or an end that "got no answer and may have happened" is asked about at the provider by itself. An end settles without
+anybody: once the server shows its last day it is accepted, and while it still shows none an hour later the end is sent again.
+An order of which the provider shows nothing, and an end of a server it no longer shows, wait for a person. They look in the
+panel under the servers, the orders **and the unpaid orders**, and write what they found as the database's owner; the receipt
+and the journal are written at once, with who looked and why. After `refused` the next try leaves a day after the first at the
+soonest:
 
 ```sql
 select id, server_id, kind, generation from public.ops_intents where outcome = 'unknown';

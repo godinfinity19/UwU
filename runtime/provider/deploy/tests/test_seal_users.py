@@ -1,3 +1,5 @@
+# How the provider's users are sealed: what is typed, what is asked of the provider, and what lies in the folder
+# after.
 import io
 import json
 import os
@@ -14,19 +16,24 @@ import urllib.parse
 import urllib.request
 from unittest import mock
 
+# The program stands a folder above its tests, and the stand-in for a server is the database stack's.
 DEPLOY = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(DEPLOY.parents[2] / 'infra/database/stack/tests'))
 from server import run_script  # noqa: E402
 
+# The provider's two addresses, as the program has to ask them.
 SIGN_IN = 'https://auth.contabo.com/auth/realms/contabo/protocol/openid-connect/token'
 API = 'https://api.contabo.com'
 READER, ORDERER = 'reader@company.example', 'orderer@company.example'
+# What is typed, in the order it is asked for. The secrets must never be shown.
 SECRETS = ('client-s3cret', 'reader-p4ss-made-long', 'orderer-p4ss-made-long')
 TYPED = ['client', SECRETS[0], READER, SECRETS[1], ORDERER, SECRETS[2]]
+# A terminal as it stands before the program: it shows what is typed.
 SHOWS = termios.ECHO | termios.ICANON
 
 
 def refused(number):
+    """The provider's answer when it turns a request away with this number."""
     return urllib.error.HTTPError(SIGN_IN, number, 'no', {}, None)
 
 
@@ -34,6 +41,7 @@ class SealUsers(unittest.TestCase):
     """seal-users.py whole, with a stand-in for the terminal, the provider and systemd-creds."""
 
     def setUp(self):
+        """Everything in order: Root at a terminal, an empty store, and two users who may do just what they are for."""
         self.folder = pathlib.Path(tempfile.mkdtemp()) / 'credstore.encrypted'
         self.addCleanup(shutil.rmtree, self.folder.parent)
         self.typed, self.shown, self.sent, self.root = list(TYPED), [], [], 0
@@ -44,6 +52,7 @@ class SealUsers(unittest.TestCase):
         self.cannot_seal = None
 
     def answer(self, _):
+        """A person types the next answer, or presses what ends the program. Keeps whether the letters showed."""
         self.shown.append(bool(self.terminal[3] & termios.ECHO))
         letters = self.typed.pop(0)
         if isinstance(letters, BaseException):
@@ -51,10 +60,12 @@ class SealUsers(unittest.TestCase):
         return letters
 
     def set_terminal(self, _, when, how):
+        """The program changes the terminal, and lets go of whatever was typed before."""
         self.assertEqual(when, termios.TCSAFLUSH)
         self.terminal = list(how)
 
     def open(self, _, request, **how):
+        """The provider: it signs a user in, then lets them read what is theirs and nothing else."""
         self.assertIn('timeout', how)
         form = dict(urllib.parse.parse_qsl((request.data or b'').decode()))
         self.sent.append((request.full_url, form))
@@ -71,6 +82,7 @@ class SealUsers(unittest.TestCase):
         return given
 
     def encrypt(self, command, *, input, check, timeout):
+        """systemd-creds: writes the secret under the name it is sealed for. A command line must hold none."""
         self.assertEqual(command[:2], ['/usr/bin/systemd-creds', 'encrypt'])
         self.assertFalse(any(secret in ' '.join(command) for secret in SECRETS))
         name = re.fullmatch('--name=(.+)', command[2])[1]
@@ -79,6 +91,7 @@ class SealUsers(unittest.TestCase):
         pathlib.Path(command[4]).write_bytes(b'sealed as ' + name.encode() + b'\n' + input)
 
     def seal(self):
+        """Runs the whole program and gives how it ended. Nothing typed may be said, and the terminal is left as it was found."""
         script = self.folder.parent / 'seal-users.py'
         whole = (DEPLOY / 'seal-users.py').read_text(encoding='utf-8')
         script.write_text(whole.replace('/etc/credstore.encrypted', str(self.folder)), encoding='utf-8')
@@ -95,6 +108,7 @@ class SealUsers(unittest.TestCase):
         return left
 
     def sealed(self):
+        """What lies in the store: each name with its seal and what was sealed."""
         if not self.folder.exists():
             return {}
         return {file.name: file.read_bytes().split(b'\n', 1) for file in self.folder.iterdir()}
@@ -182,6 +196,7 @@ class SealUsers(unittest.TestCase):
         self.assertIsNone(moved)
 
     def kinds(self):
+        """What the program builds its way to the provider from."""
         kinds = []
         real = urllib.request.build_opener
         with mock.patch.object(urllib.request, 'build_opener', lambda *given: kinds.extend(given) or real(*given)):

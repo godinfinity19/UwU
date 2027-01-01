@@ -9,16 +9,19 @@ use uwu_provider::limits::Terms;
 use uwu_provider::wire::{Answer, Kind, Order, Refusal};
 use world::{accepted, allocation, day, limits, name, order, server, taken, terms, Takes, World, DAY, HOUR, TOKEN};
 
+/// A file with room for ten servers, so that another limit is the one that answers.
 const TEN_SERVERS: fn(&mut serde_json::Value) = |file| {
     file["servers"] = 10.into();
     file["monthlyCents"] = 10_000.into();
     file["ordersADay"] = 10.into();
 };
 
+/// The gate's own refusal: nothing left.
 fn turned_down(why: Refusal) -> Answer {
     Answer::TurnedDown(why)
 }
 
+/// The command's next try.
 fn second(order: &Order) -> Order {
     Order {
         attempt: order.attempt + 1,
@@ -313,6 +316,30 @@ fn counts_a_server_until_the_day_it_ends_has_passed() {
     assert_eq!(world.ask(&order(Kind::Create, 3)), accepted("43"));
 }
 
+/// A last day can be taken back in the provider's panel, and the server is then paid for month after month.
+#[test]
+fn holds_every_order_once_a_server_stands_past_the_last_day_it_had() {
+    let world = World::with(&limits(TEN_SERVERS));
+    assert_eq!(world.ask(&order(Kind::Create, 1)), accepted("42"));
+    assert_eq!(world.ask(&order(Kind::Cancel, 1)), accepted("42"));
+    world.account().servers[0].ends_on = None;
+    world.later(40 * DAY);
+    for _ in 0..2 {
+        assert_eq!(world.ask(&order(Kind::Create, 2)), turned_down(Refusal::Held));
+        world.later(DAY);
+    }
+    assert_eq!(
+        world.record(),
+        ["sent", "accepted", "sent", "accepted", "ends", "found"]
+    );
+
+    // ended again, it is let go on its new day
+    world.account().servers[0].ends_on = Some(day("2027-02-28"));
+    assert_eq!(world.ask(&order(Kind::Create, 2)), turned_down(Refusal::Held));
+    world.later(20 * DAY);
+    assert_eq!(world.ask(&order(Kind::Create, 2)), accepted("43"));
+}
+
 #[test]
 fn counts_a_server_the_list_leaves_out() {
     let world = World::new();
@@ -372,6 +399,20 @@ fn sends_nothing_while_the_provider_cannot_be_read() {
         turned_down(Refusal::ProviderUnreachable)
     );
     assert_eq!(world.sent().len(), 1);
+}
+
+#[test]
+fn gives_the_attempt_back_when_it_cannot_sign_in_to_order() {
+    let world = World::new();
+    let create = order(Kind::Create, 1);
+    world.account().down = vec!["sign_in"];
+    assert_eq!(world.ask(&create), turned_down(Refusal::ProviderUnreachable));
+    assert!(!world.has_receipt(&create) && world.record().is_empty());
+    // a token that was opened would end the one an earlier order sent
+    assert!(!world.books().calls.contains(&"open_host"));
+
+    world.account().down.clear();
+    assert_eq!(world.ask(&create), accepted("42"));
 }
 
 #[test]

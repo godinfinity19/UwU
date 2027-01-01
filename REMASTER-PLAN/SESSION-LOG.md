@@ -26726,3 +26726,115 @@ entries:
       Eight new checks failed first and pass now. Breaking the second guard turns its test red. 1,998 tests pass in the
       publishing suites.
 ```
+
+## 2027-01-01 · claude/provider-first-order · what an order, an end and a count settle on, before the first server is bought
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      A change at the provider takes two steps, and each is a type of the port (ADR-249 amended). The gate signs in and reads the
+      system first, and only then writes that the command leaves.
+    why: >-
+      An attempt is meant to be spent by a command that left. A failure on our own side, before anything left, has to give the
+      attempt back, and a type makes the order of the two steps something the compiler holds rather than a habit.
+    evidence: >-
+      whole_way.rs and gate_create.rs, red first; the whole suite of the gateway passes.
+  - kind: decision
+    what: >-
+      An end is sent again when its server still stands without a last day an hour after it was asked to end (W-243, CL-368), and an
+      order is still never sent again.
+    why: >-
+      Ending twice does what ending once does. Ordering twice buys two servers. So the rule against a second send belongs to the
+      order, and the server itself says whether the end arrived.
+    evidence: >-
+      gate_end.rs and planner.rs, red first. That the provider shows a last day as soon as it takes an end is still an assumption
+      (W-31).
+  - kind: rejected
+    what: >-
+      One sign-in to an image store, given to every new host at its first boot.
+    why: >-
+      What the engines run is public and needs no sign-in, and a secret that many hosts share cannot be taken back from one of
+      them. A host that needs a private store will get its own, by its name.
+    evidence: >-
+      first_boot.rs; the rehearsal on Ubuntu puts a sign-in on the host itself to see that the agent's units still use one.
+  - kind: rejected
+    what: >-
+      Taking in the server that was bought by hand, by giving it a name of ours in the panel.
+    why: >-
+      A server with our name that the record does not know holds every later order, which is what the count is for. The first one is
+      ordered new, through the whole road, since the road is what has to be proven.
+    evidence: >-
+      docs/plans/2026-12-27-contabo-customer-trial.md, settled there the same day.
+  - kind: measurement
+    what: >-
+      The two scripts of the first server were walked on a real Postgres, from the wish to the gateway's receipt for the order and for
+      the end.
+    why: >-
+      A runbook that nobody ran is a guess, and this one spends money the first time it is used.
+    evidence: >-
+      scripts/sql-race/first-server.sh, 11 of 11. Nothing was asked of the provider.
+  - kind: mistake
+    what: >-
+      Two of the new comments said something their code does not do, and one softened sentence of the runbook became untrue (ME-436).
+    why: >-
+      They were written from the name of the piece and from what it was thought to do, and not from the lines and whoever calls them.
+    evidence: >-
+      Found by holding each comment to its code and its callers before the commit; none of the three was committed.
+```
+
+## 2027-01-01 · claude/provider-first-order · the whole checks of the road to the first server, and what the graph shows of it
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The batch passes every check it can be held to without a real account.
+    why: >-
+      It is read once more and then installed by another seat, which starts from what was proven here and not from a summary.
+    evidence: >-
+      836 Rust tests, 344 of the deploy's own, 1,039 on the SQL suites, 29 in Python for the gateway's scripts, and 56 questions to a
+      real Postgres, the walk of the first server among them. No failure. Nothing was asked of the provider.
+  - kind: measurement
+    what: >-
+      Graph findings. The gateway's sources lean on four crates of ours, the database, the listener, the settings and the protocol,
+      and no program leans on the gateway. The batch changed no manifest.
+    why: >-
+      The program that holds the keys should be reachable by its door alone. The graph has no hyperedge and reads no SQL, and it
+      draws edges between programs that are only equal names (File, Write, Proxy), so it told nothing a manifest does not.
+    evidence: >-
+      graphify update, 30,304 nodes; runtime/provider/Cargo.toml read beside it; the name edges opened and set aside.
+```
+
+## 2027-01-01 · claude/provider-first-order · a made-up key in a test, and the scanner that read it as a real one
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      A made-up key was written out whole in a test, beside the word for a token, and the repository's scanner marked the pull
+      request red. ME-118 had described this in November.
+    why: >-
+      I checked the branch with gitleaks alone, and gitleaks does not see this shape. Nothing real was written. The test now joins
+      the value from short parts, and the line was mended in the commit that brought it, since the scanner reads each commit.
+    evidence: >-
+      GitGuardian incident 46132717 on pull request 187; runtime/provider/tests/log.rs, whose new test was seen to fail once with
+      the rule it holds taken out.
+```
+
+## 2027-01-01 · claude/provider-first-order · what the daily look says when it is stopped
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The daily look gives back one thing, what it found and what stopped it, in place of either a list or an error. Its words are
+      written where it is tested, and the program only prints them and picks the number it ends with.
+    why: >-
+      The person who reads the mail needs both, and a list beside an error cannot be dropped by a caller that only asks whether
+      it went well. Rejected, going on after a reading that failed: each of them can take its whole time limit, and a provider
+      that refuses one is asked again within the hour anyway.
+    evidence: >-
+      runtime/provider/src/standing.rs, and two tests in tests/standing.rs that were seen to fail first, one for each of the four
+      readings and one for the words.
+```

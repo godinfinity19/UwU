@@ -18,12 +18,18 @@ enum Has {
 }
 
 impl<J: Journal, P: Provider> Turn<'_, J, P> {
+    /// Orders a server for a customer. The order is written in our own record before it is sent to the provider, so
+    /// an answer that gets lost can still be traced and the same server is not bought twice.
     pub(super) fn create(&mut self, terms: &Terms) -> Answer {
         match self.what_it_has(terms) {
             Ok(Has::Room) => {}
             Ok(Has::Server(server)) => return self.accepted(&server, None),
             Err(why) => return self.turned_down(why),
         }
+        let orderer = match self.gate.provider.orderer() {
+            Ok(orderer) => orderer,
+            Err(trouble) => return self.turned_down(self.unreachable(&trouble)),
+        };
         // opened only now that the order is certain to be sent: a new token ends the one an earlier order sent
         let first_boot = match self.prepared_host() {
             Ok(document) => document,
@@ -38,17 +44,19 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
             return self.unkept();
         }
         let name = self.gate.limits.server_name(&self.order.allocation);
-        let ordered = self.gate.provider.order(&NewServer {
+        let new = NewServer {
             name: &name,
             terms,
             first_boot: &first_boot,
-        });
-        match ordered {
+        };
+        match self.gate.provider.order(orderer, &new) {
             Ok(ordered) => self.done(ordered.server, ordered.as_asked, None),
             Err(trouble) => self.failed(&trouble),
         }
     }
 
+    /// Every check before money is spent: the terms are ones we order on, nothing waits for a person, this customer has no
+    /// server yet, and the ceilings of the day and the month have room.
     fn what_it_has(&mut self, terms: &Terms) -> Result<Has, Refusal> {
         let limits = &self.gate.limits;
         if !limits.sells(&limits.provider, terms) {
@@ -87,10 +95,10 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         }
     }
 
+    /// Puts the token into what the server reads at its first boot.
     fn document(&self, token: &HostToken) -> Result<String, Answer> {
         let agent = &self.gate.limits.agent;
-        first_boot::document(&self.order.allocation, token, agent, self.gate.reader.as_ref())
-            .map_err(|_| self.turned_down(Refusal::Unrecorded))
+        first_boot::document(&self.order.allocation, token, agent).map_err(|_| self.turned_down(Refusal::Unrecorded))
     }
 
     /// The provider did it. The record says so before the database does.
