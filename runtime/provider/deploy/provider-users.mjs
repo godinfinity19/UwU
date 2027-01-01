@@ -36,8 +36,21 @@ export const USERS = {
   },
 }
 
-/** What gives a server to whoever may do it. The right to order is not to open it, so each needs a name of its own. */
-const TAKES_A_SERVER = ['resetPassword', 'rescue'].map((action) => ['CREATE', `${INSTANCES}/{instanceId}/actions/${action}`])
+/**
+ * What can be done to a server at the provider that neither user is for: to go into it, to stop it, to put an older disk back,
+ * to move it or to change it. Each is looked for under a name of its own, which is what keeps it apart from the right to order.
+ */
+const NEVER_OURS = [
+  'actions/resetPassword',
+  'actions/rescue',
+  'actions/stop',
+  'actions/shutdown',
+  'actions/restart',
+  'snapshots',
+  'snapshots/{snapshotId}/rollback',
+  'regionChange',
+  'upgrade',
+].map((what) => ['CREATE', `${INSTANCES}/{instanceId}/${what}`])
 
 /** Why it stops, in words; with the provider's number for it, where the provider was the one to refuse. */
 class Refused extends Error {
@@ -212,7 +225,7 @@ async function makeAll({ owner, mailboxes, fetch, say, agree }, asked) {
   for (const { mailbox, role, lines, isThere } of before) {
     say([`${mailbox}${isThere ? ', there already' : ''}, may only (${role.name}):`, ...lines].join('\n  '))
   }
-  for (const call of TAKES_A_SERVER.filter((one) => !ownName(one, offered))) {
+  for (const call of NEVER_OURS.filter((one) => !ownName(one, offered))) {
     say(`Careful: the provider lists no name of its own for ${call.join(' on ')}. The right to order may open it.`)
   }
   if (before.every(({ isThere }) => isThere)) return say('Both stand at the provider as they should.')

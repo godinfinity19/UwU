@@ -128,14 +128,22 @@ test('a reading without a name of its own is asked under the one for its whole k
   assert.match(asked[0].said, /\{instanceId\} has no name of its own/)
 })
 
+/** What the provider lets be done to a server that neither of our two users is for, as its reference names each. */
+const NOT_OURS = [
+  'actions/resetPassword', 'actions/rescue', 'actions/stop', 'actions/shutdown', 'actions/restart',
+  'snapshots', 'snapshots/{snapshotId}/rollback', 'regionChange', 'upgrade',
+].map((what) => `${ONE}/${what}`)
+
 test('what a server allows that is none of ours is said where the provider has no name for it', async () => {
-  const actions = ['resetPassword', 'rescue'].map((action) => `${ONE}/actions/${action}`)
-  const withBoth = await run(provider({ offered: [...WHOLE_LIST, ...named(...actions)] }))
-  assert.doesNotMatch(withBoth.asked[0].said, /Careful/)
-  const withOne = await run(provider({ offered: [...WHOLE_LIST, ...named(actions[0])] }))
-  const careful = withOne.asked[0].said.split('\n').filter((line) => line.includes('Careful'))
-  assert.equal(careful.length, 1)
-  assert.ok(careful[0].includes(actions[1]))
+  const whole = [...WHOLE_LIST, ...named(...NOT_OURS)]
+  const withAll = await run(provider({ offered: whole }))
+  assert.doesNotMatch(withAll.asked[0].said, /Careful/)
+  for (const without of NOT_OURS) {
+    const { asked } = await run(provider({ offered: whole.filter(({ apiName }) => apiName !== without) }))
+    const careful = asked[0].said.split('\n').filter((line) => line.includes('Careful'))
+    assert.equal(careful.length, 1, without)
+    assert.ok(careful[0].includes(`CREATE on ${without}.`), careful[0])
+  }
 })
 
 test("a name is a call's own, whatever its placeholder is called", async () => {

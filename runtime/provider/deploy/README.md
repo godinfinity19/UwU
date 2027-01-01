@@ -39,8 +39,8 @@ limits that somebody else could change.
   `provider-users.mjs`, on the computer of whoever owns the account and never here, in a terminal (on Windows,
   PowerShell). It asks for the owner's sign-in and shows nothing that is typed, says the whole plan and waits for a yes,
   reads back what was made, keeps nothing, and may be run again. A right to order or cancel is asked for under that call's
-  own name or not at all. A line that begins with "Careful" says the provider has no name of its own for setting a server's
-  password or starting its rescue system: no yes until it is known whether the right to order opens that too. Only after
+  own name or not at all. A line that begins with "Careful" names something the provider can do to a server that neither user
+  is for, and for which it lists no right of its own: the yes waits until the provider has said whose right it is. Only after
   "Both were made" are the passwords chosen, by the link the provider mails to each user: long, generated ones, since these
   two sign in with a password alone.
 - The agents' door on our site is open (`OPS_AGENT_DOOR=1`): a server's agent knocks there at its first boot, and a wish
