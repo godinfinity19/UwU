@@ -131,6 +131,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > `6637b48a` went on answering 200 to every read and write of its minute after them.
 
 ### Added
+- **The rule for comments (ADR-254, 2027-01-01): one or two plain lines above every piece of code, saying what it is for.** No code
+  changed with it.
 - **Servers are ordered by one program of ours that alone holds the provider's keys (ADR-249, migration `0061`,
   2026-12-30; on the server since 2026-12-31, shut: no key exists and nothing was ordered).** `uwu-provider` (`runtime/provider`) takes one
   signed command at a time on 127.0.0.1, holds it against the database's wish and limits and then against its own, writes it

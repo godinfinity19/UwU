@@ -110,7 +110,16 @@ This platform is an **engine-agnostic automation control plane** — "the automa
 - **File size:** aim ≤ ~300–400 lines; split beyond that.
 - **Pure where possible.** Isolate side effects (I/O, network) at the edges; keep core logic pure and testable.
 - **No dead code, no commented-out blocks, no unfiled TODOs** (file TODOs in ROADMAP).
-- **Comments explain _why_, not _what_.** Good names remove the need for most comments.
+- **Every piece of code has a comment above it, in a person's words (the owner's strict order, 2027-01-01; ADR-254).** One or
+  two plain lines above each file, function and type, and above each constant or block that has a job of its own: what this
+  piece is for in the product and, where the code cannot show it, why it is this way. This is the one place that says how:
+  - **For somebody who does not read code.** From the comment alone they know what the product would lose without the piece.
+  - **Never a second telling** of the lines, the types or the name. No banner, no filler, no praise, no emoji, nothing on who
+    wrote it, and no sentence that would fit above any other function as well. A reason may name its ADR.
+  - **True today.** Whoever changes a piece changes its comment in the same commit. A comment does not excuse a poor name.
+  - **Strangers read it (§8):** never a weakness, a secret or an address.
+  - **None is needed** on an import, a re-export, a test whose name says it, a generated file, or a format that takes none.
+  - **From today on everything new or changed.** Older code is brought up one area at a time, in commits of comments alone.
 
 ## 4) Extensibility (open to extension, closed to modification)
 - Functions take a **typed options/config object** and return a **typed result** — new params without breaking callers.
@@ -152,7 +161,7 @@ This platform is an **engine-agnostic automation control plane** — "the automa
 - **`docs/PRD.md` is the design-free product spec** — what every page must contain and do, the business rules, and the honest gap list. It deliberately says nothing about colour, type or materials; the design contract below owns that. When a page's *behaviour* changes, PRD.md changes.
 - **The three principle files say how to choose, and hold no fact that has another home** (ADR-232; when to read which is §16). A change that breaks a line of theirs is a decision: the owner's word, an ADR, and the line changed in the same commit.
 - **Each area of the product has one document, and `docs/PRODUCT.md`, "The areas", is the map of them (ADR-240).** It gives the area's borders, its rules in a line each with the ADR behind them, and the folders it owns. Where a line and its ADR disagree the ADR wins and the line is mended. A new folder joins an area's table in the commit that makes it: `memory-check` fails on a folder with no area, a path claimed twice and a path that left the tree.
-- Public functions/modules get a short doc comment (purpose, params, returns).
+- Comments in the code: §3.
 - **`REMASTER-PLAN/SESSION-LOG.md` is not one of the canonical docs and is not prose.** It is an
   append-only feed for a journal kept outside this repo (§0). Do not tidy it, do not
   deduplicate it, do not rewrite an old block when a decision is later reversed — append
@@ -302,7 +311,7 @@ The upkeep that may run on a schedule, its limits and whether it is on: `docs/ag
 - TS strict; no `any` (use `unknown`+narrowing). Prettier owns formatting (no semicolons, single quotes, 100 col, 2-space). ESLint owns correctness — no inline disable without `// reason:`.
 - Naming: files `kebab-case.ts`; React components `PascalCase.tsx`; types/classes `PascalCase` (no `I`-prefix); vars/functions `camelCase` (functions = verbs); booleans `is/has/can/should`; collections plural; constants `UPPER_SNAKE_CASE`. Ports named by capability; adapters `<Impl><Port>`.
 - Structure: `src/features/<feature>/{domain,application,ports,ui,index.ts}` + `src/infrastructure/{adapters,config}` + `src/shared`. SDKs live ONLY in `infrastructure/adapters`; cross-feature access via the barrel only.
-- Function ≤ ~40 lines; file ≤ ~300–400. Public fns: explicit return types + short doc comment. Throw typed errors extending a shared `AppError`; never empty-catch. Validate every boundary with zod; parse-don't-cast (`z.infer`). Internal import alias `@/*`. Tests co-located `*.test.ts` (or `__tests__/`), named by behavior.
+- Function ≤ ~40 lines; file ≤ ~300–400. Public fns: explicit return types; comments as §3 says. Throw typed errors extending a shared `AppError`; never empty-catch. Validate every boundary with zod; parse-don't-cast (`z.infer`). Internal import alias `@/*`. Tests co-located `*.test.ts` (or `__tests__/`), named by behavior.
 
 ### README.md / PHASE_1_DONE.md
 - Project = "Reels Factory" — Arabic-first (RTL) ERP/CRM + automation control panel + AI-agent workspace turning long videos into vertical Shorts/Reels/TikToks. UI Arabic (RTL); all code/identifiers English.

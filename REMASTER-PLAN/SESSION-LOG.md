@@ -26617,3 +26617,33 @@ entries:
     evidence: >-
       Deploy run 52980964609, twelve jobs green; both hosts name f5f53e8c in their health answer; 96 looks without a finding.
 ```
+
+## 2027-01-01 · claude/comments-for-people · a comment above every piece of code, for somebody who does not read code
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Every file, function, type and distinct block gets one or two plain lines above it that say what it is for (ADR-254).
+    why: >-
+      The owner ordered it, as a strict rule for everything from now on. They open files to learn what a part is for, and the
+      rule before it was written for a reader who reads code.
+    evidence: >-
+      CLAUDE.md section 3 holds the rule. Section 11, the harvested conventions and docs/PROJECT_BRIEF.md each said something
+      of their own on comments, and now point at it.
+  - kind: rejected
+    what: >-
+      A program that fails a change whose functions have no comment above them.
+    why: >-
+      It can count comments and cannot read them, so an empty sentence would pass it. The review of a change reads them.
+    evidence: >-
+      No run was needed; the rule asks for meaning, and a count has none.
+  - kind: rejected
+    what: >-
+      Bringing the whole repository up to the rule in one commit.
+    why: >-
+      Nobody could review it, and a change of behaviour could hide in it. One area at a time, the road to the hosting provider
+      first, once the review being made of it has ended.
+    evidence: >-
+      That road alone is about 5,650 lines of Rust in 33 files.
+```
