@@ -16,7 +16,7 @@ services:
   db:
     <<: *kept
     labels: {uwu.files: '${DB_FILES:-}'}  # lib.sh
-    image: supabase/postgres:17.6.1.166@sha256:b3bfedb107413abb3b8cb0d0874b0414a1dceb3d55bc0c778de6ad22d1f7dc86
+    image: supabase/postgres:17.12.0.013@sha256:1609fec2bcbc10119c7d67684ac7f8e673c32eab4abdf04e3603bb6cfe844138
     mem_limit: 1024m
     cpu_shares: 768
     shm_size: 256m
@@ -101,7 +101,7 @@ services:
     healthcheck: {test: [CMD, wget, -q, --spider, 'http://127.0.0.1:9999/health'], interval: 5s, timeout: 5s, retries: 12}
   rest:
     <<: *bare
-    image: postgrest/postgrest:v14.18@sha256:c7cd7e265a85b05248abf53f4473fcec7e327c282d0bd0cf60f1551996d09fcf
+    image: postgrest/postgrest:v16.8@sha256:ffef8afee67c1496cf617f21720073295ea5cf8809e8b9b9c1adbb58853f68fe
     mem_limit: 256m
     depends_on: {db: {condition: service_healthy}}
     environment:
@@ -117,7 +117,7 @@ services:
     healthcheck: {test: [CMD, postgrest, --ready], interval: 5s, timeout: 5s, retries: 12}
   storage:
     <<: *kept
-    image: supabase/storage-api:v1.112.8@sha256:7f7f2b14b0e47b30fecc79fc46603f56d411c930a474109429c68b7da5ed4ba4
+    image: supabase/storage-api:v1.112.46@sha256:c6502fc4bec10be6c3eb63974166eba9f7718cbc1eed08d9b207d9f40da9397d
     mem_limit: 384m
     depends_on: {db: {condition: service_healthy}}
     environment:
