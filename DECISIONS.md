@@ -6415,3 +6415,22 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   `supabaseConfigured`, `databasePhase` or `ownDatabaseAnswers` finds them gone: nothing of ours did outside this repository.
   `DATABASE_PHASE` on the Worker and in our server's `settings.env` has no reader after the release, and neither do the
   three old names of the Worker's secrets.
+
+## ADR-254: every piece of code has a comment above it that tells a person what it is for
+
+- Date: 2027-01-01. Status: accepted, the owner's strict order of that day. `CLAUDE.md` §3 holds the rule; this says why.
+- Context: the older rule was "why, not what", and good names were to remove the need for most comments. That suits a reader who
+  reads code. The owner runs the product and does not: they open a file to learn what a part is for, and a name tells them little.
+- Decision:
+  1. **One or two plain lines above each file, function and type, and above each constant or block with a job of its own:** what it
+     is for in the product and, where the code cannot show it, why it is this way.
+  2. **They read as a colleague's words.** What would fit above any function, retells the lines or praises them is not written.
+  3. **New and changed code from today.** Older code follows one area at a time, in commits that change comments alone, so that a
+     change of behaviour never hides among them. The road to the hosting provider comes first (`runtime/provider`, its part of
+     `runtime/ops` and of the app), after the review that is being made of it.
+- What stays of the older rule: no comment repeats the code.
+- Rejected:
+  - **A line above every line:** it goes stale first and says least.
+  - **A program that counts comments:** it is satisfied by empty ones. Whoever reviews a change reads them.
+  - **The whole repository in one commit:** nobody could review it, and the files being reviewed now would move under the reader.
+- Consequences: files grow by some lines, and a comment that has gone wrong is a defect like any other.

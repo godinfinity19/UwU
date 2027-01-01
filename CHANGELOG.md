@@ -10,7 +10,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 
 ## [Unreleased]
 
-> **What is live (2026-12-31, 14:44 UTC).** Both hosts run `f5f53e8c` (PR 181; Deploy `52980964609`, all twelve jobs green): the
+> **What is live (2027-01-01, 03:01 UTC).** Both hosts run `f0faf5ef` (PRs 182 to 184; Deploy `53076015416`, all twelve jobs green):
+> the public site from Cloudflare since 02:44, the dashboard and the API from our own server since 03:01, swapped in 11 s (77 asks
+> meanwhile, none wrong). A visitor sees nothing new. The code of the database's move is gone (ADR-251), and the health answer says
+> whether the database is set and whether it answers. PRs 182 and 184 are for the program that orders servers, which was not
+> installed again. After it: 13 of 13 checks of the server's doors, a backup restored and compared with no difference, 48 looks at
+> the pages open without a sign-in with no finding, and no production error at the tracker. Not checked: a signed-in page.
+>
+> **Before it (2026-12-31, 14:44 UTC).** Both hosts ran `f5f53e8c` (PR 181; Deploy `52980964609`, all twelve jobs green): the
 > public site from Cloudflare since 14:38, the dashboard and the API from our own server since 14:43. It adds one thing a visitor
 > never sees, the site's half of ordering servers (ADR-249, migration `0061`). The program that orders and the new Rust Ops are on
 > the server since 14:46; the first is shut, with no key in it, and nothing was ordered. After it: 96 looks at the pages open
@@ -131,6 +138,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > `6637b48a` went on answering 200 to every read and write of its minute after them.
 
 ### Added
+- **Cloudflare's publishing token has one place, GitHub's environment `production` (2027-01-01).** The owner renewed it and moved it
+  there by hand; the papers and the Deploy's own error now send a reader to that place. The next Deploy is the first to use it.
+- **The rule for comments (ADR-254, 2027-01-01): one or two plain lines above every piece of code, saying what it is for.** No code
+  changed with it.
 - **Servers are ordered by one program of ours that alone holds the provider's keys (ADR-249, migration `0061`,
   2026-12-30; on the server since 2026-12-31, shut: no key exists and nothing was ordered).** `uwu-provider` (`runtime/provider`) takes one
   signed command at a time on 127.0.0.1, holds it against the database's wish and limits and then against its own, writes it
@@ -150,7 +161,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   one's script tests stood outside it, as `ME-405` had already taught once.
 - **Ten new dependency alerts, each read for how it is reached (`SEC-64`, 2026-12-31).** Build and lint tools bring them all, and the
   live release holds none of the five packages. One upgrade closes them after the filming.
-- **A wish for a server that waits or was not met in its hour is told to a person, once (`W-240`, 2026-12-30; not live yet).**
+- **A wish for a server that waits or was not met in its hour is told to a person, once (`W-240`, 2026-12-30; live since 2026-12-31).**
   By the site's minute, from `ops_desires_undone` (`lib/ops/undone-wishes.ts`).
 - **A run can be cancelled (`PRD-71` → `CL-366`, ADR-248, 2026-12-30; live since 2026-12-31).** A button on the last screen of a start, in a video's
   details and on the Processing page, for a run that waits or works. A window says what goes before anything is asked. The media
@@ -178,13 +189,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   down with it instead of leaving them behind.
 
 ### Changed
-- **The database has one home in the code as well (ADR-251, `W-329`, 2026-12-31; not live yet).** The phases of the move, the
+- **The database has one home in the code as well (ADR-251, `W-329`, 2026-12-31; live since 2027-01-01).** The phases of the move, the
   page visitors saw while rows were copied and the tools that copied them are gone. `OWN_DATABASE` is the database's whole
   setting, the Switch workflow moves the API and nothing else, no build is given a stand-in for a database, and
   `/api/health` says `databaseConfigured` and `databaseAnswers` where it named a product and a phase.
-- **The site orders no server and holds no provider key (ADR-249, 2026-12-30; not live yet).** `POST /api/ops/hosting`, the
+- **The site orders no server and holds no provider key (ADR-249, 2026-12-30; live since 2026-12-31).** `POST /api/ops/hosting`, the
   provider's card on `/platform` and eight settings are gone (`CONTABO_*` ×4, `OPS_COMMAND_KEY`, `OPS_RELEASE_KEY`,
-  `OPS_REINSTALL`, `OPS_REGISTRY_READER`). `0061` goes onto the database before the release that carries this.
+  `OPS_REINSTALL`, `OPS_REGISTRY_READER`). `0061` went onto the database before the release that carries this.
 - **Rust Ops asks what became of an order whose answer was lost, and a server that is gone from the provider reads as gone
   (ADR-249, 2026-12-30; not installed yet).**
 - **What a second review of the gateway settled (ADR-249, 2026-12-30; not installed yet).** An attempt is spent only by a

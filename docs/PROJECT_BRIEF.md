@@ -110,8 +110,8 @@ the automation platform to that field.
   merges different cases with piling conditions. Unify stable shared knowledge once it is clear.
 - Following Kent C. Dodds' colocation: keep files and logic near the feature; move to `shared`
   only what is actually shared.
-- Comments explain reasons, constraints and non-obvious decisions. Remove dead code and unused
-  dependencies within the scope of the change.
+- Comments: `CLAUDE.md` §3 (ADR-254). Remove dead code and unused dependencies within the scope of
+  the change.
 
 ### 6. TypeScript
 

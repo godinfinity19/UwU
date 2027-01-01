@@ -1,12 +1,14 @@
 # HANDOFF — UwUMat9, rewritten 2026-11-06
 
-> ## Update, 2026-12-31 (06:00 Cairo) — a run can be cancelled, live on both hosts; the repository is public; read this first
+> ## Update, 2027-01-01 (05:10 Cairo) — everything on `main` is live on both hosts; the repository is public; read this first
 >
-> - **Live on both hosts: `f5f53e8c`** (PR 181, the site's half of ordering servers, ADR-249): the public site since 16:38 Cairo on
->   31 December (Deploy `52980964609`, all twelve jobs green), the dashboard and the API since 16:43 (the way back is `f7c253dc`; the
->   database stays on `0061`). The ordering program stands on the server since 16:46, shut: no key, nothing ordered. PRs 182 and 183
->   are on `main` and not released.
-> - **Before it: `f7c253dc`** (PRs 176 and 180): the public site since 05:41 Cairo on 31 December from Cloudflare (Deploy
+> - **Live on both hosts: `f0faf5ef`** (PRs 182 to 184): the public site since 04:44 Cairo on 1 January (Deploy `53076015416`, all
+>   twelve jobs green), the dashboard and the API since 05:01, swapped in 11 seconds (the way back is `f5f53e8c`, by
+>   `./install.sh --back`). It takes the code of the database's move out (ADR-251). 48 looks after it, no finding.
+> - **Before it: `f5f53e8c`** (PR 181, the site's half of ordering servers, ADR-249), since 16:43 Cairo on 31 December. The ordering
+>   program stands on the server since 16:46 as that release built it, shut: no key, nothing ordered. What PRs 182 and 184 changed in
+>   it goes on with its next install, before its keys.
+> - **Under that one: `f7c253dc`** (PRs 176 and 180): the public site since 05:41 Cairo on 31 December from Cloudflare (Deploy
 >   `52893880763`, all twelve jobs green, free), the dashboard and the API since 05:45 from our own server, swapped in 11 seconds (the
 >   way back is `28a314ae`). `/api/health` names the commit. It carries the cancelling of a run (`CL-366`, ADR-248), the captions put
 >   right in their letters (`W-373`, ADR-247) and the front's connection heard to its end (`CL-365`); 48 looks after it, no finding.
@@ -23,7 +25,7 @@
 >   release before, which opened itself again once (`CL-351`); no production error at the tracker. **Not looked at on the live site:** a
 >   page inside an account, a real link in the field, a file sent through the page.
 > - **The rest of what runs:** the database, sign-in and files are on our own PostgreSQL at OVH since 03:58 Cairo on 25 December, its
->   services at stack 18, with every migration to `0060`; copies leave encrypted every hour and every night, the engines' own data
+>   services at stack 18, with every migration to `0061`; copies leave encrypted every hour and every night, the engines' own data
 >   in them. Media 0.22.0 with its workflow on both engines since 05:05 Cairo on 31 December (the way back is 0.21.0);
 >   two real runs on the review engine that morning, nothing published: one cancelled, one through to three clips. Rust Ops watches and knows no server. The public site stays with the Worker. Vault Runtime works next to customer zero's engine since 26 December. Rust Agent was
 >   walked whole on a machine at OVH twice, the second time twelve proofs of twelve, and runs on no customer's server.
@@ -32,8 +34,9 @@
 >   never goes into a file, a commit, a pull request or a log. No machine of ours takes a job of this repository (ADR-245). The
 >   Switch workflow, the quick way back of the API, runs on the same machines and has not been tried since 26 December.
 > - **Who writes:** since 29 December, 17:57 Cairo, the owner has the work in one place again, and that seat pushes, merges and
->   deploys. The Deploy another chat had set for 1 January is no longer wanted.
-> - **Finished and not live:** the program that alone holds the hosting provider's keys (ADR-249, migration `0061`), code only.
+>   deploys. The Deploy another chat had set for 1 January was cancelled by the owner that day.
+> - **On the server and shut:** the program that alone holds the hosting provider's keys (ADR-249). Its keys and the first order are
+>   the owner's word, after the last review of that road.
 > - **Goal (the owner's order, 24 December; carried out, live since 12:01 Cairo on 26 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
 >   anything is filmed or sent to Google. Never say the plan is applied for what is only built, and never ask them to
 >   explain it again. **How to choose, and how to take a request:** `CLAUDE.md` §14 and §16, the three principle files
@@ -47,13 +50,12 @@
 > | `STATUS_CACHE_URL` | `redis://uwu@redis:6379`, in the server's `settings.env` alone | the dashboard's summary through Redis (ADR-235), on since 08:40 UTC on 26 December; empty turns it off, with `install.sh --again` |
 > | `VAULT_CALL_DOOR` | `1`, sealed on our own server alone | the door of the vault's functions (ADR-234), open since 08:41 UTC on 26 December to one consumer, customer zero's engine: `vault://media/analyze`, 300 calls within 90 days |
 > | `OPS_COMMAND_KEY`, `OPS_START_FENCE`, `OPS_RELEASE_KEY`, `OPS_AGENT_DOOR` | set, sealed on our own server alone | Rust Ops and Rust Agent (ADR-236, ADR-237), open since 08:53 UTC on 26 December; the release key was made on that server and never leaves it. No server is listed |
-> | `OPS_REINSTALL`, `OPS_REGISTRY_READER` | unset | read by nothing after the release that carries `0061` (ADR-249), nor are `OPS_COMMAND_KEY` and `OPS_RELEASE_KEY`: what they said is the provider gateway's own settings |
+> | `OPS_REINSTALL`, `OPS_REGISTRY_READER` | unset | read by nothing since `f5f53e8c` (ADR-249), nor are `OPS_COMMAND_KEY` and `OPS_RELEASE_KEY`: what they said is the provider gateway's own settings |
 > | `GOOGLE_SIGN_IN` (the stack's) | `false` | sign-in with Google, after its return address is added (`INF-30`) |
 > | `DOOR_TRIALS` | nobody | the two closed YouTube ways (`PRD-69`, `PRD-72`) |
 >
-> - **Migrations:** applied: `0032` to `0060`, each after a fresh copy, run as `postgres` on our own server, its check after
->   it and its undo ready. `0061` (the limits of ordering servers, ADR-249) is written and not applied: it goes on before the
->   release that carries it, then the gateway `runtime/provider`, then the `uwu-ops` that asks it. `0046` is undone before any
+> - **Migrations:** applied: `0032` to `0061`, each after a fresh copy, run as `postgres` on our own server, its check after
+>   it and its undo ready. The next one is `0062`. `0046` is undone before any
 >   build older than `29ade220` is put back; the undo of `0054` gives back all but comments and spacing in two functions.
 > - **Next, in order:**
 >   1. **On the server, by the thread on the owner's PC** (this seat cannot reach it, and the owner runs no blocks themselves,
