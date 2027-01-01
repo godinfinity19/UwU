@@ -26782,3 +26782,42 @@ entries:
     evidence: >-
       Found by holding each comment to its code and its callers before the commit; none of the three was committed.
 ```
+
+## 2027-01-01 · claude/provider-first-order · the whole checks of the road to the first server, and what the graph shows of it
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      The batch passes every check it can be held to without a real account.
+    why: >-
+      It is read once more and then installed by another seat, which starts from what was proven here and not from a summary.
+    evidence: >-
+      836 Rust tests, 344 of the deploy's own, 1,039 on the SQL suites, 29 in Python for the gateway's scripts, and 56 questions to a
+      real Postgres, the walk of the first server among them. No failure. Nothing was asked of the provider.
+  - kind: measurement
+    what: >-
+      Graph findings. The gateway's sources lean on four crates of ours, the database, the listener, the settings and the protocol,
+      and no program leans on the gateway. The batch changed no manifest.
+    why: >-
+      The program that holds the keys should be reachable by its door alone. The graph has no hyperedge and reads no SQL, and it
+      draws edges between programs that are only equal names (File, Write, Proxy), so it told nothing a manifest does not.
+    evidence: >-
+      graphify update, 30,304 nodes; runtime/provider/Cargo.toml read beside it; the name edges opened and set aside.
+```
+
+## 2027-01-01 · claude/provider-first-order · a made-up key in a test, and the scanner that read it as a real one
+
+```yaml
+entries:
+  - kind: mistake
+    what: >-
+      A made-up key was written out whole in a test, beside the word for a token, and the repository's scanner marked the pull
+      request red. ME-118 had described this in November.
+    why: >-
+      I checked the branch with gitleaks alone, and gitleaks does not see this shape. Nothing real was written. The test now joins
+      the value from short parts, and the line was mended in the commit that brought it, since the scanner reads each commit.
+    evidence: >-
+      GitGuardian incident 46132717 on pull request 187; runtime/provider/tests/log.rs, whose new test was seen to fail once with
+      the rule it holds taken out.
+```
