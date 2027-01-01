@@ -26821,3 +26821,20 @@ entries:
       GitGuardian incident 46132717 on pull request 187; runtime/provider/tests/log.rs, whose new test was seen to fail once with
       the rule it holds taken out.
 ```
+
+## 2027-01-01 · claude/provider-first-order · what the daily look says when it is stopped
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      The daily look gives back one thing, what it found and what stopped it, in place of either a list or an error. Its words are
+      written where it is tested, and the program only prints them and picks the number it ends with.
+    why: >-
+      The person who reads the mail needs both, and a list beside an error cannot be dropped by a caller that only asks whether
+      it went well. Rejected, going on after a reading that failed: each of them can take its whole time limit, and a provider
+      that refuses one is asked again within the hour anyway.
+    evidence: >-
+      runtime/provider/src/standing.rs, and two tests in tests/standing.rs that were seen to fail first, one for each of the four
+      readings and one for the words.
+```

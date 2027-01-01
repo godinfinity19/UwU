@@ -115,6 +115,17 @@ impl From<Trouble> for Stop {
     }
 }
 
+/// The daily look did not get to its end.
+impl From<Unfinished> for Stop {
+    fn from(unfinished: Unfinished) -> Self {
+        match unfinished {
+            Unfinished::Provider(trouble) => trouble.into(),
+            Unfinished::Record(unreadable) => unreadable.into(),
+            Unfinished::Clock => stop(DATA, "the clock", "it stands before 1970"),
+        }
+    }
+}
+
 /// What was to be shown could not be written out.
 impl From<io::Error> for Stop {
     fn from(error: io::Error) -> Self {
@@ -246,27 +257,18 @@ fn open_record() -> Result<ExitCode, Stop> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// The daily look. It prints each thing a person has to see, and ends with 1 when there was any.
+/// The daily look. It prints each thing a person has to see, and ends with 1 when there was any. One that was stopped
+/// prints what it had found until then, and ends with the number of what stopped it.
 fn compare_all() -> Result<ExitCode, Stop> {
     let common = Common::load(&setting, ROOT)?;
     let provider = Contabo::new(Accounts::only_reading(load_reader(&setting)?), Some(common.exit));
-    let found =
-        compare(&common.limits, &provider, &common.record, SystemTime::now()).map_err(
-            |unfinished| match unfinished {
-                Unfinished::Provider(trouble) => trouble.into(),
-                Unfinished::Record(unreadable) => unreadable.into(),
-                Unfinished::Clock => stop(DATA, "the clock", "it stands before 1970"),
-            },
-        )?;
-    let mut out = io::stdout().lock();
-    for difference in &found {
-        writeln!(out, "{difference}")?;
+    let look = compare(&common.limits, &provider, &common.record, SystemTime::now());
+    write!(io::stdout(), "{look}")?;
+    match look.stopped {
+        Some(unfinished) => Err(unfinished.into()),
+        None if look.found.is_empty() => Ok(ExitCode::SUCCESS),
+        None => Ok(ExitCode::from(DIFFERS)),
     }
-    if found.is_empty() {
-        writeln!(out, "Everything at the provider is as the record holds it.")?;
-        return Ok(ExitCode::SUCCESS);
-    }
-    Ok(ExitCode::from(DIFFERS))
 }
 
 /// Turns the record's new lines into sentences for the mails, with the mark that says how far they go.

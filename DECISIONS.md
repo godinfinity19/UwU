@@ -6377,7 +6377,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
     to read a private store gets a sign-in of its own, by its name, when there is one; rejected, one sign-in to a store that
     every host would share.
   - **The daily look tries the two readings an order begins with,** by the user that reads alone, so that what would hold the
-    next order is told while nobody waits for one. A mail says the price is the one written in our limits, since the provider
+    next order is told while nobody waits for one. They come last, and a look that is stopped keeps what it had found. A mail says the price is the one written in our limits, since the provider
     names none when it takes an order, and the unit that mails says so when it fails.
   - **The first server is ordered and ended by two scripts,** `1-first-order.sql` and `2-end-it.sql`: each checks first and
     changes nothing when a check fails. Rejected: a press in the provider's panel, which the record would not know of.

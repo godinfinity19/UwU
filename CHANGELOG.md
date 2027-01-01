@@ -148,7 +148,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   the gateway's receipt for the order and for the end. Never run against the provider (`W-31`).
 - **The gateway's daily look also tries what an order begins with (2027-01-01; not installed yet):** that the system every server is
   installed with is listed exactly once, and that a search for a name no server has comes back empty. Either is told by mail before an
-  order waits on it. `provider-users.mjs` says, before the yes, which powers over a server neither of its two users is for.
+  order waits on it. A look that a reading stops says what it had found until then, and that it was not finished.
+  `provider-users.mjs` says, before the yes, which powers over a server neither of its two users is for.
 - **Servers are ordered by one program of ours that alone holds the provider's keys (ADR-249, migration `0061`,
   2026-12-30; on the server since 2026-12-31, shut: no key exists and nothing was ordered).** `uwu-provider` (`runtime/provider`) takes one
   signed command at a time on 127.0.0.1, holds it against the database's wish and limits and then against its own, writes it
