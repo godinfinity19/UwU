@@ -26647,3 +26647,26 @@ entries:
     evidence: >-
       That road alone is about 5,650 lines of Rust in 33 files.
 ```
+
+## 2027-01-01 · claude/comments-for-people · the release of the night, and a look that fooled its own script
+
+```yaml
+entries:
+  - kind: measurement
+    what: >-
+      Everything on main is live on both hosts, f0faf5ef, and looked at from outside.
+    why: >-
+      A release is over when somebody has seen it stand, so the looks belong to the release and not to the next day.
+    evidence: >-
+      Deploy run 53076015416, twelve jobs green. The swap on our server took 11 seconds with 77 requests and no wrong answer.
+      48 looks at 12 pages, both languages, two widths, no finding. No production error at the tracker.
+  - kind: mistake
+    what: >-
+      The first look from the cloud seat said that every page was broken, and the site was sound (ME-434).
+    why: >-
+      The browser's requests leave that seat with their parentheses encoded, and the site sends such an address back to itself.
+      ISSUES section 3 has said so since 24 December, and the new script was written without reading it.
+    evidence: >-
+      An echo service received %28x%29 from the browser and (x) from curl, for one address. With the files fetched by Node the
+      same 48 looks found nothing.
+```
