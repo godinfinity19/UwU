@@ -35,15 +35,13 @@ limits that somebody else could change.
 - The database's stack lets `uwu_provider` in through its socket (`infra/database/stack/start/pg_hba.conf`), and has made
   the group `uwu-data-socket`, which opens the socket's folder to the gateway and to Rust Ops alone.
 - At the provider: three users of its API, never the account's owner. The reader reads instances, their history and images;
-  the orderer creates and cancels instances; the wiper reinstalls, and is not made while wipes are shut. The provider's
-  panel offers ready-made roles alone, none of them this narrow, so the first two are made through its API by
-  `provider-users.mjs`, on the computer of whoever owns the account and never here, in a terminal (on Windows,
-  PowerShell). It asks for the owner's sign-in and shows nothing that is typed, says the whole plan and waits for a yes,
-  reads back what was made, keeps nothing, and may be run again. A right to order or cancel is asked for under that call's
-  own name or not at all. A line that begins with "Careful" names something the provider can do to a server that neither user
-  is for, and for which it lists no right of its own: the yes waits until the provider has said whose right it is. Only after
-  "Both were made" are the passwords chosen, by the link the provider mails to each user: long, generated ones, since these
-  two sign in with a password alone.
+  the orderer creates and cancels instances; the wiper reinstalls, and is not made while wipes are shut. The first two
+  are made by `provider-users.mjs`, on the computer of whoever owns the account and never here, in a terminal (on
+  Windows, PowerShell). It asks for the owner's sign-in and shows nothing that is typed, says the whole plan and waits for
+  a yes, reads back what was made, keeps nothing, and may be run again. A right to order or cancel is asked for
+  under that call's own name or not at all. A line that begins with "Careful" is a question for the provider: the yes waits
+  until it has answered. Only after "Both were made" are the passwords chosen, by the link the provider mails to each user:
+  long, generated ones.
 - The agents' door on our site is open (`OPS_AGENT_DOOR=1`): a server's agent knocks there at its first boot, and a wish
   that waits is told of only while it is.
 - Two free ports: `ss -ltn` shows neither 7801 nor 7802, or the settings name two others.

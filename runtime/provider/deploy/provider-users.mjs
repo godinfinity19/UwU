@@ -239,7 +239,7 @@ async function makeAll({ owner, mailboxes, fetch, say, agree }, asked) {
     say([`${mailbox}${isThere ? ', there already' : ''}, may only (${role.name}):`, ...lines].join('\n  '))
   }
   for (const call of NEVER_OURS.filter((one) => !ownName(one, offered))) {
-    say(`Careful: the provider lists no name of its own for ${call.join(' on ')}. The right to order may open it.`)
+    say(`Careful: the provider lists no name of its own for ${call.join(' on ')}. Ask it which right that takes before a yes.`)
   }
   if (before.every(({ isThere }) => isThere)) return say('Both stand at the provider as they should.')
   if (!(await agree())) throw new Refused('That was no yes.')
