@@ -2,10 +2,9 @@
 -- 0041: a server is sealed for its customer, and handed to them, only once every command reserved for it has
 -- settled (W-257's first half, ADR-197).
 --
--- `drained` leads to `sealed` or to a person's review, by what the drain left unknown, and until now the door took
--- its caller's word for which (0039): a bug in Rust Ops, or a forged call as `uwu_ops`, could seal a server while one
--- of its own commands to the provider was still `reserved` or `unknown`, and the move after hands Root over. The
--- journal holds those commands itself (`ops_intents`, 0033), so the door counts them instead of believing a count:
+-- `drained` leads to `sealed` or to a person's review, by what the drain left unknown, and the move after the seal
+-- hands Root over. So no command of ours to the provider may still be on its way by then. The journal holds those
+-- commands itself (`ops_intents`, 0033), and the door counts them there:
 --   · `ops_move` answers `unsettled`, and moves nothing, when a server would enter `sealed` or `customer_setup`
 --     while any intent of it is `reserved` or `unknown`, whatever its generation or command; a drain that goes to a
 --     person, or back to the company, is never held;

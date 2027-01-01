@@ -15,15 +15,13 @@
 --   · even the tables' owner, writing by hand, cannot take the revision back or change the stage or the generation
 --     without a new revision; an advance outside the diagram (`ops_advance`, 0033) takes a new revision too.
 -- The diagram itself is `ops_authority_edges()`, the same moves Rust Ops' machine is tested against
--- (`runtime/ops/tests/contract/authority/moves.txt`, read by both suites). The one door, `ops_move`, checks only the
--- diagram's shape: what an event carries (a drain's unknown effects, its export) is checked by the machine before the
--- door is called, and the records that would let the door check them come with W-220's second half.
+-- (`runtime/ops/tests/contract/authority/moves.txt`, read by both suites). The one door, `ops_move`, holds a move to
+-- the diagram here; 0041 holds it to the journal's own commands as well, and 0042 to the product's report.
 --
 -- Who holds it: Rust Ops moves a server, as `uwu_ops`, through `ops_move` alone, and reads every move; the server
--- reads the stage and the moves and moves nothing. The owner's own asks (take full control, restore, resume) reach
--- Rust Ops through a door of their own, with a fresh sign-in, in W-220's second half; until then nothing moves a
--- server but Rust Ops, which runs nowhere yet. Every move is kept for good, under the server's allocation. No key a
--- page or the anonymous visitor holds reaches any of it.
+-- reads the stage and the moves and moves nothing. What is a person's to ask (take full control, restore, resume) has
+-- doors of its own in 0051. Every move is kept for good, under the server's allocation. No key a page or the
+-- anonymous visitor holds reaches any of it.
 --
 -- Expand only: two columns with defaults, a table, three functions and an advance that also takes a revision.
 -- Undo:
