@@ -235,6 +235,43 @@ fn finds_a_server_by_its_whole_name_only() {
     assert!(ask(&json!({ "data": [] })).is_err());
 }
 
+/// Contabo words a 404 as "no results were found", so a search may end in one and the whole list then decides.
+#[test]
+fn a_search_that_found_nothing_is_believed_once_the_whole_list_says_the_same() {
+    let ask = |status: u16, servers: &Value| {
+        let api = Api::new();
+        api.says(
+            NAMED,
+            404,
+            &json!({ "statusCode": 404, "message": "no results were found" }),
+        );
+        api.says("GET /v1/compute/instances?page=1&size=100", status, servers);
+        api.contabo.named("uwu-prod-1")
+    };
+    let another = instance(41, "uwu-prod-11");
+    assert_eq!(ask(200, &list(1, std::slice::from_ref(&another))), Ok(Named::Nothing));
+    let found = ask(200, &list(2, &[another.clone(), instance(42, "uwu-prod-1")]));
+    assert!(
+        matches!(&found, Ok(Named::One(server)) if server.id == "42"),
+        "{found:?}"
+    );
+    assert!(ask(200, &list(2, &[another])).is_err());
+    assert!(ask(404, &json!({})).is_err());
+}
+
+#[test]
+fn says_whether_the_system_a_server_gets_is_listed_once() {
+    assert_eq!(api().contabo.has_system(), Ok(true));
+    let own = image("image-1", "ubuntu-24.04", true);
+    let api = Api::new();
+    for listed in [list(0, &[]), list(2, &[own.clone(), own])] {
+        api.says(IMAGES, 200, &listed);
+        assert_eq!(api.contabo.has_system(), Ok(false), "{listed}");
+    }
+    api.says(IMAGES, 500, &json!({}));
+    assert!(api.contabo.has_system().is_err());
+}
+
 #[test]
 fn reads_a_server_whole() {
     let api = Api::new();

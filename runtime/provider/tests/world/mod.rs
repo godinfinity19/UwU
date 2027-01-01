@@ -276,6 +276,10 @@ impl Provider for Provided {
         self.read("sign_in").map(drop)
     }
 
+    fn has_system(&self) -> Result<bool, Trouble> {
+        Ok(true)
+    }
+
     fn named(&self, name: &str) -> Result<Named, Trouble> {
         let account = self.read("named")?;
         let mut named = account.servers.iter().filter(|server| server.name == name);

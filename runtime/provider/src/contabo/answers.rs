@@ -78,12 +78,6 @@ struct IpV4 {
 #[derive(Deserialize)]
 struct AddOn {}
 
-impl Instance {
-    pub fn display_name(&self) -> Option<&str> {
-        self.display_name.as_deref()
-    }
-}
-
 impl From<Instance> for Server {
     fn from(instance: Instance) -> Server {
         let ip = instance.ip_config.and_then(|ip| ip.v4).and_then(|v4| v4.ip);

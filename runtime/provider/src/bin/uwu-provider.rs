@@ -3,7 +3,8 @@
 //! ```text
 //! uwu-provider run                     takes Rust Ops' commands until it is stopped
 //! uwu-provider open-record             begins a record, where there is none, with what stands at the provider
-//! uwu-provider compare                 holds everything at the provider against the record, and prints each difference
+//! uwu-provider compare                 holds everything at the provider against the record, tries the readings an order
+//!                                      begins with, and prints each thing a person has to look at
 //! uwu-provider untold <record> <mark>  prints the mark that stands now, then each line of <record> after <mark> in
 //!                                      words; `-` is the mark of a record nothing was told of
 //! ```
@@ -13,7 +14,7 @@
 //! command line it does not know, 65 for a record that is missing or was changed, 78 for a setting, a secret or a
 //! journal that refused it, all of which a person must look at; 69 for a port, a journal or a provider that did not
 //! answer and 74 for a record that could not be read or written, after which its service manager starts it again.
-//! `compare` exits with 1 when it found a difference (`deploy/README.md`).
+//! `compare` exits with 1 when it printed anything to look at (`deploy/README.md`).
 
 use std::env;
 use std::ffi::OsString;

@@ -98,6 +98,9 @@ pub trait Provider: Send + Sync {
 
     fn wiper(&self) -> Result<Self::Wiper, Trouble>;
 
+    /// Whether the one system every server of ours is installed with is there to be had.
+    fn has_system(&self) -> Result<bool, Trouble>;
+
     /// What stands under `name`.
     fn named(&self, name: &str) -> Result<Named, Trouble>;
 

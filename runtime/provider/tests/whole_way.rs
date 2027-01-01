@@ -80,6 +80,10 @@ impl Provider for Shop {
         Ok(())
     }
 
+    fn has_system(&self) -> Result<bool, Trouble> {
+        Ok(true)
+    }
+
     fn named(&self, name: &str) -> Result<Named, Trouble> {
         let shelf = self.shelf();
         let mut under = shelf.servers.iter().filter(|server| server.name == name);

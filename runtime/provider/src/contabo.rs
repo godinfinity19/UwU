@@ -74,25 +74,32 @@ impl Contabo {
     /// there is more than the page.
     fn search<T: serde::de::DeserializeOwned>(
         &self,
+        who: &SignedIn,
         path: &str,
         filters: &[(&str, &str)],
         size: usize,
-    ) -> Result<Option<Vec<T>>, Trouble> {
+    ) -> Result<Option<Vec<T>>, Failure> {
         let size = size.to_string();
         let mut query = filters.to_vec();
         query.extend([("page", "1"), ("size", size.as_str())]);
-        let list: List<T> = self.line.read(&self.reader()?, path, &query)?;
+        let list: List<T> = self.line.read(who, path, &query)?;
         Ok((list.pagination.total_elements <= list.data.len()).then_some(list.data))
     }
 
-    /// The id of the system every server gets: Contabo names its images' ids nowhere but in its list.
-    fn system_image(&self) -> Result<String, Trouble> {
+    /// Contabo's own images under the very name of the system every server gets: one, while its list is as we know it.
+    fn system_images(&self) -> Result<Vec<Image>, Trouble> {
         let filters = [("standardImage", "true"), ("name", SYSTEM_IMAGE)];
         let listed = self
-            .search(IMAGES, &filters, LIST_PAGE)
-            .map_err(|trouble| Trouble::Refused(format!("reading the images: {}", trouble.words())))?;
+            .search(&self.reader()?, IMAGES, &filters, LIST_PAGE)
+            .map_err(|failure| Trouble::Refused(format!("reading the images: {failure}")))?;
         let mut images: Vec<Image> = listed.unwrap_or_default();
         images.retain(|image| image.standard_image && image.name == SYSTEM_IMAGE);
+        Ok(images)
+    }
+
+    /// The id a server is installed by: Contabo names its images' ids nowhere but in its list.
+    fn system_image(&self) -> Result<String, Trouble> {
+        let mut images = self.system_images()?;
         match images.pop() {
             Some(image) if images.is_empty() => Ok(image.image_id),
             _ => Err(Trouble::Refused(format!(
@@ -138,15 +145,24 @@ impl Provider for Contabo {
         Ok(Wiper { who, image })
     }
 
+    fn has_system(&self) -> Result<bool, Trouble> {
+        self.system_images().map(|images| images.len() == 1)
+    }
+
     fn named(&self, name: &str) -> Result<Named, Trouble> {
-        let Some(mut found) = self.search::<Instance>(INSTANCES, &[("displayName", name)], SEARCH_PAGE)? else {
-            return Ok(Named::Several);
+        let listed = self.search::<Instance>(&self.reader()?, INSTANCES, &[("displayName", name)], SEARCH_PAGE);
+        let mut found: Vec<Server> = match listed {
+            Ok(Some(page)) => page.into_iter().map(Server::from).collect(),
+            Ok(None) => return Ok(Named::Several),
+            // Contabo's number for "no results were found": believed once the whole list, which has a count, agrees
+            Err(Failure::Status(404, _)) => self.servers()?,
+            Err(failure) => return Err(failure.into()),
         };
         // the filter is a match and not the name itself
-        found.retain(|instance| instance.display_name() == Some(name));
+        found.retain(|server| server.name == name);
         Ok(match (found.pop(), found.is_empty()) {
             (None, _) => Named::Nothing,
-            (Some(only), true) => Named::One(only.into()),
+            (Some(only), true) => Named::One(only),
             (Some(_), false) => Named::Several,
         })
     }
@@ -220,7 +236,7 @@ impl Provider for Contabo {
     fn was_wiped(&self, id: &str, request: &str) -> Result<bool, Trouble> {
         let filters = [("instanceId", id), ("requestId", request)];
         let changes: Vec<Change> = self
-            .search(HISTORY, &filters, SEARCH_PAGE)?
+            .search(&self.reader()?, HISTORY, &filters, SEARCH_PAGE)?
             .ok_or_else(|| Trouble::Lost("the history of one request is longer than a page".to_owned()))?;
         let is_this = |change: &Change| change.instance_id.to_string() == id && change.request_id == request;
         Ok(changes.iter().any(is_this))

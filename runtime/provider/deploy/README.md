@@ -121,7 +121,9 @@ Nothing is opened on the host for it.
 - A unit that failed, once systemd no longer tries it again by itself: the way out after five minutes, the gateway after
   half an hour, the comparison after most of an hour. Then somebody starts it, once what the mail names is mended:
   `systemctl reset-failed <unit> && systemctl start <unit>`.
-- Once a day whatever the provider and the record do not both say, every day until it is settled.
+- Once a day whatever the provider and the record do not both say, every day until it is settled. The same look tries the
+  two readings every order begins with, by the reader alone: that the system a server gets is listed there exactly once,
+  and that a search for a name no server has comes back empty. What would stop an order is known before one is wanted.
 
 ## A difference, or a record that was lost
 

@@ -80,6 +80,9 @@ struct List {
     /// Shown by their id alone: a list may be behind.
     unlisted: Vec<Server>,
     is_down: bool,
+    lacks_the_system: bool,
+    /// Its search by name brings more than it was asked for.
+    is_wide: bool,
 }
 
 impl Provider for List {
@@ -111,8 +114,13 @@ impl Provider for List {
         Ok(all.find(|server| server.id == id).cloned())
     }
 
-    fn named(&self, _: &str) -> Result<Named, Trouble> {
-        unreachable!()
+    fn named(&self, name: &str) -> Result<Named, Trouble> {
+        assert!(!name.starts_with("uwu-prod-"), "a name that may be a server's");
+        Ok(if self.is_wide { Named::Several } else { Named::Nothing })
+    }
+
+    fn has_system(&self) -> Result<bool, Trouble> {
+        Ok(!self.lacks_the_system)
     }
 
     fn order(&self, _: Infallible, _: &NewServer<'_>) -> Result<Ordered, Trouble> {
@@ -318,6 +326,21 @@ fn finds_a_server_that_is_gone_once_the_provider_says_so_of_it() {
     let early = Record::of("early", vec![found("42", FIRST), ends("42", "2026-12-22")]);
     let server = "42".to_owned();
     assert_eq!(early.holds(vec![]), [Difference::Missing { server }]);
+}
+
+#[test]
+fn finds_what_would_stop_the_next_order_before_there_is_one() {
+    let record = Record::of("next-order", vec![]);
+    let lacking = List {
+        lacks_the_system: true,
+        ..List::default()
+    };
+    assert_eq!(record.against(&lacking), [Difference::NoSystem]);
+    let wide = List {
+        is_wide: true,
+        ..List::default()
+    };
+    assert_eq!(record.against(&wide), [Difference::WideSearch]);
 }
 
 #[test]

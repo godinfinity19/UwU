@@ -1,5 +1,5 @@
 //! What stands at the provider, held against the gateway's own record: what a new record begins with, and what a daily
-//! look finds there that the record does not explain (ADR-249).
+//! look finds there that the record does not explain, or that the next order would stop at (ADR-249).
 
 use std::fmt;
 use std::path::Path;
@@ -7,11 +7,13 @@ use std::time::{Duration, SystemTime};
 
 use crate::ledger::{look, Book, Entry, Standing, Unreadable};
 use crate::limits::{Limits, Terms};
-use crate::servers::{Provider, Server, Trouble};
+use crate::servers::{Named, Provider, Server, Trouble};
 use crate::Day;
 
 /// How long after its last day a server may still be shown before a person is told.
 const LEAVES_WITHIN: Duration = Duration::from_secs(3 * 86_400);
+/// A name no server has: ours begin with the environment's own words and end with an allocation.
+const NOBODYS_NAME: &str = "uwu-nobody";
 
 /// A server of ours whose product and region the limits name no price for, so no ceiling can count it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,7 +55,8 @@ fn priced(limits: &Limits, server: &Server) -> Option<Terms> {
     (limits.sells(&limits.provider, &terms) && server.is_on(&terms)).then_some(terms)
 }
 
-/// One thing at the provider that the record does not explain.
+/// One thing at the provider that a person has to look at: the record does not explain it, or the next order would stop
+/// at it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Difference {
     /// Neither ordered here nor named as one to leave alone.
@@ -70,6 +73,10 @@ pub enum Difference {
     Overdue { server: String, on: Day },
     /// The provider shows it no more, and it was not to end by today.
     Missing { server: String },
+    /// The system a new server is installed with is not there to be had, or is there more than once.
+    NoSystem,
+    /// A name no server has is found all the same, so it cannot be told whether an allocation has a server already.
+    WideSearch,
 }
 
 impl fmt::Display for Difference {
@@ -105,6 +112,13 @@ impl fmt::Display for Difference {
                     "server {server} is not at the provider, and the record has no end of it by today"
                 )
             }
+            Difference::NoSystem => {
+                write!(
+                    f,
+                    "the system our servers are installed with is not listed there exactly once"
+                )
+            }
+            Difference::WideSearch => write!(f, "a search for a name no server has does not come back empty"),
         }
     }
 }
@@ -141,6 +155,19 @@ pub fn compare(
         if !is_expected && provider.server(id).map_err(Unfinished::Provider)?.is_none() {
             found.push(Difference::Missing { server: id.clone() });
         }
+    }
+    found.extend(obstacles(provider).map_err(Unfinished::Provider)?);
+    Ok(found)
+}
+
+/// What would stop the next order, looked for while there is none: the two readings every order begins with.
+fn obstacles(provider: &impl Provider) -> Result<Vec<Difference>, Trouble> {
+    let mut found = Vec::new();
+    if !provider.has_system()? {
+        found.push(Difference::NoSystem);
+    }
+    if provider.named(NOBODYS_NAME)? != Named::Nothing {
+        found.push(Difference::WideSearch);
     }
     Ok(found)
 }
