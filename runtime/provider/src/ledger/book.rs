@@ -10,10 +10,12 @@ use crate::limits::Terms;
 use crate::wire::{Allocation, Kind, Order};
 use crate::Day;
 
+/// A day, in the unit the lines carry.
 const DAY_MS: u64 = 86_400_000;
 /// What stands where the first line has no line before it.
 const NONE_BEFORE: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
+/// All that the record ever says. From these lines alone it is known what the company pays for.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "what",
@@ -53,6 +55,7 @@ pub enum Entry {
     Lost { allocation: Allocation },
 }
 
+/// One line of the record: its number, its moment, what it says, and the digest of the line before it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Line {
@@ -64,12 +67,14 @@ pub struct Line {
 }
 
 impl Line {
+    /// The line as it stands in the file, one JSON object to a line.
     pub(super) fn written(&self) -> io::Result<Vec<u8>> {
         let mut bytes = serde_json::to_vec(self)?;
         bytes.push(b'\n');
         Ok(bytes)
     }
 
+    /// The line's fingerprint. The next line carries it, which is how a line that was changed later is noticed.
     pub(super) fn digest(&self) -> String {
         // a line that cannot be written is never kept, so nothing follows this empty digest
         let bytes = self.written().unwrap_or_default();
@@ -107,6 +112,7 @@ pub struct Sent {
     pub fate: Fate,
 }
 
+/// What came of a command that left.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fate {
     /// Nobody knows yet.
@@ -117,6 +123,7 @@ pub enum Fate {
 }
 
 impl Standing {
+    /// A server that was just ordered: it counts at once, before the provider said anything.
     fn ordered(at: u64, order: &Order, terms: &Terms) -> Self {
         Standing {
             allocation: order.allocation.clone(),
@@ -130,6 +137,8 @@ impl Standing {
     }
 }
 
+/// What the lines come to when they are read from the first to the last. It is never kept anywhere: each start counts
+/// it anew.
 #[derive(Default)]
 pub struct Book {
     lines: u64,
@@ -141,10 +150,12 @@ pub struct Book {
 }
 
 impl Book {
+    /// How many lines there are.
     pub fn lines(&self) -> u64 {
         self.lines
     }
 
+    /// When the record was begun. A command older than that may have left without standing in it.
     pub fn opened_at(&self) -> u64 {
         self.opened_at
     }
@@ -202,6 +213,7 @@ impl Book {
         (opening && line == next && line.written().ok()? == bytes).then_some(line)
     }
 
+    /// Adds one line to the count.
     pub(super) fn take(&mut self, line: Line) {
         self.lines = line.n;
         self.last = Some(line.digest());
@@ -209,6 +221,7 @@ impl Book {
         self.count(line.at, line.entry);
     }
 
+    /// What each kind of line changes: one server more, one server fewer, its last day, or what became of a command.
     fn count(&mut self, at: u64, entry: Entry) {
         match entry {
             Entry::Opened => self.opened_at = at,
@@ -256,6 +269,7 @@ impl Book {
         }
     }
 
+    /// Notes what became of a command that left.
     fn settle(&mut self, order: &Order, fate: Fate) {
         if let Some(sent) = self.sent.get_mut(order) {
             sent.fate = fate;

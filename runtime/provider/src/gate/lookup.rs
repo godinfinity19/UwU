@@ -34,6 +34,7 @@ impl<J: Journal, P: Provider> Gate<J, P> {
         }
     }
 
+    /// What is said of the server that was paid for: here, gone, or under somebody else's name.
     fn ordered(&self, allocation: &Allocation, server: Option<Server>) -> Seen {
         match server {
             None => Seen::Gone,
@@ -45,6 +46,7 @@ impl<J: Journal, P: Provider> Gate<J, P> {
         }
     }
 
+    /// What is said when no order is known and only the name could be looked for.
     fn by_name(&self, allocation: &Allocation, named: Named) -> Seen {
         match named {
             Named::Nothing => Seen::Nothing,
@@ -53,6 +55,7 @@ impl<J: Journal, P: Provider> Gate<J, P> {
         }
     }
 
+    /// Answers how the server is doing, and on the way keeps its address for the customer's page.
     fn seen(&self, allocation: &Allocation, server: Server) -> Seen {
         if let Some(ipv4) = server.ipv4 {
             // kept for the customer's page and told again at each lookup, so one that fails is no answer's loss

@@ -1,3 +1,4 @@
+# Starts the mail program, uwu-tell-provider.service, as soon as the gateway wrote in its record.
 [Unit]
 Description=A line in the provider gateway's record
 

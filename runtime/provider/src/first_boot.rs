@@ -31,6 +31,7 @@ const ENROLLMENT_FILE: &str = "/etc/uwu-agent/enrollment.json";
 /// its books say the layer is there. Left to itself it does not wait for them, and a power cut during a pull, or within
 /// about half a minute of one, leaves an image that is there, is never brought again and does not run.
 const IMAGES_FILE: &str = "/etc/containerd/config.toml";
+/// The setting that makes containerd wait for the disk.
 const IMAGES_ON_DISK: &str = "version = 3\n\n[plugins.'io.containerd.service.v1.diff-service']\n  sync_fs = true\n";
 
 /// The provider's first-boot data for the host of `server`: a cloud-config in JSON, which YAML reads as it stands.
@@ -59,6 +60,7 @@ pub fn document(server: &Allocation, token: &HostToken, agent: &Agent) -> Result
     Ok(format!("#cloud-config\n{}\n", serde_json::to_string(&told)?))
 }
 
+/// What cloud-init reads on the new server, under the names it knows these things by.
 #[derive(Serialize)]
 struct Told {
     bootcmd: [String; 1],
@@ -68,6 +70,7 @@ struct Told {
     runcmd: [String; 1],
 }
 
+/// The agent's own file: which server it stands on, its token, where it asks, and whose releases it may install.
 #[derive(Serialize)]
 struct Enrollment<'a> {
     v: u8,
@@ -87,6 +90,7 @@ struct RootsFile {
 }
 
 impl RootsFile {
+    /// A file that nobody but Root can read.
     fn secret(path: &'static str, content: String) -> Self {
         RootsFile {
             path,
@@ -96,6 +100,7 @@ impl RootsFile {
         }
     }
 
+    /// A file that anybody on the host may read.
     fn open(path: &'static str, content: String) -> Self {
         RootsFile {
             permissions: "0644",

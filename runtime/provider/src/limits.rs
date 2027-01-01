@@ -12,8 +12,11 @@ use uwu_settings::{read_rules, refused, Refused};
 
 use crate::wire::{is_reference, Allocation};
 
+/// The only version of the limits file so far.
 const VERSION: u8 = 1;
+/// A file of limits is a page of text. Something much larger is another file put there by mistake.
 const FILE_MAX: u64 = 64 * 1024;
+/// What is said when the file is refused. It names the file's rules and never what was found in it.
 const RULE: &str =
     "root's own file of limits, version 1, every field in it, no list empty, and nothing else (deploy/README.md)";
 /// The setting the file is named by.
@@ -39,6 +42,7 @@ pub struct Agent {
     pub signer: String,
 }
 
+/// The ceilings themselves: how many servers, for how much a month, and how many orders, ends and wipes a day.
 #[derive(Clone, Debug)]
 pub struct Limits {
     pub provider: String,
@@ -63,6 +67,7 @@ impl Limits {
         Limits::parse(&bytes.ok_or(refused(SETTING, RULE))?)
     }
 
+    /// Reads the limits out of the file's text, all of them or none.
     pub fn parse(bytes: &[u8]) -> Result<Self, Refused> {
         serde_json::from_slice::<Written>(bytes)
             .ok()
@@ -99,6 +104,7 @@ impl Limits {
     }
 }
 
+/// The file as Root writes it, before its values were checked.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Written {
@@ -116,6 +122,7 @@ struct Written {
     agent: WrittenAgent,
 }
 
+/// What the file says of the program that goes on every new server.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WrittenAgent {
@@ -125,6 +132,8 @@ struct WrittenAgent {
 }
 
 impl Written {
+    /// Every rule of the file in one place. A value that is missing, empty or of another shape refuses the whole
+    /// file, and the gateway does not start.
     fn checked(self) -> Option<Limits> {
         let lowercase = |text: &str| text.bytes().all(|byte| byte.is_ascii_lowercase());
         let whole = self.v == VERSION
@@ -161,6 +170,8 @@ impl Written {
 }
 
 impl WrittenAgent {
+    /// The agent's address is a secure one, its digest and its signer are of the right shape: a server prepared with
+    /// anything else would never call in.
     fn checked(self) -> Option<Agent> {
         let https = self.door.starts_with("https://") && Endpoint::parse(&self.door).is_ok();
         let digest = self.program.len() == 64

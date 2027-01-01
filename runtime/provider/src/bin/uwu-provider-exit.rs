@@ -11,9 +11,12 @@ use uwu_provider::config::exit_port;
 use uwu_provider::exit::{reach, serve, IDLE};
 use uwu_provider::log::{Line, Log};
 
+/// The port could not be had. The service manager tries again.
 const UNAVAILABLE: u8 = 69;
+/// The setting is wrong. Trying again would not help, so the service stays down for a person.
 const CONFIG: u8 = 78;
 
+/// Reads the port, takes it on this machine alone, and opens tunnels until the service is stopped.
 fn main() -> ExitCode {
     let log = Arc::new(Log::new(io::stdout()));
     let refused = |what, why, code| {

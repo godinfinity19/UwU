@@ -58,6 +58,7 @@ pub struct Wipe<'a> {
     pub first_boot: &'a str,
 }
 
+/// What the provider says right after an order: the server's id, and whether it is the one we asked for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ordered {
     pub server: String,
@@ -94,10 +95,13 @@ pub trait Provider: Send + Sync {
     /// Ready to wipe one.
     type Wiper;
 
+    /// Signs in the user that orders, and finds the system the new server gets.
     fn orderer(&self) -> Result<Self::Orderer, Trouble>;
 
+    /// Signs in the user that ends contracts.
     fn ender(&self) -> Result<Self::Ender, Trouble>;
 
+    /// Signs in the user that wipes, and finds the system the server starts again with.
     fn wiper(&self) -> Result<Self::Wiper, Trouble>;
 
     /// Whether the one system every server of ours is installed with is there to be had.

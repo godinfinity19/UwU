@@ -1,3 +1,4 @@
+# Starts uwu-provider-compare.service every morning. A day on which the server was off is made up for once it is on.
 [Unit]
 Description=Every day, the provider against the gateway's record
 

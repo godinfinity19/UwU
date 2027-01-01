@@ -54,6 +54,8 @@ impl<J: Journal, P: Provider> Gate<J, P> {
 }
 
 impl<J: Journal, P: Provider> Turn<'_, J, P> {
+    /// Finds out what became of a command nobody heard the end of, first from our own record and then from the
+    /// provider.
     fn found_out(&mut self, sent: Option<&Sent>, receipt: &Receipt, sendings: &[Sending]) -> Answer {
         let Some(sent) = sent else {
             let opened_at = self.ledger.book().opened_at();
@@ -74,6 +76,7 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         }
     }
 
+    /// Was the server bought? If one stands under the name it was ordered by, it was, and its id is kept now.
     fn ordered(&mut self, sent: &Sent) -> Answer {
         if let Fate::Accepted(server) = &sent.fate {
             return self.accepted(server, None);
@@ -110,6 +113,8 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         }
     }
 
+    /// Was the server wiped? Either the system that the wipe installed has called in, or the provider's history holds
+    /// the wipe.
     fn wiped(&mut self, sent: &Sent, sendings: &[Sending]) -> Answer {
         let Some(server) = sent.server.clone() else {
             return Answer::Unknown;
@@ -136,6 +141,7 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         }
     }
 
+    /// The provider could not be asked just now. That says nothing about the command, so the question stays open.
     fn still_unknown(&self, trouble: &Trouble) -> Answer {
         self.gate.trouble("provider", &self.order.allocation, &trouble.words());
         Answer::Unknown

@@ -14,17 +14,23 @@ use super::{Closed, Dispatch, Fault, HostOpened, HostToken, Journal, On, Receipt
 use crate::limits::Terms;
 use crate::wire::{Allocation, Kind, Order, Refusal};
 
+/// Asks for a command's receipt, and for what the command is to be sent on.
 const DISPATCH: &str = "select verdict, intent_id, provider, product, region, monthly_cents, reference
    from public.ops_dispatch_once($1::text::uuid, $2, $3, $4)";
+/// Says what became of a command.
 const ANSWER: &str = "select public.ops_dispatch_answer($1, $2, $3, $4::text::date)";
+/// Gives back the receipt of a command that did not leave.
 const HAND_BACK: &str = "select public.ops_dispatch_back($1)";
 /// The day a receipt was given is read in milliseconds of the database's clock, rounded down.
 const SENDINGS: &str = "select generation, kind, attempt, outcome = 'reserved', sent, intent_id,
         floor(extract(epoch from dispatched_at) * 1000)::bigint, answer, reference
    from public.ops_dispatches_of($1::text::uuid)
   order by intent_id";
+/// Keeps the address a server was given.
 const ADDRESS: &str = "select public.ops_server_address($1::text::uuid, $2::text::inet)";
+/// Asks for the token that lets a new server in.
 const OPEN_HOST: &str = "select verdict, token from public.ops_agent_open($1::text::uuid, $2, $3)";
+/// Asks whether a new server has called in.
 const HOST_SEEN: &str = "select public.ops_host_seen($1::text::uuid)";
 
 /// How long a new host has to come back with its token: a day, the longest the database gives.
@@ -43,17 +49,20 @@ const GATEWAY: Asker = Asker {
 pub struct PostgresJournal<T>(Database<T>);
 
 impl PostgresJournal<MakeTlsConnector> {
+    /// For a database on another machine: the connection is encrypted, and the database has to prove who it is.
     pub fn connect_verified(settings: &str, password: Option<Password>, root: &[u8]) -> Result<Self, Fault> {
         Database::connect_verified(GATEWAY, settings, password, root).map(PostgresJournal)
     }
 }
 
 impl PostgresJournal<NoTls> {
+    /// For a database on this same machine, reached without a network.
     pub fn connect_local(settings: &str, password: Option<Password>) -> Result<Self, Fault> {
         Database::connect_local(GATEWAY, settings, password).map(PostgresJournal)
     }
 }
 
+/// What the connection tells of itself. The password is not in it.
 impl<T> fmt::Debug for PostgresJournal<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_tuple("PostgresJournal").field(&self.0).finish()
@@ -71,6 +80,7 @@ where
     }
 }
 
+/// Each call is one function of the database. A word that is not known here is taken for a failure, never for a yes.
 impl<T> Journal for PostgresJournal<T>
 where
     T: MakeTlsConnect<Socket> + Clone + Send,
@@ -181,6 +191,7 @@ fn on(row: &Row) -> Result<On, Fault> {
     }))
 }
 
+/// Reads one command of a server from its row, with its receipt if it was given one.
 fn sending(row: &Row) -> Result<Sending, Fault> {
     let is_sent: bool = column(row, 4)?;
     Ok(Sending {
@@ -192,6 +203,7 @@ fn sending(row: &Row) -> Result<Sending, Fault> {
     })
 }
 
+/// A receipt from its row: when it was given, and what it was closed with.
 fn receipt(row: &Row) -> Result<Receipt, Fault> {
     let answer = match (column::<Option<&str>>(row, 7)?, column::<Option<String>>(row, 8)?) {
         (None, _) => None,

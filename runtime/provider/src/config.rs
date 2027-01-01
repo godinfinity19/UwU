@@ -11,6 +11,8 @@ use crate::contabo::{Account, Accounts};
 use crate::ledger::Mark;
 use crate::limits::Limits;
 
+/// The names of the settings, as the service unit spells them. A refusal names the setting, so a person knows which
+/// to mend.
 const JOURNAL: JournalNames = JournalNames {
     settings: "UWU_PROVIDER_JOURNAL",
     root: "UWU_PROVIDER_JOURNAL_ROOT",
@@ -22,10 +24,12 @@ const LIMITS: &str = "UWU_PROVIDER_LIMITS";
 const TOLD: &str = "UWU_PROVIDER_TOLD";
 const STATE: &str = "STATE_DIRECTORY";
 
+/// The names of the sealed files that hold the provider's three users, one for each kind of work.
 const READER: &str = "contabo-reader";
 const ORDERER: &str = "contabo-orderer";
 const WIPER: &str = "contabo-wiper";
 
+/// What is said of a port that cannot be used. Lower ones belong to the system.
 const PORT_RULE: &str = "a port of this machine, 1024 to 65535";
 /// The provider this program speaks to: the limits file has to mean the same one.
 const PROVIDER: &str = "contabo";
@@ -140,6 +144,7 @@ pub fn load_reader(variable: &impl Fn(&str) -> Option<OsString>) -> Result<Accou
     needed(&credentials(variable)?, READER)
 }
 
+/// Reads one port from the settings.
 fn port(variable: &impl Fn(&str) -> Option<OsString>, name: &'static str) -> Result<u16, Refused> {
     text(variable, name, PORT_RULE)?
         .parse()
@@ -148,10 +153,12 @@ fn port(variable: &impl Fn(&str) -> Option<OsString>, name: &'static str) -> Res
         .ok_or(refused(name, PORT_RULE))
 }
 
+/// A user the program cannot do without.
 fn needed(handed: &Path, what: &'static str) -> Result<Account, Refused> {
     account(handed, what)?.ok_or(refused(what, "the service manager handed no account of this name"))
 }
 
+/// One of the provider's users from its sealed file, or none when no such file was handed over.
 fn account(handed: &Path, what: &'static str) -> Result<Option<Account>, Refused> {
     let rule = "one user of the provider's API as JSON: clientId, clientSecret, user and password, nothing else";
     read_secret(&handed.join(what), what)?

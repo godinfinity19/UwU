@@ -1,8 +1,8 @@
 //! Contabo behind the gateway's port (ADR-081, ADR-249), over its API, version 1.
 //!
-//! An OAuth password grant signs one of the company's three users in for each operation: orders are rare, and a token
-//! kept is a token that can leak. A server is ordered for one month at a time, the shortest contract there is, and is
-//! cancelled at the earliest day the contract allows, which the API's own answer names.
+//! One of the company's three users is signed in for each operation, by an OAuth password grant, and no sign-in is kept.
+//! A server is ordered for one month at a time, the shortest contract there is, and is cancelled at the earliest day the
+//! contract allows, which the API's own answer names.
 //!
 //! Built from Contabo's reference, not yet against a live account (ISSUES `W-31`).
 
@@ -26,10 +26,16 @@ use line::{Failure, Line, SignedIn, Write};
 /// The system a new server is ordered with, which the agent is built for.
 pub const SYSTEM_IMAGE: &str = "ubuntu-24.04";
 
+/// Where Contabo's API keeps its servers, which it calls instances: read, ordered, ended and reinstalled under this
+/// address.
 const INSTANCES: &str = "/v1/compute/instances";
+/// Contabo's own list of what was done to each server. It is how we learn whether a wipe with a lost answer came
+/// through.
 const HISTORY: &str = "/v1/compute/instances/audits";
+/// The systems a server can be installed with.
 const IMAGES: &str = "/v1/compute/images";
 
+/// We order by the month, so that a server can be ended soon after its customer leaves.
 const CONTRACT_MONTHS: u8 = 1;
 /// The image's ordinary user: nobody is handed a server as root.
 const DEFAULT_USER: &str = "admin";
@@ -37,11 +43,13 @@ const DEFAULT_USER: &str = "admin";
 const SEARCH_PAGE: usize = 10;
 /// The page of a list that is read whole.
 const LIST_PAGE: usize = 100;
-/// More servers than the company will have for years; past it the list is not read as whole.
+/// Ten pages of a hundred: with more than a thousand servers the list is not taken as whole, nothing more is ordered until
+/// this number grows.
 const MOST_PAGES: usize = 10;
 /// Contabo's ids are 64-bit integers; anything else never reaches an address.
 const ID_MOST_DIGITS: usize = 19;
 
+/// Contabo as the gate uses it: the users we sign in as, and the line to its API.
 pub struct Contabo {
     accounts: Accounts,
     line: Line,
@@ -53,6 +61,7 @@ impl Contabo {
         Contabo::at(Places::default(), accounts, proxy)
     }
 
+    /// The same, answering at another address: the tests put a stand-in of Contabo there.
     pub fn at(places: Places, accounts: Accounts, proxy: Option<Proxy>) -> Self {
         Contabo {
             accounts,
@@ -60,6 +69,7 @@ impl Contabo {
         }
     }
 
+    /// Signs in the user that can only read. Every look goes through it, so a look can never change anything.
     fn reader(&self) -> Result<SignedIn, Trouble> {
         self.line.sign_in(&self.accounts.reader)
     }
@@ -124,31 +134,39 @@ pub struct Wiper {
     image: String,
 }
 
+/// What the gate asks for, in Contabo's calls.
 impl Provider for Contabo {
     type Orderer = Orderer;
     type Ender = Ender;
     type Wiper = Wiper;
 
+    /// An order needs the user that orders and the system's id. Both are fetched here, before the order is written
+    /// down as sent.
     fn orderer(&self) -> Result<Orderer, Trouble> {
         let who = self.writer(self.accounts.orderer.as_ref())?;
         let image = self.system_image()?;
         Ok(Orderer { who, image })
     }
 
+    /// Contabo gives the right to end a server to the same user that orders.
     fn ender(&self) -> Result<Ender, Trouble> {
         self.writer(self.accounts.orderer.as_ref()).map(Ender)
     }
 
+    /// The third user, held only while wipes are allowed, and the system the server comes back with.
     fn wiper(&self) -> Result<Wiper, Trouble> {
         let who = self.writer(self.accounts.wiper.as_ref())?;
         let image = self.system_image()?;
         Ok(Wiper { who, image })
     }
 
+    /// Asked by the daily look too: if Contabo renames the system, a person hears of it before an order fails.
     fn has_system(&self) -> Result<bool, Trouble> {
         self.system_images().map(|images| images.len() == 1)
     }
 
+    /// Looks a server up by its name. Contabo's search finds names that are only alike, so each one is compared again
+    /// here.
     fn named(&self, name: &str) -> Result<Named, Trouble> {
         let listed = self.search::<Instance>(&self.reader()?, INSTANCES, &[("displayName", name)], SEARCH_PAGE);
         let mut found: Vec<Server> = match listed {
@@ -167,6 +185,7 @@ impl Provider for Contabo {
         })
     }
 
+    /// Reads one server by Contabo's number for it. Contabo answers 404 for one that is gone.
     fn server(&self, id: &str) -> Result<Option<Server>, Trouble> {
         let path = at(id, "")?;
         let answer: Result<Only<Instance>, Failure> = self.line.read(&self.reader()?, &path, &[]);
@@ -177,6 +196,8 @@ impl Provider for Contabo {
         }
     }
 
+    /// Reads every page of the company's servers. A list that does not match its own count is thrown away whole,
+    /// since the count of what we pay for is made from it.
     fn servers(&self) -> Result<Vec<Server>, Trouble> {
         let who = self.reader()?;
         let mut servers: Vec<Server> = Vec::new();
@@ -197,6 +218,8 @@ impl Provider for Contabo {
         ))
     }
 
+    /// Buys one server for a month. Contabo's answer is held against what was asked: product, region and system, and
+    /// nothing added.
     fn order(&self, Orderer { who, image }: Orderer, server: &NewServer<'_>) -> Result<Ordered, Trouble> {
         let mut body = installed_with(&image, server.first_boot);
         body["productId"] = json!(server.terms.product);
@@ -211,6 +234,7 @@ impl Provider for Contabo {
         Ok(created.into_ordered(&server.terms.product, &server.terms.region, &image))
     }
 
+    /// Ends the contract of one server and reads the day that it ends from Contabo's answer.
     fn cancel(&self, Ender(who): Ender, id: &str) -> Result<Day, Trouble> {
         let path = at(id, "/cancel")?;
         // no date is asked for: the contract ends at the earliest day it allows
@@ -222,6 +246,7 @@ impl Provider for Contabo {
         own(answer, id, |ended| ended.instance_id).map(|ended| ended.cancel_date)
     }
 
+    /// Installs the system again over everything on the server, under a name that Contabo keeps in its history.
     fn wipe(&self, Wiper { who, image }: Wiper, wipe: &Wipe<'_>) -> Result<(), Trouble> {
         let path = at(wipe.server, "")?;
         let write = Write::Put {
@@ -233,6 +258,8 @@ impl Provider for Contabo {
         own(answer, wipe.server, |installed| installed.instance_id).map(drop)
     }
 
+    /// Looks for that name in the server's history. This is how a wipe whose answer was lost is known to have
+    /// happened.
     fn was_wiped(&self, id: &str, request: &str) -> Result<bool, Trouble> {
         let filters = [("instanceId", id), ("requestId", request)];
         let changes: Vec<Change> = self
@@ -264,6 +291,7 @@ fn own<T>(answer: Only<T>, id: &str, of: impl Fn(&T) -> u64) -> Result<T, Troubl
         .ok_or_else(|| Trouble::Lost("the answer names another server, or none".to_owned()))
 }
 
+/// Whether every server on the list is there once. A server shown twice can hide another one that is missing.
 fn are_different(servers: &[Server]) -> bool {
     let ids: HashSet<&str> = servers.iter().map(|server| server.id.as_str()).collect();
     ids.len() == servers.len()

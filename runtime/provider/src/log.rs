@@ -6,6 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 
+/// Everything the gateway ever logs. Whatever is not one of these lines does not get into the log.
 #[derive(Serialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Line<'a> {
@@ -41,6 +42,7 @@ pub enum Line<'a> {
     },
 }
 
+/// A line with the moment it was written.
 #[derive(Serialize)]
 struct Stamped<'a> {
     at: u64,
@@ -48,9 +50,11 @@ struct Stamped<'a> {
     line: &'a Line<'a>,
 }
 
+/// Where the lines go: standard output, which the server keeps in its journal. They are written one at a time.
 pub struct Log(Mutex<Box<dyn Write + Send>>);
 
 impl Log {
+    /// Logs to `out`. The tests hand in a place they can read back.
     pub fn new(out: impl Write + Send + 'static) -> Self {
         Log(Mutex::new(Box::new(out)))
     }
@@ -74,9 +78,11 @@ pub fn now_ms() -> u64 {
         .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
 }
 
+/// What stands in a line where something looked like a key.
 const HIDDEN: &str = "[hidden]";
 /// A shorter word, and a shorter run of hexadecimal digits, is too short to be a key of anybody's.
 const TOKEN_HIDDEN_FROM: usize = 24;
+/// From this many digits of hexadecimal in a row on, a word is taken for a key.
 const HEX_HIDDEN_FROM: usize = 16;
 
 /// `text` without what looks like a token or a sign-in, whole or cut short: a provider may repeat what it was sent in
@@ -112,6 +118,7 @@ fn is_secret(word: &str) -> bool {
     (word.len() >= TOKEN_HIDDEN_FROM && is_random) || word.split(['-', '_', '.']).any(is_long)
 }
 
+/// Whether one part of a word is long enough to be a key by itself.
 fn is_long(part: &str) -> bool {
     let is_hex = |byte: &u8| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
     part.len() >= TOKEN_HIDDEN_FROM

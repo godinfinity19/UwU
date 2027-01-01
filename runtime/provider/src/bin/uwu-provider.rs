@@ -41,13 +41,21 @@ use uwu_provider::told::untold;
 use uwu_provider::Day;
 use uwu_settings::Refused;
 
+/// What the program ends with. The service manager reads these numbers: after some it starts the gateway again, and
+/// after the others it waits for a person.
 const DIFFERS: u8 = 1;
+/// A word on the command line that the program does not know.
 const USAGE: u8 = 64;
+/// The record is missing, damaged or altered.
 const DATA: u8 = 65;
+/// The port, the database or the provider could not be had.
 const UNAVAILABLE: u8 = 69;
+/// Something could not be written.
 const IO_ERROR: u8 = 74;
+/// A setting, a secret or a right that only a person can mend.
 const CONFIG: u8 = 78;
 
+/// What is shown to somebody who started the program with other words.
 const USAGE_IS: &str =
     "usage: uwu-provider run | uwu-provider open-record | uwu-provider compare | uwu-provider untold <record> <mark>";
 /// Who alone may write the limits file.
@@ -64,17 +72,20 @@ struct Stop {
     why: String,
 }
 
+/// Makes one, whatever kind of text the reason comes in.
 fn stop(code: u8, what: &'static str, why: impl Into<String>) -> Stop {
     let why = why.into();
     Stop { code, what, why }
 }
 
+/// A setting or a secret that is not as it should be. Starting again would not mend it.
 impl From<Refused> for Stop {
     fn from(refused: Refused) -> Self {
         stop(CONFIG, refused.what, refused.why)
     }
 }
 
+/// The database: one that does not answer is tried again, one that says no is for a person.
 impl From<Fault> for Stop {
     fn from(fault: Fault) -> Self {
         match fault {
@@ -84,6 +95,7 @@ impl From<Fault> for Stop {
     }
 }
 
+/// The gateway's record. Without it, or with a changed one, nobody knows what stands, so the gateway does not start.
 impl From<Unreadable> for Stop {
     fn from(unreadable: Unreadable) -> Self {
         let record = "the record";
@@ -96,18 +108,21 @@ impl From<Unreadable> for Stop {
     }
 }
 
+/// The provider did not answer, or said no. Only looks end this way, so nothing was changed there.
 impl From<Trouble> for Stop {
     fn from(trouble: Trouble) -> Self {
         stop(UNAVAILABLE, "the provider", trouble.words())
     }
 }
 
+/// What was to be shown could not be written out.
 impl From<io::Error> for Stop {
     fn from(error: io::Error) -> Self {
         stop(IO_ERROR, "standard output", error.to_string())
     }
 }
 
+/// Reads which of the four things is wanted, does it, and ends with its number.
 fn main() -> ExitCode {
     let arguments: Vec<OsString> = env::args_os().skip(1).collect();
     let words: Vec<&str> = arguments.iter().map(|word| word.to_str().unwrap_or_default()).collect();
@@ -125,10 +140,12 @@ fn main() -> ExitCode {
     })
 }
 
+/// Settings come from the program's surroundings, where its service unit puts them.
 fn setting(name: &str) -> Option<OsString> {
     env::var_os(name)
 }
 
+/// Takes the gateway's port, on this machine alone. A second gateway cannot have it, so two never count at once.
 fn listen(port: u16) -> Result<TcpListener, Stop> {
     let taken = |_| {
         stop(
@@ -140,6 +157,7 @@ fn listen(port: u16) -> Result<TcpListener, Stop> {
     TcpListener::bind((Ipv4Addr::LOCALHOST, port)).map_err(taken)
 }
 
+/// The gateway itself. It runs until it is stopped, and says in the log why it ended.
 fn run() -> ExitCode {
     let log = Arc::new(Log::new(io::stdout()));
     let Stop { code, what, why } = match take_commands(&log) {
@@ -150,6 +168,8 @@ fn run() -> ExitCode {
     ExitCode::from(code)
 }
 
+/// Everything that has to be right before the first command is taken: settings, port, record and database, in that
+/// order.
 fn take_commands(log: &Arc<Log>) -> Result<(), Stop> {
     let mut config = Config::load(&setting, ROOT)?;
     let listener = listen(config.common.port)?;
@@ -168,6 +188,8 @@ fn take_commands(log: &Arc<Log>) -> Result<(), Stop> {
     }
 }
 
+/// Opens the door and answers Rust Ops. Beside it a watcher ends the program once a line of the record could not be
+/// kept, so that it starts again from what the disk really holds.
 fn answer(
     listener: TcpListener,
     journal: impl Journal + 'static,
@@ -202,6 +224,8 @@ fn answer(
     serve(listener, MANNERS, move |request| door.answer(request)).map_err(unserved)
 }
 
+/// The first thing done on a new machine: writes down the servers of ours that stand already, so that the ceilings
+/// count them.
 fn open_record() -> Result<ExitCode, Stop> {
     let common = Common::load(&setting, ROOT)?;
     let provider = Contabo::new(Accounts::only_reading(load_reader(&setting)?), Some(common.exit));
@@ -222,6 +246,7 @@ fn open_record() -> Result<ExitCode, Stop> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// The daily look. It prints each thing a person has to see, and ends with 1 when there was any.
 fn compare_all() -> Result<ExitCode, Stop> {
     let common = Common::load(&setting, ROOT)?;
     let provider = Contabo::new(Accounts::only_reading(load_reader(&setting)?), Some(common.exit));
@@ -244,6 +269,7 @@ fn compare_all() -> Result<ExitCode, Stop> {
     Ok(ExitCode::from(DIFFERS))
 }
 
+/// Turns the record's new lines into sentences for the mails, with the mark that says how far they go.
 fn tell(record: &Path, mark: &str) -> Result<ExitCode, Stop> {
     let known = match mark {
         "-" => None,

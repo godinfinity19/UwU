@@ -1,7 +1,11 @@
+//! How far the record was told in the mails. The gateway's own record cannot show that its last lines were cut off,
+//! so this is kept by the program that sends the mails, outside the gateway's reach.
+
 use super::Line;
 
 /// How many characters a line's digest has.
 const DIGEST: usize = 64;
+/// The word at the end of a mark whose record lost lines.
 const BACK: &str = "back";
 
 /// How far a record was told: the record, by the moment it was opened, and the last line told of it, by its number and
@@ -29,6 +33,7 @@ impl Mark {
         (mark.written() == text).then_some(mark)
     }
 
+    /// The mark in one short line of text: when the record was begun, the last line told, its digest.
     pub fn written(&self) -> String {
         let Mark {
             opened_at,
@@ -56,6 +61,7 @@ impl Mark {
         }
     }
 
+    /// Whether the mark belongs to an earlier record, which a person has replaced since.
     pub(crate) fn is_of_one_before(&self, lines: &[Line]) -> bool {
         self.opened_at < opened_at(lines)
     }
@@ -66,19 +72,23 @@ impl Mark {
         lines.any(|line| line.n == self.line && line.digest() == self.digest)
     }
 
+    /// The number of the last line that was told.
     pub(crate) fn line(&self) -> u64 {
         self.line
     }
 
+    /// Whether lines were found missing before.
     pub(crate) fn went_back(&self) -> bool {
         self.went_back
     }
 }
 
+/// Whether the text looks like a line's digest: 64 digits of lowercase hexadecimal.
 fn is_digest(text: &str) -> bool {
     text.len() == DIGEST && text.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// The moment the record was begun, which its first line carries.
 fn opened_at(lines: &[Line]) -> u64 {
     lines.first().map_or(0, |line| line.at)
 }

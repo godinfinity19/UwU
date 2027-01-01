@@ -79,6 +79,7 @@ pub enum Difference {
     WideSearch,
 }
 
+/// Each of them as the sentence that is mailed.
 impl fmt::Display for Difference {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -172,6 +173,8 @@ fn obstacles(provider: &impl Provider) -> Result<Vec<Difference>, Trouble> {
     Ok(found)
 }
 
+/// Compares one server at the provider with what the record counts for it. One that was ordered a moment ago, and
+/// whose answer is not written down yet, is left for the next look.
 fn differences(limits: &Limits, book: &Book, server: &Server, today: &Day, overdue: &Day) -> Vec<Difference> {
     let id = || server.id.clone();
     let Some(stood) = book.server(&server.id) else {

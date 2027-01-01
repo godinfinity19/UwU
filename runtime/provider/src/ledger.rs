@@ -14,14 +14,17 @@ use std::path::Path;
 pub use book::{Book, Entry, Fate, Line, Sent, Standing};
 pub use mark::Mark;
 
-/// A line is a few hundred bytes, so this is a record of some hundred thousand commands.
+/// A command takes two or three lines of some 250 bytes each, so there is room for about ninety thousand of them.
 const FILE_MAX: u64 = 64 * 1024 * 1024;
 
 /// Where lines are kept: each on the disk by the time `keep` answers.
 pub trait Page {
+    /// Writes the line and waits until the disk has it.
     fn keep(&mut self, line: &[u8]) -> io::Result<()>;
 }
 
+/// The record's file. Waiting for the disk takes a moment for each line; without it a power cut could make the gateway
+/// forget a server it had just bought.
 impl Page for File {
     fn keep(&mut self, line: &[u8]) -> io::Result<()> {
         self.write_all(line)?;
@@ -45,6 +48,7 @@ pub enum Unreadable {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Unwritten;
 
+/// The record while the gateway runs: the file, and the count of what it says.
 pub struct Ledger {
     page: Box<dyn Page + Send>,
     book: Book,
@@ -103,6 +107,7 @@ impl Ledger {
         })
     }
 
+    /// The record once its file is open and read.
     fn on(file: File, book: Book) -> Self {
         Ledger {
             page: Box::new(file),
@@ -131,6 +136,7 @@ impl Ledger {
         self.stopped
     }
 
+    /// What the record says by now.
     pub fn book(&self) -> &Book {
         &self.book
     }
@@ -142,10 +148,12 @@ pub fn look(path: &Path) -> Result<(Book, Vec<Line>), Unreadable> {
     read(whole(&everything(&mut file)?))
 }
 
+/// Opens the record so that lines can only be added at its end.
 fn appended(path: &Path) -> io::Result<File> {
     OpenOptions::new().read(true).append(true).open(path)
 }
 
+/// Tells a record that is not there from one that could not be opened. The first needs a person, the second another try.
 fn unopened(error: io::Error) -> Unreadable {
     match error.kind() {
         io::ErrorKind::NotFound => Unreadable::Missing,
@@ -153,6 +161,7 @@ fn unopened(error: io::Error) -> Unreadable {
     }
 }
 
+/// The whole file, as long as it is no larger than a record may be.
 fn everything(file: &mut File) -> Result<Vec<u8>, Unreadable> {
     let mut bytes = Vec::new();
     file.take(FILE_MAX + 1)
@@ -170,6 +179,7 @@ fn whole(bytes: &[u8]) -> &[u8] {
     &bytes[..end]
 }
 
+/// Reads the record line by line and stops at the first one that is not as it was written.
 fn read(bytes: &[u8]) -> Result<(Book, Vec<Line>), Unreadable> {
     let mut book = Book::default();
     let mut lines = Vec::new();

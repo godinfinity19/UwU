@@ -9,6 +9,8 @@ use crate::servers::{Provider, Wipe};
 use crate::wire::{Answer, Order, Refusal};
 
 impl<J: Journal, P: Provider> Turn<'_, J, P> {
+    /// Wipes a server and installs it again, as when it comes back from a customer. Everything on it is lost, so the
+    /// provider's history is read first: a wipe that came through once is never sent a second time.
     pub(super) fn reinstall(&mut self, server: &str) -> Answer {
         if self.gate.limits.wipes_a_day == 0 {
             return self.turned_down(Refusal::WipesOff);

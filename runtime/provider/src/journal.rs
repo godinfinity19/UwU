@@ -24,11 +24,13 @@ impl HostToken {
         hex.then(|| HostToken(text.to_owned()))
     }
 
+    /// The token itself, which goes into the first-boot data and nowhere else.
     pub fn as_str(&self) -> &str {
         &self.0
     }
 }
 
+/// Shows that there is a token and not which, since what is printed ends up in a log.
 impl fmt::Debug for HostToken {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("HostToken(..)")
@@ -77,6 +79,7 @@ pub struct Sending {
     pub receipt: Option<Receipt>,
 }
 
+/// The database's word that a command may leave, given once, and what became of the command since.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Receipt {
     pub id: i64,
@@ -86,6 +89,7 @@ pub struct Receipt {
     pub answer: Option<Closed>,
 }
 
+/// How a receipt was closed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Closed {
     Accepted(String),
@@ -93,6 +97,7 @@ pub enum Closed {
 }
 
 impl Sending {
+    /// Whether this is that very command.
     pub fn is(&self, order: &Order) -> bool {
         self.kind == order.kind && self.generation == order.generation && self.attempt == order.attempt
     }
@@ -113,6 +118,7 @@ pub enum HostOpened {
     No(Refusal),
 }
 
+/// All the gateway needs of the database. The tests put one of their own in its place.
 pub trait Journal: Send {
     /// Asks for the command's receipt. Kept by the database before it answers, so it is asked once for each send.
     fn dispatch(&mut self, order: &Order) -> Result<Dispatch, Fault>;

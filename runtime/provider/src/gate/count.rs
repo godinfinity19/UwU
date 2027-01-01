@@ -68,6 +68,8 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         }
     }
 
+    /// An order whose answer was lost. Its server is looked for by the name it was ordered under: found, it is
+    /// counted as bought; not found for a day, it is taken off the count.
     fn recount_order(&mut self, stood: &Standing, servers: &[Server]) -> Result<(), Refusal> {
         let name = self.gate.limits.server_name(&stood.allocation);
         let mut named = servers.iter().filter(|server| server.name == name);
@@ -89,6 +91,8 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         }
     }
 
+    /// A server that wears one of our names and was not ordered here still costs the company money, so it is counted,
+    /// and a person is called to look at it.
     fn count_strangers(&mut self, today: &Day, servers: &[Server]) -> Result<(), Refusal> {
         for server in servers {
             let ended = server.ends_on.as_ref().is_some_and(|on| on < today);

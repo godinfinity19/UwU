@@ -15,9 +15,14 @@ pub const PLACES: [&str; 2] = ["auth.contabo.com:443", "api.contabo.com:443"];
 /// How long nothing may pass through a tunnel before it is closed: longer than the gateway waits for an answer.
 pub const IDLE: Duration = Duration::from_secs(60);
 
+/// How many tunnels may be open at once. A caller past that is hung up on, so a fault in the gateway cannot use up
+/// the machine.
 const MOST_TUNNELS: usize = 64;
+/// How long a caller's first words may be. They are one line with an address in it.
 const HEAD_MAX: usize = 4_096;
+/// How long a caller may take to say them.
 const HEAD_WITHIN: Duration = Duration::from_secs(5);
+/// How long one address of the provider has to answer before the next is tried.
 const OPENS_WITHIN: Duration = Duration::from_secs(5);
 /// How much of a place that was refused is worth keeping.
 const SHOWN: usize = 100;
@@ -108,6 +113,7 @@ fn destination(head: &str) -> Option<String> {
     Some(asked.to_owned())
 }
 
+/// Answers the caller, and gives up on one that does not read.
 fn say(mut caller: &TcpStream, words: &str) -> io::Result<()> {
     caller.set_write_timeout(Some(HEAD_WITHIN))?;
     caller.write_all(words.as_bytes())
@@ -131,6 +137,7 @@ fn join(caller: &TcpStream, provider: &TcpStream, idle: Duration) {
     });
 }
 
+/// Carries one direction of the tunnel until its side has no more to send.
 fn pour(mut from: &TcpStream, mut to: &TcpStream) {
     let _ = io::copy(&mut from, &mut to);
     // the other side hears that this one has ended, and may still finish what it was saying

@@ -12,8 +12,11 @@ use crate::Day;
 pub const MOST_BODY: usize = 2_048;
 /// The largest whole number every reader of the wire holds exactly.
 const GENERATION_MAX: i64 = 9_007_199_254_740_991;
+/// The highest number a try of one command may have, the same as in the journal.
 const ATTEMPT_MAX: i32 = 20;
+/// The longest id or product name that may travel on this wire.
 const REFERENCE_MAX: usize = 200;
+/// The only version of the wire so far. A command that says another is not taken.
 const VERSION: u8 = 1;
 
 /// The place of one server in the database: its id, a lowercase UUID.
@@ -22,21 +25,26 @@ const VERSION: u8 = 1;
 pub struct Allocation(String);
 
 impl Allocation {
+    /// Takes an id only in the spelling the database gives it, so one server never goes by two names here.
     pub fn parse(text: &str) -> Option<Self> {
         is_uuid(text).then(|| Allocation(text.to_owned()))
     }
 
+    /// The id as text, for the database and for a log line.
     pub fn as_str(&self) -> &str {
         &self.0
     }
 }
 
+/// An id is no secret: people search the logs and the mails by it.
 impl fmt::Display for Allocation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
 }
 
+/// An id that comes inside a message or a line of the record is checked as it is read, so nothing later has to doubt
+/// it.
 impl TryFrom<String> for Allocation {
     type Error = &'static str;
 
@@ -45,12 +53,14 @@ impl TryFrom<String> for Allocation {
     }
 }
 
+/// The same id on its way out, into an answer or a line of the record.
 impl From<Allocation> for String {
     fn from(allocation: Allocation) -> Self {
         allocation.0
     }
 }
 
+/// 36 characters, lowercase, with the hyphens in their four places: what an id of our database looks like.
 fn is_uuid(text: &str) -> bool {
     text.len() == 36
         && text.bytes().enumerate().all(|(at, byte)| match at {
@@ -65,6 +75,7 @@ pub fn is_reference(text: &str) -> bool {
     (1..=REFERENCE_MAX).contains(&text.len()) && text.bytes().all(plain)
 }
 
+/// The three things that cost money or data: ordering a server, ending one, wiping one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
@@ -74,6 +85,7 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// The word that Rust Ops, the database and the logs all use for it.
     pub fn word(self) -> &'static str {
         match self {
             Kind::Create => "create",
@@ -100,6 +112,7 @@ pub struct Order {
     pub attempt: i32,
 }
 
+/// One command in one short line, which is how a person follows one attempt from the record into the logs.
 impl fmt::Display for Order {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let Order {
@@ -112,6 +125,7 @@ impl fmt::Display for Order {
     }
 }
 
+/// Everything that Rust Ops can ask of the gateway. Two of the three only look.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Command {
     /// What stands at the provider under an allocation.
@@ -122,6 +136,7 @@ pub enum Command {
     Outcome(Order),
 }
 
+/// A command as it is written in the message, before its version and its numbers were checked.
 #[derive(Deserialize)]
 #[serde(tag = "command", rename_all = "lowercase", deny_unknown_fields)]
 enum Written {
@@ -141,6 +156,8 @@ enum Written {
     },
 }
 
+/// What an order, an end and a wipe all say of themselves: which server's place, in which of its lives, and which
+/// try.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Sent {
@@ -220,6 +237,7 @@ pub enum Refusal {
 }
 
 impl Refusal {
+    /// Every refusal there is, so that the tests can go through them and miss none.
     pub const ALL: [Refusal; 14] = [
         Refusal::Unreserved,
         Refusal::Stale,
@@ -237,6 +255,7 @@ impl Refusal {
         Refusal::Unrecorded,
     ];
 
+    /// The word Rust Ops is answered with and the logs show, for whoever asks why nothing was ordered.
     pub fn word(self) -> &'static str {
         match self {
             Refusal::Unreserved => "unreserved",
@@ -285,6 +304,7 @@ pub enum Seen {
     },
 }
 
+/// How a server is doing, in our words, whichever provider it stands at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Status {
@@ -296,6 +316,7 @@ pub enum Status {
     Unknown,
 }
 
+/// The reply to a command that changes something, as it is written to Rust Ops.
 #[derive(Serialize)]
 struct AnswerBody<'a> {
     v: u8,
@@ -306,12 +327,14 @@ struct AnswerBody<'a> {
     why: Option<&'static str>,
 }
 
+/// The reply to a look that found no single server.
 #[derive(Serialize)]
 struct SeenBody {
     v: u8,
     lookup: &'static str,
 }
 
+/// The reply to a look that found the server: its id, how it is doing, and the day it ends if it was ended.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ServerBody<'a> {
@@ -323,6 +346,7 @@ struct ServerBody<'a> {
 }
 
 impl Answer {
+    /// The reply as Rust Ops reads it. Its spelling is fixed by examples that both programs are tested against.
     pub fn body(&self) -> String {
         let (answer, reference, why) = match self {
             Answer::Accepted(reference) => ("accepted", Some(reference.as_str()), None),
@@ -340,6 +364,7 @@ impl Answer {
 }
 
 impl Seen {
+    /// What was found, as Rust Ops reads it, in the same fixed spelling.
     pub fn body(&self) -> String {
         let word = |lookup| json(&SeenBody { v: VERSION, lookup });
         match self {

@@ -18,6 +18,8 @@ enum Has {
 }
 
 impl<J: Journal, P: Provider> Turn<'_, J, P> {
+    /// Orders a server for a customer. The order is written in our own record before it is sent to the provider, so
+    /// an answer that gets lost can still be traced and the same server is not bought twice.
     pub(super) fn create(&mut self, terms: &Terms) -> Answer {
         match self.what_it_has(terms) {
             Ok(Has::Room) => {}
@@ -53,6 +55,8 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         }
     }
 
+    /// Every check before money is spent: the terms are ones we order on, nothing waits for a person, this customer has no
+    /// server yet, and the ceilings of the day and the month have room.
     fn what_it_has(&mut self, terms: &Terms) -> Result<Has, Refusal> {
         let limits = &self.gate.limits;
         if !limits.sells(&limits.provider, terms) {
@@ -91,6 +95,7 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         }
     }
 
+    /// Puts the token into what the server reads at its first boot.
     fn document(&self, token: &HostToken) -> Result<String, Answer> {
         let agent = &self.gate.limits.agent;
         first_boot::document(&self.order.allocation, token, agent).map_err(|_| self.turned_down(Refusal::Unrecorded))

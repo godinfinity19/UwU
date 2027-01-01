@@ -15,7 +15,9 @@ const READY: &str = "/etc/uwu-agent/ready";
 pub(super) const FILE: &str = "/usr/local/sbin/uwu-first-boot";
 /// The unit the host is prepared by.
 pub(super) const UNIT: &str = "uwu-first-boot.service";
+/// Where systemd reads that unit.
 pub(super) const UNIT_FILE: &str = "/etc/systemd/system/uwu-first-boot.service";
+/// What makes every later boot start it as well, until the host is ready.
 pub(super) const BOOT_FILE: &str = "/etc/systemd/system/multi-user.target.d/uwu-first-boot.conf";
 
 /// What a host is brought from Ubuntu's own archive, whether or not the provider's image holds it: Docker with Compose,

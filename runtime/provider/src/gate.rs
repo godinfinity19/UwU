@@ -40,6 +40,7 @@ pub enum Said {
 }
 
 impl Said {
+    /// The answer in one word for the log, so the day's commands can be read at a glance.
     fn word(&self) -> &'static str {
         match self {
             Said::Answer(Answer::Accepted(_)) => "accepted",
@@ -68,6 +69,7 @@ pub struct Parts<J, P> {
     pub clock: Clock,
 }
 
+/// The one place where it is decided whether a server is ordered, ended or wiped.
 pub struct Gate<J, P> {
     limits: Limits,
     provider: P,
@@ -80,6 +82,7 @@ pub struct Gate<J, P> {
 }
 
 impl<J: Journal, P: Provider> Gate<J, P> {
+    /// Puts the gate together from the limits, the database, the record and the provider it is handed.
     pub fn new(parts: Parts<J, P>) -> Self {
         Gate {
             limits: parts.limits,
@@ -108,6 +111,8 @@ impl<J: Journal, P: Provider> Gate<J, P> {
         self.ledger.lock().map_or(true, |ledger| ledger.is_stopped())
     }
 
+    /// Takes a command that changes something. It asks for the database's receipt, which is given once, and then
+    /// hands the command to the steps of its kind: order, end or wipe.
     fn send(&self, order: &Order) -> Answer {
         let Ok(ledger) = self.ledger.lock() else {
             return Answer::TurnedDown(Refusal::Unrecorded);
@@ -148,6 +153,7 @@ impl<J: Journal, P: Provider> Gate<J, P> {
         call(&mut self.journal.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
+    /// Today in UTC, by the gateway's own clock.
     fn today(&self) -> Option<Day> {
         Day::at(UNIX_EPOCH + Duration::from_millis((self.clock)()))
     }
@@ -158,6 +164,8 @@ impl<J: Journal, P: Provider> Gate<J, P> {
         Answer::Unknown
     }
 
+    /// Writes down what went wrong for one server, for the person who looks into it. Anything shaped like a key is
+    /// hidden first.
     fn trouble(&self, at: &str, allocation: &Allocation, words: &str) {
         let shown: String = hidden(words).chars().take(WORDS_MAX).collect();
         let allocation = allocation.as_str();
@@ -168,6 +176,7 @@ impl<J: Journal, P: Provider> Gate<J, P> {
         });
     }
 
+    /// One line for each command: what was asked, for which server, what it was answered and how long that took.
     fn tell(&self, command: &Command, said: &Said, took: Duration) {
         let (word, allocation, order) = match command {
             Command::Lookup(allocation) => ("lookup", allocation, None),
@@ -230,6 +239,7 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         }
     }
 
+    /// It happened. The database is told the server's id, and the day it ends where there is one.
     fn accepted(&self, server: &str, ends_on: Option<Day>) -> Answer {
         let settled = Settled::Accepted {
             server: server.to_owned(),
@@ -262,6 +272,7 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         Refusal::ProviderUnreachable
     }
 
+    /// Keeps one line in the gateway's own record. A line that cannot be kept stops the gateway, so the log says so.
     fn write(&mut self, entry: Entry) -> Result<(), Refusal> {
         self.ledger.write((self.gate.clock)(), entry).map_err(|_| {
             self.gate

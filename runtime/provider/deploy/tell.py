@@ -10,16 +10,21 @@ import re
 import subprocess
 import sys
 
+# Puts the record into words, as the user it belongs to.
 GATEWAY, ITS_USER = '/usr/local/bin/uwu-provider', 'uwu-provider'
+# The server's own way of sending a mail. It takes 20,000 characters and a subject of 150.
 MAIL = '/opt/uwu/data/trouble.py'  # takes 20,000 characters and a subject of 150
+# What goes into one mail, with some room left.
 MOST = 19_000
 
 
 def answered(command, **how):
+    """Runs a program and gives back what it printed. A program that failed ends this one too, so nothing is told by halves."""
     return subprocess.run(command, capture_output=True, text=True, check=True, timeout=120, **how).stdout
 
 
 def mail(subject, text):
+    """Sends one mail to the company's mailbox."""
     subprocess.run([MAIL, subject], input=text, text=True, check=True, timeout=120)
 
 
@@ -36,6 +41,7 @@ def letters(lines):
 
 
 def tell_record(record, mark):
+    """Mails what the gateway did since the last time, then notes how far that was."""
     place = pathlib.Path(mark)
     known = place.read_text(encoding='ascii').strip() if place.exists() else '-'
     # read by the gateway's own user: a record is never parsed with Root's rights
@@ -50,6 +56,7 @@ def tell_record(record, mark):
 
 
 def last_words(*of):
+    """The last sixty lines of a service in the system's journal."""
     return answered(['/usr/bin/journalctl', '--quiet', '--output=cat', '--lines=60', *of])
 
 
