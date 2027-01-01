@@ -325,7 +325,10 @@ fn holds_every_order_once_a_server_stands_past_the_last_day_it_had() {
         assert_eq!(world.ask(&order(Kind::Create, 2)), turned_down(Refusal::Held));
         world.later(DAY);
     }
-    assert_eq!(world.record(), ["sent", "accepted", "sent", "accepted", "ends", "found"]);
+    assert_eq!(
+        world.record(),
+        ["sent", "accepted", "sent", "accepted", "ends", "found"]
+    );
 
     // ended again, it is let go on its new day
     world.account().servers[0].ends_on = Some(day("2027-02-28"));
@@ -393,6 +396,20 @@ fn sends_nothing_while_the_provider_cannot_be_read() {
         turned_down(Refusal::ProviderUnreachable)
     );
     assert_eq!(world.sent().len(), 1);
+}
+
+#[test]
+fn gives_the_attempt_back_when_it_cannot_sign_in_to_order() {
+    let world = World::new();
+    let create = order(Kind::Create, 1);
+    world.account().down = vec!["sign_in"];
+    assert_eq!(world.ask(&create), turned_down(Refusal::ProviderUnreachable));
+    assert!(!world.has_receipt(&create) && world.record().is_empty());
+    // a token that was opened would end the one an earlier order sent
+    assert!(!world.books().calls.contains(&"open_host"));
+
+    world.account().down.clear();
+    assert_eq!(world.ask(&create), accepted("42"));
 }
 
 #[test]

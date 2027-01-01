@@ -21,14 +21,15 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         match self.gate.provider.was_wiped(server, &request) {
             Ok(false) => {}
             Ok(true) => return self.accepted(server, None),
-            Err(trouble) => {
-                let why = self.unreachable(&trouble);
-                return self.turned_down(why);
-            }
+            Err(trouble) => return self.turned_down(self.unreachable(&trouble)),
         }
         if !self.has_room_today(self.gate.limits.wipes_a_day) {
             return self.turned_down(Refusal::Ceiling);
         }
+        let wiper = match self.gate.provider.wiper() {
+            Ok(wiper) => wiper,
+            Err(trouble) => return self.turned_down(self.unreachable(&trouble)),
+        };
         let first_boot = match self.prepared_host() {
             Ok(document) => document,
             Err(answer) => return answer,
@@ -36,12 +37,12 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         if self.write(self.leaves(server)).is_err() {
             return self.unkept();
         }
-        let wiped = self.gate.provider.wipe(&Wipe {
+        let wipe = Wipe {
             server,
             request: &request,
             first_boot: &first_boot,
-        });
-        match wiped {
+        };
+        match self.gate.provider.wipe(wiper, &wipe) {
             Ok(()) => self.done(server.to_owned(), true, None),
             Err(trouble) => self.failed(&trouble),
         }

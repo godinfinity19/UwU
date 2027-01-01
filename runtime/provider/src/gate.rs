@@ -260,7 +260,7 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
         }
     }
 
-    /// The provider could not be asked first, so nothing was sent.
+    /// The provider could not be asked, or signed in to, before the command: nothing was sent.
     fn unreachable(&self, trouble: &Trouble) -> Refusal {
         self.gate.trouble("provider", &self.order.allocation, trouble.words());
         Refusal::ProviderUnreachable

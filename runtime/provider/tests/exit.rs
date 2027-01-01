@@ -205,6 +205,6 @@ fn a_change_that_was_let_out_nowhere_was_not_sent() {
     };
     let proxy = Proxy::new(&format!("http://{}", out.at)).unwrap();
     let contabo = Contabo::at(places, accounts, Some(proxy));
-    assert!(matches!(contabo.cancel("42"), Err(Trouble::Refused(_))));
+    assert!(matches!(contabo.ender(), Err(Trouble::Refused(_))));
     assert!(out.paper.text().contains("sign-in.invalid:443"));
 }

@@ -146,6 +146,26 @@ fn ends_nothing_while_the_provider_cannot_be_read_or_the_record_cannot_be_kept()
 }
 
 #[test]
+fn gives_the_attempt_back_when_it_cannot_sign_in_to_end_or_to_wipe() {
+    for kind in [Kind::Cancel, Kind::Reinstall] {
+        let world = with_a_server(wiping());
+        let change = order(kind, 1);
+        world.books().calls.clear();
+        world.account().down = vec!["sign_in"];
+        assert_eq!(
+            world.ask(&change),
+            turned_down(Refusal::ProviderUnreachable),
+            "{kind:?}"
+        );
+        assert!(!world.has_receipt(&change) && !world.books().calls.contains(&"open_host"));
+        assert_eq!(world.record(), ["sent", "accepted"]);
+
+        world.account().down.clear();
+        assert_eq!(world.ask(&change), accepted("42"), "{kind:?}");
+    }
+}
+
+#[test]
 fn reads_the_end_of_a_lost_command_from_the_server_itself() {
     let world = with_a_server(World::new());
     let end = order(Kind::Cancel, 1);

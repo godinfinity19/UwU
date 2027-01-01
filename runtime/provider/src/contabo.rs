@@ -64,7 +64,7 @@ impl Contabo {
         self.line.sign_in(&self.accounts.reader)
     }
 
-    /// Signs in the user a change is made as, before anything else of the change is asked.
+    /// Signs in the user a change is made as. A program that holds no such user changes nothing.
     fn writer(&self, account: Option<&Account>) -> Result<SignedIn, Trouble> {
         let account = account.ok_or_else(|| Trouble::Refused("no user is held here for this change".to_owned()))?;
         self.line.sign_in(account)
@@ -88,7 +88,10 @@ impl Contabo {
     /// The id of the system every server gets: Contabo names its images' ids nowhere but in its list.
     fn system_image(&self) -> Result<String, Trouble> {
         let filters = [("standardImage", "true"), ("name", SYSTEM_IMAGE)];
-        let mut images: Vec<Image> = self.search(IMAGES, &filters, LIST_PAGE)?.unwrap_or_default();
+        let listed = self
+            .search(IMAGES, &filters, LIST_PAGE)
+            .map_err(|trouble| Trouble::Refused(format!("reading the images: {}", trouble.words())))?;
+        let mut images: Vec<Image> = listed.unwrap_or_default();
         images.retain(|image| image.standard_image && image.name == SYSTEM_IMAGE);
         match images.pop() {
             Some(image) if images.is_empty() => Ok(image.image_id),
@@ -97,18 +100,44 @@ impl Contabo {
             ))),
         }
     }
+}
 
-    /// What a server is installed with. Nothing of the order was sent yet, whatever goes wrong here.
-    fn system(&self, first_boot: &str) -> Result<(String, Value), Trouble> {
-        let image = self
-            .system_image()
-            .map_err(|trouble| Trouble::Refused(format!("reading the images: {}", trouble.words())))?;
-        let system = json!({ "imageId": image, "defaultUser": DEFAULT_USER, "userData": first_boot });
-        Ok((image, system))
-    }
+/// The user that orders, signed in, and the system its server will be installed with.
+pub struct Orderer {
+    who: SignedIn,
+    image: String,
+}
+
+/// The user that ends servers, signed in.
+pub struct Ender(SignedIn);
+
+/// The user that wipes servers, signed in, and the system the wiped one will be installed with.
+pub struct Wiper {
+    who: SignedIn,
+    image: String,
 }
 
 impl Provider for Contabo {
+    type Orderer = Orderer;
+    type Ender = Ender;
+    type Wiper = Wiper;
+
+    fn orderer(&self) -> Result<Orderer, Trouble> {
+        let who = self.writer(self.accounts.orderer.as_ref())?;
+        let image = self.system_image()?;
+        Ok(Orderer { who, image })
+    }
+
+    fn ender(&self) -> Result<Ender, Trouble> {
+        self.writer(self.accounts.orderer.as_ref()).map(Ender)
+    }
+
+    fn wiper(&self) -> Result<Wiper, Trouble> {
+        let who = self.writer(self.accounts.wiper.as_ref())?;
+        let image = self.system_image()?;
+        Ok(Wiper { who, image })
+    }
+
     fn named(&self, name: &str) -> Result<Named, Trouble> {
         let Some(mut found) = self.search::<Instance>(INSTANCES, &[("displayName", name)], SEARCH_PAGE)? else {
             return Ok(Named::Several);
@@ -152,9 +181,8 @@ impl Provider for Contabo {
         ))
     }
 
-    fn order(&self, server: &NewServer<'_>) -> Result<Ordered, Trouble> {
-        let who = self.writer(self.accounts.orderer.as_ref())?;
-        let (image, mut body) = self.system(server.first_boot)?;
+    fn order(&self, Orderer { who, image }: Orderer, server: &NewServer<'_>) -> Result<Ordered, Trouble> {
+        let mut body = installed_with(&image, server.first_boot);
         body["productId"] = json!(server.terms.product);
         body["region"] = json!(server.terms.region);
         body["period"] = json!(CONTRACT_MONTHS);
@@ -167,9 +195,8 @@ impl Provider for Contabo {
         Ok(created.into_ordered(&server.terms.product, &server.terms.region, &image))
     }
 
-    fn cancel(&self, id: &str) -> Result<Day, Trouble> {
+    fn cancel(&self, Ender(who): Ender, id: &str) -> Result<Day, Trouble> {
         let path = at(id, "/cancel")?;
-        let who = self.writer(self.accounts.orderer.as_ref())?;
         // no date is asked for: the contract ends at the earliest day it allows
         let write = Write::Post {
             path: &path,
@@ -179,13 +206,11 @@ impl Provider for Contabo {
         own(answer, id, |ended| ended.instance_id).map(|ended| ended.cancel_date)
     }
 
-    fn wipe(&self, wipe: &Wipe<'_>) -> Result<(), Trouble> {
+    fn wipe(&self, Wiper { who, image }: Wiper, wipe: &Wipe<'_>) -> Result<(), Trouble> {
         let path = at(wipe.server, "")?;
-        let who = self.writer(self.accounts.wiper.as_ref())?;
-        let (_, body) = self.system(wipe.first_boot)?;
         let write = Write::Put {
             path: &path,
-            body,
+            body: installed_with(&image, wipe.first_boot),
             request: wipe.request,
         };
         let answer: Only<Installed> = self.line.write(&who, write)?;
@@ -200,6 +225,11 @@ impl Provider for Contabo {
         let is_this = |change: &Change| change.instance_id.to_string() == id && change.request_id == request;
         Ok(changes.iter().any(is_this))
     }
+}
+
+/// What a server is installed with, ordered or wiped.
+fn installed_with(image: &str, first_boot: &str) -> Value {
+    json!({ "imageId": image, "defaultUser": DEFAULT_USER, "userData": first_boot })
 }
 
 /// The address of one server, or of what is done to it.

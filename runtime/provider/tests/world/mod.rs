@@ -260,6 +260,22 @@ impl Provided {
 }
 
 impl Provider for Provided {
+    type Orderer = ();
+    type Ender = ();
+    type Wiper = ();
+
+    fn orderer(&self) -> Result<(), Trouble> {
+        self.read("sign_in").map(drop)
+    }
+
+    fn ender(&self) -> Result<(), Trouble> {
+        self.read("sign_in").map(drop)
+    }
+
+    fn wiper(&self) -> Result<(), Trouble> {
+        self.read("sign_in").map(drop)
+    }
+
     fn named(&self, name: &str) -> Result<Named, Trouble> {
         let account = self.read("named")?;
         let mut named = account.servers.iter().filter(|server| server.name == name);
@@ -284,7 +300,7 @@ impl Provider for Provided {
         Ok(listed.cloned().collect())
     }
 
-    fn order(&self, new: &NewServer<'_>) -> Result<Ordered, Trouble> {
+    fn order(&self, (): (), new: &NewServer<'_>) -> Result<Ordered, Trouble> {
         let (mut account, answer) = self.write(format!("order {}", new.name), "create");
         account.first_boots.push(new.first_boot.to_owned());
         let id = account.next.to_string();
@@ -301,7 +317,7 @@ impl Provider for Provided {
         answer.map(|()| Ordered { server: id, as_asked })
     }
 
-    fn cancel(&self, id: &str) -> Result<Day, Trouble> {
+    fn cancel(&self, (): (), id: &str) -> Result<Day, Trouble> {
         let (mut account, answer) = self.write(format!("cancel {id}"), "cancel");
         let on = day("2027-01-30");
         if !matches!(account.takes, Takes::Not | Takes::Nothing) {
@@ -311,7 +327,7 @@ impl Provider for Provided {
         answer.map(|()| on)
     }
 
-    fn wipe(&self, wipe: &Wipe<'_>) -> Result<(), Trouble> {
+    fn wipe(&self, (): (), wipe: &Wipe<'_>) -> Result<(), Trouble> {
         let (mut account, answer) = self.write(format!("wipe {}", wipe.server), "reinstall");
         account.first_boots.push(wipe.first_boot.to_owned());
         if !matches!(account.takes, Takes::Not | Takes::Nothing) {

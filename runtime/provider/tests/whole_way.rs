@@ -64,6 +64,22 @@ impl Shop {
 }
 
 impl Provider for Shop {
+    type Orderer = ();
+    type Ender = ();
+    type Wiper = ();
+
+    fn orderer(&self) -> Result<(), Trouble> {
+        Ok(())
+    }
+
+    fn ender(&self) -> Result<(), Trouble> {
+        Ok(())
+    }
+
+    fn wiper(&self) -> Result<(), Trouble> {
+        Ok(())
+    }
+
     fn named(&self, name: &str) -> Result<Named, Trouble> {
         let shelf = self.shelf();
         let mut under = shelf.servers.iter().filter(|server| server.name == name);
@@ -82,7 +98,7 @@ impl Provider for Shop {
         Ok(self.shelf().servers.clone())
     }
 
-    fn order(&self, new: &NewServer<'_>) -> Result<Ordered, Trouble> {
+    fn order(&self, (): (), new: &NewServer<'_>) -> Result<Ordered, Trouble> {
         let mut shelf = self.shelf();
         shelf.sent.push(format!("order {}", new.name));
         let id = provider_id();
@@ -105,7 +121,7 @@ impl Provider for Shop {
         )
     }
 
-    fn cancel(&self, id: &str) -> Result<Day, Trouble> {
+    fn cancel(&self, (): (), id: &str) -> Result<Day, Trouble> {
         let mut shelf = self.shelf();
         shelf.sent.push(format!("cancel {id}"));
         let on = Day::parse("2099-01-31").unwrap();
@@ -114,7 +130,7 @@ impl Provider for Shop {
         Shop::heard(&shelf, on)
     }
 
-    fn wipe(&self, wipe: &Wipe<'_>) -> Result<(), Trouble> {
+    fn wipe(&self, (): (), wipe: &Wipe<'_>) -> Result<(), Trouble> {
         self.shelf().sent.push(format!("wipe {}", wipe.server));
         Ok(())
     }

@@ -4,6 +4,7 @@
 
 mod world;
 
+use std::convert::Infallible;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -82,6 +83,22 @@ struct List {
 }
 
 impl Provider for List {
+    type Orderer = Infallible;
+    type Ender = Infallible;
+    type Wiper = Infallible;
+
+    fn orderer(&self) -> Result<Infallible, Trouble> {
+        unreachable!()
+    }
+
+    fn ender(&self) -> Result<Infallible, Trouble> {
+        unreachable!()
+    }
+
+    fn wiper(&self) -> Result<Infallible, Trouble> {
+        unreachable!()
+    }
+
     fn servers(&self) -> Result<Vec<Server>, Trouble> {
         match self.is_down {
             true => Err(Trouble::Lost("down".to_owned())),
@@ -98,15 +115,15 @@ impl Provider for List {
         unreachable!()
     }
 
-    fn order(&self, _: &NewServer<'_>) -> Result<Ordered, Trouble> {
+    fn order(&self, _: Infallible, _: &NewServer<'_>) -> Result<Ordered, Trouble> {
         unreachable!()
     }
 
-    fn cancel(&self, _: &str) -> Result<Day, Trouble> {
+    fn cancel(&self, _: Infallible, _: &str) -> Result<Day, Trouble> {
         unreachable!()
     }
 
-    fn wipe(&self, _: &Wipe<'_>) -> Result<(), Trouble> {
+    fn wipe(&self, _: Infallible, _: &Wipe<'_>) -> Result<(), Trouble> {
         unreachable!()
     }
 

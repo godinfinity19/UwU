@@ -24,6 +24,10 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
             Ok(Has::Server(server)) => return self.accepted(&server, None),
             Err(why) => return self.turned_down(why),
         }
+        let orderer = match self.gate.provider.orderer() {
+            Ok(orderer) => orderer,
+            Err(trouble) => return self.turned_down(self.unreachable(&trouble)),
+        };
         // opened only now that the order is certain to be sent: a new token ends the one an earlier order sent
         let first_boot = match self.prepared_host() {
             Ok(document) => document,
@@ -38,12 +42,12 @@ impl<J: Journal, P: Provider> Turn<'_, J, P> {
             return self.unkept();
         }
         let name = self.gate.limits.server_name(&self.order.allocation);
-        let ordered = self.gate.provider.order(&NewServer {
+        let new = NewServer {
             name: &name,
             terms,
             first_boot: &first_boot,
-        });
-        match ordered {
+        };
+        match self.gate.provider.order(orderer, &new) {
             Ok(ordered) => self.done(ordered.server, ordered.as_asked, None),
             Err(trouble) => self.failed(&trouble),
         }
