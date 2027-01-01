@@ -143,7 +143,7 @@ Rust Ops reads it, and the gateway orders it only inside both limits.
 for or ordered before, and a check that fails changes nothing:
 
 ```sh
-psql -X -v ON_ERROR_STOP=1 -v org=<organization> -v product=V153 -v cents=<the same number> \
+psql -X -v ON_ERROR_STOP=1 -v org=<organization> -v product=<the product on the card> -v cents=<the same number> \
      -v payment=<the card that was pressed> -f 1-first-order.sql
 ```
 

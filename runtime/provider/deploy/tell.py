@@ -13,7 +13,7 @@ import sys
 # Puts the record into words, as the user it belongs to.
 GATEWAY, ITS_USER = '/usr/local/bin/uwu-provider', 'uwu-provider'
 # The server's own way of sending a mail. It takes 20,000 characters and a subject of 150.
-MAIL = '/opt/uwu/data/trouble.py'  # takes 20,000 characters and a subject of 150
+MAIL = '/opt/uwu/data/trouble.py'
 # What goes into one mail, with some room left.
 MOST = 19_000
 

@@ -1,6 +1,7 @@
 //! Contabo behind the gateway's port (ADR-081, ADR-249), over its API, version 1.
 //!
-//! One of the company's three users is signed in for each operation, by an OAuth password grant, and no sign-in is kept.
+//! The company has three users there, and each operation signs in those it needs, by an OAuth password grant: an order and a
+//! wipe take two, since the user that reads looks the system up first. No sign-in is kept.
 //! A server is ordered for one month at a time, the shortest contract there is, and is cancelled at the earliest day the
 //! contract allows, which the API's own answer names.
 //!
