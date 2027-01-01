@@ -131,6 +131,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 > `6637b48a` went on answering 200 to every read and write of its minute after them.
 
 ### Added
+- **Cloudflare's publishing token has one place, GitHub's environment `production` (2027-01-01).** The owner renewed it and moved it
+  there by hand; the papers and the Deploy's own error now send a reader to that place. The next Deploy is the first to use it.
 - **The rule for comments (ADR-254, 2027-01-01): one or two plain lines above every piece of code, saying what it is for.** No code
   changed with it.
 - **Servers are ordered by one program of ours that alone holds the provider's keys (ADR-249, migration `0061`,

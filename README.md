@@ -58,13 +58,11 @@ unstyled. `check-dead-classes.mjs` is the only thing that catches it.
 on the exact commit, builds with OpenNext and publishes the Worker `uwumat9-app`, then checks both
 hosts answer. From a terminal: `gh workflow run deploy.yml --ref main -f confirm=deploy`.
 
-It needs two repository secrets, set once (`docs/OWNER_TASKS.md` د-٦): `CLOUDFLARE_API_TOKEN`
-(template "Edit Cloudflare Workers") and `CLOUDFLARE_ACCOUNT_ID`. The build names no database: where it
-lives is a setting of the running site (`OWN_DATABASE`). The Worker lands on the account named by `account_id` in
-`app/wrangler.production.jsonc` (the company's account, ADR-095), whatever `CLOUDFLARE_ACCOUNT_ID` says
-(read in wrangler's code, not yet seen in a run). The token set on 2026-10-22 predates that move,
-so a token scoped to that account replaces it first (`docs/OWNER_TASKS.md` د-٢٩), and no Deploy
-runs before then (`ISSUES.md` `INF-14`).
+It needs two secrets, set once (`docs/OWNER_TASKS.md` د-٦): `CLOUDFLARE_API_TOKEN`, in GitHub's environment
+`production`, scoped to the company's account and its zone, and `CLOUDFLARE_ACCOUNT_ID`, in the repository's
+secrets. The build names no database: where it lives is a setting of the running site (`OWN_DATABASE`). The
+Worker lands on the account named by `account_id` in `app/wrangler.production.jsonc` (ADR-095), whatever
+`CLOUDFLARE_ACCOUNT_ID` says.
 
 Production is never deployed from a laptop (ADR-095): it would ship whatever is on that disk,
 committed or not, and OpenNext bakes the local `.env*` files into the bundle (`ISSUES.md` `SEC-48`), so
