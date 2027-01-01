@@ -151,10 +151,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **The rule for comments (ADR-254, 2027-01-01): one or two plain lines above every piece of code, saying what it is for.** No code
   changed with it. The road to the hosting provider is the first area brought up to it: the gateway's sources, scripts, units and
   tests, and the heads of five migrations.
-- **The first server of ours is ordered, looked at and ended by a runbook and two scripts (ADR-249, 2027-01-01; not installed yet).**
+- **The first server of ours is ordered, looked at and ended by a runbook and two scripts (ADR-249, 2027-01-01; on the server, shut, since 2027-01-01).**
   Each script checks first and changes nothing when a check fails; `first-server.sh` walks both on a real Postgres, from the wish to
   the gateway's receipt for the order and for the end. Never run against the provider (`W-31`).
-- **The gateway's daily look also tries what an order begins with (2027-01-01; not installed yet):** that the system every server is
+- **The gateway's daily look also tries what an order begins with (2027-01-01; on the server, shut, since 2027-01-01):** that the system every server is
   installed with is listed exactly once, and that a search for a name no server has comes back empty. Either is told by mail before an
   order waits on it. A look that a reading stops says what it had found until then, and that it was not finished.
   `provider-users.mjs` says, before the yes, which powers over a server neither of its two users is for.
@@ -213,8 +213,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   provider's card on `/platform` and eight settings are gone (`CONTABO_*` ×4, `OPS_COMMAND_KEY`, `OPS_RELEASE_KEY`,
   `OPS_REINSTALL`, `OPS_REGISTRY_READER`). `0061` went onto the database before the release that carries this.
 - **Rust Ops asks what became of an order whose answer was lost, and a server that is gone from the provider reads as gone
-  (ADR-249, 2026-12-30; not installed yet).**
-- **What a second review of the gateway settled (ADR-249, 2026-12-30; not installed yet).** An attempt is spent only by a
+  (ADR-249, 2026-12-30; on the server, shut, since 2027-01-01).**
+- **What a second review of the gateway settled (ADR-249, 2026-12-30; on the server, shut, since 2027-01-01).** An attempt is spent only by a
   command that left for the provider; whatever was turned down before that waits and is asked again. A line of the gateway's
   record that a person was told of stays in it, or the gateway does not start. Nobody signs in to a managed server: SSH never
   starts there and no password works. A server stays in the count until its last day has passed. The runbook sets the limits
@@ -260,7 +260,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   stylesheet it builds is the same byte for byte.
 
 ### Fixed
-- **Ordering and ending a server settle on what the provider shows (ADR-249, 2027-01-01; not installed yet).** An end whose answer was
+- **Ordering and ending a server settle on what the provider shows (ADR-249, 2027-01-01; on the server, shut, since 2027-01-01).** An end whose answer was
   lost is sent again when its server still stands without a last day an hour later (`W-243` → `CL-368`), and an allocation is closed
   only once its end was taken and its server is shown no more. A server that stands without the last day it had is counted again. The
   gateway signs in and reads the system before it records a command as sent, so a sign-in that fails gives the attempt back. A new host

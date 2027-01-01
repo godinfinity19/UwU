@@ -6362,7 +6362,7 @@ alternatives, and consequences. Reference ADRs from code/docs by number.
   - Unproven until the first supervised order and its end: every request to the provider is built from its published reference
     (`W-31`). The day's number of ends and a mail for each bound a wrong command to end a server, and the provider ends a
     contract only when its paid period does.
-- Amended 2027-01-01: what was settled before the first order. Built and tested on this machine, not installed yet.
+- Amended 2027-01-01: what was settled before the first order. Built and tested on this machine; on the server, shut, since the same day.
   - **A change at the provider takes two steps, and each is a type of the port** (`runtime/provider/src/servers.rs`). The first
     signs in the one user the change is made as and, for an order or a wipe, reads the system the server gets; the second sends
     it. The gate takes the first before it opens a host's token and before it writes that the command leaves. So whatever fails

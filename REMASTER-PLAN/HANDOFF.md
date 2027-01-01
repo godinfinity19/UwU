@@ -39,10 +39,11 @@
 >   Switch workflow, the quick way back of the API, runs on the same machines and has not been tried since 26 December.
 > - **Who writes:** since 29 December, 17:57 Cairo, the owner has the work in one place again, and that seat pushes, merges and
 >   deploys. The Deploy another chat had set for 1 January was cancelled by the owner that day.
-> - **On the server and shut:** the program that alone holds the hosting provider's keys (ADR-249). Its next version is built and not
->   installed (on `main` since PR 187, `f3417aa9`, 1 January): what an end, a count and a sign-in settle on, and a runbook with two scripts for
->   the first server. The owner said yes to installing it shut on 1 January, 17:18 Cairo, and the thread on the owner's PC does it; its keys and the first order are the
->   owner's word, each on its own. `provider-users.mjs` changed with it, so the older copy is not the one to run.
+> - **On the server and shut:** the program that alone holds the hosting provider's keys (ADR-249). The version of
+>   PR 187 (`f3417aa9`) stands there since 1 January, 17:24 Cairo, at the owner's press: what an end, a count and a sign-in settle on, and a
+>   runbook with two scripts for the first server. Rust Ops runs its new program; the gateway's units are off, it holds no key and no limits,
+>   and nothing was ordered. Its keys and the first order are the owner's word, each on its own. `provider-users.mjs` changed with it, so the
+>   older copy is not the one to run.
 > - **Goal (the owner's order, 24 December; carried out, live since 12:01 Cairo on 26 December):** the infrastructure exactly as `NewVisionRust/MASTER-PLAN.md` has it before
 >   anything is filmed or sent to Google. Never say the plan is applied for what is only built, and never ask them to
 >   explain it again. **How to choose, and how to take a request:** `CLAUDE.md` §14 and §16, the three principle files
