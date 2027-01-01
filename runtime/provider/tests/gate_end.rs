@@ -9,7 +9,7 @@ use uwu_provider::journal::{Dispatch, HostOpened, On, Settled};
 use uwu_provider::servers::Server;
 use uwu_provider::wire::{Answer, Kind, Order, Refusal, Seen, Status};
 use uwu_provider::Day;
-use world::{accepted, allocation, day, limits, name, order, server, taken, Takes, World, DAY, NOON};
+use world::{accepted, allocation, day, limits, name, order, server, taken, Takes, World, DAY, HOUR, NOON};
 
 const END: &str = "2027-01-30";
 
@@ -159,6 +159,26 @@ fn reads_the_end_of_a_lost_command_from_the_server_itself() {
     assert_eq!(world.sent(), ["cancel 42"]);
 }
 
+/// A server that still stands an hour later with no last day was never ended, and each month of it is paid for.
+#[test]
+fn lets_a_lost_end_be_sent_again_once_its_server_has_stood_for_an_hour_with_no_last_day() {
+    let world = with_a_server(World::new());
+    let end = order(Kind::Cancel, 1);
+    world.account().takes = Takes::Nothing;
+    assert_eq!(world.ask(&end), Answer::Unknown);
+    world.later(HOUR);
+    assert_eq!(world.outcome(&end), Answer::Unknown);
+    world.later(1);
+    assert_eq!(world.outcome(&end), Answer::Refused);
+    assert_eq!(world.settled(&end), Some(Settled::Refused));
+
+    world.account().takes = Takes::It;
+    let again = Order { attempt: 2, ..end };
+    assert_eq!(world.ask(&again), accepted("42"));
+    assert_eq!(world.settled(&again), ends("42", END));
+    assert_eq!(world.sent(), ["cancel 42", "cancel 42"]);
+}
+
 #[test]
 fn keeps_a_server_in_its_count_though_the_provider_shows_none_to_end() {
     let world = with_a_server(World::new());
@@ -178,6 +198,7 @@ fn takes_no_server_for_ended_because_the_provider_shows_none() {
     assert_eq!(world.outcome(&end), Answer::Unknown);
     world.account().down.clear();
     world.account().servers.clear();
+    world.later(DAY);
     assert_eq!(world.outcome(&end), Answer::Unknown);
     assert_eq!(world.settled(&end), None);
     assert_eq!(world.record(), ["sent", "accepted", "sent", "unanswered"]);
