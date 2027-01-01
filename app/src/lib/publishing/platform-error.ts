@@ -53,14 +53,8 @@ export function saidNo(error: PlatformError): boolean {
   return SAID_NO.has(error.kind);
 }
 
-/**
- * A refusal as the server's log keeps it: the platform's own words, with the status and the code when it gave them.
- * A request that never reached the platform keeps its words, which say where it was lost (a bare kind hid which
- * request of an upload failed, BUG-61), with every address in them cut at its query, where a read carries its token
- * (BUG-32). Every line that logs a refusal is written by it.
- */
-export function platformLogLine(error: PlatformError): string {
-  if (error.kind === 'unreachable') return `unreachable: ${stripQueries(error.detail)}`;
+/** What a platform said, in its own words, under the kind of refusal it is. */
+function saidBy(error: PlatformError): string {
   if (error.kind === 'rejected') {
     const code = error.code === null ? '' : `, code ${error.code}`;
     return `rejected (HTTP ${error.status}${code}): ${error.detail}`;
@@ -68,6 +62,16 @@ export function platformLogLine(error: PlatformError): string {
   if (error.kind === 'refused') return `refused (${error.reason}): ${error.detail}`;
   if (error.kind === 'limit' && error.retryAt !== undefined) return `limit (until ${new Date(error.retryAt).toISOString()}): ${error.detail}`;
   return `${error.kind}: ${error.detail}`;
+}
+
+/**
+ * A refusal as the server's log keeps it: the platform's own words, with the status and the code when it gave them.
+ * A request that never reached the platform keeps its words, which say where it was lost (a bare kind hid which
+ * request of an upload failed, BUG-61). Every address in the line is cut at its query, where a read carries its token
+ * (BUG-32) and a clip handed to a platform its ticket (ADR-172). Every line that logs a refusal is written by it.
+ */
+export function platformLogLine(error: PlatformError): string {
+  return stripQueries(saidBy(error));
 }
 
 const REFUSAL_WORDS = {

@@ -134,6 +134,13 @@ describe('what a platform refuses once it holds the file', () => {
     ]);
   });
 
+  it('keeps the address Meta could not fetch and drops the ticket in it', async () => {
+    await refusedInProcessing({ ...step, account: { ...account, platform: 'facebook' } }, 'Meta did not process video 77: could not fetch https://dashboard.example.com/api/clip-fetch/clip-1.mp4?t=ticket');
+    expect(sdk.captureMessage.mock.calls[0]?.[0]).toBe(
+      '[publishing] Meta did not process video 77: could not fetch https://dashboard.example.com/api/clip-fetch/clip-1.mp4',
+    );
+  });
+
   it('tells a refusal a person can cure as a warning, with its own word on the row', async () => {
     await refusedInProcessing({ ...step, account: { ...account, platform: 'vimeo' } }, 'Vimeo did not keep video 9: quota_exceeded', { kind: 'refused', key: 'pub.err.quota' });
     expect(rows.settlePublication).toHaveBeenCalledWith('org-1', 'publication-1', { status: 'failed', error: 'pub.err.quota' });

@@ -26710,3 +26710,19 @@ entries:
     evidence: >-
       The row of 31 December was still processing hours after Meta's second refusal.
 ```
+
+## 2027-01-01 · claude/instagram-refused-file · what a log keeps of a platform's own sentence
+
+```yaml
+entries:
+  - kind: decision
+    what: >-
+      Every line that logs a platform's refusal drops the query of any address in it, for every kind of refusal and for a file
+      refused while it is processed (platformLogLine and tellRefused).
+    why: >-
+      More clips now go to Meta as an address, and a platform that cannot fetch one may name it in its answer. One rule in the
+      function that writes the line is simpler than one rule for each kind.
+    evidence: >-
+      Eight new checks failed first and pass now. Breaking the second guard turns its test red. 1,998 tests pass in the
+      publishing suites.
+```
