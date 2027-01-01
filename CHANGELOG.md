@@ -141,7 +141,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
 - **Cloudflare's publishing token has one place, GitHub's environment `production` (2027-01-01).** The owner renewed it and moved it
   there by hand; the papers and the Deploy's own error now send a reader to that place. The next Deploy is the first to use it.
 - **The rule for comments (ADR-254, 2027-01-01): one or two plain lines above every piece of code, saying what it is for.** No code
-  changed with it.
+  changed with it. The road to the hosting provider is the first area brought up to it: the gateway's sources, scripts, units and
+  tests, and the heads of five migrations.
+- **The first server of ours is ordered, looked at and ended by a runbook and two scripts (ADR-249, 2027-01-01; not installed yet).**
+  Each script checks first and changes nothing when a check fails; `first-server.sh` walks both on a real Postgres, from the wish to
+  the gateway's receipt for the order and for the end. Never run against the provider (`W-31`).
+- **The gateway's daily look also tries what an order begins with (2027-01-01; not installed yet):** that the system every server is
+  installed with is listed exactly once, and that a search for a name no server has comes back empty. Either is told by mail before an
+  order waits on it. `provider-users.mjs` says, before the yes, which powers over a server neither of its two users is for.
 - **Servers are ordered by one program of ours that alone holds the provider's keys (ADR-249, migration `0061`,
   2026-12-30; on the server since 2026-12-31, shut: no key exists and nothing was ordered).** `uwu-provider` (`runtime/provider`) takes one
   signed command at a time on 127.0.0.1, holds it against the database's wish and limits and then against its own, writes it
@@ -244,6 +251,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Commits: Conventional C
   stylesheet it builds is the same byte for byte.
 
 ### Fixed
+- **Ordering and ending a server settle on what the provider shows (ADR-249, 2027-01-01; not installed yet).** An end whose answer was
+  lost is sent again when its server still stands without a last day an hour later (`W-243` → `CL-368`), and an allocation is closed
+  only once its end was taken and its server is shown no more. A server that stands without the last day it had is counted again. The
+  gateway signs in and reads the system before it records a command as sent, so a sign-in that fails gives the attempt back. A new host
+  is given its own one-use token and no other secret. A mail says whose price it names, and the unit that mails says so when it fails.
 - **A clip Instagram refuses says so at once, and its second try takes another road (`BUG-32`, 2027-01-01; not deployed yet).** A
   clip of 152.6 seconds was refused twice and read "being prepared" for a day. The second try now goes in a new container, as an
   address Meta fetches the clip from, and a second certain refusal ends the row in that minute. A lost answer is still no refusal, so
