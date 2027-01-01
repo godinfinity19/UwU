@@ -1,10 +1,12 @@
-# Mails each new line of the gateway's record, in words. It is Root's and no part of the gateway, which cannot keep a
-# line of its own record from being told.
+# Mails each new line of the gateway's record, in words. Root starts it, sends the mail and keeps the mark of how far was
+# told; the record itself is read by the gateway's own user, never with Root's rights.
 
 [Unit]
 Description=Tell what the provider gateway did
 After=network-online.target
 ConditionPathExists=/var/lib/uwu-provider/record
+# orders nobody is told of are a failure like any other
+OnFailure=uwu-tell-failed@%n.service
 
 [Service]
 Type=oneshot

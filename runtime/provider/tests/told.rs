@@ -89,9 +89,9 @@ fn says_every_line_in_a_sentence() {
         lost(),
     ];
     let expected = [
-        format!("Server 42 of {OF} stood already: V153 in EU, 6.05 a month."),
-        format!("Server 42 of {OF} was NOT ordered here: V153 in EU, 6.05 a month."),
-        format!("ORDER of a server for {OF} (generation 1, attempt 2) was sent: V153 in EU, 6.05 a month."),
+        format!("Server 42 of {OF} stood already: V153 in EU, 6.05 euro a month by our limits."),
+        format!("Server 42 of {OF} was NOT ordered here: V153 in EU, 6.05 euro a month by our limits."),
+        format!("ORDER of a server for {OF} (generation 1, attempt 2) was sent: V153 in EU, 6.05 euro a month by our limits."),
         format!("ORDER of a server for {OF} (generation 1, attempt 2) was accepted: server 42."),
         format!(
             "ORDER of a server for {OF} (generation 1, attempt 2) was accepted: server 42, which is NOT what was asked \

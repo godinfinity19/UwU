@@ -3,6 +3,9 @@
 [Unit]
 Description=Tell that %i failed
 After=network-online.target
+# a unit that goes on failing is told of three times in six hours, and no more
+StartLimitIntervalSec=6h
+StartLimitBurst=3
 
 [Service]
 Type=oneshot

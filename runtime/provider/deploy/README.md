@@ -50,7 +50,10 @@ limits that somebody else could change.
 ## The settings
 
 - `limits.json`: `neverTouch` holds the provider's own number of every server that is ours already, and the gateway does
-  not start while it is empty. `products` holds what one month of each costs us in euro cents, VAT in it.
+  not start while it is empty. `products` holds what one month of each costs us in euro cents, VAT in it: the sum the
+  provider's own checkout shows for it on the day, looked up as if the server were bought there and left before paying. The
+  provider names no price when it takes an order, so this number is what every mail repeats and what the limits count. The
+  example's 640 is V153's list price on 8 December 2026 without VAT (V154's was 830), and only holds the place.
   `agent.program` is the first digest in the `programs.json` of the release that runs, read from that release's own
   files; `agent.signer` is the public half of the key our releases are signed with.
 - `monthlyCents` and `servers` count months alone. The provider also asks a one-time setup fee for some plans on a contract of
@@ -119,7 +122,8 @@ Nothing is opened on the host for it.
 
 - Each line of its record, in words, within a minute: an order, an end, a wipe, an answer that never came.
 - A unit that failed, once systemd no longer tries it again by itself: the way out after five minutes, the gateway after
-  half an hour, the comparison after most of an hour. Then somebody starts it, once what the mail names is mended:
+  half an hour, the comparison after most of an hour, these mails themselves at once. One unit is told of three times in six
+  hours at most. Then somebody starts it, once what the mail names is mended:
   `systemctl reset-failed <unit> && systemctl start <unit>`.
 - Once a day whatever the provider and the record do not both say, every day until it is settled. The same look tries the
   two readings every order begins with, by the reader alone: that the system a server gets is listed there exactly once,

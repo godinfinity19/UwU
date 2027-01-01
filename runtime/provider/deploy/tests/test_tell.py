@@ -127,6 +127,20 @@ class Units(unittest.TestCase):
         about_ours = [line for line in said.stderr.splitlines() if 'uwu-' in line]
         self.assertEqual(about_ours, [])
 
+    def test_a_person_hears_of_every_unit_that_fails_by_itself(self):
+        """Opening a record is left out: a person starts it and sees how it ends."""
+        by_themselves = {unit.name: unit.read_text(encoding='ascii') for unit in self.units.glob('uwu-*.service')}
+        for name in ('uwu-provider-open-record.service', 'uwu-tell-failed@.service'):
+            by_themselves.pop(name)
+        self.assertEqual(len(by_themselves), 4)
+        for name, words in by_themselves.items():
+            self.assertIn('\nOnFailure=uwu-tell-failed@%n.service\n', words, name)
+
+    def test_a_unit_that_goes_on_failing_does_not_fill_the_mailbox(self):
+        """The record is told every ten minutes, so a failure of that would be a mail each time."""
+        words = (self.units / 'uwu-tell-failed@.service').read_text(encoding='ascii')
+        self.assertIn('\nStartLimitIntervalSec=6h\nStartLimitBurst=3\n', words)
+
     def test_a_try_that_will_be_made_again_is_not_told_of(self):
         """Without it, systemd 255 tells of every try: a journal away for ten minutes would be ten mails."""
         for unit in self.units.glob('uwu-*.service'):

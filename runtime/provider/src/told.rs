@@ -106,6 +106,8 @@ fn named(order: &Order) -> String {
     format!("{kind} for {allocation} (generation {generation}, attempt {attempt})")
 }
 
+/// What a server is and what a month of it costs. The price is the one written in our limits: the provider says none when
+/// it takes an order, so the mail says whose number it is.
 fn on(terms: &Terms) -> String {
     let Terms {
         product,
@@ -113,7 +115,7 @@ fn on(terms: &Terms) -> String {
         monthly_cents,
     } = terms;
     format!(
-        "{product} in {region}, {}.{:02} a month",
+        "{product} in {region}, {}.{:02} euro a month by our limits",
         monthly_cents / 100,
         monthly_cents % 100
     )
