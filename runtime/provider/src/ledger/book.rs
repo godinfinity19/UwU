@@ -280,7 +280,8 @@ impl Book {
     }
 
     /// A server seen at the provider is the one already counted by its id, or else what came of the allocation's order
-    /// that was never answered, or else one more.
+    /// that was never answered, or else one more. It stands, so a last day it had is over or was taken back, and one it
+    /// has now follows in a line of its own.
     fn found(&mut self, at: u64, allocation: Allocation, server: String, terms: Terms, as_asked: bool) {
         let of_allocation = |standing: &&mut Standing| standing.allocation == allocation;
         let known = Some(server);
@@ -292,6 +293,7 @@ impl Book {
         if let Some(standing) = place.map(|place| counted.swap_remove(place)) {
             standing.server = known;
             standing.as_asked = as_asked;
+            standing.ends_on = None;
             return;
         }
         self.servers.push(Standing {

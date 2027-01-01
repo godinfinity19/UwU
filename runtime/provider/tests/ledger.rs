@@ -249,6 +249,30 @@ fn takes_a_server_found_later_for_the_order_that_was_never_answered() {
 }
 
 #[test]
+fn counts_a_server_found_standing_until_it_is_given_a_last_day_again() {
+    let folder = Folder::new();
+    let mut ledger = Ledger::create(&folder.file(), NOON, Vec::new()).unwrap();
+    let ends = |on| Entry::Ends {
+        server: "42".to_owned(),
+        on: day(on),
+    };
+    for entry in [created(1, 550), accepted(1, "42"), ends("2026-12-29")] {
+        ledger.write(NOON, entry).unwrap();
+    }
+    assert_eq!(standing(&ledger), (0, 0));
+    let found = Entry::Found {
+        allocation: allocation(1),
+        server: "42".to_owned(),
+        terms: terms(550),
+        as_asked: false,
+    };
+    ledger.write(NOON, found).unwrap();
+    assert_eq!(standing(&ledger), (1, 550));
+    ledger.write(NOON, ends("2026-12-29")).unwrap();
+    assert_eq!(standing(&ledger), (0, 0));
+}
+
+#[test]
 fn keeps_that_what_came_of_an_order_is_not_what_was_asked_for() {
     let folder = Folder::new();
     let mut ledger = Ledger::create(&folder.file(), NOON, Vec::new()).unwrap();
