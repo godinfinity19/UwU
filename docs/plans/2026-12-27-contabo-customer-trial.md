@@ -62,6 +62,10 @@ address (`ops_dispatch_once`), and the gateway finds a server by the name the jo
 by the owner; then a lookup, never an order. **To be confirmed in stage A against the code and the fake provider before
 anyone renames anything.**
 
+**Settled on 1 January 2027: this way is not taken.** The first server is ordered new, by the gateway, and the one that was
+bought by hand keeps its own name in the panel: a name of ours on a server the record does not have holds every later order.
+The steps are in `runtime/provider/deploy/README.md`, "The first server".
+
 ## Proof, per stage
 
 A stage is done when its paper holds: what was run, what each step said, the commit, and what was not proven. Stage D

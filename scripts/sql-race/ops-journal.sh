@@ -33,7 +33,8 @@
 # organization's owners and members against each other and against an account's erasure (0038), and the installs of one
 # organization, each decided from the installs it read (0052, W-222). Then two migrations, each and its undo, against a
 # transaction somebody left open over a table they change (0054, 0060). And a host that asks while a minute looks for the
-# silent ones, with the releases that end while it names them (0060).
+# silent ones, with the releases that end while it names them (0060). And the two scripts a person orders the first paid
+# server with, and ends it with (`first-server.sh`), from the wish to the gateway's receipt for the order and the end.
 #
 #   npm run runtime:test:postgres             # needs Postgres 15 or later (initdb, pg_ctl, psql), openssl, node and
 #                                             # cargo; as root, the `postgres` user
@@ -82,11 +83,14 @@ node -e "const s=require('fs').readFileSync(process.argv[1],'utf8');process.stdo
   "$ROOT/app/src/test/sql/harness.ts" | "${P[@]}" >/dev/null
 for f in "$ROOT"/supabase/migrations/0*.sql; do "${P[@]}" -f "$f" >/dev/null 2>&1 || { echo "migration $(basename "$f") failed"; exit 1; }; done
 
+source "$ROOT/scripts/sql-race/first-server.sh"
 S="set role service_role;"
 O="set role uwu_ops;"
 # the one program that holds a provider's key (0061, ADR-249)
 H="set role uwu_provider;"
 "${P[@]}" -c "insert into auth.users (id, email) values (gen_random_uuid(), 'race@example.com')" >/dev/null
+# a database of its own for the two scripts of the first server (CC), which begin where nothing was ordered yet
+"${P[@]}" -d postgres -c "create database first template race"
 server() {
   local id
   id=$("${P[@]}" -c "$S insert into public.managed_servers (org_id, provider)
@@ -689,5 +693,8 @@ sleep 0.4
 expect "AA one release of four is a minute's to name" \
   "$("${P[@]}" -c "$S select server_id from public.ops_releases_unended(24)" | paste -sd, -) named" "$other named"
 wait
+
+# CC: the two scripts a person runs for the first paid server, in a database where nothing was ordered yet.
+first_server
 
 exit "$failed"
